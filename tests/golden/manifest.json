@@ -1,0 +1,75 @@
+{
+  "source": "lf2i 0.4.2 (tag upstream-0.4.2) merged into fabulous",
+  "seed": 20261205,
+  "tolerance": 1e-12,
+  "outputs": {
+    "neyman_critical_left": {
+      "dtype": "bool",
+      "sha256": "48856b6c1aff398793391c107cbdb1c7dc4cc3e958254263c481b55d1076e2d8"
+    },
+    "neyman_critical_right": {
+      "dtype": "bool",
+      "sha256": "7c0053c491ed37f06e40f5d09b5feef4f14b60563eb342e341599ff7a98ceedb",
+      "difference": "S1: fabulous accepts only lambda <= c; compare after negating the statistic and the critical values"
+    },
+    "neyman_pvalues": {
+      "dtype": "bool",
+      "sha256": "dc160e7199e1acc249e14c185479bd2a542434178bccd6b19162ec497dccf43f",
+      "difference": "spec \u00a71: legacy accepts p >= alpha, fabulous p > alpha; equal unless a p-value equals alpha"
+    },
+    "posterior_grid": {
+      "dtype": "float64",
+      "sha256": "5285ca438e62b19546abf785d76a862ef8c3f3b8e0b7938ef699f4a910cbde15",
+      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement)"
+    },
+    "posterior_pairs": {
+      "dtype": "float64",
+      "sha256": "e797510e0e3cf48eb2b4bd8ce5fd310bd7e9836d2fe2a41c5d4296a6374bc9bd",
+      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement)"
+    },
+    "posterior_prior_ratio_grid": {
+      "dtype": "float64",
+      "sha256": "cf7c86026ac3f29e19c9fe1966dfc5439894aea4b94ae379ec3be8e67a72b585",
+      "difference": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
+    },
+    "posterior_prior_ratio_pairs": {
+      "dtype": "float64",
+      "sha256": "1a8df67aca77beb5aeef8bc16dacc03249f91cbfa3360ca0262a43d2cad1915d",
+      "difference": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
+    },
+    "split_conformal_bounds": {
+      "dtype": "float64",
+      "sha256": "5f0089fb86f77d92b606507af532922b927381a8875ccc62083d7edc1cee20c1"
+    },
+    "sqrt_waldo_1d_grid": {
+      "dtype": "float64",
+      "sha256": "f4aa0568e8431bf4057a9d6bf88fb5e4849a937a2c2e6cd2300af042c7692f1a"
+    },
+    "sqrt_waldo_1d_pairs": {
+      "dtype": "float64",
+      "sha256": "bf5a85f90e1b384c8ba5203984f6956445c4d8284c7ff0e842e39b93f8d9e6b8"
+    },
+    "waldo_1d_grid": {
+      "dtype": "float64",
+      "sha256": "9eadfd8a2aed2f5daeea428a8a0cf621efbea99b953dfb0ffd72305baa426433"
+    },
+    "waldo_1d_pairs": {
+      "dtype": "float64",
+      "sha256": "f5cc82b24c57753e3757da0b6190a921fa083a4f69108c19021c596265503c3d"
+    },
+    "waldo_2d_grid": {
+      "dtype": "float64",
+      "sha256": "e33764af5bd57d17145cd3032467a736c51721bae6aeb48d4a01f86c2c4a9cdb",
+      "difference": "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)"
+    },
+    "waldo_2d_pairs": {
+      "dtype": "float64",
+      "sha256": "74be291923352ab78c39fbd63615feb92b554c51552caa5382f496a583e8ce66"
+    }
+  },
+  "not_compared": {
+    "ACORE maximum": "S5: maximum over a reference set replaces the optimizer",
+    "CatBoost calibrators": "S6, DECISIONS #7: CatBoost is an optional back end",
+    "power regression": "DECISIONS #7, spec \u00a710.3"
+  }
+}
