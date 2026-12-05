@@ -7,4 +7,4 @@ ruff check
 ruff format --check
 codespell
 mypy
-pytest -q
+pytest -q --cov
