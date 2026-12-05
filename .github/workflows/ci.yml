@@ -54,7 +54,7 @@ jobs:
           activate-environment: true
           enable-cache: true
       - run: uv pip install -e ".[legacy]" --group test
-      - run: pytest -q --cov=fabulous --cov-report=term-missing:skip-covered --cov-fail-under=90
+      - run: pytest -q --cov
 
   no-extras:
     runs-on: ubuntu-latest

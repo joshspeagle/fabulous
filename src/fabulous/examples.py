@@ -6,25 +6,38 @@ from typing import Any
 
 import numpy as np
 from scipy import special, stats
+from sklearn.utils import gen_batches
 
-from fabulous._arrays import FloatArray, as_float64, as_parameters, as_rng, positive_int
+from fabulous._arrays import FloatArray, as_parameters, as_rng, positive_int
 from fabulous.grid import Grid
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic"]
 
+# confidence_sets evaluates the statistic on blocks of about this many pairs
+_BLOCK = 2**22
+_StatisticAndLaw = tuple[
+    Callable[[FloatArray, FloatArray], FloatArray], Callable[[FloatArray], Any]
+]
+
 
 class _Example(ABC):
-    # a subclass sets theta_dim, prior and statistics, which maps the name of each
-    # statistic it knows to a pair (the paired statistic, its law at an array of θ)
+    # A subclass sets theta_dim, prior and _statistics, which maps each statistic's name
+    # to a pair (the statistic, its law at θ of shape (n, p)). A statistic takes x and θ
+    # of broadcastable shapes (..., *event_shape) and (..., p) and returns shape (...).
 
     theta_dim: int
     prior: Any
-    statistics: dict[str, tuple[Callable[..., FloatArray], Callable[[FloatArray], Any]]]
+    _statistics: dict[str, _StatisticAndLaw]
 
     @abstractmethod
     def simulate(
         self, theta: Any, *, rng: np.random.Generator | int | None = None
     ) -> FloatArray: ...
+
+    @property
+    def statistic_names(self) -> tuple[str, ...]:
+        """The statistics whose exact law the example knows; the first is the default."""
+        return tuple(self._statistics)
 
     def evaluate(self, x: Any, theta: Any, *, statistic: str | None = None) -> FloatArray:
         """The statistic λ(xᵢ; θᵢ), paired, computed exactly.
@@ -36,7 +49,7 @@ class _Example(ABC):
         theta : array_like, shape (n, p)
             Parameter values, one per observation.
         statistic : str, optional
-            The name of the statistic, one of ``statistics``; the first by default.
+            One of `statistic_names`; the first by default.
 
         Returns
         -------
@@ -59,22 +72,53 @@ class _Example(ABC):
             )
         return function(x_array, theta_array)
 
-    def critical_value(
-        self, theta: Any, level: float, *, statistic: str | None = None
-    ) -> FloatArray:
+    def law(self, theta: Any, *, statistic: str | None = None) -> Any:
+        """The exact law of Λ_θ = λ(X; θ), X ~ F_θ, at each θ.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p)
+        statistic : str, optional
+            One of `statistic_names`; the first by default.
+
+        Returns
+        -------
+        law
+            An object with, for t of shape (n,) paired with θ:
+
+            * ``cdf(t)``: P(Λ_θᵢ ≤ tᵢ), shape (n,); the coverage at θᵢ of a set with
+              cutoff tᵢ;
+            * ``sf(t)``: G(tᵢ ∣ θᵢ) = P(Λ_θᵢ ≥ tᵢ), shape (n,); the exact p-value;
+            * ``ppf(level)``: c_α(θᵢ) = inf{t : P(Λ_θᵢ ≤ t) ≥ 1 − α}, shape (n,) for one
+              level or (n, k) for k levels;
+            * for `Counting`, ``support`` and ``pmf``, shape (n, k): the values of the
+              statistic, sorted, and their probabilities.
+
+        Examples
+        --------
+        >>> from fabulous.examples import GaussianMean
+        >>> law = GaussianMean(1).law([[0.0], [1.0]])
+        >>> law.ppf([0.68, 0.95]).shape
+        (2, 2)
+        >>> law.sf(law.ppf(0.9)).round(6)
+        array([0.1, 0.1])
+        """
+        _, law = self._statistic(statistic)
+        return law(self._parameters(theta))
+
+    def critical_value(self, theta: Any, level: Any, *, statistic: str | None = None) -> FloatArray:
         """The exact critical value c_α(θ) = inf{t : P(Λ_θ ≤ t) ≥ 1 − α} at each θ.
 
         Parameters
         ----------
         theta : array_like, shape (n, p)
-        level : float
-            The confidence level 1 − α, in (0, 1).
+        level : float or sequence of float
+            Confidence levels 1 − α, in (0, 1).
         statistic : str, optional
-            The name of the statistic; the first of ``statistics`` by default.
 
         Returns
         -------
-        ndarray, shape (n,)
+        ndarray, shape (n,) for one level or (n, k) for k levels
 
         Examples
         --------
@@ -82,59 +126,10 @@ class _Example(ABC):
         >>> Heteroscedastic(1).critical_value([[0.0]], 0.95).round(4)  # 0.3² × 3.8415
         array([0.3457])
         """
-        _, law = self._statistic(statistic)
-        return np.asarray(law(self._parameters(theta)).ppf(_check_level(level)), np.float64)
-
-    def cdf(self, t: Any, theta: Any, *, statistic: str | None = None) -> FloatArray:
-        """P(Λ_θᵢ ≤ tᵢ), paired: the coverage at θᵢ of a set built with cutoff tᵢ.
-
-        Parameters
-        ----------
-        t : array_like, shape (n,)
-        theta : array_like, shape (n, p)
-        statistic : str, optional
-
-        Returns
-        -------
-        ndarray, shape (n,)
-
-        Examples
-        --------
-        >>> from fabulous.examples import Counting
-        >>> model = Counting()
-        >>> c = model.critical_value([[1.0]], 0.9)
-        >>> bool(model.cdf(c, [[1.0]])[0] >= 0.9)
-        True
-        """
-        _, law = self._statistic(statistic)
-        return np.asarray(law(self._parameters(theta)).cdf(as_float64("t", t)), np.float64)
-
-    def survival(self, t: Any, theta: Any, *, statistic: str | None = None) -> FloatArray:
-        """G(tᵢ ∣ θᵢ) = P(Λ_θᵢ ≥ tᵢ), paired: the exact p-value of a statistic tᵢ.
-
-        Parameters
-        ----------
-        t : array_like, shape (n,)
-        theta : array_like, shape (n, p)
-        statistic : str, optional
-
-        Returns
-        -------
-        ndarray, shape (n,)
-
-        Examples
-        --------
-        >>> from fabulous.examples import GaussianMean
-        >>> model = GaussianMean(1)
-        >>> c = model.critical_value([[0.0]], 0.9)
-        >>> model.survival(c, [[0.0]]).round(6)
-        array([0.1])
-        """
-        _, law = self._statistic(statistic)
-        return np.asarray(law(self._parameters(theta)).sf(as_float64("t", t)), np.float64)
+        return np.asarray(self.law(theta, statistic=statistic).ppf(level), dtype=np.float64)
 
     def confidence_sets(
-        self, x: Any, grid: Grid, level: float, *, statistic: str | None = None
+        self, x: Any, grid: Grid, level: Any, *, statistic: str | None = None
     ) -> Any:
         """The exact Neyman sets {θⱼ : λ(xᵢ; θⱼ) ≤ c_α(θⱼ)} on a grid.
 
@@ -143,17 +138,17 @@ class _Example(ABC):
         x : array_like, shape (n, *event_shape)
         grid : Grid
             m points of dimension ``theta_dim``.
-        level : float
-            The confidence level 1 − α.
+        level : float or sequence of float
+            Confidence levels 1 − α.
         statistic : str, optional
 
         Returns
         -------
-        ndarray of bool, shape (n, m)
+        ndarray of bool, shape (n, m) for one level or (n, k, m) for k levels
 
         Notes
         -----
-        Costs n · m evaluations of the statistic, held in memory at once.
+        Costs n · m evaluations of the statistic, made in blocks of about four million.
 
         Examples
         --------
@@ -167,21 +162,25 @@ class _Example(ABC):
         """
         if not isinstance(grid, Grid) or grid.dim != self.theta_dim:
             raise TypeError(f"grid must be a Grid of dimension {self.theta_dim}, got {grid!r}")
+        function, _ = self._statistic(statistic)
+        cutoffs = self.critical_value(grid.points, level, statistic=statistic)  # (m,) or (m, k)
         x_array = np.asarray(x, dtype=np.float64)
         n, m = len(x_array), len(grid)
-        cutoffs = self.critical_value(grid.points, level, statistic=statistic)
-        values = self.evaluate(
-            np.repeat(x_array, m, axis=0), np.tile(grid.points, (n, 1)), statistic=statistic
-        )
-        return values.reshape(n, m) <= cutoffs
+        sets = np.empty((n, *cutoffs.shape[1:], m), dtype=bool)
+        theta = grid.points[None]
+        for rows in gen_batches(n, max(1, _BLOCK // m)):
+            values = function(x_array[rows, None], theta)  # (rows, m)
+            if cutoffs.ndim == 1:
+                sets[rows] = values <= cutoffs
+            else:
+                sets[rows] = values[:, None, :] <= cutoffs.T[None]
+        return sets
 
-    def _statistic(
-        self, statistic: str | None
-    ) -> tuple[Callable[..., FloatArray], Callable[[FloatArray], Any]]:
-        name = next(iter(self.statistics)) if statistic is None else statistic
-        if name not in self.statistics:
-            raise ValueError(f"statistic must be one of {list(self.statistics)}, got {name!r}")
-        return self.statistics[name]
+    def _statistic(self, statistic: str | None) -> _StatisticAndLaw:
+        name = self.statistic_names[0] if statistic is None else statistic
+        if name not in self._statistics:
+            raise ValueError(f"statistic must be one of {self.statistic_names}, got {name!r}")
+        return self._statistics[name]
 
     def _parameters(self, theta: Any) -> FloatArray:
         array = as_parameters("theta", theta)
@@ -196,13 +195,14 @@ class GaussianMean(_Example):
     """The mean of a Gaussian with known variance, under a conjugate Gaussian prior.
 
     X ∣ θ ~ N(θ, σ²I) in p dimensions, with prior θ ~ N(0, τ²I). The posterior is
-    N(kx, kσ²I) with shrinkage k = τ²/(τ² + σ²). With it, the Waldo statistic is
-    λ = ‖kx − θ‖²/(kσ²) and the log-posterior statistic is
-    λ = −log π(θ ∣ x) = (p/2) log(2πkσ²) + ‖kx − θ‖²/(2kσ²). Since
+    N(kx, vI) with shrinkage k = τ²/(τ² + σ²) and variance v = kσ². With its exact
+    moments, the Waldo statistic is λ = ‖kx − θ‖²/v (the statistic of
+    ``Waldo.from_moments(posterior.mean, posterior.cov)``) and the log-posterior
+    statistic is λ = −log π(θ ∣ x) = (p/2) log(2πv) + ‖kx − θ‖²/(2v). Since
     kX − θ ~ N((k − 1)θ, k²σ²I), both are affine in a noncentral χ² with p degrees of
     freedom and noncentrality (1 − k)²‖θ‖²/(k²σ²):
 
-        Λ_θ(waldo) ~ k · χ²_p(nc),    Λ_θ(log_posterior) ~ (p/2) log(2πkσ²) + (k/2) · χ²_p(nc).
+        Λ_θ(waldo) ~ k · χ²_p(nc),    Λ_θ(log_posterior) ~ (p/2) log(2πv) + (k/2) · χ²_p(nc).
 
     Parameters
     ----------
@@ -216,9 +216,11 @@ class GaussianMean(_Example):
     Attributes
     ----------
     theta_dim : int
-    prior : the prior N(0, τ²I), with ``log_prob(theta)`` and ``sample(m, *, rng)``
-    posterior : the exact posterior, with ``log_prob(theta, x)`` and ``sample(n, x, *, rng)``
-    statistics : the statistics with exact laws, ``"waldo"`` and ``"log_posterior"``
+    prior
+        The prior N(0, τ²I), with ``log_prob(theta)`` and ``sample(m, *, rng)``.
+    posterior
+        The exact posterior, a `PosteriorModel` with ``log_prob(theta, x)``,
+        ``sample(n, x, *, rng)``, ``mean(x)`` and ``cov(x)`` (diagonal, shape (n, p)).
 
     Examples
     --------
@@ -227,6 +229,8 @@ class GaussianMean(_Example):
     >>> x = model.simulate([[0.0, 0.0]], rng=0)
     >>> model.posterior.sample(3, x, rng=0).shape
     (1, 3, 2)
+    >>> model.statistic_names
+    ('waldo', 'log_posterior')
     """
 
     def __init__(self, dim: int = 1, *, sigma: float = 1.0, prior_scale: float = 2.0):
@@ -234,12 +238,44 @@ class GaussianMean(_Example):
         self.sigma = _positive("sigma", sigma)
         self.prior_scale = _positive("prior_scale", prior_scale)
         self.shrinkage = self.prior_scale**2 / (self.prior_scale**2 + self.sigma**2)
+        self.variance = self.shrinkage * self.sigma**2
         self.prior = _NormalPrior(self.theta_dim, self.prior_scale)
-        self.posterior = _GaussianPosterior(self.shrinkage, np.sqrt(self.shrinkage) * self.sigma)
-        self.statistics = {
+        self.posterior = self.misspecified_posterior(shift=0.0, widen=1.0)
+        self._statistics = {
             "waldo": (self._waldo, self._waldo_law),
             "log_posterior": (self._log_posterior, self._log_posterior_law),
         }
+
+    def misspecified_posterior(self, *, shift: float = 1.0, widen: float = 2.0) -> Any:
+        """A deliberately wrong posterior: N(kx + shift·√v, (widen²·v) I).
+
+        The exact posterior moved by ``shift`` posterior standard deviations along every
+        axis and widened by the factor ``widen``. Confidence sets built from it with a
+        calibrated statistic still cover; credible regions from it do not.
+
+        Parameters
+        ----------
+        shift : float
+            The offset of the mean, in posterior standard deviations.
+        widen : float
+            The factor applied to the posterior standard deviation, positive.
+
+        Returns
+        -------
+        posterior
+            With the methods of `posterior`.
+
+        Examples
+        --------
+        >>> from fabulous.examples import GaussianMean
+        >>> model = GaussianMean(1, prior_scale=1.0)
+        >>> model.misspecified_posterior().mean([[2.0]]).round(4)  # 0.5·2 + √0.5
+        array([[1.7071]])
+        """
+        scale = np.sqrt(self.variance)
+        return _GaussianPosterior(
+            self.shrinkage, float(shift) * scale, _positive("widen", widen) * scale
+        )
 
     def simulate(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         """Draw one observation x ~ N(θᵢ, σ²I) at each θᵢ.
@@ -260,25 +296,24 @@ class GaussianMean(_Example):
         (2, 2)
         """
         theta_array = self._parameters(theta)
-        return theta_array + self.sigma * as_rng(rng).standard_normal(theta_array.shape)
+        return as_rng(rng).normal(theta_array, self.sigma)
 
     def _waldo(self, x: FloatArray, theta: FloatArray) -> FloatArray:
-        return _squared_norm(self.shrinkage * x - theta) / (self.shrinkage * self.sigma**2)
+        return _squared_norm(self.shrinkage * x - theta) / self.variance
 
     def _log_posterior(self, x: FloatArray, theta: FloatArray) -> FloatArray:
-        return -self.posterior.log_prob(theta, x)
+        constant = 0.5 * self.theta_dim * float(np.log(2 * np.pi * self.variance))
+        return constant + 0.5 * self._waldo(x, theta)
 
-    def _noncentral(self, theta: FloatArray, scale: float, loc: float = 0.0) -> Any:
-        k, sigma = self.shrinkage, self.sigma
-        nc = (1 - k) ** 2 * _squared_norm(theta) / (k * sigma) ** 2
-        return stats.ncx2(self.theta_dim, nc, loc=loc, scale=scale)
+    def _noncentral(self, theta: FloatArray, scale: float, loc: float = 0.0) -> "_ContinuousLaw":
+        nc = (1 - self.shrinkage) ** 2 * _squared_norm(theta) / (self.shrinkage * self.sigma) ** 2
+        return _ContinuousLaw(stats.ncx2(self.theta_dim, nc, loc=loc, scale=scale))
 
-    def _waldo_law(self, theta: FloatArray) -> Any:
+    def _waldo_law(self, theta: FloatArray) -> "_ContinuousLaw":
         return self._noncentral(theta, scale=self.shrinkage)
 
-    def _log_posterior_law(self, theta: FloatArray) -> Any:
-        variance = self.shrinkage * self.sigma**2
-        loc = 0.5 * self.theta_dim * np.log(2 * np.pi * variance)
+    def _log_posterior_law(self, theta: FloatArray) -> "_ContinuousLaw":
+        loc = 0.5 * self.theta_dim * np.log(2 * np.pi * self.variance)
         return self._noncentral(theta, scale=self.shrinkage / 2, loc=loc)
 
 
@@ -287,15 +322,15 @@ class Heteroscedastic(_Example):
 
     X ∣ θ ~ N(θ, diag σ(θ)²) with σ(θ) = 0.3 + 0.2|θ| on each axis, θ uniform on
     [−5, 5]^p, and the statistic λ(x; θ) = ‖x − θ‖². Under θ it is the weighted sum
-    Σₖ σₖ(θ)² Zₖ² of independent squared standard normals. For p = 1 that is a scaled
-    χ²₁. For p = 2 its distribution function is the integral, with w₁ ≥ w₂ the two
-    weights and a = √(t/w₁),
+    Σₖ wₖ Zₖ² of independent squared standard normals, wₖ = σₖ(θ)². For p = 1 that is a
+    scaled χ²₁. For p = 2, with w₁ ≥ w₂ and a = √(t/w₁),
 
         P(Λ_θ ≤ t) = ∫_{−π/2}^{π/2} φ(a sin u) erf(√(t/(2w₂)) cos u) a cos u du,
 
-    whose integrand is smooth; 64-point Gauss–Legendre quadrature computes it to
-    about 1e-13 at the levels used here (|t|/w₁ ≤ 14), and the critical value is found
-    by bisection to a relative precision of 1e-12.
+    whose integrand is smooth, so 64-point Gauss–Legendre quadrature computes it to
+    about 1e-13 at the levels used here (t/w₁ ≤ 14). The critical value solves
+    P(Λ_θ ≤ t) = 1 − α by safeguarded Newton steps on the density
+    exp(−t/(2w₁)) I₀ₑ(t(1/w₂ − 1/w₁)/4) / (2√(w₁w₂)), to a relative precision of 1e-12.
 
     Parameters
     ----------
@@ -305,8 +340,8 @@ class Heteroscedastic(_Example):
     Attributes
     ----------
     theta_dim : int
-    prior : the uniform prior on [−5, 5]^p, with ``log_prob(theta)`` and ``sample(m, *, rng)``
-    statistics : the statistic with an exact law, ``"distance"``
+    prior
+        The uniform prior on [−5, 5]^p, with ``log_prob(theta)`` and ``sample(m, *, rng)``.
 
     Examples
     --------
@@ -321,7 +356,7 @@ class Heteroscedastic(_Example):
             raise ValueError(f"dim must be 1 or 2, got {dim!r}")
         self.theta_dim = dim
         self.prior = _UniformPrior(np.full(dim, -5.0), np.full(dim, 5.0))
-        self.statistics = {"distance": (_squared_distance, self._law)}
+        self._statistics = {"distance": (_squared_distance, self._law)}
 
     def simulate(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         """Draw one observation x ~ N(θᵢ, diag σ(θᵢ)²) at each θᵢ.
@@ -342,13 +377,12 @@ class Heteroscedastic(_Example):
         (2, 1)
         """
         theta_array = self._parameters(theta)
-        noise = as_rng(rng).standard_normal(theta_array.shape)
-        return theta_array + (0.3 + 0.2 * np.abs(theta_array)) * noise
+        return as_rng(rng).normal(theta_array, _noise_scale(theta_array))
 
     def _law(self, theta: FloatArray) -> Any:
-        weights = (0.3 + 0.2 * np.abs(theta)) ** 2
+        weights = _noise_scale(theta) ** 2
         if self.theta_dim == 1:
-            return stats.chi2(1, scale=weights[:, 0])
+            return _ContinuousLaw(stats.chi2(1, scale=weights[:, 0]))
         return _WeightedChiSquare2(weights.max(axis=1), weights.min(axis=1))
 
 
@@ -375,16 +409,16 @@ class Counting(_Example):
     ----------
     theta_dim : int
         Always 1.
-    prior : the uniform prior on [0, θ_max], with ``log_prob(theta)`` and ``sample(m, *, rng)``
-    statistics : the statistic with an exact law, ``"likelihood_ratio"``
+    prior
+        The uniform prior on [0, θ_max], with ``log_prob(theta)`` and ``sample(m, *, rng)``.
 
     Examples
     --------
     >>> from fabulous.examples import Counting
     >>> model = Counting(signal=4.0, background=1.0)
-    >>> x = model.simulate([[0.5], [2.0]], rng=0)
-    >>> x.shape
-    (2, 1)
+    >>> law = model.law([[0.0], [1.0]])
+    >>> law.support.shape == law.pmf.shape
+    True
     """
 
     def __init__(self, *, signal: float = 4.0, background: float = 1.0, theta_max: float = 5.0):
@@ -393,7 +427,7 @@ class Counting(_Example):
         self.theta_max = _positive("theta_max", theta_max)
         self.theta_dim = 1
         self.prior = _UniformPrior(np.zeros(1), np.full(1, self.theta_max))
-        self.statistics = {"likelihood_ratio": (self._likelihood_ratio, self._law)}
+        self._statistics = {"likelihood_ratio": (self._likelihood_ratio, self._law)}
 
     def simulate(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         """Draw one count x ~ Poisson(b + sθᵢ) at each θᵢ.
@@ -427,67 +461,113 @@ class Counting(_Example):
         mean = self._mean(theta)
         best = np.maximum(self.background, x)
         value = special.xlogy(x, best) - best - special.xlogy(x, mean) + mean
-        return np.asarray(2 * value[:, 0], dtype=np.float64)
+        return np.asarray(2 * value[..., 0], dtype=np.float64)
 
     def _law(self, theta: FloatArray) -> "_DiscreteLaw":
         mean = self._mean(theta)
-        top = int(stats.poisson(mean.max()).isf(1e-15)) + 1
-        counts = np.arange(top + 1, dtype=np.float64)[None, :]
-        values = self._likelihood_ratio(
-            np.broadcast_to(counts, (len(theta), top + 1)).reshape(-1, 1),
-            np.repeat(theta, top + 1, axis=0),
-        ).reshape(len(theta), top + 1)
-        return _DiscreteLaw(values, stats.poisson(mean).pmf(counts))
+        counts = np.arange(int(stats.poisson(mean.max()).isf(1e-15)) + 2, dtype=np.float64)
+        values = self._likelihood_ratio(counts[None, :, None], theta[:, None, :])  # (n, k)
+        return _DiscreteLaw(values, stats.poisson(mean).pmf(counts[None, :]))
+
+
+def _levels(level: Any) -> FloatArray:
+    levels = np.asarray(level, dtype=np.float64)
+    if levels.ndim > 1 or not ((levels > 0) & (levels < 1)).all():
+        raise ValueError(
+            f"level must be a number or a sequence of numbers in (0, 1), got {level!r}"
+        )
+    return levels
+
+
+class _ContinuousLaw:
+    # a SciPy distribution frozen with parameters of shape (n,)
+    def __init__(self, distribution: Any):
+        self.distribution = distribution
+
+    def cdf(self, t: Any) -> FloatArray:
+        return np.asarray(self.distribution.cdf(t), dtype=np.float64)
+
+    def sf(self, t: Any) -> FloatArray:
+        return np.asarray(self.distribution.sf(t), dtype=np.float64)
+
+    def ppf(self, level: Any) -> FloatArray:
+        levels = _levels(level)
+        quantiles = self.distribution.ppf(levels if levels.ndim == 0 else levels[:, None])
+        return np.asarray(quantiles if levels.ndim == 0 else quantiles.T, dtype=np.float64)
 
 
 class _DiscreteLaw:
-    # the law of a statistic with values (n, k) and probabilities (n, k) at each of n θ
+    # values (n, k) of the statistic and their probabilities (n, k), at each of n θ
     def __init__(self, values: FloatArray, probabilities: FloatArray):
         order = np.argsort(values, axis=1)
-        self.values = np.take_along_axis(values, order, axis=1)
-        self.cumulative = np.cumsum(np.take_along_axis(probabilities, order, axis=1), axis=1)
-        self.probabilities = np.take_along_axis(probabilities, order, axis=1)
+        self.support = np.take_along_axis(values, order, axis=1)
+        self.pmf = np.take_along_axis(probabilities, order, axis=1)
+        self.cumulative = np.cumsum(self.pmf, axis=1)
 
-    def ppf(self, level: float) -> FloatArray:
+    def cdf(self, t: Any) -> FloatArray:
+        return np.asarray((self.pmf * (self.support <= np.asarray(t)[:, None])).sum(axis=1))
+
+    def sf(self, t: Any) -> FloatArray:
+        return np.asarray((self.pmf * (self.support >= np.asarray(t)[:, None])).sum(axis=1))
+
+    def ppf(self, level: Any) -> FloatArray:
+        levels = _levels(level)
+        quantiles = np.column_stack([self._ppf(q) for q in np.atleast_1d(levels)])
+        return quantiles[:, 0] if levels.ndim == 0 else quantiles
+
+    def _ppf(self, level: float) -> FloatArray:
         reached = self.cumulative >= level
-        index = np.argmax(reached, axis=1)
-        values = self.values[np.arange(len(index)), index]
+        values = self.support[np.arange(len(reached)), np.argmax(reached, axis=1)]
         return np.where(reached.any(axis=1), values, np.inf)
-
-    def cdf(self, t: FloatArray) -> FloatArray:
-        return (self.probabilities * (self.values <= t[:, None])).sum(axis=1)
-
-    def sf(self, t: FloatArray) -> FloatArray:
-        return (self.probabilities * (self.values >= t[:, None])).sum(axis=1)
 
 
 class _WeightedChiSquare2:
-    # w_large Z1² + w_small Z2², by the quadrature in Heteroscedastic's docstring
-    nodes, node_weights = np.polynomial.legendre.leggauss(64)
+    # w_large Z1² + w_small Z2², by the quadrature in Heteroscedastic's docstring; the
+    # integrand is even in u, so the nodes are mapped to [0, π/2] and the integral doubled
+    _nodes, _weights = np.polynomial.legendre.leggauss(64)
+    _sin, _cos = np.sin(np.pi / 4 * (_nodes + 1)), np.cos(np.pi / 4 * (_nodes + 1))
+    _weights = _weights * (np.pi / 2) / np.sqrt(2 * np.pi)
 
     def __init__(self, w_large: FloatArray, w_small: FloatArray):
         self.w_large, self.w_small = w_large, w_small
 
-    def cdf(self, t: FloatArray) -> FloatArray:
-        t = np.maximum(t, 0.0)[:, None]
-        u = np.pi / 4 * (self.nodes + 1)  # nodes on [0, π/2]; the integrand is even in u
+    def cdf(self, t: Any) -> FloatArray:
+        t = np.maximum(np.asarray(t, dtype=np.float64), 0.0)[:, None]
         a = np.sqrt(t / self.w_large[:, None])
         b = np.sqrt(t / (2 * self.w_small[:, None]))
-        integrand = stats.norm.pdf(a * np.sin(u)) * special.erf(b * np.cos(u)) * a * np.cos(u)
-        return np.asarray(2 * (np.pi / 4) * (integrand @ self.node_weights), np.float64)
+        integrand = np.exp(-0.5 * (a * self._sin) ** 2) * special.erf(b * self._cos) * a * self._cos
+        return np.asarray(integrand @ self._weights, dtype=np.float64)
 
-    def sf(self, t: FloatArray) -> FloatArray:
+    def sf(self, t: Any) -> FloatArray:
         return 1.0 - self.cdf(t)
 
-    def ppf(self, level: float) -> FloatArray:
-        # Σ wₖZₖ² lies between w_small·χ²₂ and w_large·χ²₂
+    def ppf(self, level: Any) -> FloatArray:
+        levels = _levels(level)
+        quantiles = np.column_stack([self._ppf(q) for q in np.atleast_1d(levels)])
+        return quantiles[:, 0] if levels.ndim == 0 else quantiles
+
+    def _density(self, t: FloatArray) -> FloatArray:
+        w1, w2 = self.w_large, self.w_small
+        bessel = special.i0e(t * (1 / w2 - 1 / w1) / 4)
+        return np.asarray(np.exp(-t / (2 * w1)) * bessel / (2 * np.sqrt(w1 * w2)))
+
+    def _ppf(self, level: float) -> FloatArray:
+        # Σ wₖZₖ² lies between w_small·χ²₂ and w_large·χ²₂: a bracket for Newton's method,
+        # which falls back to bisection whenever a step would leave it
         quantile = stats.chi2(2).ppf(level)
         low, high = self.w_small * quantile, self.w_large * quantile
-        for _ in range(60):
-            middle = (low + high) / 2
-            below = self.cdf(middle) < level
-            low, high = np.where(below, middle, low), np.where(below, high, middle)
-        return np.asarray(high, np.float64)
+        t = (low + high) / 2
+        done = np.zeros(len(t), dtype=bool)
+        for _ in range(100):
+            excess = self.cdf(t) - level
+            low, high = np.where(excess < 0, t, low), np.where(excess < 0, high, t)
+            step = t - excess / self._density(t)
+            done |= np.abs(step - t) <= 1e-12 * t
+            inside = (step > low) & (step < high)
+            t = np.where(done, t, np.where(inside, step, (low + high) / 2))
+            if done.all():
+                break
+        return np.asarray(t, dtype=np.float64)
 
 
 class _NormalPrior:
@@ -508,8 +588,8 @@ class _UniformPrior:
 
     def log_prob(self, theta: Any) -> FloatArray:
         array = as_parameters("theta", theta)
-        inside = ((array >= self.low) & (array <= self.high)).all(axis=1)
-        return np.where(inside, -np.log(self.high - self.low).sum(), -np.inf)
+        logpdf = stats.uniform(self.low, self.high - self.low).logpdf(array)
+        return np.asarray(logpdf.sum(axis=1), np.float64)
 
     def sample(self, m: int, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         size = (positive_int("m", m), len(self.low))
@@ -517,24 +597,33 @@ class _UniformPrior:
 
 
 class _GaussianPosterior:
-    # the posterior N(shrinkage · x, scale² I) of GaussianMean
-    def __init__(self, shrinkage: float, scale: float):
-        self.shrinkage, self.scale = shrinkage, scale
+    # N(shrinkage · x + shift, scale² I) on every axis
+    def __init__(self, shrinkage: float, shift: float, scale: float):
+        self.shrinkage, self.shift, self.scale = shrinkage, shift, scale
+
+    def mean(self, x: Any) -> FloatArray:
+        return self.shrinkage * np.asarray(x, dtype=np.float64) + self.shift
+
+    def cov(self, x: Any) -> FloatArray:
+        return np.full(np.shape(x), self.scale**2)
 
     def log_prob(self, theta: Any, x: Any) -> FloatArray:
         theta_array = as_parameters("theta", theta)
-        x_array = np.asarray(x, dtype=np.float64)
-        logpdf = stats.norm(self.shrinkage * x_array, self.scale).logpdf(theta_array)
+        logpdf = stats.norm(self.mean(x), self.scale).logpdf(theta_array)
         return np.asarray(logpdf.sum(axis=1), np.float64)
 
     def sample(self, n: int, x: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
-        x_array = np.asarray(x, dtype=np.float64)
-        noise = as_rng(rng).standard_normal((len(x_array), positive_int("n", n), x_array.shape[1]))
-        return self.shrinkage * x_array[:, None, :] + self.scale * noise
+        mean = self.mean(x)[:, None, :]
+        noise = as_rng(rng).standard_normal((mean.shape[0], positive_int("n", n), mean.shape[2]))
+        return mean + self.scale * noise
+
+
+def _noise_scale(theta: FloatArray) -> FloatArray:
+    return 0.3 + 0.2 * np.abs(theta)
 
 
 def _squared_norm(array: FloatArray) -> FloatArray:
-    return np.asarray(np.einsum("ij,ij->i", array, array), np.float64)
+    return np.asarray(np.einsum("...j,...j->...", array, array), np.float64)
 
 
 def _squared_distance(x: FloatArray, theta: FloatArray) -> FloatArray:
@@ -549,11 +638,4 @@ def _positive(name: str, value: Any, *, allow_zero: bool = False) -> float:
     if not np.isfinite(number) or number < 0 or (number == 0 and not allow_zero):
         expected = "nonnegative" if allow_zero else "positive"
         raise ValueError(f"{name} must be a finite {expected} number, got {value!r}")
-    return number
-
-
-def _check_level(level: float) -> float:
-    number = float(level)
-    if not 0 < number < 1:
-        raise ValueError(f"level must be in (0, 1), got {level!r}")
     return number

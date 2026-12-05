@@ -84,6 +84,20 @@ files = ["src/fabulous"]
 python_version = "3.13"
 strict = true
 
+[[tool.mypy.overrides]]
+# scikit-learn ships no type information
+module = ["sklearn.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["fabulous"]
+
+[tool.coverage.report]
+# the floor of test-plan §1, met by the fast tests with all extras
+fail_under = 90
+show_missing = true
+skip_covered = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/fabulous"]
 addopts = [

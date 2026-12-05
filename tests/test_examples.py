@@ -49,7 +49,7 @@ def test_heteroscedastic_quadrature_matches_adaptive_integration():
         )[0]
         for w, s in zip(weights, t, strict=True)
     ]
-    np.testing.assert_allclose(model.cdf(t, theta), reference, atol=1e-12)
+    np.testing.assert_allclose(model.law(theta).cdf(t), reference, atol=1e-12)
 
 
 def test_heteroscedastic_law_with_equal_weights_is_a_scaled_chi_square():
@@ -87,11 +87,13 @@ def test_counting_sets_reproduce_the_feldman_cousins_intervals(background, count
 def test_counting_critical_value_is_the_smallest_support_point_reaching_the_level():
     model = Counting()
     theta = np.array([[0.0], [0.3], [2.0], [5.0]])
-    cutoff = model.critical_value(theta, 0.9)
-    assert (model.cdf(cutoff, theta) >= 0.9).all()
+    law = model.law(theta)
+    cutoff = law.ppf(0.9)
+    assert np.isin(cutoff, law.support).all()
+    assert (law.cdf(cutoff) >= 0.9).all()
     below = np.nextafter(cutoff, -np.inf)
-    assert (model.cdf(below, theta) < 0.9).all()
-    np.testing.assert_allclose(model.survival(cutoff, theta) + model.cdf(below, theta), 1.0)
+    assert (law.cdf(below) < 0.9).all()
+    np.testing.assert_allclose(law.sf(cutoff) + law.cdf(below), 1.0)
 
 
 def test_priors_draw_through_grid_sample_and_have_the_right_log_density():
@@ -103,6 +105,53 @@ def test_priors_draw_through_grid_sample_and_have_the_right_log_density():
     inside = fab.Grid.sample(uniform, 100, rng=0).points
     assert ((inside >= 0) & (inside <= 4)).all()
     np.testing.assert_allclose(uniform.log_prob([[2.0], [5.0]]), [-np.log(4.0), -np.inf])
+
+
+@pytest.mark.parametrize(
+    "model", [GaussianMean(2), Heteroscedastic(1), Heteroscedastic(2), Counting()]
+)
+def test_several_levels_give_the_columns_of_single_levels(model):
+    theta = model.prior.sample(5, rng=0)
+    together = model.critical_value(theta, [0.68, 0.95])
+    for column, level in enumerate([0.68, 0.95]):
+        np.testing.assert_array_equal(together[:, column], model.critical_value(theta, level))
+    x = model.simulate(theta, rng=1)
+    grid = fab.Grid(model.prior.sample(30, rng=2))
+    sets = model.confidence_sets(x, grid, [0.68, 0.95])
+    assert sets.shape == (5, 2, 30)
+    np.testing.assert_array_equal(sets[:, 1], model.confidence_sets(x, grid, 0.95))
+    assert (sets[:, 0] <= sets[:, 1]).all()
+
+
+def test_confidence_sets_equal_the_paired_comparison_whatever_the_block_size(monkeypatch):
+    from fabulous import examples
+
+    model = GaussianMean(2)
+    x = model.simulate(np.zeros((7, 2)), rng=0)
+    grid = fab.Grid.regular([[-3, 3], [-3, 3]], n=9)
+    expected = model.confidence_sets(x, grid, 0.9)
+    monkeypatch.setattr(examples, "_BLOCK", 100)  # blocks of one observation
+    np.testing.assert_array_equal(model.confidence_sets(x, grid, 0.9), expected)
+    pairs = model.evaluate(np.repeat(x, len(grid), axis=0), np.tile(grid.points, (7, 1)))
+    cutoffs = model.critical_value(grid.points, 0.9)
+    np.testing.assert_array_equal(expected, pairs.reshape(7, -1) <= cutoffs)
+
+
+def test_the_waldo_statistic_uses_the_posterior_moments():
+    model = GaussianMean(2, prior_scale=1.5)
+    x = model.simulate(np.ones((4, 2)), rng=0)
+    theta = model.prior.sample(4, rng=1)
+    mean, variance = model.posterior.mean(x), model.posterior.cov(x)
+    expected = (((mean - theta) ** 2) / variance).sum(axis=1)
+    np.testing.assert_allclose(model.evaluate(x, theta, statistic="waldo"), expected)
+
+
+def test_the_misspecified_posterior_is_shifted_and_widened():
+    model = GaussianMean(1, prior_scale=1.0)  # posterior variance 0.5
+    wrong = model.misspecified_posterior(shift=1.0, widen=2.0)
+    x = np.array([[2.0]])
+    np.testing.assert_allclose(wrong.mean(x), model.posterior.mean(x) + np.sqrt(0.5))
+    np.testing.assert_allclose(wrong.cov(x), 4 * model.posterior.cov(x))
 
 
 @pytest.mark.parametrize(
@@ -149,8 +198,9 @@ def test_exact_laws_agree_with_simulation():
                 model.simulate(repeated, rng=rng), repeated, statistic=statistic
             )
             for level in _LEVELS:
-                cutoff = model.critical_value(theta[None], level, statistic=statistic)
-                probability = model.cdf(cutoff, theta[None], statistic=statistic)[0]
+                law = model.law(theta[None], statistic=statistic)
+                cutoff = law.ppf(level)
+                probability = law.cdf(cutoff)[0]
                 hits = int((values <= cutoff[0]).sum())
                 pvalue = stats.binomtest(hits, n_simulations, probability).pvalue
                 assert pvalue > significance, (model, statistic, theta, level, hits, probability)
