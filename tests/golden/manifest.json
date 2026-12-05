@@ -30,12 +30,12 @@
     "posterior_prior_ratio_grid": {
       "dtype": "float64",
       "sha256": "cf7c86026ac3f29e19c9fe1966dfc5439894aea4b94ae379ec3be8e67a72b585",
-      "difference": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
+      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement); D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
     },
     "posterior_prior_ratio_pairs": {
       "dtype": "float64",
       "sha256": "1a8df67aca77beb5aeef8bc16dacc03249f91cbfa3360ca0262a43d2cad1915d",
-      "difference": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
+      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement); D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
     },
     "split_conformal_bounds": {
       "dtype": "float64",

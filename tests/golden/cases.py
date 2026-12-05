@@ -21,20 +21,34 @@ from lf2i.utils.other_methods import split_conformal_prediction_sets
 HERE = pathlib.Path(__file__).parent
 OUTPUTS, MANIFEST = HERE / "legacy_outputs.npz", HERE / "manifest.json"
 SEED = 20261205
-TOLERANCE = 1e-12  # relative and absolute, for float outputs: deterministic float64 arithmetic (test-plan §5)
+# relative and absolute, for float outputs: deterministic float64 arithmetic (test-plan §5)
+TOLERANCE = 1e-12
 PRIOR_SCALE, NOISE = 2.0, 0.5
 PRECISION = 1 / PRIOR_SCALE**2 + 1 / NOISE**2
 
 # Outputs whose fabulous counterpart is meant to differ, keyed by output name, and the
 # computations of test-plan §5 that are not compared, with the decision behind each.
+_NEGATED = "S1: fabulous negates the legacy orientation (larger means less agreement)"
+_RATIO = (
+    f"{_NEGATED}; D-20: legacy computes log(exp(a) / exp(b)), "
+    "equal to a - b at these moderate values"
+)
 DIFFERENCES = {
-    "posterior_pairs": "S1: fabulous negates the legacy orientation (larger means less agreement)",
-    "posterior_grid": "S1: fabulous negates the legacy orientation (larger means less agreement)",
-    "posterior_prior_ratio_pairs": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values",
-    "posterior_prior_ratio_grid": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values",
-    "neyman_critical_right": "S1: fabulous accepts only lambda <= c; compare after negating the statistic and the critical values",
-    "waldo_2d_grid": "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)",
-    "neyman_pvalues": "spec §1: legacy accepts p >= alpha, fabulous p > alpha; equal unless a p-value equals alpha",
+    "posterior_pairs": _NEGATED,
+    "posterior_grid": _NEGATED,
+    "posterior_prior_ratio_pairs": _RATIO,
+    "posterior_prior_ratio_grid": _RATIO,
+    "neyman_critical_right": (
+        "S1: fabulous accepts only lambda <= c; "
+        "compare after negating the statistic and the critical values"
+    ),
+    "waldo_2d_grid": (
+        "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)"
+    ),
+    "neyman_pvalues": (
+        "spec §1: legacy accepts p >= alpha, fabulous p > alpha; "
+        "equal unless a p-value equals alpha"
+    ),
 }
 NOT_COMPARED = {
     "ACORE maximum": "S5: maximum over a reference set replaces the optimizer",
@@ -74,8 +88,13 @@ def _trained(statistic):
 
 
 def _waldo(cls, dim):
-    return cls(estimator=LinearRegression(), poi_dim=dim, estimation_method="prediction",
-               cond_variance_estimator=LinearRegression(), verbose=False)
+    return cls(
+        estimator=LinearRegression(),
+        poi_dim=dim,
+        estimation_method="prediction",
+        cond_variance_estimator=LinearRegression(),
+        verbose=False,
+    )
 
 
 def _mask(indices, size):
@@ -119,7 +138,10 @@ def compute():
     prior = torch.distributions.Normal(torch.tensor(0.0, dtype=torch.float64), PRIOR_SCALE)
     for name, statistic in (
         ("posterior", Posterior(poi_dim=1, estimator=_GaussianPosterior(), n_jobs=1)),
-        ("posterior_prior_ratio", PosteriorPriorRatio(poi_dim=1, prior=prior, estimator=_GaussianPosterior(), n_jobs=1)),
+        (
+            "posterior_prior_ratio",
+            PosteriorPriorRatio(poi_dim=1, prior=prior, estimator=_GaussianPosterior(), n_jobs=1),
+        ),
     ):
         statistic = _trained(statistic)
         out[f"{name}_pairs"] = statistic.evaluate(theta, x, mode="critical_values")
@@ -129,23 +151,39 @@ def compute():
     critical = rng.normal(size=len(grid_1d))
     p = rng.uniform(size=(4, len(grid_1d)))
     for side in ("left", "right"):
-        out[f"neyman_critical_{side}"] = _mask(compute_confidence_regions(
-            "critical-values", t, grid_1d, critical, None, None, side, 1, return_indices=True), len(grid_1d))
-    out["neyman_pvalues"] = _mask(compute_confidence_regions(
-        "p-values", None, grid_1d, None, p, 0.1, None, 1, return_indices=True), len(grid_1d))
+        out[f"neyman_critical_{side}"] = _mask(
+            compute_confidence_regions(
+                "critical-values", t, grid_1d, critical, None, None, side, 1, return_indices=True
+            ),
+            len(grid_1d),
+        )
+    out["neyman_pvalues"] = _mask(
+        compute_confidence_regions(
+            "p-values", None, grid_1d, None, p, 0.1, None, 1, return_indices=True
+        ),
+        len(grid_1d),
+    )
 
     calib_theta, calib_x = rng.normal(size=(200, 1)), rng.normal(size=(200, 1))
     mean_model = _Linear(0.8, 0.1)  # conditional mean, linear in x
     log_var_model = _Linear(0.3, -0.5)  # log variance, linear in x, so each row differs
     out["split_conformal_bounds"] = split_conformal_prediction_sets(
-        mean_model, log_var_model, rng.normal(size=(3, 1)), grid_1d.reshape(-1),
-        confidence_level=0.9, param_dim=1, T_prime=(calib_theta, calib_x))
+        mean_model,
+        log_var_model,
+        rng.normal(size=(3, 1)),
+        grid_1d.reshape(-1),
+        confidence_level=0.9,
+        param_dim=1,
+        T_prime=(calib_theta, calib_x),
+    )
     return {name: np.asarray(value) for name, value in out.items()}
 
 
 def record():
     # refuse to stamp outputs of modified legacy code as lf2i 0.4.2
-    if subprocess.run(["git", "diff", "--quiet", "upstream-0.4.2", "--", "src/lf2i"], cwd=HERE).returncode:
+    if subprocess.run(
+        ["git", "diff", "--quiet", "upstream-0.4.2", "--", "src/lf2i"], cwd=HERE
+    ).returncode:
         raise SystemExit("src/lf2i differs from tag upstream-0.4.2; not recording")
     outputs = compute()
     np.savez_compressed(OUTPUTS, **outputs)
@@ -153,9 +191,14 @@ def record():
         "source": "lf2i 0.4.2 (tag upstream-0.4.2) merged into fabulous",
         "seed": SEED,
         "tolerance": TOLERANCE,
-        "outputs": {name: {"dtype": str(v.dtype), "sha256": digest(v), **({"difference": DIFFERENCES[name]}
-                                                                            if name in DIFFERENCES else {})}
-                    for name, v in sorted(outputs.items())},
+        "outputs": {
+            name: {
+                "dtype": str(v.dtype),
+                "sha256": digest(v),
+                **({"difference": DIFFERENCES[name]} if name in DIFFERENCES else {}),
+            }
+            for name, v in sorted(outputs.items())
+        },
         "not_compared": NOT_COMPARED,
     }
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")

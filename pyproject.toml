@@ -1,0 +1,88 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fabulous-sbi"
+dynamic = ["version"]
+description = "Confidence sets with local frequentist coverage from any simulation-based inference model"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Josh Speagle" }]
+keywords = ["simulation-based inference", "confidence sets", "frequentist coverage", "Neyman construction", "calibration"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+torch = ["torch>=2.1"]
+sbi = ["sbi>=0.25"]
+catboost = ["catboost>=1.2.8"]
+# the inherited lf2i package, kept installable until milestone 3.8 removes it
+legacy = [
+    "fabulous-sbi[torch,catboost]",
+    "xgboost>=1.6.2",
+    "joblib",
+    "tqdm",
+    "alphashape",
+    "descartes",
+    "seaborn>=0.12.1",
+    "click",
+]
+
+[project.urls]
+Repository = "https://github.com/joshspeagle/fabulous"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "codespell>=2.3",
+    "pre-commit>=4",
+]
+
+[tool.hatch.version]
+path = "src/fabulous/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fabulous", "src/lf2i"]
+
+[tool.ruff]
+line-length = 100
+# not linted or formatted: the inherited code (removed in milestone 3.8) and Sphinx sources,
+# the frozen scripts of finished experiments, and Markdown, whose code blocks ruff would rewrite
+extend-exclude = [
+    "src/lf2i", "docs/source", "examples", "notes/experiments/2026-12-05-calibrators", "*.md",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
+
+[tool.mypy]
+files = ["src/fabulous"]
+python_version = "3.10"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--import-mode=importlib", "-m", "not slow"]
+markers = ["slow: statistical tests with many replicates or longer than 5 s"]
+
+[tool.codespell]
+skip = "*.ipynb,*.npz,*.json"
+ignore-words-list = "nd,whis"  # "F**r**equentist a**nd**" in prose; matplotlib's `whis`
