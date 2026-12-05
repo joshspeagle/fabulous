@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from fabulous._arrays import as_parameters, as_rng, is_torch, positive_int, torch_seeded
+from fabulous._arrays import as_parameters, as_rng, from_package, positive_int, torch_seeded
 
 
 @pytest.mark.parametrize(
@@ -42,8 +42,8 @@ def test_torch_subclasses_from_other_packages_are_recognized():
     # sbi's BoxUniform is a torch.distributions.Independent defined in sbi.utils
     box = type("BoxUniform", (torch.distributions.Independent,), {"__module__": "sbi.utils"})
     prior = box(torch.distributions.Uniform(torch.zeros(2), torch.ones(2)), 1)
-    assert is_torch(prior)
-    assert not is_torch(np.zeros(2))
+    assert from_package(prior, "torch")
+    assert not from_package(np.zeros(2), "torch")
 
 
 def test_a_generator_is_used_as_given():

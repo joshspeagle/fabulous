@@ -8,14 +8,24 @@ import numpy.typing as npt
 FloatArray = npt.NDArray[np.float64]
 
 
-def is_torch(value: object) -> bool:
-    # detects a PyTorch object, subclasses from other packages (sbi's priors) included,
-    # without importing torch, which is an optional extra
-    return any(cls.__module__.split(".")[0] == "torch" for cls in type(value).__mro__)
+def from_package(value: object, package: str) -> bool:
+    # detects an object of an optional extra (torch, sbi) without importing it; through the
+    # MRO, so that subclasses from other packages (sbi's priors are torch's) are included
+    return any(cls.__module__.split(".")[0] == package for cls in type(value).__mro__)
+
+
+def import_torch() -> Any:
+    try:
+        import torch
+    except ImportError as error:
+        raise ImportError(
+            "this needs PyTorch; install it with pip install 'fabulous-sbi[torch]'"
+        ) from error
+    return torch
 
 
 def as_float64(name: str, value: Any) -> FloatArray:
-    if is_torch(value):
+    if from_package(value, "torch"):
         value = value.detach().cpu().numpy()
     try:
         return np.array(value, dtype=np.float64)
@@ -34,6 +44,23 @@ def as_parameters(name: str, value: Any) -> FloatArray:
     if bad.any():
         raise ValueError(f"{name} must be finite; rows {np.flatnonzero(bad)[:10].tolist()} are not")
     return array
+
+
+def as_observations(name: str, value: Any) -> Any:
+    # a tensor is kept as it is, for a PyTorch model on its own device (spec §4)
+    array = value if from_package(value, "torch") else as_float64(name, value)
+    if array.ndim == 0 or array.shape[0] == 0:
+        raise ValueError(
+            f"{name} must have shape (n, *event_shape) with n >= 1, got {tuple(array.shape)}"
+        )
+    return array
+
+
+def check_paired(theta: FloatArray, x: Any) -> None:
+    if len(theta) != len(x):
+        raise ValueError(
+            f"theta and x must have the same number of rows, got {len(theta)} and {len(x)}"
+        )
 
 
 def positive_int(name: str, value: Any) -> int:
@@ -68,12 +95,7 @@ def torch_seeded(rng: np.random.Generator) -> Iterator[None]:
     # torch.distributions and sbi's samplers take no torch.Generator, so PyTorch's global
     # state is forked and seeded from rng; manual_seed seeds every CUDA device as well, so
     # all of them are forked, and the user's state is restored on exit
-    try:
-        import torch
-    except ImportError as error:
-        raise ImportError(
-            "this needs PyTorch; install it with pip install 'fabulous-sbi[torch]'"
-        ) from error
+    torch = import_torch()
     with torch.random.fork_rng(devices=range(torch.cuda.device_count())):
         torch.manual_seed(int(rng.integers(2**63 - 1)))
         yield
