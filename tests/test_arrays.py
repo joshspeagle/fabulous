@@ -1,31 +1,22 @@
 import numpy as np
 import pytest
 
-from fabulous._arrays import as_observations, as_parameters, as_rng, positive_int, torch_seeded
+from fabulous._arrays import as_parameters, as_rng, is_torch, positive_int, torch_seeded
 
 
 @pytest.mark.parametrize(
-    ("value", "dim", "shape"),
-    [
-        (2.0, None, (1, 1)),
-        ([1.0, 2.0, 3.0], None, (3, 1)),
-        ([1, 2], 1, (2, 1)),
-        ([[1, 2]], 2, (1, 2)),
-    ],
+    ("value", "shape"), [(2.0, (1, 1)), ([1.0, 2.0, 3.0], (3, 1)), ([[1, 2]], (1, 2))]
 )
-def test_parameters_are_promoted_to_two_dimensional_float64(value, dim, shape):
-    array = as_parameters("theta", value, dim=dim)
+def test_parameters_are_promoted_to_two_dimensional_float64(value, shape):
+    array = as_parameters("theta", value)
     assert array.shape == shape
     assert array.dtype == np.float64
 
 
-@pytest.mark.parametrize(
-    ("value", "dim"),
-    [([1.0, 2.0], 2), (np.zeros((2, 3)), 2), (np.zeros((2, 2, 2)), None), (np.zeros((0, 2)), None)],
-)
-def test_parameters_of_the_wrong_shape_raise_naming_the_argument(value, dim):
+@pytest.mark.parametrize("value", [np.zeros((2, 2, 2)), np.zeros((0, 2)), np.zeros((2, 0))])
+def test_parameters_of_the_wrong_shape_raise_naming_the_argument(value):
     with pytest.raises(ValueError, match="theta must have shape"):
-        as_parameters("theta", value, dim=dim)
+        as_parameters("theta", value)
 
 
 def test_nonfinite_parameters_raise_with_the_offending_rows():
@@ -46,15 +37,13 @@ def test_tensor_parameters_give_the_same_float64_array_as_numpy():
     np.testing.assert_array_equal(from_tensor, as_parameters("theta", value))
 
 
-def test_tensor_observations_are_passed_through_unconverted():
+def test_torch_subclasses_from_other_packages_are_recognized():
     torch = pytest.importorskip("torch")
-    x = torch.zeros(3, 2)
-    assert as_observations("x", x) is x
-
-
-def test_observations_without_a_leading_axis_raise():
-    with pytest.raises(ValueError, match="keep the leading axis"):
-        as_observations("x", 1.0)
+    # sbi's BoxUniform is a torch.distributions.Independent defined in sbi.utils
+    box = type("BoxUniform", (torch.distributions.Independent,), {"__module__": "sbi.utils"})
+    prior = box(torch.distributions.Uniform(torch.zeros(2), torch.ones(2)), 1)
+    assert is_torch(prior)
+    assert not is_torch(np.zeros(2))
 
 
 def test_a_generator_is_used_as_given():
@@ -62,9 +51,9 @@ def test_a_generator_is_used_as_given():
     assert as_rng(generator) is generator
 
 
-@pytest.mark.parametrize("rng", [True, "0", 1.5])
-def test_other_rng_values_raise_type_error(rng):
-    with pytest.raises(TypeError, match="rng must be"):
+@pytest.mark.parametrize(("rng", "error"), [(True, TypeError), ("0", TypeError), (-1, ValueError)])
+def test_other_rng_values_raise_naming_the_argument(rng, error):
+    with pytest.raises(error, match="rng must be"):
         as_rng(rng)
 
 

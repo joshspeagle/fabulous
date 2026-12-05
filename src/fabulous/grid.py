@@ -7,6 +7,7 @@ import numpy as np
 
 from fabulous._arrays import (
     FloatArray,
+    as_float64,
     as_parameters,
     as_rng,
     is_torch,
@@ -115,7 +116,7 @@ class Grid:
         >>> len(grid), grid.shape, grid.spacing
         (15, (3, 5), array([0.5, 0.5]))
         """
-        box = np.array(bounds, dtype=np.float64)
+        box = as_float64("bounds", bounds)
         if box.shape == (2,):
             box = box.reshape(1, 2)
         if box.ndim != 2 or box.shape[1] != 2 or box.shape[0] == 0:
@@ -176,7 +177,7 @@ class Grid:
         """
         m = positive_int("m", m)
         generator = as_rng(rng)
-        if is_torch(dist_or_callable):
+        if is_torch(dist_or_callable) and hasattr(dist_or_callable, "sample"):
             with torch_seeded(generator):
                 drawn = dist_or_callable.sample((m,))
         elif hasattr(dist_or_callable, "rvs"):
@@ -190,6 +191,8 @@ class Grid:
                 "dist_or_callable must have sample(m, *, rng), be a SciPy frozen distribution, "
                 f"a PyTorch distribution or a callable f(m, rng), got {type(dist_or_callable)}"
             )
+        if m == 1 and np.ndim(drawn) == 1:  # a single multivariate draw, its m axis squeezed
+            drawn = drawn[None]
         grid = cls(drawn, names=names)
         if len(grid) != m:
             raise ValueError(f"dist_or_callable returned {len(grid)} points, expected {m}")
@@ -197,26 +200,32 @@ class Grid:
 
     @property
     def points(self) -> FloatArray:
+        """The parameter values, shape (m, p), float64, read-only."""
         return self._points
 
     @property
     def names(self) -> tuple[str, ...] | None:
+        """The parameter names, one per axis, or None."""
         return self._names
 
     @property
     def weights(self) -> FloatArray | None:
+        """The weights of the points, shape (m,), summing to one, or None."""
         return self._weights
 
     @property
     def bounds(self) -> FloatArray:
+        """The lower and upper bound of each parameter, shape (p, 2)."""
         return self._bounds
 
     @property
     def shape(self) -> tuple[int, ...] | None:
+        """The number of points along each axis of a regular grid, or None."""
         return self._shape
 
     @property
     def spacing(self) -> FloatArray | None:
+        """The distance between neighboring points along each axis, shape (p,), or None."""
         return self._spacing
 
     @property
@@ -240,7 +249,9 @@ def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
     if isinstance(names, str):
         names = [names]
     names = tuple(names)
-    if len(names) != p or not all(isinstance(name, str) for name in names):
+    if not all(isinstance(name, str) for name in names):
+        raise TypeError(f"names must be strings, got {names!r}")
+    if len(names) != p:
         raise ValueError(f"names must be {p} strings, got {names!r}")
     if len(set(names)) != p:
         raise ValueError(f"names must be distinct, got {names!r}")
@@ -248,10 +259,10 @@ def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
 
 
 def _check_weights(weights: Any, m: int) -> FloatArray:
-    array = np.array(weights, dtype=np.float64)
+    array = as_float64("weights", weights)
     if array.shape != (m,):
         raise ValueError(f"weights must have shape ({m},), got shape {array.shape}")
-    total = array.sum()
-    if not np.isfinite(array).all() or (array < 0).any() or total <= 0:
+    if not np.isfinite(array).all() or (array < 0).any() or array.max() <= 0:
         raise ValueError("weights must be finite and nonnegative with a positive sum")
-    return array / total
+    array = array / array.max()  # scaling first keeps the sum of finite weights finite
+    return array / array.sum()

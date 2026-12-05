@@ -30,10 +30,11 @@ def test_regular_grid_accepts_a_pair_of_bounds_and_one_count_for_one_parameter()
         ([[1, 0]], 3, "lower < upper"),
         ([[0, np.inf]], 3, "finite"),
         ([0, 1, 2], 3, "shape"),
+        ([["a", "b"]], 3, "bounds must be an array of numbers"),
     ],
 )
 def test_invalid_regular_grids_raise_naming_the_argument(bounds, n, match):
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises((ValueError, TypeError), match=match):
         fab.Grid.regular(bounds, n)
 
 
@@ -46,8 +47,9 @@ def test_points_are_read_only_and_independent_of_the_input():
         grid.points[0, 0] = 1.0
 
 
-def test_weights_are_normalized_to_sum_to_one():
-    grid = fab.Grid([[0.0], [1.0]], weights=[1.0, 3.0])
+@pytest.mark.parametrize("scale", [1.0, 1e308])
+def test_weights_are_normalized_to_sum_to_one_even_when_their_sum_overflows(scale):
+    grid = fab.Grid([[0.0], [1.0]], weights=[scale / 3, scale])
     np.testing.assert_allclose(grid.weights, [0.25, 0.75])
 
 
@@ -57,9 +59,11 @@ def test_invalid_weights_raise(weights):
         fab.Grid([[0.0], [1.0]], weights=weights)
 
 
-@pytest.mark.parametrize("names", [["a"], ["a", "a"], ["a", 1]])
-def test_names_must_be_one_distinct_string_per_parameter(names):
-    with pytest.raises(ValueError, match="names"):
+@pytest.mark.parametrize(
+    ("names", "error"), [(["a"], ValueError), (["a", "a"], ValueError), (["a", 1], TypeError)]
+)
+def test_names_must_be_one_distinct_string_per_parameter(names, error):
+    with pytest.raises(error, match="names"):
         fab.Grid(np.zeros((1, 2)), names=names)
 
 
@@ -91,3 +95,8 @@ def test_sampling_a_torch_distribution_is_reproducible():
 def test_a_sampler_returning_the_wrong_count_raises():
     with pytest.raises(ValueError, match="returned 3 points, expected 5"):
         fab.Grid.sample(lambda m, rng: np.zeros((3, 1)), 5)
+
+
+def test_a_single_multivariate_draw_is_one_point():
+    grid = fab.Grid.sample(stats.multivariate_normal([0.0, 0.0]), 1, rng=0)
+    assert grid.points.shape == (1, 2)
