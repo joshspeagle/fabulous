@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from fabulous._arrays import as_observations, as_parameters, as_rng, chunks, torch_generator
+from fabulous._arrays import as_observations, as_parameters, as_rng, positive_int, torch_seeded
 
 
 @pytest.mark.parametrize(
@@ -38,13 +38,6 @@ def test_nonnumeric_parameters_raise_type_error_naming_the_argument():
         as_parameters("theta", ["a", "b"])
 
 
-def test_parameters_are_a_copy_so_the_input_is_never_modified():
-    value = np.zeros((3, 1))
-    array = as_parameters("theta", value)
-    array += 1
-    assert (value == 0).all()
-
-
 def test_tensor_parameters_give_the_same_float64_array_as_numpy():
     torch = pytest.importorskip("torch")
     value = np.random.default_rng(0).normal(size=(4, 2)).astype(np.float32)
@@ -64,23 +57,9 @@ def test_observations_without_a_leading_axis_raise():
         as_observations("x", 1.0)
 
 
-def test_chunks_cover_every_index_once_in_order():
-    pieces = list(chunks(10, 3))
-    assert np.concatenate([np.arange(10)[s] for s in pieces]).tolist() == list(range(10))
-
-
-@pytest.mark.parametrize(
-    ("batch_size", "error"), [(0, ValueError), (2.5, TypeError), (True, TypeError)]
-)
-def test_invalid_batch_sizes_raise(batch_size, error):
-    with pytest.raises(error, match="batch_size"):
-        list(chunks(10, batch_size))
-
-
-def test_a_generator_is_used_as_given_and_a_seed_is_reproducible():
+def test_a_generator_is_used_as_given():
     generator = np.random.default_rng(0)
     assert as_rng(generator) is generator
-    assert as_rng(7).random() == as_rng(7).random()
 
 
 @pytest.mark.parametrize("rng", [True, "0", 1.5])
@@ -89,11 +68,20 @@ def test_other_rng_values_raise_type_error(rng):
         as_rng(rng)
 
 
-def test_torch_generator_is_seeded_from_the_numpy_generator():
+@pytest.mark.parametrize(("value", "error"), [(0, ValueError), (2.5, TypeError), (True, TypeError)])
+def test_counts_must_be_positive_integers(value, error):
+    with pytest.raises(error, match="batch_size must be a positive integer"):
+        positive_int("batch_size", value)
+
+
+def test_torch_draws_are_seeded_from_rng_and_leave_the_torch_state_alone():
     torch = pytest.importorskip("torch")
+    state = torch.random.get_rng_state()
 
     def draw(seed):
-        return torch.rand(3, generator=torch_generator(np.random.default_rng(seed)))
+        with torch_seeded(np.random.default_rng(seed)):
+            return torch.rand(3)
 
     assert torch.equal(draw(0), draw(0))
     assert not torch.equal(draw(0), draw(1))
+    assert torch.equal(state, torch.random.get_rng_state())

@@ -5,7 +5,15 @@ from typing import Any
 
 import numpy as np
 
-from fabulous._arrays import FloatArray, as_parameters, as_rng
+from fabulous._arrays import (
+    FloatArray,
+    as_parameters,
+    as_rng,
+    is_torch,
+    positive_int,
+    read_only,
+    torch_seeded,
+)
 
 __all__ = ["Grid"]
 
@@ -55,15 +63,26 @@ class Grid:
     __slots__ = ("_bounds", "_names", "_points", "_shape", "_spacing", "_weights")
 
     def __init__(self, points: Any, *, names: Sequence[str] | None = None, weights: Any = None):
-        self._points = _read_only(as_parameters("points", points))
-        m, p = self._points.shape
+        array = as_parameters("points", points)
+        bounds = np.column_stack([array.min(axis=0), array.max(axis=0)])
+        self._set(array, names, weights, bounds)
+
+    def _set(
+        self,
+        points: FloatArray,
+        names: Sequence[str] | None,
+        weights: Any,
+        bounds: FloatArray,
+        shape: tuple[int, ...] | None = None,
+        spacing: FloatArray | None = None,
+    ) -> None:
+        m, p = points.shape
+        self._points = read_only(points)
         self._names = _check_names(names, p)
-        self._weights = None if weights is None else _read_only(_check_weights(weights, m))
-        self._bounds = _read_only(
-            np.column_stack([self._points.min(axis=0), self._points.max(axis=0)])
-        )
-        self._shape: tuple[int, ...] | None = None
-        self._spacing: FloatArray | None = None
+        self._weights = None if weights is None else read_only(_check_weights(weights, m))
+        self._bounds = read_only(bounds)
+        self._shape = shape
+        self._spacing = None if spacing is None else read_only(spacing)
 
     @classmethod
     def regular(
@@ -104,17 +123,17 @@ class Grid:
         if not np.isfinite(box).all() or not (box[:, 0] < box[:, 1]).all():
             raise ValueError(f"bounds must be finite with lower < upper on each axis, got {box}")
         p = box.shape[0]
-        counts = np.broadcast_to(np.asarray(n), (p,)) if np.ndim(n) == 0 else np.asarray(n)
+        counts = np.asarray(n)
+        counts = np.full(p, counts) if counts.ndim == 0 else counts
         if counts.shape != (p,) or not np.issubdtype(counts.dtype, np.integer):
             raise ValueError(f"n must be an integer or {p} integers, got {n!r}")
         if (counts < 2).any():
             raise ValueError(f"n must be at least 2 on every axis, got {n!r}")
         axes = [np.linspace(lo, hi, k) for (lo, hi), k in zip(box, counts, strict=True)]
-        mesh = np.meshgrid(*axes, indexing="ij")
-        grid = cls(np.stack([axis.ravel() for axis in mesh], axis=1), names=names)
-        grid._bounds = _read_only(box)
-        grid._shape = tuple(int(k) for k in counts)
-        grid._spacing = _read_only((box[:, 1] - box[:, 0]) / (counts - 1))
+        points = np.stack(np.meshgrid(*axes, indexing="ij", copy=False), axis=-1).reshape(-1, p)
+        grid = cls.__new__(cls)
+        spacing = (box[:, 1] - box[:, 0]) / (counts - 1)
+        grid._set(points, names, None, box, tuple(int(k) for k in counts), spacing)
         return grid
 
     @classmethod
@@ -155,11 +174,11 @@ class Grid:
         >>> grid.points.shape
         (100, 1)
         """
-        if isinstance(m, bool) or not isinstance(m, int | np.integer) or m < 1:
-            raise ValueError(f"m must be a positive integer, got {m!r}")
+        m = positive_int("m", m)
         generator = as_rng(rng)
-        if type(dist_or_callable).__module__.startswith("torch"):
-            drawn = _torch_sample(dist_or_callable, int(m), generator)
+        if is_torch(dist_or_callable):
+            with torch_seeded(generator):
+                drawn = dist_or_callable.sample((m,))
         elif hasattr(dist_or_callable, "rvs"):
             drawn = dist_or_callable.rvs(size=m, random_state=generator)
         elif hasattr(dist_or_callable, "sample"):
@@ -171,10 +190,10 @@ class Grid:
                 "dist_or_callable must have sample(m, *, rng), be a SciPy frozen distribution, "
                 f"a PyTorch distribution or a callable f(m, rng), got {type(dist_or_callable)}"
             )
-        points = as_parameters("the drawn points", drawn)
-        if len(points) != m:
-            raise ValueError(f"dist_or_callable returned {len(points)} points, expected {m}")
-        return cls(points, names=names)
+        grid = cls(drawn, names=names)
+        if len(grid) != m:
+            raise ValueError(f"dist_or_callable returned {len(grid)} points, expected {m}")
+        return grid
 
     @property
     def points(self) -> FloatArray:
@@ -215,11 +234,6 @@ class Grid:
         return f"Grid({kind}, dim={self.dim}{names}{weighted})"
 
 
-def _read_only(array: FloatArray) -> FloatArray:
-    array.setflags(write=False)
-    return array
-
-
 def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
     if names is None:
         return None
@@ -237,16 +251,7 @@ def _check_weights(weights: Any, m: int) -> FloatArray:
     array = np.array(weights, dtype=np.float64)
     if array.shape != (m,):
         raise ValueError(f"weights must have shape ({m},), got shape {array.shape}")
-    if not np.isfinite(array).all() or (array < 0).any() or array.sum() <= 0:
+    total = array.sum()
+    if not np.isfinite(array).all() or (array < 0).any() or total <= 0:
         raise ValueError("weights must be finite and nonnegative with a positive sum")
-    return array / array.sum()
-
-
-def _torch_sample(distribution: Any, m: int, generator: np.random.Generator) -> Any:
-    # torch.distributions take no generator, so the global PyTorch state is forked and
-    # seeded from the caller's generator, which leaves the user's PyTorch state unchanged
-    import torch
-
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(int(generator.integers(2**63 - 1)))
-        return distribution.sample((m,))
+    return array / total

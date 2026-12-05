@@ -78,8 +78,9 @@ allowed-confusables = ["α", "ν", "ρ", "σ", "−"]
 
 [tool.mypy]
 files = ["src/fabulous"]
-# no python_version: NumPy's stubs need 3.12 syntax; ruff's target (from requires-python)
-# and the 3.10 test jobs catch code that needs a newer Python
+# 3.13, as CI's lint job: NumPy's stubs need 3.12 syntax; ruff's target (from
+# requires-python) and the 3.10 test jobs catch code that needs a newer Python
+python_version = "3.13"
 strict = true
 
 [tool.pytest.ini_options]

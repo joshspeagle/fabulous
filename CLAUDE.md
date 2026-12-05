@@ -160,7 +160,7 @@ needs no issue.
 - float64 throughout. Work with log densities; a ratio of densities is a difference of
   logs, never a quotient of exponentials.
 - Randomness comes only from `numpy.random.Generator` objects derived from the caller's
-  `rng` (and a `torch.Generator` seeded from it where PyTorch draws).
+  `rng` (PyTorch draws inside `_arrays.torch_seeded(rng)`).
 - Hot paths are vectorized and batched: no Python loop over observations or grid points.
 - Data that trains a model, data that calibrates it and data that diagnoses it are
   disjoint; a function that could reuse them refuses or warns.
