@@ -29,7 +29,7 @@ jobs:
           activate-environment: true
           enable-cache: true
       # mypy checks the code of these extras
-      - run: uv pip install -e ".[torch]" --group dev
+      - run: uv pip install -e ".[torch,sbi]" --group dev
       - run: ruff check
       - run: ruff format --check
       - run: codespell
@@ -53,7 +53,8 @@ jobs:
           python-version: ${{ matrix.python }}
           activate-environment: true
           enable-cache: true
-      - run: uv pip install -e ".[legacy]" --group test
+      # the coverage floor applies with every extra the tests exercise
+      - run: uv pip install -e ".[legacy,sbi]" --group test
       - run: pytest -q --cov
 
   no-extras:

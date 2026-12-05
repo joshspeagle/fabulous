@@ -1,0 +1,142 @@
+"""The protocols that trained models satisfy, and the functions that adapt models to them."""
+
+from typing import Any, Protocol, runtime_checkable
+
+from fabulous import adapters
+from fabulous._arrays import from_package
+
+__all__ = ["PosteriorModel", "RatioModel", "as_posterior", "as_ratio"]
+
+
+@runtime_checkable
+class PosteriorModel(Protocol):
+    """A conditional density π̂(θ ∣ x), evaluated on pairs.
+
+    ``log_prob(theta, x)`` takes parameters of shape (n, p) and observations of shape
+    (n, *event_shape) and returns log π̂(θᵢ ∣ xᵢ) for each pair, shape (n,). A model used
+    by `Waldo` also has ``sample(n, x, *, rng)``, which takes observations of shape
+    (m, *event_shape) and returns n draws from the posterior of each, shape (m, n, p).
+    Both are vectorized over pairs: fabulous evaluates a grid by calling them on batches.
+
+    Examples
+    --------
+    The exact posterior of an example satisfies the protocol:
+
+    >>> import fabulous as fab
+    >>> model = fab.examples.GaussianMean().posterior
+    >>> isinstance(model, fab.PosteriorModel)
+    True
+    >>> model.log_prob([[0.0], [1.0]], [[0.0], [0.0]]).shape
+    (2,)
+    """
+
+    def log_prob(self, theta: Any, x: Any) -> Any: ...
+
+
+@runtime_checkable
+class RatioModel(Protocol):
+    """A likelihood-to-evidence ratio r̂(x; θ), evaluated on pairs.
+
+    ``log_ratio(theta, x)`` takes parameters of shape (n, p) and observations of shape
+    (n, *event_shape) and returns log r̂(xᵢ; θᵢ) = log p(xᵢ ∣ θᵢ) − log p(xᵢ) for each
+    pair, shape (n,), up to a term that depends on x alone. It is vectorized over pairs.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> class Gaussian:
+    ...     def log_ratio(self, theta, x):
+    ...         return -0.5 * np.sum((np.asarray(x) - theta) ** 2, axis=1)
+    >>> isinstance(Gaussian(), fab.RatioModel)
+    True
+    """
+
+    def log_ratio(self, theta: Any, x: Any) -> Any: ...
+
+
+def as_posterior(model: Any) -> PosteriorModel:
+    """The `PosteriorModel` of a trained posterior.
+
+    Parameters
+    ----------
+    model : object
+        One of, in the order tried:
+
+        - an `sbi` posterior, wrapped in `fab.adapters.SbiPosterior`;
+        - an object with ``log_prob(theta, x)``, returned unchanged;
+        - a callable ``x -> torch.distributions.Distribution``, such as a conditional
+          `zuko` flow, wrapped in `fab.adapters.DistributionPosterior`.
+
+    Returns
+    -------
+    PosteriorModel
+
+    Raises
+    ------
+    TypeError
+        If the model is none of these.
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> posterior = fab.examples.GaussianMean().posterior
+    >>> fab.as_posterior(posterior) is posterior
+    True
+    """
+    if from_package(model, "sbi") and hasattr(model, "sample_batched"):
+        return adapters.SbiPosterior(model)
+    if isinstance(model, PosteriorModel):
+        return model
+    if callable(model):
+        return adapters.DistributionPosterior(model)
+    raise TypeError(
+        "model must be an sbi posterior, an object with log_prob(theta, x) or a callable "
+        f"x -> torch.distributions.Distribution, got {type(model).__name__}"
+    )
+
+
+def as_ratio(model: Any) -> RatioModel:
+    """The `RatioModel` of a trained ratio estimator or classifier.
+
+    Parameters
+    ----------
+    model : object
+        One of, in the order tried:
+
+        - an `sbi` ratio estimator, the network that ``NRE.train()`` returns, wrapped in
+          `fab.adapters.SbiRatio`;
+        - an object with ``log_ratio(theta, x)``, returned unchanged;
+        - a fitted scikit-learn classifier with ``predict_proba``, wrapped in
+          `fab.adapters.ClassifierRatio`.
+
+    Returns
+    -------
+    RatioModel
+
+    Raises
+    ------
+    TypeError
+        If the model is none of these.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> from sklearn.linear_model import LogisticRegression
+    >>> rng = np.random.default_rng(0)
+    >>> features, labels = rng.normal(size=(100, 2)), rng.integers(0, 2, 100)
+    >>> ratio = fab.as_ratio(LogisticRegression().fit(features, labels))
+    >>> ratio.log_ratio(features[:3, :1], features[:3, 1:]).shape
+    (3,)
+    """
+    if from_package(model, "sbi") and hasattr(model, "unnormalized_log_ratio"):
+        return adapters.SbiRatio(model)
+    if isinstance(model, RatioModel):
+        return model
+    if hasattr(model, "predict_proba"):
+        return adapters.ClassifierRatio(model)
+    raise TypeError(
+        "model must be an sbi ratio estimator, an object with log_ratio(theta, x) or a "
+        f"fitted scikit-learn classifier with predict_proba, got {type(model).__name__}"
+    )

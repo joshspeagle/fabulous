@@ -19,6 +19,9 @@ semantic versioning.
   `GridWarning` and `DataReuseWarning` (#15).
 - `fab.examples`: `GaussianMean`, `Heteroscedastic` and `Counting`, models with exact
   critical values, p-values and Neyman sets for testing and tutorials (#16).
+- `fab.PosteriorModel` and `fab.RatioModel`, the protocols of trained models;
+  `fab.as_posterior` and `fab.as_ratio`; and `fab.adapters` for `sbi` posteriors and ratio
+  estimators, PyTorch conditional distributions and scikit-learn classifiers (#17).
 
 ### Changed
 
