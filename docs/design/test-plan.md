@@ -99,9 +99,22 @@ derived, not tuned.
   computed exactly from the true law: C(θ) = 1 − G(ĉ_α(θ) ∣ θ) for `"quantile"`, and the
   analogous integral for `"pvalue"`. No Monte Carlo error enters the evaluation. The test
   asserts that the worst deficit over the grid, nominal minus min C(θ), is at most the
-  allowance δ(method, n) measured by the benchmarks of issue #4 at the same budget,
-  averaged over five fixed seeds. δ is recorded in this plan when #4 reports, with the
-  benchmark's commit. Levels 0.68, 0.90 and 0.95.
+  allowance δ(method, n) measured by the benchmarks of issue #4 at the same budget:
+  the mean plus three standard deviations, over five seeds, of the benchmark's worst
+  deficit for the default learner on the matching model (M1 for `GaussianMean`, M2 for
+  `Heteroscedastic`, M4 with the round-up of S15 for `Counting`). At n = 10,000 and level
+  0.90 (benchmark commit 1f6f54b, `notes/experiments/2026-12-05-calibrators/`):
+
+  | Model | `"quantile"` | `"pvalue"` |
+  |---|---|---|
+  | `GaussianMean(1)` (M1) | 0.099 | 0.137 |
+  | `Heteroscedastic(1)` (M2) | 0.103 | 0.214 |
+  | `Counting` (M4, with round-up) | 0.138 | not measured |
+
+  The test reruns at the benchmark's n, level and seeds, so δ is a regression guard on
+  the calibrator, not a claim about other budgets. Levels 0.68 and 0.95 take δ from the
+  same tables (`e1/tables.out`, `e2/e2_tables.out`). A change that lowers the measured
+  deficits lowers δ in the same commit.
 * **End to end.** `fab.coverage_exact` on `GaussianMean(1)` and `GaussianMean(2)` with
   the exact posterior, each built-in statistic and the default calibrator: at every θ of
   a 20-point grid (25 points in 2-D), the upper Clopper–Pearson bound of the coverage,

@@ -185,7 +185,8 @@ calibrators and benchmark them.
 * Every public object has a NumPy-style docstring with an example.
 * The documentation has Start, Concepts (with schematics), Tutorials, Gallery, How-to
   guides, Theory, a searchable API reference and the changelog.
-* The statistical tests confirm nominal coverage at every θ on at least three models
-  with exact answers.
+* The statistical tests confirm coverage at every θ on at least three models with exact
+  answers, within the measured allowance of each calibrator (`test-plan.md`), and the
+  documentation states that allowance.
 * Results that `lf2i` 0.4.x also computes agree with it, or each difference is a
   recorded decision.

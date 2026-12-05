@@ -50,7 +50,11 @@ fabulous makes, and its documentation states, exactly these claims:
    observation, the coverage at θ is F_θ(ĉ_α(θ)) = P(Λ_θ ≤ ĉ_α(θ)) for `"quantile"` and
    P(Ĝ(Λ_θ ∣ θ) > α) for `"pvalue"`. The local coverage error is the difference from
    1 − α, on the probability scale. fabulous reports it where it can estimate it (§10)
-   and never claims exact validity for a regression calibrator. Calibration pairs
+   and never claims exact validity for a regression calibrator. Its size is measured,
+   not assumed: with 10,000 calibration pairs and the `"quantile"` default of §7.6, mean
+   coverage over θ is within 0.01 of nominal, but the worst θ of a grid falls 0.04 to
+   0.11 short at level 0.90 on the benchmark models of issue #4, shrinking with n (0.01
+   to 0.07 at 50,000); the `"pvalue"` default's shortfalls are about twice as large. The documentation states these numbers and points to the diagnostics. Calibration pairs
    reused from training make ĉ_α too small (anti-conservative); this condition is
    stated in the documentation because it cannot be detected (§11.3).
 3. **Conformal calibrators** (§7.4, §7.5) carry finite-sample guarantees when the
@@ -240,7 +244,7 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
   `"quantile"` (critical values at the levels given in `levels`), `"conformal"`
   (split conformal), `"partition"` (partition conformal), or `"auto"`, which means
-  `"pvalue"` (S6; set by the benchmarks of issue #4, §7.6).
+  `"quantile"` when `levels` is given and `"pvalue"` otherwise (S6, §7.6).
 * `estimator` overrides the default learner of `"pvalue"` or `"quantile"`: for
   `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which should
   be monotone non-increasing in τ so that sets are nested across levels and each is a
@@ -275,17 +279,27 @@ level at each θ by sorting (a rearrangement, Chernozhukov, Fernández-Val & Gal
 2010), and a `CalibrationWarning` reports the fraction of θ where crossing was repaired
 (fixes D-25).
 
+When the statistic declares a discrete law (`Statistic.discrete`, true for statistics
+of count data built by the examples and settable by the user), each ĉ_α(θ) is rounded up
+to the smallest value of λ(xᵢ; θ) over the distinct calibration observations xᵢ that is
+at least ĉ_α(θ) (S15). A cutoff fitted just below an atom of the statistic's law loses
+the whole atom; rounding up restores it, at the price of conservatism of at most one
+atom. Measured on the Poisson benchmark, it cuts the worst deficit at level 0.90 from
+0.164 to 0.039 at n = 10,000 for sets 3% larger (issue #4, e2). It costs one evaluation
+of the statistic per distinct calibration observation and grid point.
+
 ### 7.3 Amortized p-values (`"pvalue"`)
 
 Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
 1. Augment: for each calibration pair i, draw `n_cutoffs` cutoffs τ (default 5, S7)
-   from the empirical distribution of the *other* calibration statistics (excluding tᵢ),
-   conditionally on θ when p ≤ 3 (by resampling within quantile bins of θ holding at
-   least 50 pairs each) and marginally otherwise; label each (τ, θᵢ) with 1{tᵢ ≥ τ}.
-   Because τ is then independent of tᵢ given θᵢ, the label's conditional mean is exactly
-   G(τ ∣ θ) for any cutoff distribution; including tᵢ itself would bias the target up by
-   about 1/K for bins of K pairs and forbid rejection at α ≤ 1/K. Infinite tᵢ are never
+   from the statistics of the 50 calibration pairs whose θ are nearest θᵢ (standardized
+   per coordinate), excluding pair i itself (S13), so cutoffs follow the law of Λ near
+   θᵢ in any dimension; label each (τ, θᵢ) with 1{tᵢ ≥ τ}. Because τ is then independent
+   of tᵢ given θᵢ, the label's conditional mean is exactly G(τ ∣ θ) for any cutoff
+   distribution; including tᵢ itself would bias the target up by about 1/K for
+   neighborhoods of K pairs and forbid rejection at α ≤ 1/K. (The inherited binned
+   resampling is in effect marginal, D-27.) Infinite tᵢ are never
    drawn as cutoffs (§4).
 2. Fit a probabilistic classifier of the label on (τ, θ) that is monotone
    non-increasing in τ.
@@ -314,10 +328,25 @@ is the smallest level requested, or 0.05 when only p-values are requested.
 
 ### 7.6 Defaults
 
-The default learners for `"pvalue"` and `"quantile"` are chosen from the measured
-evidence of issue #4 and recorded in S6 with the numbers that carry them. They must
-come from scikit-learn (DECISIONS #7). Each default is fixed: no hyperparameter search
-at fit time unless `estimator` asks for one.
+The default learners, chosen by the benchmarks of issue #4
+(`notes/experiments/2026-12-05-calibrators`), come from scikit-learn (DECISIONS #7) and are
+fixed: no hyperparameter search at fit time unless `estimator` asks for one.
+
+* `"quantile"`: one `HistGradientBoostingRegressor(loss="quantile")` per level with
+  learning rate 0.05, at most 500 iterations with early stopping (20 rounds, 10%
+  validation), at most 15 leaves and at least 50 samples per leaf. At n = 10,000 and
+  level 0.90 its worst deficit was 0.036, 0.067, 0.114 and 0.164 on the four benchmark
+  models, against 0.092, 0.110, 0.746 and 0.192 for the inherited CatBoost default, and
+  it fits in 1.3 s at n = 50,000 against 11 s.
+* `"pvalue"`: `HistGradientBoostingClassifier` with a monotonic constraint in τ and
+  otherwise scikit-learn's defaults, on the augmentation of §7.3. Its worst deficits are
+  about twice those of `"quantile"` (0.071, 0.133, 0.298, 0.131), which is why `"auto"`
+  prefers `"quantile"` whenever the levels are known (S6).
+
+Neither the inherited neural CDF estimator (anti-conservative, D-28) nor CatBoost is
+offered. A local conformal correction of the quantile regressor on a held-out half was
+tested and did not lower the worst deficit at matched budget (e2), so it is not
+offered either.
 
 ### 7.7 Budget warnings
 
@@ -478,6 +507,9 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 
 * Grid-free inversion for p > 3 (sampling or level-set surrogates).
 * The hybrid (profile) nuisance construction (S10).
+* Lowering the worst-case local error of learned calibrators at a fixed budget
+  (smoothing or bagging the quantile regressor; cross-conformal corrections), the open
+  question of issue #4.
 * Uncertainty on calibration (bands on ĉ_α; the calibration budget a level needs,
   Cabezas et al. 2026) beyond the warnings of §7.7.
 * Calibration under prior shift and selection effects.
@@ -496,8 +528,10 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
   methods (D-10, D-16); `PriorPosteriorRatio` (S1 makes it redundant).
 * The per-module `utils/*_inputs.py` preprocessing (D-32), the CLI, the animation and
   alpha-shape plotting, the deprecation shims (D-33).
-* CatBoost and PyTorch as core dependencies (DECISIONS #7). The inherited neural CDF and
-  quantile regressors survive only if issue #4 shows they are worth an extra (S6).
+* CatBoost and PyTorch as calibration back ends (DECISIONS #7, §7.6). Issue #4 found
+  the neural CDF estimator anti-conservative (D-28); the neural quantile regressor was
+  accurate but slow (76 s at n = 50,000) and needs PyTorch, so it is not carried over;
+  a user can pass any quantile regressor as `estimator`.
 
 ## 15. Decision table
 
@@ -508,12 +542,13 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S3 | A single `Calibrator` class with a `method` string, rather than one class per method | the methods share inputs, outputs and diagnostics; one name to learn | `QuantileCalibrator`, `PValueCalibrator`, ...; the cost is one string option, validated against a closed list |
 | S4 | Results are objects (`ConfidenceSets`, `PValues`, reports) with a stable array layout | fixes the shape-dependent returns of D-14; makes plotting and diagnostics one call | lists of arrays |
 | S5 | ACORE and BFF take their maximum or average over a reference set of points | exact at the reference's resolution, vectorized, no optimizer to tune | coordinate descent or Nelder-Mead per observation, as in `lf2i` |
-| S6 | Default calibrator: `"pvalue"`, with the learner set by issue #4 | amortized over levels, used by FreB, the flagship statistic; the learner is an empirical question | `"quantile"` as default |
+| S6 | `"auto"` is `"quantile"` (regularized HGB quantile regression) when levels are given, `"pvalue"` (monotone HGB classifier) otherwise | measured: at fixed levels the quantile regressor's worst local deficit is about half the classifier's; p-values need the classifier; both beat CatBoost and fit in seconds (issue #4, e1) | `"pvalue"` always, amortized over levels; CatBoost or neural back ends as in `lf2i` |
 | S7 | `n_cutoffs = 5` cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
 | S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs in the conformal half, α_min the smallest requested level (0.05 for p-values alone) | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells; counting the tree half |
 | S9 | Budget warning when n · α / m < 20 | twenty points beyond the cutoff per neighborhood is a conventional floor for a tail quantile; revised by measurement | no warning; a learned diagnostic |
 | S10 | Nuisance strategies `"max"` (default, supremum p-value over a nuisance grid) and `"average"`; hybrid deferred | `"max"` is the only one locally valid in (θ, ν), which is the package's promise; `"average"` under-covers at fixed ν (0.854 at nominal 0.95, issue #3) and is offered as a cheaper, documented alternative | `"average"` as default; include the hybrid in v1 |
 | S11 | Coverage bands from a bootstrap of the learner (variability) plus binned Clopper–Pearson intervals | the learner gives a smooth estimate, the binned intervals an exact statement about bin averages that does not depend on it | the learner alone (D-24); Wilson intervals, which under-cover near 0 and 1 where coverage lives; GAM smoothing in R, as `lf2i` once did |
 | S12 | `GridWarning` when a set spans fewer than 10 grid spacings on some axis | at 10 spacings the outer projection of §8.3 adds at most 10% to the width; the threshold is in spacings so it does not depend on the dimension | a count of grid points (5), which depends on p |
-| S13 | `"pvalue"` cutoffs drawn from the other calibration statistics (leave one out) | makes the label's mean exactly G(τ ∣ θ) and allows rejection at small α in small bins | the inherited draw that may include tᵢ |
+| S13 | `"pvalue"` cutoffs drawn from the 50 nearest calibration pairs in θ, leaving pair i out | the label's mean is then exactly G(τ ∣ θ), rejection is possible at small α, and it works in any dimension; the inherited binned draw is in effect marginal (D-27) | binned resampling (p ≤ 3 only); marginal draws; including tᵢ |
 | S14 | Infinite calibration statistics kept as labels, never as cutoffs | dropping them would be anti-conservative | drop them; raise |
+| S15 | Round critical values up to the next support point for statistics declared discrete | worst deficit at 0.90 on the Poisson benchmark from 0.164 to 0.039 (n = 10,000) and 0.125 to 0.011 (50,000), sets 3% larger (issue #4, e2) | randomized tests (exact but not reproducible from the data alone); leave the deficit to the documentation |

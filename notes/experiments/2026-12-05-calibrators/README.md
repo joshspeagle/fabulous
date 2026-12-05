@@ -86,7 +86,36 @@ levels 0.68 and 0.95, interior deficits, bias, set size and crossing rates, are 
 * statistics from real neural models;
 * anything at 50k for the neural CDF.
 
-## e2: local conformal correction
+## e2: local conformal correction and discrete round-up
 
-Pending (issue #4): does a conformal correction within neighborhoods of θ, fitted on a
-held-out half, bring the deficits of e1 under the same test at the same budget?
+Same harness and versions as e1, which it imports unchanged. Its `base` records equal
+e1's exactly. Pre-registered in `e2/hypothesis.md` before any run. About 3 CPU-minutes.
+
+**Question.** Does a split local conformal correction of the tuned HGB quantile
+regressor bring the worst-case deficit under e1's test? The test adds one condition:
+sets at most 1.15 times the oracle's. The correction fits on one half and computes
+scores on the other, localized by the k nearest held-out θ (k = 200, 500), by honest
+tree leaves, or as a normalized score.
+
+**Result: refuted.** Worst-case deficit at 0.90 and n = 10,000, M2 / M3:
+
+| Candidate | M2 / M3 |
+|---|---|
+| base | 0.067 / 0.114 |
+| fit half only | 0.094 / 0.132 |
+| corrections | 0.071 to 0.095 / 0.107 to 0.129 |
+
+Halving the data costs about as much as the correction recovers. On M1 the corrections
+make the deficit worse (0.036 to 0.059–0.072).
+
+**Positive result: rounding up for discrete statistics.** Rounding each cutoff up to the
+next support point of the statistic, at the same θ and over the calibration
+observations, helps on M4. At 0.90 the worst deficit drops from 0.164 to 0.039 at
+n = 10,000, and from 0.125 to 0.011 at n = 50,000. Sets are 3.4% larger than the
+oracle's. Adopted as spec S15.
+
+**Not tested:**
+
+* cross-conformal corrections that use all n;
+* corrections on a smoother or bagged base;
+* other values of k.
