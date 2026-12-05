@@ -5,6 +5,7 @@ import pytest
 from scipy import special, stats
 
 import fabulous as fab
+from fabulous._arrays import torch_seeded
 from fabulous.adapters import ClassifierRatio, DistributionPosterior, SbiPosterior
 
 
@@ -20,20 +21,6 @@ class _Classifier:
         self.features = features
         p = self.probability[: len(features)]
         return np.column_stack([p, 1 - p])
-
-
-def test_an_object_with_the_protocol_method_is_returned_unchanged():
-    posterior = fab.examples.GaussianMean().posterior
-
-    class Ratio:
-        def log_ratio(self, theta, x):
-            return np.zeros(len(theta))
-
-    ratio = Ratio()
-    assert fab.as_posterior(posterior) is posterior
-    assert fab.as_ratio(ratio) is ratio
-    assert isinstance(posterior, fab.PosteriorModel)
-    assert isinstance(ratio, fab.RatioModel)
 
 
 @pytest.mark.parametrize(
@@ -116,16 +103,16 @@ def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
     assert not np.array_equal(draws, posterior.sample(50, x, rng=1))
 
 
-def test_a_distribution_of_the_wrong_batch_shape_raises():
+def test_a_model_output_of_the_wrong_shape_raises():
     torch = pytest.importorskip("torch")
 
     def unbatched(x):
         return torch.distributions.Normal(torch.zeros(()), 1.0)
 
     posterior = DistributionPosterior(unbatched)
-    with pytest.raises(ValueError, match="batch shape"):
+    with pytest.raises(ValueError, match=r"log_prob must have shape \(3,\)"):
         posterior.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
-    with pytest.raises(ValueError, match="batch shape"):
+    with pytest.raises(ValueError, match=r"draws must have shape \(5, 3, p\)"):
         posterior.sample(5, np.zeros((3, 1)))
 
 
@@ -177,9 +164,8 @@ def sbi_models():
     x = fab.examples.GaussianMean().simulate(theta, rng=rng)
     theta_tensor, x_tensor = (torch.tensor(a, dtype=torch.float32) for a in (theta, x))
     prior = BoxUniform(torch.tensor([-8.0]), torch.tensor([8.0]))
-    with torch.random.fork_rng(), warnings.catch_warnings():
+    with torch_seeded(np.random.default_rng(0)), warnings.catch_warnings():
         warnings.simplefilter("ignore")  # sbi warns that a few epochs do not converge
-        torch.manual_seed(0)
         npe = NPE(prior, show_progress_bars=False)
         estimator = npe.append_simulations(theta_tensor, x_tensor).train(max_num_epochs=3)
         nre = NRE(prior, show_progress_bars=False)

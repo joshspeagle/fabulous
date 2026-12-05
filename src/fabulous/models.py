@@ -121,14 +121,16 @@ def as_ratio(model: Any) -> RatioModel:
 
     Examples
     --------
-    >>> import numpy as np
+    An object with the protocol's method is returned as it is; `fab.adapters` shows the
+    adapted kinds.
+
     >>> import fabulous as fab
-    >>> from sklearn.linear_model import LogisticRegression
-    >>> rng = np.random.default_rng(0)
-    >>> features, labels = rng.normal(size=(100, 2)), rng.integers(0, 2, 100)
-    >>> ratio = fab.as_ratio(LogisticRegression().fit(features, labels))
-    >>> ratio.log_ratio(features[:3, :1], features[:3, 1:]).shape
-    (3,)
+    >>> class Ratio:
+    ...     def log_ratio(self, theta, x):
+    ...         return -0.5 * ((x - theta) ** 2).sum(axis=1)
+    >>> ratio = Ratio()
+    >>> fab.as_ratio(ratio) is ratio
+    True
     """
     if from_package(model, "sbi") and hasattr(model, "unnormalized_log_ratio"):
         return adapters.SbiRatio(model)

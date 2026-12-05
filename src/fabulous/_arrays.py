@@ -24,11 +24,11 @@ def import_torch() -> Any:
     return torch
 
 
-def as_float64(name: str, value: Any) -> FloatArray:
+def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:
     if from_package(value, "torch"):
         value = value.detach().cpu().numpy()
     try:
-        return np.array(value, dtype=np.float64)
+        return (np.array if copy else np.asarray)(value, dtype=np.float64)
     except (TypeError, ValueError) as error:
         kind = type(value).__name__
         raise TypeError(f"{name} must be an array of numbers, got {kind}") from error
@@ -47,8 +47,9 @@ def as_parameters(name: str, value: Any) -> FloatArray:
 
 
 def as_observations(name: str, value: Any) -> Any:
-    # a tensor is kept as it is, for a PyTorch model on its own device (spec §4)
-    array = value if from_package(value, "torch") else as_float64(name, value)
+    # a tensor is kept as it is, for a PyTorch model on its own device (spec §4); an array
+    # is not copied, since callers only read it
+    array = value if from_package(value, "torch") else as_float64(name, value, copy=False)
     if array.ndim == 0 or array.shape[0] == 0:
         raise ValueError(
             f"{name} must have shape (n, *event_shape) with n >= 1, got {tuple(array.shape)}"
