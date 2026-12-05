@@ -1,0 +1,108 @@
+{
+  "source": "lf2i 0.4.2 (tag upstream-0.4.2) merged into fabulous",
+  "seed": 20261205,
+  "tolerance": 1e-12,
+  "notes": {
+    "posterior": "legacy orientation: larger means more agreement; fabulous negates it (spec S1)",
+    "posterior_prior_ratio": "legacy computes log(exp(a) / exp(b)) (D-20); recorded at moderate log densities, where it equals a - b to rounding",
+    "neyman_pvalues": "legacy accepts p >= alpha; fabulous accepts p > alpha (spec \u00a71); equal unless a p-value equals alpha exactly",
+    "split_conformal": "legacy p-value convention matches spec \u00a77.4"
+  },
+  "outputs": {
+    "neyman_critical_left": {
+      "shape": [
+        4,
+        61
+      ],
+      "sha256": "9dc0762ddb46e6206b85686b4e255296b465393aa0e405187c3dc6aaf8cc0c2d"
+    },
+    "neyman_critical_right": {
+      "shape": [
+        4,
+        61
+      ],
+      "sha256": "2c08a9089db7b2f0edc18667ab506d9c4bc88ce8c5e99c0037cd0b16d7ed5ca0"
+    },
+    "neyman_pvalues": {
+      "shape": [
+        4,
+        61
+      ],
+      "sha256": "f9a75e4eac007da84d5afd019d639c02c18b3d537601cc33530edff8424b4137"
+    },
+    "posterior_grid": {
+      "shape": [
+        6,
+        61
+      ],
+      "sha256": "039f95b7b2fd20bce665ed09a8fa830f393664c8ada6b0045cff7f1b89d4d6fb"
+    },
+    "posterior_pairs": {
+      "shape": [
+        6
+      ],
+      "sha256": "5a8d4e4d9f7ad3e037a94bfdac0d447f56d6df769b8099b3302b6dca7b53b6dc"
+    },
+    "posterior_prior_ratio_grid": {
+      "shape": [
+        6,
+        61
+      ],
+      "sha256": "30e12635780e2a715f9a5524a74223a3d532591284dfe1904b2a43ba4aa561f8"
+    },
+    "posterior_prior_ratio_pairs": {
+      "shape": [
+        6
+      ],
+      "sha256": "d026f352095b371cf6cf25aa90c519ba7d1540e455bd57747958324660f26be6"
+    },
+    "split_conformal_bounds": {
+      "shape": [
+        3,
+        2
+      ],
+      "sha256": "79673ed2e6ebdb4dffb3b169e351ab4879721c66b4258f8bb881d28d3bb601e3"
+    },
+    "sqrt_waldo_1d_grid": {
+      "shape": [
+        8,
+        61
+      ],
+      "sha256": "47212e24f3d20f7440c782142805924055d6677d3fc6d0d09945195b5dcdf3ca"
+    },
+    "sqrt_waldo_1d_pairs": {
+      "shape": [
+        8,
+        1
+      ],
+      "sha256": "4e881a1edc1b64d36a2fea665793c0bbeb5a0e48658916d1a73a8b080aa3c51d"
+    },
+    "waldo_1d_grid": {
+      "shape": [
+        8,
+        61
+      ],
+      "sha256": "2386d2c079f340706091cc285cd3f0deb1970d1160ea3dc6b228e670c405e7d5"
+    },
+    "waldo_1d_pairs": {
+      "shape": [
+        8,
+        1
+      ],
+      "sha256": "05ccc1b1af218d7a9c73124e6f6bc94d84373c8a3966d8771cbf5dd789c49006"
+    },
+    "waldo_2d_grid": {
+      "shape": [
+        605,
+        1
+      ],
+      "sha256": "c7fea56750e2368daf128c9626e384654b44154871138f17b98b08890d33aae4"
+    },
+    "waldo_2d_pairs": {
+      "shape": [
+        5
+      ],
+      "sha256": "0308e0761dd15daa2c6b76b904127a330a3005eaf18c913abf2e9d3cce01adb1"
+    }
+  }
+}
