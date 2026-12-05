@@ -9,8 +9,8 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ## Start here
 
-- Read the tracking issue of the current phase on GitHub (none yet: issues must first
-  be enabled on the repository; this line names the issue once Phase 1 opens it). Its
+- Read the tracking issue of the current phase on GitHub, now #1 (this line is
+  updated when a new phase opens its issue). Its
   State table is the current position, and its last log comments say what the latest
   sessions did. Then read the open items of `notes/QUESTIONS.md`.
 - The vision is `docs/design/vision.md` and the phases are `docs/design/roadmap.md`.
@@ -97,9 +97,13 @@ request, whose description holds its checks, decisions and reviews.
 6. Update the documentation that the change touches.
 7. Push, and watch CI on the pull request without waiting on it; fix a failing job at
    its cause. Mark the pull request ready when the gate, CI and the reviews of step 5
-   pass, and then merge it, with a merge commit, and check CI on `main` afterwards. A
-   change to the public API, or one that fundamentally alters behavior, is not merged
-   until Josh has reviewed it: say so in its pull request and ask him.
+   pass, and then merge it, with a merge commit, and check CI on `main` afterwards.
+   Josh signed off the plan in advance and does not review routine pull requests,
+   including reasonable changes to the public API or behavior. The exception: a pull
+   request that makes a big, non-obvious, opinionated choice about behavior that the
+   spec did not settle is not merged until Josh has reviewed it. Say so at the top of
+   its description, mention `@joshspeagle` there, and continue with other work. When in
+   doubt, record the decision and proceed (DECISIONS #14).
 8. Add a dated log comment for the session to the phase's tracking issue: what was done,
    found and ruled, with issue, pull request and commit numbers, and update its State
    table when an epic moves. Without GitHub access, end the reply with that text.
@@ -179,7 +183,8 @@ needs no issue.
   Why a change was made goes in its commit and its pull request, and a decision in
   `notes/DECISIONS.md`.
 - Colors, fonts, sizes and marks come from the identity script once Phase 5 creates it,
-  and figures follow the drawing rules of `docs/design/brand.md`.
+  and figures follow the drawing rules of `docs/design/brand.md`. The site's design is
+  its own, not shared with Josh's other packages (DECISIONS #11).
 
 ## Measurements
 

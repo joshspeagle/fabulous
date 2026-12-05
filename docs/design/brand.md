@@ -1,7 +1,8 @@
 # fabulous: identity and documentation brief
 
-Status: brief for Phase 5. Nothing here is chosen. Josh picks a direction from a board
-of rendered options (Q-9); then `docs/_scripts/brand.py` becomes the single source of
+Status: brief for Phase 5. Nothing here is chosen, except that the design is fabulous's
+own and is not borrowed from Josh's other packages (DECISIONS #11). Josh picks a direction from a board
+of rendered options (DECISIONS #13); then `docs/_scripts/brand.py` becomes the single source of
 every color, font, size and mark, and this file records the choice and the drawing
 rules.
 
@@ -64,7 +65,7 @@ The site teaches the method, not only the API. Sections:
 | Concepts | the Neyman construction (the belt schematic), statistics, calibration (critical values and p-values), local versus average coverage, power, nuisance parameters, prior shift; each with a schematic |
 | Tutorials | executed notebooks: Gaussian mean (exact answer), on-off counting with a nuisance, a mixture with a flow posterior, Waldo from a regressor, diagnosing a credible region |
 | Gallery | short scripts with one figure each, from the science cases (gamma rays, stellar parameters, particle physics) |
-| How-to guides | wrap your model, choose a calibrator, size the calibration budget, handle nuisances, go beyond a grid, migrate from `lf2i` |
+| How-to guides | wrap your model, choose a calibrator, size the calibration budget, handle nuisances, go beyond a grid |
 | Theory | the mathematics in one notation, with the guarantees and their conditions stated exactly, and references |
 | Reference | the API (autosummary, searchable), changelog, citing, contributing |
 

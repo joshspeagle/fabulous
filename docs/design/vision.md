@@ -5,8 +5,7 @@
 Status: draft for Josh's review (2026-12-05). This document says what the package is
 for, who uses it and how it should feel. It is the input to the specification
 (`spec.md`, Phase 1), which turns it into requirements. Choices that need Josh's ruling
-are marked **[Q-n]** and listed in `notes/QUESTIONS.md` with the default that work
-proceeds on.
+were put to him as questions and are now recorded in `notes/DECISIONS.md`.
 
 ## 1. The pitch
 
@@ -133,7 +132,7 @@ calibrators and benchmark them.
   user callables.
 * Calibration: quantile regression at fixed levels (non-crossing across levels),
   amortized p-values monotone in t, split conformal as a baseline, and a partition
-  (tree) conformal calibrator **[Q-6]**.
+  (tree) conformal calibrator (DECISIONS #10).
 * Neyman inversion on grids: many observations, many levels, batched.
 * Coverage and power diagnostics, estimated by regression and exact by Monte Carlo,
   with uncertainty.

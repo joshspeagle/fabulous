@@ -3,7 +3,7 @@
 The long-term plan: phases, what each delivers and the gate it must pass. It changes
 only by a recorded decision (`notes/DECISIONS.md`). The current position is not kept
 here: it is the State table of the open phase's tracking issue on GitHub, and the short
-term is that issue's open sub-issues and session log (`notes/QUESTIONS.md`, Q-8).
+term is that issue's open sub-issues and session log (DECISIONS #12).
 
 Priorities throughout: correctness (coverage), then API quality, then performance.
 
@@ -23,8 +23,8 @@ The weeks are a guide for sizing, not a commitment.
   issue and pull request templates), records (`notes/`), inventory of the inherited code
   (`notes/inventory.md`), literature and process surveys (`research_notes/`), identity
   brief (`brand.md`), this roadmap.
-* **Gate:** Josh has answered, or accepted the defaults of, the open items of
-  `notes/QUESTIONS.md`; issues are enabled on the repository.
+* **Gate:** Josh has answered the questions of Phase 0 (DECISIONS #5 to #14); issues
+  are enabled on the repository. Passed 2026-12-05.
 
 ## Phase 1: specification
 
@@ -38,9 +38,10 @@ The weeks are a guide for sizing, not a commitment.
   `slow`.
 * `implementation-plan.md`: the module layout, internal interfaces, milestones in
   dependency order, and the documentation each milestone owes.
-* Benchmarks that settle the default calibrator (DECISIONS #7, Q-6), as experiments in
+* Benchmarks that settle the default calibrator (DECISIONS #7, #10), as experiments in
   `notes/experiments/`.
-* **Gate:** Josh approves the spec in its pull request. From then on it is the
+* **Gate:** Josh signs off the spec in its pull request; this sign-off covers the
+  routine pull requests that implement it (DECISIONS #14). From then on it is the
   requirement every change and review is checked against.
 
 ## Phase 2: foundations
@@ -89,9 +90,10 @@ changelog line:
 * The identity: Josh picks from a board of options generated from `brand.md`; then
   `docs/_scripts/brand.py` writes the marks, palette, CSS tokens and matplotlib style,
   with contrast and color-blindness checks in CI.
-* The site, structured as in `brand.md` §5, with tutorials executed at build, generated
-  schematic and data figures checked for staleness in CI, and a searchable API reference.
-* A migration guide from `lf2i` (Q-5).
+* The site, with a design of its own (DECISIONS #11), structured as in `brand.md` §5,
+  with tutorials executed at build, generated schematic and data figures checked for
+  staleness in CI, and a searchable API reference, built by GitHub Actions and served by
+  GitHub Pages.
 * **Gate:** strict docs build in CI; every tutorial runs in under two minutes; Josh signs
   off the landing page and quickstart.
 
