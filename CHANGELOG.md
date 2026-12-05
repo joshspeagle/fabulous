@@ -11,6 +11,8 @@ semantic versioning.
   `torch`, `sbi`, `catboost` and `legacy`, and the `dev` dependency group (#9).
 - `scripts/verify.sh`, the gate: ruff lint and format check, codespell, mypy, fast tests
   (#9).
+- Continuous integration: the gate on Linux and macOS with Python 3.10 and 3.13, a job
+  without extras, an oldest-dependencies job and slow tests on `main` (#10).
 - Golden outputs of the inherited `lf2i` 0.4.2 code in `tests/golden/` (#8).
 
 ### Changed

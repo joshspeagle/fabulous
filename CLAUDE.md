@@ -38,11 +38,13 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 pip install -e ".[legacy]" --group dev   # once (pip ≥ 25.1): the package, legacy extra, tools
 pre-commit install                       # once: runs the gate before each push
 scripts/verify.sh                        # the gate: ruff lint and format check, codespell, mypy, fast tests
-pytest -m slow                           # the statistical tests
+pytest -m slow                           # the statistical tests (CI runs them on main)
 python tests/golden/cases.py             # re-record golden outputs: only with a decision
 ```
 
-`pyproject.toml` holds every tool's configuration. The inherited `src/lf2i` is excluded
+`pyproject.toml` holds every tool's configuration. CI (`.github/workflows/ci.yml`) runs
+the gate on Linux and macOS with Python 3.10 and 3.13, the fast tests without extras and
+with the oldest supported dependencies, and the slow tests on `main`. The inherited `src/lf2i` is excluded
 from lint and type checks until milestone 3.8 removes it; `tests/legacy` and
 `tests/golden` are skipped when the `legacy` extra is not installed.
 
