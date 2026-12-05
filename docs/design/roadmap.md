@@ -42,7 +42,8 @@ The weeks are a guide for sizing, not a commitment.
   `notes/experiments/`.
 * **Gate:** Josh signs off the spec in its pull request; this sign-off covers the
   routine pull requests that implement it (DECISIONS #14). From then on it is the
-  requirement every change and review is checked against.
+  requirement every change and review is checked against. Passed 2026-12-05
+  (DECISIONS #16).
 
 ## Phase 2: foundations
 
@@ -73,7 +74,7 @@ changelog line:
 6. The composing entry point and nuisance-parameter strategies (D-10, D-23).
 7. Golden comparison against `lf2i` 0.4.2: each difference fixed or recorded.
 
-* **Gate:** coverage tests pass at nominal level on every exact-answer model; the
+* **Gate:** the coverage tests of `test-plan.md` §4 pass on every exact-answer model; the
   quickstart of the vision runs; Josh reviews the public API pull requests.
 
 ## Phase 4: diagnostics, power and plots

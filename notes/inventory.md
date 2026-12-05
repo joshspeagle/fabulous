@@ -51,6 +51,8 @@ preprocessing for each module). Five tutorial notebooks. Two test files.
 | D-23 | BFF's integration over nuisance parameters is not implemented (the tutorial works around it). |
 | D-24 | Estimated coverage always returns `None` for its upper and lower bands. |
 | D-25 | Multi-level quantile regression can cross (warned, not prevented). |
+| D-27 | `conditional_sampling` in `calibration/p_values.py` concatenates cutoff draws in the order of the θ bins but pairs them with calibration rows in their original order, so "conditional" resampling is in effect marginal (Spearman correlation of ∣θ∣ with τ: −0.004, against 0.39 in the data; `notes/experiments/2026-12-05-calibrators/e1/lf2i_augment_check.py`). It also draws from the global NumPy state. Confirmed by reading the code. |
+| D-28 | The default neural p-value estimator (`ParametricCDFEstimator`, a logistic CDF in T) is anti-conservative at almost every θ on heteroscedastic Gaussian models: mean coverage bias −0.11 at nominal 0.90, and its fit takes over 100 s at n = 10,000 (e1 of the same experiments). |
 | D-26 | *Suspected:* `_estimated_power` sizes its regressor from `self.parameters_calib`, which is unset when calibration was passed in prebuilt. |
 
 ## Performance and code quality

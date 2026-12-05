@@ -56,6 +56,10 @@ is no working test suite (`notes/inventory.md`, D-02).
   departure as a decision.
 - A question only Josh can answer goes to `notes/QUESTIONS.md` with a recommended
   default, and work continues on the default.
+- Every number in a spec, test or experiment (a target, threshold or tolerance) states
+  the goal it serves and the theory it comes from. When evidence misses a target, first
+  ask whether the target was motivated, then whether the design serves the package's
+  goal; bring Josh that reasoning, not only the numbers.
 
 ## Changes
 

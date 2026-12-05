@@ -1,0 +1,4 @@
+spearman(|theta_i|, T_i) data            0.39
+lf2i conditional: spearman(|theta|, tau) -0.004
+lf2i marginal:    spearman(|theta|, tau) -0.002
+knn (e1):         spearman(|theta|, tau) 0.393
