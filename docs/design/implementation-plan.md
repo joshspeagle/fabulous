@@ -46,8 +46,12 @@ outputs alone.
 * `_arrays.as_parameters(name, value, *, dim=None) -> np.ndarray (n, p)` and
   `_arrays.as_observations(name, value) -> array` (NumPy float64, or the tensor
   unchanged when it is one), raising the errors of spec §4.
-* `_arrays.chunks(n, batch_size)` yields slices; every grid evaluation goes through it.
-* `_arrays.as_rng(rng) -> np.random.Generator` and `_arrays.torch_generator(rng)`.
+* `_arrays.positive_int(name, value)` validates every count argument, `batch_size`
+  included, at the public entry; grid evaluations then batch with scikit-learn's
+  `gen_batches(n, batch_size)`.
+* `_arrays.as_rng(rng) -> np.random.Generator`, and the context manager
+  `_arrays.torch_seeded(rng)` for every PyTorch draw (spec §4).
+* `_arrays.read_only(array)` freezes the arrays that immutable results hold.
 * Calibration back ends share one internal shape:
   `fit(theta (n, p), t (n,), *, rng) -> self`, `critical_values(theta, alphas) -> (n, k)`,
   and, where supported, `survival(t (n, m), theta (m, p)) -> (n, m)`. The `Calibrator`

@@ -141,8 +141,10 @@ notice.
 * Public functions never modify their inputs.
 * **Randomness**: every function that draws takes `rng`, keyword-only, accepting a
   `numpy.random.Generator`, an integer seed or `None` (a fresh unseeded generator). The
-  same `rng` gives the same result. Where PyTorch draws (posterior sampling for Waldo),
-  a `torch.Generator` is seeded from the NumPy generator.
+  same `rng` gives the same result. Where PyTorch draws (posterior sampling for Waldo,
+  PyTorch priors), PyTorch's global random state is forked and seeded from the NumPy
+  generator for the draw and restored afterwards, because `torch.distributions` and `sbi`'s
+  samplers take no `torch.Generator`.
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
   statistic raises `ValueError` with the index of the offending pair; `+inf` is allowed

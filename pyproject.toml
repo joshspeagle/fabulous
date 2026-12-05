@@ -73,15 +73,21 @@ extend-exclude = [
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
+# docstrings use the Greek letters and minus sign of the theory page's notation
+allowed-confusables = ["α", "ν", "ρ", "σ", "−"]
 
 [tool.mypy]
 files = ["src/fabulous"]
-python_version = "3.10"
+# 3.13, as CI's lint job: NumPy's stubs need 3.12 syntax; ruff's target (from
+# requires-python) and the 3.10 test jobs catch code that needs a newer Python
+python_version = "3.13"
 strict = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = ["--strict-markers", "--import-mode=importlib", "-m", "not slow"]
+testpaths = ["tests", "src/fabulous"]
+addopts = [
+    "--strict-markers", "--import-mode=importlib", "--doctest-modules", "-m", "not slow",
+]
 markers = ["slow: statistical tests with many replicates or longer than 5 s"]
 
 [tool.codespell]

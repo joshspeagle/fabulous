@@ -9,7 +9,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ## Start here
 
-- Read the tracking issue of the current phase on GitHub, now #11 (this line is
+- Read the tracking issue of the current phase on GitHub, now #24 (this line is
   updated when a new phase opens its issue). Its
   State table is the current position, and its last log comments say what the latest
   sessions did. Then read the open items of `notes/QUESTIONS.md`.
@@ -160,7 +160,7 @@ needs no issue.
 - float64 throughout. Work with log densities; a ratio of densities is a difference of
   logs, never a quotient of exponentials.
 - Randomness comes only from `numpy.random.Generator` objects derived from the caller's
-  `rng` (and a `torch.Generator` seeded from it where PyTorch draws).
+  `rng` (PyTorch draws inside `_arrays.torch_seeded(rng)`).
 - Hot paths are vectorized and batched: no Python loop over observations or grid points.
 - Data that trains a model, data that calibrates it and data that diagnoses it are
   disjoint; a function that could reuse them refuses or warns.
