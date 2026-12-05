@@ -85,6 +85,9 @@ fabulous makes, and its documentation states, exactly these claims:
 | Submodules | `fab.examples`, `fab.plot`, `fab.adapters` |
 | Metadata | `__version__` |
 
+`fab.examples` holds the models with exact answers that the tests and tutorials share;
+their list and exact quantities are in `test-plan.md` §2.
+
 Anything not listed is private (leading underscore in its module) and may change without
 notice.
 
