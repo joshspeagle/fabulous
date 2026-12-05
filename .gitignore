@@ -31,3 +31,8 @@ catboost_info/
 
 playground/
 TODOs.txt
+
+# agent working state
+.agents/swarm/
+.claude/worktrees/
+CLAUDE.local.md
