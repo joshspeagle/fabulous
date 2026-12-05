@@ -1,5 +1,6 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any
 
@@ -14,17 +15,17 @@ from fabulous._arrays import (
     as_parameters,
     as_rng,
     check_paired,
-    from_package,
-    import_torch,
     positive_int,
+    squared_norm,
+    take,
 )
-from fabulous.grid import Grid
-from fabulous.models import as_posterior, as_ratio
+from fabulous.grid import _as_grid
+from fabulous.models import _Prior, as_posterior, as_ratio
 
 __all__ = ["ACORE", "BFF", "LogPosterior", "PosteriorRatio", "Statistic", "Waldo"]
 
-# The default batch gathers about 2²³ observation entries, 64 MB in float64, whatever the
-# size of one observation, so that memory stays bounded (spec §4)
+# The default batch gathers about 2²³ entries of observations and parameters, 64 MB in
+# float64, whatever their size, so that memory stays bounded (spec §4)
 _BATCH_ENTRIES = 2**23
 
 
@@ -52,7 +53,19 @@ class Statistic:
     array([1., 2.])
     >>> distance.grid([[1.0]], fab.Grid([0.0, 1.0, 3.0]))
     array([[1., 0., 2.]])
+
+    Attributes
+    ----------
+    discrete : bool
+        Whether the statistic takes values in a discrete set; False for every built-in.
+    randomized : bool
+        Whether the statistic draws random numbers, as `Waldo` from a posterior does.
     """
+
+    fn: Any = None
+    larger_means = "disagreement"
+    discrete = False
+    randomized = False
 
     def __init__(self, fn: Callable[[Any, Any], Any], *, larger_means: str = "disagreement"):
         if not callable(fn):
@@ -103,9 +116,9 @@ class Statistic:
         theta_array = as_parameters("theta", theta)
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
-        batch = _batch(batch_size, x_array)
+        batch = _batch(batch_size, x_array, theta_array.shape[1])
         values = self._paired(x_array, theta_array, batch, as_rng(rng))
-        return _no_nan(values, lambda index: f"pair {index[0]}")
+        return _no_nan(values, "pair {}")
 
     def grid(
         self,
@@ -142,23 +155,45 @@ class Statistic:
         >>> fab.LogPosterior(model.posterior).grid([[0.0], [1.0]], [0.0, 1.0]).shape
         (2, 2)
         """
-        points = grid.points if isinstance(grid, Grid) else as_parameters("grid", grid)
+        points = _as_grid("grid", grid).points
         x_array = as_observations("x", x)
-        batch = _batch(batch_size, x_array)
+        batch = _batch(batch_size, x_array, points.shape[1])
         values = self._grid(x_array, points, batch, as_rng(rng))
-        return _no_nan(values, lambda index: f"observation {index[0]} and grid point {index[1]}")
+        return _no_nan(values, "observation {} and grid point {}")
+
+    # A statistic is λ(x; θ) = g(x; θ) + h(x) + t(θ): a subclass defines g in _evaluate
+    # and, where it has them, h in _offset and t in _theta_term, each computed once per
+    # observation or per point; a randomized statistic overrides _paired and _grid
 
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
         values = _values("fn", self.fn(x, theta), len(theta))
         return -values if self.larger_means == "agreement" else values
 
+    def _offset(self, x: Any, batch: int) -> FloatArray | None:
+        return None
+
+    def _theta_term(self, theta: FloatArray) -> FloatArray | None:
+        return None
+
     def _paired(
         self, x: Any, theta: FloatArray, batch: int, rng: np.random.Generator
     ) -> FloatArray:
-        return _in_batches(self._evaluate, x, theta, batch)
+        values = _in_batches(self._evaluate, x, theta, batch)
+        offset, term = self._offset(x, batch), self._theta_term(theta)
+        if offset is not None:
+            values += offset
+        if term is not None:
+            values += term
+        return values
 
     def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
-        return _cross(self._evaluate, x, points, batch)
+        values = _cross(self._evaluate, x, points, batch)
+        offset, term = self._offset(x, batch), self._theta_term(points)
+        if offset is not None:
+            values += offset[:, None]
+        if term is not None:
+            values += term[None]
+        return values
 
 
 class LogPosterior(Statistic):
@@ -184,7 +219,7 @@ class LogPosterior(Statistic):
         return -_values("log_prob", self.posterior.log_prob(theta, x), len(theta))
 
 
-class PosteriorRatio(Statistic):
+class PosteriorRatio(LogPosterior):
     """The negative log ratio of posterior to prior, λ(x; θ) = −[log π̂(θ ∣ x) − log π(θ)].
 
     The ratio is computed as a difference of log densities, so it stays finite where
@@ -209,16 +244,12 @@ class PosteriorRatio(Statistic):
     """
 
     def __init__(self, posterior: Any, prior: Any):
-        if not (hasattr(prior, "log_prob") or hasattr(prior, "logpdf")):
-            raise TypeError(
-                f"prior must have log_prob(theta) or logpdf(theta), got {type(prior).__name__}"
-            )
-        self.posterior = as_posterior(posterior)
+        super().__init__(posterior)
         self.prior = prior
+        self._prior = _Prior(prior)
 
-    def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
-        log_posterior = _values("log_prob", self.posterior.log_prob(theta, x), len(theta))
-        return _prior_log_prob(self.prior, theta) - log_posterior
+    def _theta_term(self, theta: FloatArray) -> FloatArray:
+        return self._prior.log_prob(theta)
 
 
 class Waldo(Statistic):
@@ -248,10 +279,10 @@ class Waldo(Statistic):
     array([ 0., 11.])
     """
 
-    posterior: Any  # None, as are n_samples, for a Waldo from given moments
-    n_samples: Any
-    mean: Any
-    cov: Any
+    posterior: Any = None  # these two for a Waldo from a posterior
+    n_samples: int | None = None
+    mean: Any = None  # these two for a Waldo from given moments
+    cov: Any = None
 
     def __init__(self, posterior: Any, *, n_samples: int = 1000):
         model = as_posterior(posterior)
@@ -264,7 +295,7 @@ class Waldo(Statistic):
         if n_samples < 2:
             raise ValueError("n_samples must be at least 2 to estimate a covariance, got 1")
         self.posterior, self.n_samples = model, n_samples
-        self.mean = self.cov = None
+        self.randomized = True
 
     @classmethod
     def from_moments(cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any]) -> "Waldo":
@@ -294,7 +325,6 @@ class Waldo(Statistic):
         if not (callable(mean) and callable(cov)):
             raise TypeError("mean and cov must be callables of x")
         statistic = cls.__new__(cls)
-        statistic.posterior, statistic.n_samples = None, None
         statistic.mean, statistic.cov = mean, cov
         return statistic
 
@@ -302,14 +332,16 @@ class Waldo(Statistic):
         self, x: Any, theta: FloatArray, batch: int, rng: np.random.Generator
     ) -> FloatArray:
         mean, factor = self._moments(x, theta.shape[1], batch, rng)
-        return _squared_norm(np.einsum("nij,nj->ni", factor, mean - theta))
+        return squared_norm(np.einsum("nij,nj->ni", factor, mean - theta))
 
     def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
+        # λ = ‖L⁻¹μ̂ − L⁻¹θ‖², with L⁻¹θ for all points of a block as one batched matmul
         mean, factor = self._moments(x, points.shape[1], batch, rng)
+        shift = np.einsum("nij,nj->ni", factor, mean)
         result = np.empty((len(mean), len(points)))
-        for rows in gen_batches(len(mean), max(1, batch // len(points))):
-            residual = mean[rows, None, :] - points[None]
-            result[rows] = _squared_norm(np.einsum("nij,nmj->nmi", factor[rows], residual))
+        for rows in gen_batches(len(mean), max(1, batch // points.size)):
+            transformed = points[None] @ factor[rows].transpose(0, 2, 1)
+            result[rows] = squared_norm(shift[rows, None] - transformed)
         return result
 
     def _moments(
@@ -317,15 +349,15 @@ class Waldo(Statistic):
     ) -> tuple[FloatArray, FloatArray]:
         # the mean (n, p) and the inverse Cholesky factor L⁻¹ (n, p, p) of each
         # observation's covariance, so that λ = ‖L⁻¹(μ̂ − θ)‖²
-        if self.posterior is None:
-            mean = np.concatenate(
-                [_mean(self.mean(x[rows]), p) for rows in gen_batches(len(x), batch)]
-            )
-            cov = np.concatenate(
-                [_cov(self.cov(x[rows]), p) for rows in gen_batches(len(x), batch)]
-            )
-        else:
+        if self.randomized:
             mean, cov = self._sample_moments(x, p, rng)
+        else:
+            moments = [
+                (_mean(self.mean(x[rows]), p), _cov(self.cov(x[rows]), p))
+                for rows in gen_batches(len(x), batch)
+            ]
+            mean = np.concatenate([m for m, _ in moments])
+            cov = np.concatenate([c for _, c in moments])
         return mean, _inverse_cholesky(cov)
 
     def _sample_moments(
@@ -333,27 +365,56 @@ class Waldo(Statistic):
     ) -> tuple[FloatArray, FloatArray]:
         # chunks of observations of a fixed size, each with its own generator spawned in
         # order, so that the draws do not depend on batch_size
-        chunk = max(1, _BATCH_ENTRIES // (self.n_samples * p))
+        n_samples = int(self.n_samples or 0)
+        chunk = max(1, _BATCH_ENTRIES // (n_samples * p))
         means, covs = [], []
         for rows, generator in zip(
             gen_batches(len(x), chunk), rng.spawn(-(-len(x) // chunk)), strict=True
         ):
-            draws = as_float64(
-                "samples", self.posterior.sample(self.n_samples, x[rows], rng=generator)
-            )
-            if draws.shape != (len(x[rows]), self.n_samples, p):
+            size = rows.stop - rows.start
+            draws = self.posterior.sample(n_samples, x[rows], rng=generator)
+            draws = as_float64("samples", draws, copy=False)
+            if draws.shape != (size, n_samples, p):
                 raise ValueError(
-                    f"posterior.sample must return shape ({len(x[rows])}, {self.n_samples}, "
-                    f"{p}), got {draws.shape}"
+                    f"posterior.sample must return shape ({size}, {n_samples}, {p}), "
+                    f"got {draws.shape}"
                 )
             mean = draws.mean(axis=1)
             centered = draws - mean[:, None]
             means.append(mean)
-            covs.append(np.einsum("nsi,nsj->nij", centered, centered) / (self.n_samples - 1))
+            covs.append(centered.transpose(0, 2, 1) @ centered / (n_samples - 1))
         return np.concatenate(means), np.concatenate(covs)
 
 
-class ACORE(Statistic):
+class _ReferenceStatistic(Statistic, ABC):
+    # λ = h(x) − log r̂(x; θ), with h a reduction of log r̂ over the reference points
+    def __init__(self, ratio: Any, *, reference: Any):
+        self.ratio = as_ratio(ratio)
+        self.reference = _as_grid("reference", reference)
+
+    @abstractmethod
+    def _reduce(self, log_ratio: FloatArray) -> FloatArray: ...
+
+    def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
+        return -_values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
+
+    def _offset(self, x: Any, batch: int) -> FloatArray:
+        # reduced block by block, so that the (n, k) values never exist at once
+        points = self.reference.points
+        offset = np.empty(len(x))
+        for rows in gen_batches(len(x), max(1, batch // len(points))):
+            offset[rows] = self._reduce(-_cross(self._evaluate, x[rows], points, batch))
+        return offset
+
+    def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
+        if not np.array_equal(points, self.reference.points):
+            return super()._grid(x, points, batch, rng)
+        # the grid is the reference: its log ratios serve both terms
+        log_ratio = -_cross(self._evaluate, x, points, batch)
+        return self._reduce(log_ratio)[:, None] - log_ratio
+
+
+class ACORE(_ReferenceStatistic):
     """The ACORE statistic, λ(x; θ) = max over θ′ in the reference of log r̂(x; θ′) − log r̂(x; θ).
 
     The likelihood-ratio statistic of a ratio estimator, with the maximum taken over a
@@ -379,27 +440,11 @@ class ACORE(Statistic):
     array([0.5])
     """
 
-    def __init__(self, ratio: Any, *, reference: Any):
-        self.ratio = as_ratio(ratio)
-        self.reference = _reference(reference)
-
-    def _log_ratio(self, x: Any, theta: FloatArray) -> FloatArray:
-        return _values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
-
-    def _reference_term(self, x: Any, batch: int) -> FloatArray:
-        return np.max(_cross(self._log_ratio, x, self.reference.points, batch), axis=1)
-
-    def _paired(
-        self, x: Any, theta: FloatArray, batch: int, rng: np.random.Generator
-    ) -> FloatArray:
-        return self._reference_term(x, batch) - _in_batches(self._log_ratio, x, theta, batch)
-
-    def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
-        log_ratio = _cross(self._log_ratio, x, points, batch)
-        return self._reference_term(x, batch)[:, None] - log_ratio
+    def _reduce(self, log_ratio: FloatArray) -> FloatArray:
+        return np.asarray(log_ratio.max(axis=1), np.float64)
 
 
-class BFF(ACORE):
+class BFF(_ReferenceStatistic):
     """The BFF statistic, λ(x; θ) = log mean over θ′ in the reference of r̂(x; θ′) − log r̂(x; θ).
 
     The log Bayes factor of θ against the reference, whose points are draws from the
@@ -426,34 +471,31 @@ class BFF(ACORE):
     array([-0.0662])
     """
 
-    def _reference_term(self, x: Any, batch: int) -> FloatArray:
-        log_ratio = _cross(self._log_ratio, x, self.reference.points, batch)
+    def _reduce(self, log_ratio: FloatArray) -> FloatArray:
         weights = self.reference.weights
         if weights is None:
             weights = np.full(len(self.reference), 1 / len(self.reference))
         return np.asarray(special.logsumexp(log_ratio, axis=1, b=weights), np.float64)
 
 
-def _batch(batch_size: int | None, x: Any) -> int:
+def _batch(batch_size: int | None, x: Any, p: int) -> int:
     if batch_size is not None:
         return positive_int("batch_size", batch_size)
-    entries = int(np.prod(x.shape[1:]))
-    return max(1, _BATCH_ENTRIES // max(entries, 1))
+    return max(1, _BATCH_ENTRIES // (int(np.prod(x.shape[1:])) + p))
 
 
 def _values(name: str, values: Any, n: int) -> FloatArray:
     # the one check on every model's output: one float64 value per pair
-    array = as_float64(name, values)
+    array = as_float64(name, values, copy=False)
     if array.shape != (n,):
         raise ValueError(f"{name} must return shape ({n},), one value per pair, got {array.shape}")
     return array
 
 
-def _no_nan(values: FloatArray, where: Callable[[tuple[int, ...]], str]) -> FloatArray:
+def _no_nan(values: FloatArray, where: str) -> FloatArray:
     nan = np.isnan(values)
     if nan.any():
-        index = tuple(int(i) for i in np.argwhere(nan)[0])
-        raise ValueError(f"the statistic is NaN at {where(index)}")
+        raise ValueError(f"the statistic is NaN at {where.format(*np.argwhere(nan)[0])}")
     return values
 
 
@@ -468,59 +510,34 @@ def _in_batches(
 def _cross(
     function: Callable[[Any, FloatArray], FloatArray], x: Any, points: FloatArray, batch: int
 ) -> FloatArray:
-    # function on every (observation, point) pair, in batches of pairs of the flattened
-    # (n, m) array, observation-major
+    # function on every (observation, point) pair: whole observations per batch, each
+    # against every point, or, when the points alone exceed a batch, one observation
+    # against a batch of points at a time
     n, m = len(x), len(points)
-    result = np.empty(n * m)
-    for pairs in gen_batches(n * m, batch):
-        index = np.arange(pairs.start, pairs.stop)
-        rows = index // m
-        result[pairs] = function(x[_index(x, rows)], points[index % m])
-    return result.reshape(n, m)
-
-
-def _index(x: Any, rows: np.ndarray) -> Any:
-    # a tensor is indexed by a tensor on its own device
-    if from_package(x, "torch"):
-        return import_torch().as_tensor(rows, device=x.device)
-    return rows
-
-
-def _reference(reference: Any) -> Grid:
-    return reference if isinstance(reference, Grid) else Grid(as_parameters("reference", reference))
-
-
-def _prior_log_prob(prior: Any, theta: FloatArray) -> FloatArray:
-    if from_package(prior, "torch"):
-        torch = import_torch()
-        with torch.no_grad():
-            values = prior.log_prob(torch.as_tensor(theta))
-    elif hasattr(prior, "log_prob"):
-        values = prior.log_prob(theta)
+    result = np.empty((n, m))
+    if m <= batch:
+        for rows in gen_batches(n, batch // m):
+            size = rows.stop - rows.start
+            repeated = take(x, np.repeat(np.arange(rows.start, rows.stop), m))
+            values = function(repeated, np.tile(points, (size, 1)))
+            result[rows] = values.reshape(size, m)
     else:
-        values = prior.logpdf(theta)
-    array = as_float64("prior log density", values)
-    if theta.shape[1] == 1 and array.shape == (len(theta), 1):
-        array = array[:, 0]  # a univariate distribution evaluated elementwise
-    return _values("the prior's log density", array, len(theta))
+        for row in range(n):
+            for columns in gen_batches(m, batch):
+                repeated = take(x, np.full(columns.stop - columns.start, row))
+                result[row, columns] = function(repeated, points[columns])
+    return result
 
 
 def _mean(value: Any, p: int) -> FloatArray:
-    array = as_float64("mean", value)
-    if p == 1 and array.ndim == 1:
-        array = array[:, None]
-    if array.ndim != 2 or array.shape[1] != p:
-        raise ValueError(f"mean(x) must return shape (n, {p}), got {array.shape}")
-    return array
+    return as_parameters("mean(x)", value, dim=p)
 
 
 def _cov(value: Any, p: int) -> FloatArray:
-    array = as_float64("cov", value)
-    if p == 1 and array.ndim == 1:
-        array = array[:, None]
-    if array.ndim == 2 and array.shape[1] == p:
-        return array[:, :, None] * np.eye(p)  # a diagonal
-    if array.ndim != 3 or array.shape[1:] != (p, p):
+    array = as_float64("cov(x)", value)
+    if array.ndim <= 2:
+        return as_parameters("cov(x)", array, dim=p)[:, :, None] * np.eye(p)  # a diagonal
+    if array.shape[1:] != (p, p):
         raise ValueError(f"cov(x) must return shape (n, {p}, {p}) or (n, {p}), got {array.shape}")
     return array
 
@@ -535,7 +552,3 @@ def _inverse_cholesky(cov: FloatArray) -> FloatArray:
         ) from None
     identity = np.broadcast_to(np.eye(cov.shape[1]), cov.shape)
     return np.linalg.solve(factor, identity)
-
-
-def _squared_norm(array: FloatArray) -> FloatArray:
-    return np.asarray(np.einsum("...j,...j->...", array, array), np.float64)

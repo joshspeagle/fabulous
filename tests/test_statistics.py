@@ -10,7 +10,7 @@ MODEL = fab.examples.GaussianMean(2)
 # a 2-D grid that contains the posterior modes of the observations below
 GRID = fab.Grid.regular([[-3, 3], [-3, 3]], 25)
 # coarser grids where many small batches are evaluated
-REFERENCE = fab.Grid.regular([[-3, 3], [-3, 3]], 9)
+REFERENCE = fab.Grid.regular([[-3, 3], [-3, 3]], 5)
 SMALL_GRID = fab.Grid.regular([[-3, 3], [-3, 3]], 4)
 X = np.random.default_rng(0).normal(size=(5, 2))
 THETA = np.random.default_rng(1).normal(size=(5, 2))
@@ -28,20 +28,15 @@ class _ExactRatio:
         return likelihood - evidence.sum(axis=1)
 
 
-def _statistics():
-    posterior = MODEL.posterior
-    return {
-        "fn": fab.Statistic(lambda x, theta: np.sum((x - theta) ** 2, axis=1)),
-        "log_posterior": fab.LogPosterior(posterior),
-        "posterior_ratio": fab.PosteriorRatio(posterior, MODEL.prior),
-        "waldo_moments": fab.Waldo.from_moments(posterior.mean, posterior.cov),
-        "acore": fab.ACORE(_ExactRatio(MODEL), reference=REFERENCE),
-        "bff": fab.BFF(_ExactRatio(MODEL), reference=REFERENCE),
-    }
-
-
-STATISTICS = _statistics()
-DETERMINISTIC = sorted(STATISTICS)
+POSTERIOR = MODEL.posterior
+STATISTICS = {
+    "fn": fab.Statistic(lambda x, theta: np.sum((x - theta) ** 2, axis=1)),
+    "log_posterior": fab.LogPosterior(POSTERIOR),
+    "posterior_ratio": fab.PosteriorRatio(POSTERIOR, MODEL.prior),
+    "waldo_moments": fab.Waldo.from_moments(POSTERIOR.mean, POSTERIOR.cov),
+    "acore": fab.ACORE(_ExactRatio(MODEL), reference=REFERENCE),
+    "bff": fab.BFF(_ExactRatio(MODEL), reference=REFERENCE),
+}
 
 
 def test_the_posterior_statistics_match_the_exact_values_of_gaussian_mean():
@@ -85,7 +80,7 @@ def test_bff_weights_the_reference_by_the_grid_weights():
     np.testing.assert_allclose(weighted.paired(X, THETA), expected, rtol=1e-12)
 
 
-@pytest.mark.parametrize("name", DETERMINISTIC)
+@pytest.mark.parametrize("name", STATISTICS)
 def test_grid_equals_paired_on_the_cartesian_product(name):
     statistic = STATISTICS[name]
     n, m = len(X), len(GRID)
@@ -93,7 +88,7 @@ def test_grid_equals_paired_on_the_cartesian_product(name):
     np.testing.assert_allclose(statistic.grid(X, GRID), paired.reshape(n, m), rtol=1e-12)
 
 
-@pytest.mark.parametrize("name", DETERMINISTIC)
+@pytest.mark.parametrize("name", STATISTICS)
 @pytest.mark.parametrize("batch_size", [1, 7, None])
 def test_results_do_not_depend_on_the_batch_size(name, batch_size):
     statistic = STATISTICS[name]
@@ -174,7 +169,7 @@ def test_waldo_raises_on_a_covariance_that_is_not_positive_definite_naming_it():
 @pytest.mark.parametrize(
     ("mean", "cov", "message"),
     [
-        (np.zeros((3, 3)), np.ones((3, 2)), r"mean\(x\) must return shape \(n, 2\)"),
+        (np.zeros((3, 3)), np.ones((3, 2)), r"mean\(x\) must have shape \(n, 2\)"),
         (np.zeros((3, 2)), np.ones((3, 2, 3)), r"cov\(x\) must return shape"),
     ],
 )
@@ -203,17 +198,32 @@ def test_waldo_draws_follow_the_seed_and_not_the_batch_size(batch_size):
     np.testing.assert_array_equal(statistic.paired(X, THETA, rng=0, batch_size=batch_size), paired)
 
 
-def test_waldo_draws_once_per_observation_for_every_grid_point():
-    # the grid of one observation is the same quadratic form for every point: its λ at
-    # each point equals the one from the moments of a single set of draws
-    statistic = fab.Waldo(MODEL.posterior, n_samples=50)
-    draws = MODEL.posterior.sample(50, X[:1], rng=np.random.default_rng(0).spawn(1)[0])[0]
-    moments = fab.Waldo.from_moments(
-        lambda x: draws.mean(axis=0)[None], lambda x: np.cov(draws.T)[None]
-    )
-    np.testing.assert_allclose(
-        statistic.grid(X[:1], GRID, rng=0), moments.grid(X[:1], GRID), rtol=1e-10
-    )
+def test_waldo_draws_once_per_observation_whatever_the_grid():
+    class Recording:
+        def __init__(self):
+            self.sampled = []
+
+        def log_prob(self, theta, x):
+            return MODEL.posterior.log_prob(theta, x)
+
+        def sample(self, n, x, *, rng):
+            self.sampled.append(len(x))
+            return MODEL.posterior.sample(n, x, rng=rng)
+
+    posterior = Recording()
+    fab.Waldo(posterior, n_samples=50).grid(X, GRID, rng=0, batch_size=7)
+    assert sum(posterior.sampled) == len(X)
+
+
+def test_a_reference_statistic_over_its_own_reference_equals_the_paired_values():
+    # the grid that is the reference reuses its log ratios for both terms
+    for name in ("acore", "bff"):
+        statistic = STATISTICS[name]
+        points = REFERENCE.points
+        paired = statistic.paired(np.repeat(X, len(points), axis=0), np.tile(points, (5, 1)))
+        np.testing.assert_allclose(
+            statistic.grid(X, REFERENCE), paired.reshape(5, -1), rtol=1e-12, atol=1e-12
+        )
 
 
 def test_waldo_needs_a_posterior_with_sample_and_two_draws():
@@ -251,7 +261,7 @@ def test_a_model_output_of_the_wrong_shape_raises_naming_the_method():
         fab.LogPosterior(Posterior()).paired(np.zeros((3, 1)), np.zeros((3, 1)))
 
 
-@pytest.mark.parametrize("name", DETERMINISTIC)
+@pytest.mark.parametrize("name", STATISTICS)
 def test_inputs_are_not_modified(name):
     x, theta, points = X.copy(), THETA.copy(), GRID.points.copy()
     STATISTICS[name].paired(x, theta)

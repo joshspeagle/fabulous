@@ -1,23 +1,8 @@
 import numpy as np
-import pytest
 
 import fabulous as fab
 
 from . import cases
-
-# deterministic float64 arithmetic on both sides (test-plan §5)
-TOLERANCE = cases.TOLERANCE
-
-
-@pytest.fixture(scope="module")
-def recorded():
-    with np.load(cases.OUTPUTS) as data:
-        return {name: data[name] for name in data.files}
-
-
-@pytest.fixture(scope="module")
-def data():
-    return cases.inputs()
 
 
 def _given(values):
@@ -26,14 +11,19 @@ def _given(values):
 
 
 def _close(actual, expected):
-    np.testing.assert_allclose(actual, expected, rtol=TOLERANCE, atol=TOLERANCE)
+    # deterministic float64 arithmetic on both sides (test-plan §5)
+    np.testing.assert_allclose(actual, expected, rtol=cases.TOLERANCE, atol=cases.TOLERANCE)
 
 
 def test_waldo_from_moments_reproduces_lf2i_in_one_dimension(recorded, data):
     statistic = fab.Waldo.from_moments(_given(data["mean_1d"]), _given(data["var_1d"]))
     x = np.arange(8)[:, None]
-    _close(statistic.paired(x, data["theta_1d"]), recorded["waldo_1d_pairs"][:, 0])
-    _close(statistic.grid(x, data["grid_1d"]), recorded["waldo_1d_grid"])
+    pairs, grid = statistic.paired(x, data["theta_1d"]), statistic.grid(x, data["grid_1d"])
+    _close(pairs, recorded["waldo_1d_pairs"][:, 0])
+    _close(grid, recorded["waldo_1d_grid"])
+    # SqrtWaldo is not kept: a monotone transform gives the same Neyman sets (DECISIONS #22)
+    _close(np.sqrt(pairs), recorded["sqrt_waldo_1d_pairs"][:, 0])
+    _close(np.sqrt(grid), recorded["sqrt_waldo_1d_grid"])
 
 
 def test_waldo_from_moments_reproduces_lf2i_in_two_dimensions(recorded, data):
@@ -42,14 +32,6 @@ def test_waldo_from_moments_reproduces_lf2i_in_two_dimensions(recorded, data):
     _close(statistic.paired(x, data["theta_2d"]), recorded["waldo_2d_pairs"])
     # lf2i lays the grid out as (n_obs * n_grid, 1), observation-major
     _close(statistic.grid(x, data["grid_2d"]), recorded["waldo_2d_grid"].reshape(5, -1))
-
-
-def test_the_square_root_of_waldo_reproduces_lf2i_sqrt_waldo(recorded, data):
-    # SqrtWaldo is not kept: a monotone transform gives the same Neyman sets (DECISIONS #22)
-    statistic = fab.Waldo.from_moments(_given(data["mean_1d"]), _given(data["var_1d"]))
-    x = np.arange(8)[:, None]
-    _close(np.sqrt(statistic.paired(x, data["theta_1d"])), recorded["sqrt_waldo_1d_pairs"][:, 0])
-    _close(np.sqrt(statistic.grid(x, data["grid_1d"])), recorded["sqrt_waldo_1d_grid"])
 
 
 def test_posterior_statistics_reproduce_lf2i_with_the_orientation_negated(recorded, data):

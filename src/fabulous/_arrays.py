@@ -34,12 +34,14 @@ def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:
         raise TypeError(f"{name} must be an array of numbers, got {kind}") from error
 
 
-def as_parameters(name: str, value: Any) -> FloatArray:
+def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArray:
     array = as_float64(name, value)
     if array.ndim < 2:
         array = array.reshape(-1, 1)
     if array.ndim != 2 or 0 in array.shape:
         raise ValueError(f"{name} must have shape (n, p) with n, p >= 1, got {array.shape}")
+    if dim is not None and array.shape[1] != dim:
+        raise ValueError(f"{name} must have shape (n, {dim}), got shape {array.shape}")
     bad = ~np.isfinite(array).all(axis=1)
     if bad.any():
         raise ValueError(f"{name} must be finite; rows {np.flatnonzero(bad)[:10].tolist()} are not")
@@ -55,6 +57,17 @@ def as_observations(name: str, value: Any) -> Any:
             f"{name} must have shape (n, *event_shape) with n >= 1, got {tuple(array.shape)}"
         )
     return array
+
+
+def take(x: Any, index: npt.NDArray[np.intp]) -> Any:
+    # rows of an array or a tensor; a tensor is indexed on its own device
+    if from_package(x, "torch"):
+        return x[import_torch().as_tensor(index, device=x.device)]
+    return x[index]
+
+
+def squared_norm(array: FloatArray) -> FloatArray:
+    return np.asarray(np.einsum("...j,...j->...", array, array), np.float64)
 
 
 def check_paired(theta: FloatArray, x: Any) -> None:
