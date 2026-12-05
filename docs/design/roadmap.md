@@ -23,8 +23,8 @@ The weeks are a guide for sizing, not a commitment.
   issue and pull request templates), records (`notes/`), inventory of the inherited code
   (`notes/inventory.md`), literature and process surveys (`research_notes/`), identity
   brief (`brand.md`), this roadmap.
-* **Gate:** Josh has answered or accepted the defaults of the open items of `notes/QUESTIONS.md`
-  Q-10; issues are enabled on the repository.
+* **Gate:** Josh has answered, or accepted the defaults of, the open items of
+  `notes/QUESTIONS.md`; issues are enabled on the repository.
 
 ## Phase 1: specification
 
