@@ -75,7 +75,7 @@ extend-exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
 # docstrings use the Greek letters and minus sign of the theory page's notation
-allowed-confusables = ["α", "ν", "ρ", "σ", "−", "×", "∣", "–", "ℓ"]
+allowed-confusables = ["α", "ν", "ρ", "σ", "−", "×", "∣", "–", "ℓ", "′"]
 
 [tool.mypy]
 files = ["src/fabulous"]

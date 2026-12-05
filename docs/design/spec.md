@@ -206,7 +206,6 @@ writes one vectorized method.
 
 ```python
 class Statistic:
-    theta_dim: int
     def paired(self, x, theta, *, batch_size=None, rng=None) -> np.ndarray:   # (n,)
     def grid(self, x, grid, *, batch_size=None, rng=None) -> np.ndarray:      # (n_obs, n_grid)
 ```
@@ -218,7 +217,7 @@ class Statistic:
   that its draws are made once per observation whatever the chunking.
 * A statistic is stateless apart from the model it wraps and its options, and is
   picklable when its model is.
-* `fab.Statistic(fn, *, theta_dim, larger_means="disagreement")` wraps a user callable
+* `fab.Statistic(fn, *, larger_means="disagreement")` wraps a user callable
   `fn(x, theta) -> (n,)` evaluated paired; `larger_means="agreement"` negates it.
 
 ### 6.2 Built-in statistics
@@ -243,7 +242,10 @@ keyword-only.
   fitted predictor's `predict` methods; fabulous fits neither (DECISIONS #5). For
   p = 1, `cov` may return variances of shape (n,).
 * Covariances are inverted by Cholesky solves, batched over observations (D-30); a
-  covariance that is not positive definite raises with the observation's index.
+  covariance that is not positive definite raises with the observation's index. From a
+  posterior, Σ̂ is the sample covariance with divisor `n_samples − 1`.
+* Without `batch_size`, a batch gathers about 2²³ observation entries (64 MB in float64),
+  whatever the size of one observation (DECISIONS #22).
 * Waldo from a posterior is a randomized statistic. It overrides `grid` to draw
   `n_samples` posterior samples once per observation per call, whatever `batch_size`, and
   caches nothing between calls. Calibration and inference must use the same `Waldo`
@@ -572,7 +574,8 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 * The `Simulator` base class and its `simulate_for_*` methods: a simulator is any
   callable `simulator(theta, *, rng)`.
 * `LF2I` and its `inference`, `coverage`, `power`, `diagnostics`, `mc_diagnostics`
-  methods (D-10, D-16); `PriorPosteriorRatio` (S1 makes it redundant).
+  methods (D-10, D-16); `PriorPosteriorRatio` (S1 makes it redundant); `SqrtWaldo`, a
+  monotone transform of Waldo with the same Neyman sets (DECISIONS #22).
 * The per-module `utils/*_inputs.py` preprocessing (D-32), the CLI, the animation and
   alpha-shape plotting, the deprecation shims (D-33).
 * CatBoost and PyTorch as core dependencies (DECISIONS #7): their calibration learners

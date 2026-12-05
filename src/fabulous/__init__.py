@@ -3,16 +3,23 @@
 from fabulous import adapters, examples
 from fabulous.grid import Grid
 from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
+from fabulous.statistics import ACORE, BFF, LogPosterior, PosteriorRatio, Statistic, Waldo
 from fabulous.warnings import CalibrationWarning, DataReuseWarning, FabulousWarning, GridWarning
 
 __all__ = [
+    "ACORE",
+    "BFF",
     "CalibrationWarning",
     "DataReuseWarning",
     "FabulousWarning",
     "Grid",
     "GridWarning",
+    "LogPosterior",
     "PosteriorModel",
+    "PosteriorRatio",
     "RatioModel",
+    "Statistic",
+    "Waldo",
     "__version__",
     "adapters",
     "as_posterior",
