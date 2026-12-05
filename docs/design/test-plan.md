@@ -26,6 +26,11 @@ Each example is public, documented, and gives its exact quantities, so tests and
 tutorials share one implementation. Every example exposes `simulate(theta, *, rng)`,
 `prior` (with `log_prob` and `sample`), and the exact functions below.
 
+Monte Carlo tolerances use Clopper–Pearson intervals. A test that asserts at each of m
+grid points uses level 1 − (1 − 0.999)^(1/m) per point (Šidák), so the whole test fails
+by chance with probability at most 0.001. "5 se" below is the Clopper–Pearson
+interval at 5σ, for a one-sided assertion that a method under-covers.
+
 | Model | Definition | Exact quantities |
 |---|---|---|
 | `GaussianMean(dim, sigma, prior_scale)` | X ~ N(θ, σ²I), prior θ ~ N(0, τ²I) | the conjugate posterior (`posterior`, a `PosteriorModel`); the law of the Waldo and log-posterior statistics under θ, a scaled noncentral χ² with p degrees of freedom, hence exact c_α(θ), G(t ∣ θ) and Neyman sets |
@@ -63,18 +68,26 @@ Per module, the contracts of the spec:
 * **Calibrators (spec §7).** Quantile rearrangement removes crossings and warns with the
   fraction repaired; asking for an unfitted level raises with the fitted levels listed;
   `pvalues` on `"quantile"` raises `TypeError`; split conformal's cutoff index and p-value
-  formula against a hand-computed example, including ties; partition conformal uses
-  disjoint halves for the tree and the quantiles; the budget warning fires exactly at the
-  threshold of S9; extrapolation warns once per call; a fitted calibrator round-trips
+  formula against a hand-computed example, including ties, and ĉ = ∞ when
+  α < 1/(n + 1); `"pvalue"` never draws tᵢ as a cutoff for pair i and never draws an
+  infinite cutoff; partition conformal uses disjoint halves for the tree and the
+  quantiles and no cell's conformal half is below `min_cell_size`; the budget warning fires exactly at the
+  threshold of S9, including for a level first requested after fitting; extrapolation warns
+  once per call, also for a θ inside the bounding box but in a hole of the calibration
+  θ; a calibrator refuses inference with a statistic other than the one it was fitted
+  with; a fitted calibrator round-trips
   through pickle with identical predictions.
 * **Inversion and results (spec §8).** Sets equal the brute-force comparison
   `λ ≤ ĉ` and `p̂ > α` on random inputs; several levels from one call equal separate calls
-  and are nested; `contains`, `volume`, `intervals`, `empty`, `full` on hand-built masks;
+  and are nested; `volume`, `empty`, `full` on hand-built masks; `intervals` is the outer
+  projection; `contains` at an off-grid θ agrees with evaluating p̂ at θ, and differs
+  from the nearest grid point's answer in a case built to make them differ;
   each `GridWarning` fires on its case and not otherwise.
 * **Diagnostics (spec §10).** `coverage` on synthetic indicators with a known coverage
-  function recovers it within its bands at the stated rate (slow); Wilson intervals
-  against a hand-computed case; `DataReuseWarning` fires when diagnostic θ are the
-  calibration θ and not otherwise.
+  function recovers it within its bands (slow); Clopper–Pearson intervals against a hand-computed
+  case; `DataReuseWarning` fires when diagnostic θ share any row with the calibration θ,
+  including a subset, and not otherwise; indicators are taken at the true θ, not
+  snapped to the grid.
 
 ## 4. Coverage tests (the guarantees of spec §2)
 
@@ -91,24 +104,26 @@ derived, not tuned.
   benchmark's commit. Levels 0.68, 0.90 and 0.95.
 * **End to end.** `fab.coverage_exact` on `GaussianMean(1)` and `GaussianMean(2)` with
   the exact posterior, each built-in statistic and the default calibrator: at every θ of
-  a 20-point grid (25 points in 2-D), coverage ≥ 1 − α − δ − 3·se with
-  se = √(α(1 − α)/n_rep) and n_rep = 2,000 (slow).
+  a 20-point grid (25 points in 2-D), the upper Clopper–Pearson bound of the coverage,
+  Šidák-adjusted over the grid, is at least 1 − α − δ, with n_rep = 2,000 (slow).
 * **Statistic does not matter for validity** (spec §2.1). A deliberately bad posterior
   (the exact one shifted by one standard deviation and widened twofold) gives sets that
   are larger but still cover to the same tolerance; its credible regions do not
   (asserted to under-cover at some θ by more than 5 se, which documents why the package
   exists).
 * **Conformal guarantees** (spec §2.3). Over 200 independent calibration draws, the
-  mean marginal coverage of split conformal is at least 1 − α − 3 se; partition
+  mean marginal coverage of split conformal is at least 1 − α within its Monte Carlo
+  interval, and at most 1 − α + 1/(n + 1) within it; partition
   conformal reaches it within every cell (slow). Split conformal under-covers locally on
   `Heteroscedastic`, asserted, so the baseline stays honest.
 * **Discrete statistics.** On `Counting`, sets are conservative: coverage at each θ is at
   least nominal minus δ, and the inequality conventions of spec §1 are exercised at
   ties.
-* **Nuisances** (spec §9). On `OnOff`, `"max"` covers at each (θ, ν) of a grid to the
-  tolerance; `"average"` covers on average over the nuisance proposal at each θ and the
-  test also records (without asserting) its worst coverage over ν, so the documentation's
-  claim is backed by a number.
+* **Nuisances** (spec §9). On `OnOff`, the default `"max"` covers at each (θ, ν) of a
+  grid to the tolerance, with p̂(x; θ) the maximum over the nuisance grid (a regression
+  test for the minimum, which under-covers); `"average"` covers on average over
+  r(ν ∣ θ) at each θ, and the test also records (without asserting) its worst coverage
+  over ν, so the documentation's claim is backed by a number.
 * **Diagnostics find failure.** `fab.coverage` applied to credible regions of the
   deliberately bad posterior flags the under-covering θ (its upper band below nominal)
   on held-out data (slow).

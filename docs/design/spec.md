@@ -21,10 +21,10 @@ benchmarks of issue #4 (`notes/experiments/`).
 | λ(x; θ) | a test statistic, oriented so that **larger values mean x agrees less with θ** (S1) |
 | Λ_θ | the random variable λ(X; θ) with X ~ F_θ |
 | G(t ∣ θ) | the survival function P(Λ_θ ≥ t) |
-| c_α(θ) | the critical value: the (1 − α) quantile of Λ_θ |
+| c_α(θ) | the critical value inf{t : P(Λ_θ ≤ t) ≥ 1 − α} |
 | p(x; θ) | the p-value G(λ(x; θ) ∣ θ) |
 | α, 1 − α | the significance level and the confidence level (`level`) |
-| R_α(x) | the confidence set {θ : p(x; θ) > α}, equivalently {θ : λ(x; θ) ≤ c_α(θ)} |
+| R_α(x) | the confidence set {θ : p(x; θ) > α}; it equals {θ : λ(x; θ) ≤ c_α(θ)} up to a null event for a continuous statistic and is contained in it for a discrete one (both cover at ≥ 1 − α) |
 | r(θ) | the proposal from which calibration parameters are drawn |
 | π(θ) | a prior, when a statistic uses one |
 | π̂(θ ∣ x) | an estimated posterior density |
@@ -42,21 +42,35 @@ fabulous makes, and its documentation states, exactly these claims:
 1. **Neyman.** If the calibrator returned the true c_α or G, then R_α has coverage
    exactly 1 − α at every θ for a continuous statistic, and at least 1 − α for a
    discrete one, under any prior and for any observation size. This holds for *any*
-   statistic: a poor model lowers power (larger sets), not validity.
-2. **Estimated calibration.** With an estimated ĉ_α, the coverage at θ is
-   P(Λ_θ ≤ ĉ_α(θ)), so the local coverage error equals the calibration error of the
-   (1 − α) quantile at θ. fabulous reports this error where it can estimate it (§10) and
-   never claims exact validity for a regression calibrator.
-3. **Conformal calibrators** (§7.4, §7.5) carry finite-sample guarantees: split
-   conformal is valid marginally over r(θ); partition conformal is valid marginally over
-   r(θ) restricted to each cell of its partition. Both statements are exact in finite
-   samples and are stated as such, not as local validity.
-4. **Nuisance parameters** (§9): the `"max"` strategy keeps local validity in (θ, ν) to
-   the accuracy of the calibrator; the `"average"` strategy is valid at θ on average over
-   the nuisance proposal, which the documentation says plainly.
+   statistic, including a randomized one (Waldo from posterior samples) provided the
+   same statistic, with the same settings, is used at calibration and at inference: a
+   poor model lowers power (larger sets), not validity.
+2. **Estimated calibration.** Conditionally on the calibration set, and provided the
+   calibration pairs are independent of the data that trained the model and of the
+   observation, the coverage at θ is F_θ(ĉ_α(θ)) = P(Λ_θ ≤ ĉ_α(θ)) for `"quantile"` and
+   P(Ĝ(Λ_θ ∣ θ) > α) for `"pvalue"`. The local coverage error is the difference from
+   1 − α, on the probability scale. fabulous reports it where it can estimate it (§10)
+   and never claims exact validity for a regression calibrator. Calibration pairs
+   reused from training make ĉ_α too small (anti-conservative); this condition is
+   stated in the documentation because it cannot be detected (§11.3).
+3. **Conformal calibrators** (§7.4, §7.5) carry finite-sample guarantees when the
+   calibration pairs are i.i.d. draws of (θ, x) from r(θ) F_θ and the test pair is drawn
+   from the same law: split conformal covers at ≥ 1 − α marginally over r(θ), and at
+   ≤ 1 − α + 1/(n + 1) for a continuous statistic; partition conformal does the same
+   over r(θ) restricted to each cell, with n the cell's count. These are marginal
+   statements and are never described as local validity. A designed calibration set
+   (several x per θ on a grid) breaks exchangeability and voids them.
+4. **Nuisance parameters** (§9): the default `"max"` strategy keeps local validity in
+   (θ, ν) to the accuracy of the calibrator and the resolution of the nuisance grid; the
+   `"average"` strategy is valid at θ only on average over r(ν ∣ θ), and its coverage at a
+   fixed ν can be far below 1 − α, which the documentation says plainly.
 5. **The proposal r(θ)** affects the accuracy of calibration where it puts few points,
-   never the definition of validity. The prior π, if a statistic uses one, affects power
-   only.
+   never the definition of validity, provided r(θ) > 0 everywhere sets are built. The
+   prior π, if a statistic uses one, affects power only.
+6. **Grids.** fabulous evaluates R_α(x) on the points of a grid, so these statements
+   hold at grid points. Every summary that reaches between grid points (§8.3) is built
+   to contain the set, not to approximate it from inside, and every coverage indicator
+   is computed at the true θ itself, never at a nearby grid point (§10.1).
 
 ## 3. Package shape
 
@@ -112,10 +126,14 @@ notice.
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
   statistic raises `ValueError` with the index of the offending pair; `+inf` is allowed
-  (a θ the model rules out).
+  (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels every
+  cutoff as exceeded (§7.3) but is never itself a cutoff, it counts as larger than every
+  finite value in conformal ranks (§7.4), and for quantile regression it is replaced by
+  the largest finite calibration statistic plus one. Dropping infinite values would be
+  anti-conservative and is not done.
 * **Batching**: every function that evaluates a model over many pairs takes
   `batch_size` (keyword-only, default chosen per model, §5) so memory stays bounded;
-  results do not depend on it.
+  results, including random draws, do not depend on it.
 
 ## 5. Models
 
@@ -170,7 +188,8 @@ class Statistic:
 * Oriented by S1: larger means less agreement.
 * `paired` evaluates λ(xᵢ; θᵢ); `grid` evaluates λ(xᵢ; θⱼ) for every observation and
   every grid point. The base class implements `grid` from `paired` by chunked
-  broadcasting; a subclass overrides it only for speed.
+  broadcasting; a subclass overrides it for speed, or, for a randomized statistic, so
+  that its draws are made once per observation whatever the chunking.
 * A statistic is stateless apart from the model it wraps and its options, and is
   picklable when its model is.
 * `fab.Statistic(fn, *, theta_dim, larger_means="disagreement")` wraps a user callable
@@ -187,8 +206,8 @@ keyword-only.
 | `PosteriorRatio(posterior, prior)` | −[log π̂(θ ∣ x) − log π(θ)] | `PosteriorModel`, prior with `log_prob` | inherited, fixes D-20, D-31 |
 | `Waldo(posterior, *, n_samples=1000)` | (μ̂(x) − θ)ᵀ Σ̂(x)⁻¹ (μ̂(x) − θ), with μ̂, Σ̂ the mean and covariance of `n_samples` posterior draws | `PosteriorModel` with `sample` | Masserano et al. 2023 |
 | `Waldo.from_moments(mean, cov)` | the same, with μ̂ = `mean(x)` of shape (n, p) and Σ̂ = `cov(x)` of shape (n, p, p) or (n, p) for diagonal | two callables | Masserano et al. 2023 |
-| `ACORE(ratio, *, reference)` | max_{θ′ ∈ reference} log r̂(x; θ′) − log r̂(x; θ) | `RatioModel` | Dalmasso et al. 2020 |
-| `BFF(ratio, *, reference)` | log mean_{θ′ ∈ reference} r̂(x; θ′) − log r̂(x; θ), the mean taken in log space (`logsumexp`) | `RatioModel` | Dalmasso et al. 2024 |
+| `ACORE(ratio, *, reference, nuisance_reference=None)` | max_{θ′ ∈ reference} log r̂(x; θ′) − log r̂(x; θ); with nuisances, max over (θ′, ν′) in `reference` minus max over ν in `nuisance_reference` of log r̂(x; θ, ν) | `RatioModel` | Dalmasso et al. 2020 |
+| `BFF(ratio, *, reference, nuisance_reference=None)` | log mean_{θ′ ∈ reference} r̂(x; θ′) − log r̂(x; θ), means taken in log space (`logsumexp`); with nuisances, the second term averages over ν in `nuisance_reference` | `RatioModel` | Dalmasso et al. 2024 |
 
 * `reference` for ACORE and BFF is a `Grid` or an array of points over which the
   maximum or the average is taken. For BFF, reference points are draws from the prior
@@ -199,8 +218,11 @@ keyword-only.
   p = 1, `cov` may return variances of shape (n,).
 * Covariances are inverted by Cholesky solves, batched over observations (D-30); a
   covariance that is not positive definite raises with the observation's index.
-* Waldo draws posterior samples once per observation per call and caches nothing
-  between calls.
+* Waldo from a posterior is a randomized statistic. It overrides `grid` to draw
+  `n_samples` posterior samples once per observation per call, whatever `batch_size`, and
+  caches nothing between calls. Calibration and inference must use the same `Waldo`
+  object (§2.1); the calibrator records the statistic it was fitted with and refuses a
+  different one (§7.1).
 
 ## 7. Calibration
 
@@ -211,8 +233,8 @@ cal = fab.Calibrator(statistic, *, method="auto", levels=None, estimator=None)
 cal.fit(theta, x, *, rng=None, batch_size=None)          # evaluates λ(xᵢ; θᵢ), then fits
 cal.fit_statistics(theta, t, *, rng=None)                # when λ was computed elsewhere
 cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
-cal.pvalues(x, grid, *, batch_size=None) -> fab.PValues
-cal.confidence_sets(x, grid, level, *, batch_size=None) -> fab.ConfidenceSets
+cal.pvalues(x, grid, *, rng=None, batch_size=None) -> fab.PValues
+cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
 ```
 
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
@@ -220,9 +242,10 @@ cal.confidence_sets(x, grid, level, *, batch_size=None) -> fab.ConfidenceSets
   (split conformal), `"partition"` (partition conformal), or `"auto"`, which means
   `"pvalue"` (S6; set by the benchmarks of issue #4, §7.6).
 * `estimator` overrides the default learner of `"pvalue"` or `"quantile"`: for
-  `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which must be
-  monotone in τ for the guarantee of §7.3 (a `CalibrationWarning` reports the fraction
-  of evaluated (τ, θ) where it is not); for `"quantile"`, a callable `level -> regressor`
+  `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which should
+  be monotone non-increasing in τ so that sets are nested across levels and each is a
+  threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
+  (τ, θ) where it is not; for `"quantile"`, a callable `level -> regressor`
   that returns an unfitted scikit-learn-compatible quantile regressor for that level.
   `None` takes the default of §7.6.
 * `levels` is required for `"quantile"` (a float or a sequence), ignored with a warning
@@ -233,10 +256,15 @@ cal.confidence_sets(x, grid, level, *, batch_size=None) -> fab.ConfidenceSets
   `"quantile"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
-  calibration pairs, the parameter bounds they span, and a fingerprint of the
-  calibration data (§11.3).
-* Predictions at parameters outside the bounds spanned by the calibration θ emit a
-  `CalibrationWarning` (extrapolation) once per call.
+  calibration pairs, the statistic it was fitted with (`fit_statistics` takes it as
+  `statistic=` when the calibrator was built without one), and per-row hashes of the
+  calibration θ (§11.3). `pvalues` and `confidence_sets` evaluate the recorded statistic,
+  so calibration and inference cannot use different ones.
+* Predictions at parameters far from the calibration θ emit a `CalibrationWarning`
+  (extrapolation) once per call: farther from their nearest calibration θ, in units
+  standardized per coordinate, than the 99th percentile of nearest-neighbor distances
+  within the calibration set. This catches holes in r(θ) inside the bounding box
+  (§2.5), not only points outside it.
 * A fitted calibrator is picklable. There is no other persistence format in v1.
 
 ### 7.2 Quantile calibration (`"quantile"`)
@@ -251,10 +279,14 @@ level at each θ by sorting (a rearrangement, Chernozhukov, Fernández-Val & Gal
 
 Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
-1. Augment: for each calibration pair, draw `n_cutoffs` cutoffs τ (default 5, S7) from
-   the empirical distribution of the calibration statistics, conditionally on θ when
-   p ≤ 3 (by resampling within quantile bins of θ holding at least 50 pairs each) and
-   marginally otherwise; label each (τ, θᵢ) with 1{tᵢ ≥ τ}.
+1. Augment: for each calibration pair i, draw `n_cutoffs` cutoffs τ (default 5, S7)
+   from the empirical distribution of the *other* calibration statistics (excluding tᵢ),
+   conditionally on θ when p ≤ 3 (by resampling within quantile bins of θ holding at
+   least 50 pairs each) and marginally otherwise; label each (τ, θᵢ) with 1{tᵢ ≥ τ}.
+   Because τ is then independent of tᵢ given θᵢ, the label's conditional mean is exactly
+   G(τ ∣ θ) for any cutoff distribution; including tᵢ itself would bias the target up by
+   about 1/K for bins of K pairs and forbid rejection at α ≤ 1/K. Infinite tᵢ are never
+   drawn as cutoffs (§4).
 2. Fit a probabilistic classifier of the label on (τ, θ) that is monotone
    non-increasing in τ.
 3. p̂(x; θ) = Ĝ(λ(x; θ) ∣ θ).
@@ -264,17 +296,21 @@ resulting test is conservative, as the Neyman construction requires.
 
 ### 7.4 Split conformal (`"conformal"`)
 
-ĉ_α is the ⌈(n + 1)(1 − α)⌉-th smallest calibration statistic, independent of θ; the
-p-value is (1 + #{i : tᵢ ≥ λ(x; θ)}) / (n + 1). It is the baseline the documentation
-compares against: valid marginally over r(θ), not locally.
+ĉ_α is the ⌈(n + 1)(1 − α)⌉-th smallest calibration statistic, independent of θ, and
++∞ when that index exceeds n (α < 1/(n + 1): the set is the whole grid, with a
+`CalibrationWarning`); the p-value is (1 + #{i : tᵢ ≥ λ(x; θ)}) / (n + 1), which gives
+the same sets. It is the baseline the documentation compares against: valid marginally
+over r(θ) under the conditions of §2.3, not locally.
 
 ### 7.5 Partition conformal (`"partition"`)
 
 Partition Θ into cells, then apply split conformal within each cell (Mondrian conformal,
 in the spirit of TRUST, Cabezas et al. 2024). The partition is the leaves of a
 regression tree of tᵢ on θᵢ (or of the ranks of tᵢ), fitted on one half of the
-calibration set with a minimum leaf size of `min_cell_size` (S8); the conformal
-quantiles use the other half. Valid marginally over r restricted to each cell.
+calibration set; the conformal quantiles use the other half. After the split, cells whose
+conformal-half count is below `min_cell_size` (S8) are merged with their sibling leaf
+until none is. Valid marginally over r restricted to each cell, under §2.3. For S8, α_min
+is the smallest level requested, or 0.05 when only p-values are requested.
 
 ### 7.6 Defaults
 
@@ -289,7 +325,9 @@ at fit time unless `estimator` asks for one.
 be estimated locally: when n · α / m < 20, where m is the number of effective
 neighborhoods (for `"quantile"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
 cells), for the smallest α requested or, for `"pvalue"`, α = 0.05. The warning names the
-level, n, and the n that would remove it. (S9 records the threshold and its source.)
+level, n, and the n that would remove it. `confidence_sets` and `PValues.sets` repeat
+the check for each level they are asked for, so a level requested after fitting is
+checked too. (S9 records the threshold and its source.)
 
 ## 8. Inversion and results
 
@@ -319,19 +357,23 @@ Holds `mask` (n_obs, n_levels, m) bool, `grid`, `levels`, and, when available,
 * Indexing: `sets[i]` is the sets of observation i (keeps the levels axis);
   `sets.at(level)` keeps one level. Length is n_obs.
 * `points(i, level)`: the grid points in the set.
-* `contains(theta)`: membership of arbitrary parameter values, by the nearest grid point
-  (regular grids) or nearest neighbor; returns (n_obs, n_levels) for one θ per
-  observation.
+* `contains(theta, *, rng=None)`: membership of arbitrary parameter values, decided by
+  evaluating the statistic and the calibrator at θ itself, never by the nearest grid
+  point (§2.6); returns (n_obs, n_levels) for one θ per observation. Available when the
+  sets came from a calibrator, which they keep a reference to.
 * `volume`: (n_obs, n_levels), the set's share of the grid's weight (uniform when the
   grid has none), times the volume of `bounds` for a regular grid.
-* `intervals()`: per observation, level and coordinate, the projection [min, max] of the
-  set on that axis.
+* `intervals()`: per observation, level and coordinate, the outer projection of the set
+  on that axis: [min − h/2, max + h/2] over the set's grid points, with h the grid's
+  spacing on that axis (regular grids), clipped to the grid's bounds. On irregular grids
+  it is the inner projection, and the method says so in a `GridWarning`.
 * `empty`, `full`: bool (n_obs, n_levels).
 * `plot(i=0, **kwargs)`: `fab.plot.sets` for one observation.
 
 Construction emits a `GridWarning` when a set touches the grid's boundary (it may be
-truncated) or covers the whole grid, and when a set holds fewer than 5 grid points
-(the grid is too coarse to represent it), each once per call with counts.
+truncated) or covers the whole grid, and when a set spans fewer than 10 grid spacings
+along some axis (the grid is too coarse to represent it; S12), each once per call with
+counts.
 
 ### 8.4 `PValues`
 
@@ -345,11 +387,15 @@ parameter (θ, ν) and the statistic is a function of x and θ only (for example
 posterior marginalized over ν, or ACORE with a reference over (θ, ν) and the maximum
 taken over ν). The `Calibrator` takes `nuisance=` with one of:
 
-* `"average"` (default): calibrate on θ alone, so ĉ_α(θ) is the quantile of Λ under
-  θ and ν drawn from its calibration proposal. Valid at θ on average over that proposal.
-* `"max"`: fit on (θ, ν), then ĉ_α(θ) = max over a nuisance `Grid` (`nuisance_grid=`)
-  of ĉ_α(θ, ν), and p̂(x; θ) = min over the grid of p̂(x; θ, ν). Locally valid in
-  (θ, ν) up to calibration error and the grid's resolution; conservative.
+* `"max"` (default): fit on (θ, ν), then ĉ_α(θ) = max over a nuisance `Grid`
+  (`nuisance_grid=`, required) of ĉ_α(θ, ν), and p̂(x; θ) = max over the grid of
+  p̂(x; θ, ν), the supremum p-value of the composite null θ = θ₀; the two rules give the
+  same set. Locally valid in (θ, ν) up to calibration error and the nuisance grid's
+  resolution; conservative.
+* `"average"`: calibrate on θ alone, so ĉ_α(θ) is the quantile of Λ under θ and ν drawn
+  from r(ν ∣ θ). Valid at θ only on average over r(ν ∣ θ): at a fixed ν coverage can be
+  far below 1 − α (0.854 at nominal 0.95 in the review's probe on issue #3). Cheaper, and
+  documented as such.
 
 The calibration data then pass `theta` of shape (n, p + q) with `theta_dim=p` naming the
 split: the first p columns are θ. The hybrid (profile) construction of LF2I is research
@@ -365,16 +411,19 @@ fab.coverage_exact(method, simulator, theta, *, n_rep, rng=None) -> fab.Coverage
 ```
 
 * `fab.coverage` takes either `ConfidenceSets` built on held-out pairs (θᵢ, xᵢ), with
-  `theta` the true θᵢ, or a bool array of indicators 1{θᵢ ∈ R(xᵢ)} from *any* method
-  (credible regions, conformal sets). It estimates C(θ) by a probabilistic classifier of the
-  indicator on θ (the same learner family as §7.6) and returns bands
-  from a nonparametric bootstrap of that fit (`n_boot`, default 100), plus binned
-  binomial (Wilson) intervals on a partition of θ for an estimate that does not depend
-  on the learner (S11, fixes D-24).
+  `theta` the true θᵢ, whose indicators are p̂(xᵢ; θᵢ) > α evaluated at θᵢ itself, never
+  at the nearest grid point (§2.6), or a bool array of indicators 1{θᵢ ∈ R(xᵢ)} from
+  *any* method (credible regions, conformal sets). It estimates C(θ) by a probabilistic classifier of the
+  indicator on θ (the same learner family as §7.6) and returns variability bands from a
+  nonparametric bootstrap of that fit (`n_boot`, default 100). They show how much the
+  fit moves with the data, and are not confidence bands for C(θ): a smoothing learner
+  is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson intervals on
+  a partition of θ estimate the average of C(θ) over each bin, exactly, without
+  depending on the learner (S11, fixes D-24).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function), and reports the
-  empirical coverage with Wilson intervals. It is the reference the tests use.
+  empirical coverage with Clopper–Pearson intervals. It is the reference the tests use.
 * Region methods that are not fabulous sets plug in through indicators; helpers in
   `fab.adapters` compute indicators for highest-posterior-density regions of a
   `PosteriorModel` on a grid.
@@ -383,7 +432,8 @@ fab.coverage_exact(method, simulator, theta, *, n_rep, rng=None) -> fab.Coverage
 
 Holds `theta` (k, p), `estimate`, `lower`, `upper` (k,), `level` (nominal), and for the
 binned estimate `bins`. Methods: `undercovered(tol=0)` (the θ whose upper band is below
-the nominal level minus `tol`), `worst()` (θ and its estimate), `summary()` (a short
+the nominal level minus `tol`; a screening flag for where to look, not a test with a
+stated error rate), `worst()` (θ and its estimate), `summary()` (a short
 text table: nominal, mean, minimum, fraction under-covering), `plot(**kwargs)`.
 
 ### 10.3 Power
@@ -407,9 +457,10 @@ passed, through `tqdm` if installed.
 
 ### 11.3 Data reuse
 
-A calibrator stores a 64-bit fingerprint of its calibration θ and statistics. `coverage`
-and `power` given `ConfidenceSets` from a calibrator compare the fingerprint of the
-diagnostic θ with it and emit a `DataReuseWarning` on a match; they cannot detect reuse
+A calibrator stores a 64-bit hash of each row of its calibration θ. `coverage` and
+`power` given `ConfidenceSets` from a calibrator hash each diagnostic θ the same way and
+emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
+the calibration set is caught as well as reuse of all of it; they cannot detect reuse
 of training data, which the documentation warns about instead.
 
 ## 12. Plotting (`fab.plot`)
@@ -459,7 +510,10 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S5 | ACORE and BFF take their maximum or average over a reference set of points | exact at the reference's resolution, vectorized, no optimizer to tune | coordinate descent or Nelder-Mead per observation, as in `lf2i` |
 | S6 | Default calibrator: `"pvalue"`, with the learner set by issue #4 | amortized over levels, used by FreB, the flagship statistic; the learner is an empirical question | `"quantile"` as default |
 | S7 | `n_cutoffs = 5` cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
-| S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells |
+| S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs in the conformal half, α_min the smallest requested level (0.05 for p-values alone) | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells; counting the tree half |
 | S9 | Budget warning when n · α / m < 20 | twenty points beyond the cutoff per neighborhood is a conventional floor for a tail quantile; revised by measurement | no warning; a learned diagnostic |
-| S10 | Nuisance strategies `"average"` (default) and `"max"`; hybrid deferred | both are simple to state and test; the hybrid needs a profile fit per observation | include the hybrid in v1 |
-| S11 | Coverage bands from a bootstrap of the learner plus binned Wilson intervals | the learner gives a smooth estimate, the binned intervals an estimate that does not depend on it | the learner alone (D-24); GAM smoothing in R, as `lf2i` once did |
+| S10 | Nuisance strategies `"max"` (default, supremum p-value over a nuisance grid) and `"average"`; hybrid deferred | `"max"` is the only one locally valid in (θ, ν), which is the package's promise; `"average"` under-covers at fixed ν (0.854 at nominal 0.95, issue #3) and is offered as a cheaper, documented alternative | `"average"` as default; include the hybrid in v1 |
+| S11 | Coverage bands from a bootstrap of the learner (variability) plus binned Clopper–Pearson intervals | the learner gives a smooth estimate, the binned intervals an exact statement about bin averages that does not depend on it | the learner alone (D-24); Wilson intervals, which under-cover near 0 and 1 where coverage lives; GAM smoothing in R, as `lf2i` once did |
+| S12 | `GridWarning` when a set spans fewer than 10 grid spacings on some axis | at 10 spacings the outer projection of §8.3 adds at most 10% to the width; the threshold is in spacings so it does not depend on the dimension | a count of grid points (5), which depends on p |
+| S13 | `"pvalue"` cutoffs drawn from the other calibration statistics (leave one out) | makes the label's mean exactly G(τ ∣ θ) and allows rejection at small α in small bins | the inherited draw that may include tᵢ |
+| S14 | Infinite calibration statistics kept as labels, never as cutoffs | dropping them would be anti-conservative | drop them; raise |

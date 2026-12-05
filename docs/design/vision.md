@@ -136,8 +136,9 @@ calibrators and benchmark them.
 * Neyman inversion on grids: many observations, many levels, batched.
 * Coverage and power diagnostics, estimated by regression and exact by Monte Carlo,
   with uncertainty.
-* Nuisance parameters, by a documented strategy (hybrid/profile by default, worst case
-  as the conservative option).
+* Nuisance parameters, by a documented strategy (the supremum p-value over a nuisance
+  grid by default, locally valid in every nuisance value; averaging over the nuisance
+  prior as a cheaper option that is valid only on average).
 * Plots of sets, p-value maps, coverage and power, in the package's visual identity.
 * Adapters for `sbi`, `zuko`, scikit-learn and plain callables.
 * Example simulators with exact Neyman sets for tests and tutorials (Gaussian mean,
