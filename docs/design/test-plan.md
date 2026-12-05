@@ -102,14 +102,19 @@ derived, not tuned.
   than a fixed worst-case target it is not expected to meet:
   * with the true c_α or G plugged in, coverage is 1 − α at every θ to 1e-10 (at least
     1 − α for `Counting`): this isolates inversion from estimation;
-  * coverage averaged over the proposal r(θ) is within its Monte Carlo interval of
-    1 − α (the errors cancel on average);
-  * the worst deficit over the grid decreases as n grows from 2,000 to 50,000, in each of
-    five seeds' mean (consistency);
-  * the worst deficit at n = 10,000 does not exceed what the reference learner reached
-    in the benchmarks of issue #4 by more than three seed standard deviations: a
-    regression guard on the implementation, not a property of the method, recorded with
-    its values in `notes/experiments/2026-12-05-calibrators/` and lowered when a change
+  * for `"quantile"`, coverage averaged over the proposal r(θ) is within
+    3√(α(1 − α)/n) of 1 − α at n = 50,000 in each seed (at least 1 − α within it for
+    `Counting`): the pinball loss's first-order condition puts a fraction 1 − α of the
+    calibration statistics below the fit, so the errors cancel on average up to that
+    fraction's sampling error and an overfitting bias of lower order in n. A classifier
+    has no such property at a fixed level, so for `"pvalue"` the average is recorded,
+    not asserted (DECISIONS #23);
+  * the worst deficit over the grid, in the five seeds' mean, is smaller at n = 50,000
+    than at 2,000 (consistency: the local error's standard deviation falls fivefold);
+  * the worst deficit at n = 10,000 does not exceed this implementation's recorded value
+    by more than three seed standard deviations: a regression guard, not a property of
+    the method, recorded in `notes/experiments/2026-12-05-calibrators/e3`, which agrees
+    with the benchmarks of issue #4 on the models they share, and lowered when a change
     lowers the measured deficits.
   Levels 0.68, 0.90 and 0.95.
 * **End to end.** `fab.coverage_exact` on `GaussianMean(1)` and `GaussianMean(2)` with

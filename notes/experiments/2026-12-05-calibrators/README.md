@@ -129,3 +129,52 @@ oracle's. Adopted as spec S15.
 * cross-conformal corrections that use all n;
 * corrections on a smoother or bagged base;
 * other values of k.
+
+## e3: fabulous's calibrators (milestone 3.5)
+
+Commit c262ffa plus the changes of issue #19 (pull request #29); Python 3.13.18,
+scikit-learn 1.9.1, SciPy 1.18.1, NumPy 2.5.3; one thread per fit, four concurrent
+workers on a 4-core Intel Xeon at 2.1 GHz. `e3/record.py` imports the computation of
+`tests/test_calibration_coverage.py`, so this record is the slow tests' own; `summary.out`
+holds every table.
+
+**Question.** Does `fab.Calibrator` with its default learners reproduce e1 and e2 where
+the models coincide, and what deficits do the slow tests guard?
+
+**Design.** `GaussianMean(1)` with the exact Waldo statistic, θ from its N(0, 2²) prior and
+a grid of 200 points on [−4, 4]; `Heteroscedastic(1)`, e1's M2; `Heteroscedastic(2)` on
+[−5, 5]² with a 30 × 30 grid, wider than e1's M3; `Counting`, e1's M4, with the projection
+of spec §7.2. Methods `"quantile"` and `"pvalue"`; n = 2,000, 10,000 and 50,000; five
+seeds; the exact coverage at each grid point.
+
+**Result.** Worst deficit at 0.90 and n = 10,000, mean (sd) over seeds:
+
+| Example | quantile | pvalue | e1/e2 reference |
+|---|---|---|---|
+| GaussianMean(1) | .061 (.013) | .100 (.012) | none |
+| Heteroscedastic(1) = M2 | .076 (.013) | .149 (.058) | .067 (.012), .133 (.027) |
+| Heteroscedastic(2) | .126 (.014) | .285 (.074) | none (M3 is on [−3, 3]²) |
+| Counting = M4 | .028 (.014) | .149 (.031) | .039 (.033) rounded, .131 (.060) |
+
+On the shared models the implementation agrees with e1 and e2 within their seed
+standard deviations.
+
+* **Mean coverage of `"quantile"` is nominal.** Averaged over the proposal, it is within
+  0.86 of the tolerance 3√(α(1 − α)/n) of the level at n = 50,000 in every seed. On
+  `Counting` it is conservative by 0.016 to 0.078, the atoms a non-randomized test
+  includes.
+* **`"pvalue"` under-covers on average at moderate n.** Its mean coverage is 0.004 to
+  0.025 below nominal at 10,000 and at most 0.010 below at 50,000. Its
+  classifier is calibrated on average over the cutoffs it was trained at, not at a fixed
+  level, so no theory makes these errors cancel. The local deficits of `"pvalue"` are
+  also about twice those of `"quantile"`, as in e1. Both support `"auto"` choosing
+  `"quantile"` when levels are known (S6).
+* **Both are consistent.** The worst deficit at 50,000 is below that at 2,000 for every
+  example, method and level. On `Counting`, consecutive sizes can differ by less than
+  the seeds' spread.
+
+**Not tested:**
+
+* other learners;
+* p > 2;
+* non-uniform proposals other than GaussianMean's prior.
