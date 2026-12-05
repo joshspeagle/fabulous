@@ -8,14 +8,34 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # cancel superseded pull request runs only: every commit on main keeps its result
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  # PyTorch's CPU wheels: the tests never use a GPU
+  UV_TORCH_BACKEND: cpu
+
 jobs:
-  gate:
-    name: gate (${{ matrix.os }}, Python ${{ matrix.python }})
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+      - run: uv pip install -e . --group dev
+      - run: ruff check
+      - run: ruff format --check
+      - run: codespell
+      - run: mypy
+
+  tests:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,24 +44,25 @@ jobs:
         python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[legacy]" --group dev
-      - run: scripts/verify.sh
+          activate-environment: true
+          enable-cache: true
+      - run: uv pip install -e ".[legacy]" --group test
+      - run: pytest -q
 
   no-extras:
-    name: no extras
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e . pytest
-      - run: python -m pytest -q
+          activate-environment: true
+          enable-cache: true
+      - run: uv pip install -e . --group test
+      - run: pytest -q
 
   oldest:
     name: oldest dependencies
@@ -52,19 +73,20 @@ jobs:
         with:
           python-version: "3.10"
           activate-environment: true
-      - run: uv pip install --resolution lowest-direct -e . "pytest>=8"
-      - run: python -m pytest -q
+          enable-cache: true
+      - run: uv pip install --resolution lowest-direct -e . --group test
+      - run: pytest -q
 
   slow:
-    name: slow tests
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[legacy]" --group dev
-      # pytest exits with 5 when no test is marked slow, as before Phase 3 adds them
-      - run: python -m pytest -q -m slow || [ $? -eq 5 ]
+          activate-environment: true
+          enable-cache: true
+      - run: uv pip install -e ".[legacy]" --group test
+      # exit code 5 is "no tests collected": accepted until milestone 3.2 adds slow tests
+      - run: pytest -q -m slow || [ $? -eq 5 ]

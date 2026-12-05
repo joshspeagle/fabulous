@@ -48,8 +48,9 @@ legacy = [
 Repository = "https://github.com/joshspeagle/fabulous"
 
 [dependency-groups]
+test = ["pytest>=8"]
 dev = [
-    "pytest>=8",
+    { include-group = "test" },
     "ruff>=0.8",
     "mypy>=1.13",
     "codespell>=2.3",
