@@ -14,6 +14,10 @@ REFERENCE = fab.Grid.regular([[-3, 3], [-3, 3]], 5)
 SMALL_GRID = fab.Grid.regular([[-3, 3], [-3, 3]], 4)
 X = np.random.default_rng(0).normal(size=(5, 2))
 THETA = np.random.default_rng(1).normal(size=(5, 2))
+# two float64 computations of one value in a different order agree to a few units in the
+# last place (about 1e-15 relative); 1e-12 leaves room for the cancellation in a sum of
+# log densities of size 10 while still failing on any change of formula
+ROUNDING = 1e-12
 
 
 class _ExactRatio:
@@ -68,7 +72,8 @@ def test_acore_and_bff_with_one_reference_point_reduce_to_the_log_ratio_differen
     ratio, point = _ExactRatio(MODEL), np.array([[0.5, -0.5]])
     expected = ratio.log_ratio(np.repeat(point, 5, 0), X) - ratio.log_ratio(THETA, X)
     for statistic in (fab.ACORE, fab.BFF):
-        np.testing.assert_allclose(statistic(ratio, reference=point).paired(X, THETA), expected)
+        values = statistic(ratio, reference=point).paired(X, THETA)
+        np.testing.assert_allclose(values, expected, rtol=ROUNDING)
 
 
 def test_bff_weights_the_reference_by_the_grid_weights():
@@ -77,7 +82,7 @@ def test_bff_weights_the_reference_by_the_grid_weights():
     weighted = fab.BFF(ratio, reference=fab.Grid(points, weights=[3.0, 1.0]))
     reference = np.stack([ratio.log_ratio(np.broadcast_to(p, X.shape), X) for p in points], 1)
     expected = special.logsumexp(reference, b=[0.75, 0.25], axis=1) - ratio.log_ratio(THETA, X)
-    np.testing.assert_allclose(weighted.paired(X, THETA), expected, rtol=1e-12)
+    np.testing.assert_allclose(weighted.paired(X, THETA), expected, rtol=ROUNDING)
 
 
 @pytest.mark.parametrize("name", STATISTICS)
@@ -85,7 +90,7 @@ def test_grid_equals_paired_on_the_cartesian_product(name):
     statistic = STATISTICS[name]
     n, m = len(X), len(GRID)
     paired = statistic.paired(np.repeat(X, m, axis=0), np.tile(GRID.points, (n, 1)))
-    np.testing.assert_allclose(statistic.grid(X, GRID), paired.reshape(n, m), rtol=1e-12)
+    np.testing.assert_allclose(statistic.grid(X, GRID), paired.reshape(n, m), rtol=ROUNDING)
 
 
 @pytest.mark.parametrize("name", STATISTICS)
@@ -135,6 +140,25 @@ def test_posterior_ratio_stays_finite_where_the_densities_underflow():
     np.testing.assert_array_equal(statistic.paired(X, THETA), np.full(5, -5.0))
 
 
+def test_a_theta_outside_the_prior_support_has_an_infinite_statistic():
+    # adding log π(θ) = −inf would give −inf, accepting θ at every level, or NaN where the
+    # posterior is also zero; such a θ is ruled out instead
+    class Posterior:
+        def log_prob(self, theta, x):
+            return np.where(theta[:, 0] > 1, -np.inf, 0.0)
+
+    statistic = fab.PosteriorRatio(Posterior(), stats.uniform(0, 1))
+    values = statistic.paired(np.zeros((3, 1)), [[0.5], [1.5], [-0.5]])
+    np.testing.assert_array_equal(values, [0.0, np.inf, np.inf])
+
+
+def test_a_multivariate_scipy_prior_works_at_a_single_point():
+    # SciPy's logpdf returns a scalar for one point of a multivariate distribution
+    statistic = fab.PosteriorRatio(MODEL.posterior, stats.multivariate_normal(np.zeros(2)))
+    single = statistic.paired(X[:1], THETA[:1])
+    np.testing.assert_allclose(single, statistic.paired(X, THETA)[:1], rtol=ROUNDING)
+
+
 def test_a_prior_from_scipy_or_pytorch_gives_the_same_ratio():
     torch = pytest.importorskip("torch")
     model = fab.examples.GaussianMean()
@@ -145,7 +169,7 @@ def test_a_prior_from_scipy_or_pytorch_gives_the_same_ratio():
         torch.distributions.Normal(torch.tensor(0.0, dtype=torch.float64), model.prior_scale),
     ):
         statistic = fab.PosteriorRatio(model.posterior, prior)
-        np.testing.assert_allclose(statistic.paired(x, theta), expected, rtol=1e-12)
+        np.testing.assert_allclose(statistic.paired(x, theta), expected, rtol=ROUNDING)
 
 
 def test_waldo_cholesky_path_agrees_with_explicit_inversion():
@@ -176,6 +200,19 @@ def test_waldo_raises_on_a_covariance_that_is_not_positive_definite_naming_it():
 def test_waldo_moments_of_the_wrong_shape_raise(mean, cov, message):
     statistic = fab.Waldo.from_moments(lambda x: mean, lambda x: cov)
     with pytest.raises(ValueError, match=message):
+        statistic.paired(np.zeros((3, 1)), np.zeros((3, 2)))
+
+
+@pytest.mark.parametrize("output", ["mean", "cov"])
+def test_waldo_moments_with_a_row_per_observation_missing_raise(output):
+    def mean(x):
+        return np.zeros((len(x) - (output == "mean"), 2))
+
+    def cov(x):
+        return np.ones((len(x) - (output == "cov"), 2))
+
+    statistic = fab.Waldo.from_moments(mean, cov)
+    with pytest.raises(ValueError, match=rf"{output}\(x\) must return one row per observation"):
         statistic.paired(np.zeros((3, 1)), np.zeros((3, 2)))
 
 
@@ -222,7 +259,7 @@ def test_a_reference_statistic_over_its_own_reference_equals_the_paired_values()
         points = REFERENCE.points
         paired = statistic.paired(np.repeat(X, len(points), axis=0), np.tile(points, (5, 1)))
         np.testing.assert_allclose(
-            statistic.grid(X, REFERENCE), paired.reshape(5, -1), rtol=1e-12, atol=1e-12
+            statistic.grid(X, REFERENCE), paired.reshape(5, -1), rtol=ROUNDING, atol=ROUNDING
         )
 
 
@@ -235,6 +272,17 @@ def test_waldo_needs_a_posterior_with_sample_and_two_draws():
         fab.Waldo(LogProbOnly())
     with pytest.raises(ValueError, match="at least 2"):
         fab.Waldo(MODEL.posterior, n_samples=1)
+    # two draws in two dimensions give a singular covariance
+    with pytest.raises(ValueError, match="must exceed the parameter dimension 2"):
+        fab.Waldo(MODEL.posterior, n_samples=2).paired(X, THETA, rng=0)
+
+
+def test_a_reference_of_another_dimension_raises_naming_reference():
+    statistic = fab.ACORE(_ExactRatio(MODEL), reference=[0.0, 1.0])
+    with pytest.raises(ValueError, match="reference has dimension 1"):
+        statistic.paired(X, THETA)
+    with pytest.raises(ValueError, match="reference has dimension 1"):
+        statistic.grid(X, GRID)
 
 
 def test_a_nan_statistic_raises_naming_the_pair_or_grid_point():
@@ -250,6 +298,9 @@ def test_a_nan_statistic_raises_naming_the_pair_or_grid_point():
         statistic.grid(np.zeros((2, 1)), [0.0, 1.0, 2.0])
     infinite = fab.Statistic(lambda x, theta: np.full(len(theta), np.inf))
     assert np.isposinf(infinite.paired(np.zeros((2, 1)), np.zeros((2, 1)))).all()
+    # −inf would accept θ at every level
+    with pytest.raises(ValueError, match="-inf at pair 0"):
+        fab.Statistic(infinite.fn, larger_means="agreement").paired(np.zeros((2, 1)), [[0.0]] * 2)
 
 
 def test_a_model_output_of_the_wrong_shape_raises_naming_the_method():

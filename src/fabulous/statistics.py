@@ -104,7 +104,7 @@ class Statistic:
         Raises
         ------
         ValueError
-            If a value is NaN, naming the pair; +inf is allowed.
+            If a value is NaN or −inf, naming the pair; +inf is allowed.
 
         Examples
         --------
@@ -146,7 +146,7 @@ class Statistic:
         Raises
         ------
         ValueError
-            If a value is NaN, naming the observation and the grid point.
+            If a value is NaN or −inf, naming the observation and the grid point.
 
         Examples
         --------
@@ -223,7 +223,8 @@ class PosteriorRatio(LogPosterior):
     """The negative log ratio of posterior to prior, λ(x; θ) = −[log π̂(θ ∣ x) − log π(θ)].
 
     The ratio is computed as a difference of log densities, so it stays finite where
-    both densities underflow.
+    both densities underflow. A θ outside the prior's support, log π(θ) = −inf, has
+    λ = +inf whatever the posterior says, so that no confidence set contains it.
 
     Parameters
     ----------
@@ -249,7 +250,10 @@ class PosteriorRatio(LogPosterior):
         self._prior = _Prior(prior)
 
     def _theta_term(self, theta: FloatArray) -> FloatArray:
-        return self._prior.log_prob(theta)
+        # off the prior's support λ is +inf: adding −inf would accept such a θ always, or
+        # give NaN where the posterior is also zero
+        log_prior = self._prior.log_prob(theta)
+        return np.where(np.isneginf(log_prior), np.inf, log_prior)
 
 
 class Waldo(Statistic):
@@ -269,7 +273,8 @@ class Waldo(Statistic):
     posterior : PosteriorModel or adaptable model
         Anything `fab.as_posterior` accepts, with ``sample(n, x, *, rng)``.
     n_samples : int, optional
-        The number of posterior draws per observation, at least 2.
+        The number of posterior draws per observation, more than p so that the sample
+        covariance can be positive definite.
 
     Examples
     --------
@@ -353,7 +358,7 @@ class Waldo(Statistic):
             mean, cov = self._sample_moments(x, p, rng)
         else:
             moments = [
-                (_mean(self.mean(x[rows]), p), _cov(self.cov(x[rows]), p))
+                (_mean(self.mean(x[rows]), p, rows), _cov(self.cov(x[rows]), p, rows))
                 for rows in gen_batches(len(x), batch)
             ]
             mean = np.concatenate([m for m, _ in moments])
@@ -366,6 +371,9 @@ class Waldo(Statistic):
         # chunks of observations of a fixed size, each with its own generator spawned in
         # order, so that the draws do not depend on batch_size
         n_samples = int(self.n_samples or 0)
+        if n_samples <= p:
+            # n draws span at most n − 1 dimensions: the covariance would be singular
+            raise ValueError(f"n_samples must exceed the parameter dimension {p}, got {n_samples}")
         chunk = max(1, _BATCH_ENTRIES // (n_samples * p))
         means, covs = [], []
         for rows, generator in zip(
@@ -398,6 +406,12 @@ class _ReferenceStatistic(Statistic, ABC):
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
         return -_values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
 
+    def _paired(
+        self, x: Any, theta: FloatArray, batch: int, rng: np.random.Generator
+    ) -> FloatArray:
+        self._check_dim(theta)
+        return super()._paired(x, theta, batch, rng)
+
     def _offset(self, x: Any, batch: int) -> FloatArray:
         # reduced block by block, so that the (n, k) values never exist at once
         points = self.reference.points
@@ -407,11 +421,19 @@ class _ReferenceStatistic(Statistic, ABC):
         return offset
 
     def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
+        self._check_dim(points)
         if not np.array_equal(points, self.reference.points):
             return super()._grid(x, points, batch, rng)
         # the grid is the reference: its log ratios serve both terms
         log_ratio = -_cross(self._evaluate, x, points, batch)
         return self._reduce(log_ratio)[:, None] - log_ratio
+
+    def _check_dim(self, theta: FloatArray) -> None:
+        if theta.shape[1] != self.reference.dim:
+            raise ValueError(
+                f"reference has dimension {self.reference.dim} but the parameters have "
+                f"dimension {theta.shape[1]}"
+            )
 
 
 class ACORE(_ReferenceStatistic):
@@ -493,9 +515,12 @@ def _values(name: str, values: Any, n: int) -> FloatArray:
 
 
 def _no_nan(values: FloatArray, where: str) -> FloatArray:
-    nan = np.isnan(values)
-    if nan.any():
-        raise ValueError(f"the statistic is NaN at {where.format(*np.argwhere(nan)[0])}")
+    # +inf rules a θ out; NaN and −inf, which would accept θ at every level, are errors
+    bad = np.isnan(values) | np.isneginf(values)
+    if bad.any():
+        index = tuple(np.argwhere(bad)[0])
+        value = "NaN" if np.isnan(values[index]) else "-inf"
+        raise ValueError(f"the statistic is {value} at {where.format(*index)}")
     return values
 
 
@@ -529,26 +554,43 @@ def _cross(
     return result
 
 
-def _mean(value: Any, p: int) -> FloatArray:
-    return as_parameters("mean(x)", value, dim=p)
+def _mean(value: Any, p: int, rows: slice) -> FloatArray:
+    array = as_parameters("mean(x)", value, dim=p)
+    _check_rows("mean(x)", array, rows)
+    return array
 
 
-def _cov(value: Any, p: int) -> FloatArray:
+def _cov(value: Any, p: int, rows: slice) -> FloatArray:
     array = as_float64("cov(x)", value)
     if array.ndim <= 2:
-        return as_parameters("cov(x)", array, dim=p)[:, :, None] * np.eye(p)  # a diagonal
-    if array.shape[1:] != (p, p):
+        array = as_parameters("cov(x)", array, dim=p)[:, :, None] * np.eye(p)  # a diagonal
+    elif array.shape[1:] != (p, p):
         raise ValueError(f"cov(x) must return shape (n, {p}, {p}) or (n, {p}), got {array.shape}")
+    _check_rows("cov(x)", array, rows)
     return array
+
+
+def _check_rows(name: str, array: FloatArray, rows: slice) -> None:
+    if len(array) != rows.stop - rows.start:
+        raise ValueError(
+            f"{name} must return one row per observation, {rows.stop - rows.start}, "
+            f"got {len(array)}"
+        )
 
 
 def _inverse_cholesky(cov: FloatArray) -> FloatArray:
     try:
         factor = np.linalg.cholesky(cov)
     except np.linalg.LinAlgError:
-        bad = ~(np.linalg.eigvalsh(cov)[:, 0] > 0)
-        raise ValueError(
-            f"the covariance of observation {int(np.flatnonzero(bad)[0])} is not positive definite"
-        ) from None
+        # the same test as the batched factorization, one matrix at a time, so that the
+        # index reported is the one that failed (an eigenvalue test can disagree with it)
+        for index, matrix in enumerate(cov):
+            try:
+                np.linalg.cholesky(matrix)
+            except np.linalg.LinAlgError:
+                raise ValueError(
+                    f"the covariance of observation {index} is not positive definite"
+                ) from None
+        raise
     identity = np.broadcast_to(np.eye(cov.shape[1]), cov.shape)
     return np.linalg.solve(factor, identity)

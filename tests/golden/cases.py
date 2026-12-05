@@ -10,13 +10,7 @@ import pathlib
 import subprocess
 
 import numpy as np
-import torch
 from sklearn.linear_model import LinearRegression
-
-from lf2i.confidence_regions.neyman_inversion import compute_confidence_regions
-from lf2i.test_statistics import SqrtWaldo, Waldo
-from lf2i.test_statistics.posterior import Posterior, PosteriorPriorRatio
-from lf2i.utils.other_methods import split_conformal_prediction_sets
 
 HERE = pathlib.Path(__file__).parent
 OUTPUTS, MANIFEST = HERE / "legacy_outputs.npz", HERE / "manifest.json"
@@ -70,6 +64,8 @@ class _GaussianPosterior:
         return self
 
     def log_prob(self, theta, x):
+        import torch
+
         mean = (x.reshape(-1)[0] / NOISE**2) / PRECISION
         return torch.distributions.Normal(mean, PRECISION**-0.5).log_prob(theta.reshape(-1))
 
@@ -131,6 +127,15 @@ def inputs():
 
 def compute():
     """Return a dict of output name -> array: every recorded legacy output."""
+    # the legacy code and PyTorch are imported here, so that inputs() and the recorded
+    # outputs serve the comparisons of the new code without the legacy extra
+    import torch
+
+    from lf2i.confidence_regions.neyman_inversion import compute_confidence_regions
+    from lf2i.test_statistics import SqrtWaldo, Waldo
+    from lf2i.test_statistics.posterior import Posterior, PosteriorPriorRatio
+    from lf2i.utils.other_methods import split_conformal_prediction_sets
+
     data = inputs()
     out = {}
 
