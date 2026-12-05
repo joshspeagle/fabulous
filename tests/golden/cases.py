@@ -10,13 +10,7 @@ import pathlib
 import subprocess
 
 import numpy as np
-import torch
 from sklearn.linear_model import LinearRegression
-
-from lf2i.confidence_regions.neyman_inversion import compute_confidence_regions
-from lf2i.test_statistics import SqrtWaldo, Waldo
-from lf2i.test_statistics.posterior import Posterior, PosteriorPriorRatio
-from lf2i.utils.other_methods import split_conformal_prediction_sets
 
 HERE = pathlib.Path(__file__).parent
 OUTPUTS, MANIFEST = HERE / "legacy_outputs.npz", HERE / "manifest.json"
@@ -70,6 +64,8 @@ class _GaussianPosterior:
         return self
 
     def log_prob(self, theta, x):
+        import torch
+
         mean = (x.reshape(-1)[0] / NOISE**2) / PRECISION
         return torch.distributions.Normal(mean, PRECISION**-0.5).log_prob(theta.reshape(-1))
 
@@ -109,31 +105,56 @@ def digest(array):
     return hashlib.sha256(header + np.ascontiguousarray(array).tobytes()).hexdigest()
 
 
+def inputs():
+    """Return a dict of the seeded inputs of every recorded computation, in draw order."""
+    rng = np.random.default_rng(SEED)
+    data = {"grid_1d": np.linspace(-3, 3, 61).reshape(-1, 1)}
+    data["mean_1d"], data["var_1d"] = rng.normal(size=8), rng.uniform(0.2, 2.0, size=8)
+    data["theta_1d"] = rng.normal(size=8)
+    g = np.linspace(-2, 2, 11)
+    data["grid_2d"] = np.stack(np.meshgrid(g, g, indexing="ij"), axis=-1).reshape(-1, 2)
+    data["means_2d"] = rng.normal(size=(5, 1, 2))
+    a = rng.normal(size=(5, 2, 2))
+    data["covs_2d"] = a @ a.transpose(0, 2, 1) + 0.5 * np.eye(2)
+    data["theta_2d"] = rng.normal(size=(5, 2))
+    data["x"], data["theta"] = rng.normal(size=(6, 1)), rng.normal(size=(6, 1))
+    data["t"] = rng.normal(size=(4, 61))
+    data["critical"], data["p"] = rng.normal(size=61), rng.uniform(size=(4, 61))
+    data["calib_theta"], data["calib_x"] = rng.normal(size=(200, 1)), rng.normal(size=(200, 1))
+    data["conformal_x"] = rng.normal(size=(3, 1))
+    return data
+
+
 def compute():
     """Return a dict of output name -> array: every recorded legacy output."""
-    rng = np.random.default_rng(SEED)
+    # the legacy code and PyTorch are imported here, so that inputs() and the recorded
+    # outputs serve the comparisons of the new code without the legacy extra
+    import torch
+
+    from lf2i.confidence_regions.neyman_inversion import compute_confidence_regions
+    from lf2i.test_statistics import SqrtWaldo, Waldo
+    from lf2i.test_statistics.posterior import Posterior, PosteriorPriorRatio
+    from lf2i.utils.other_methods import split_conformal_prediction_sets
+
+    data = inputs()
     out = {}
 
-    grid_1d = np.linspace(-3, 3, 61).reshape(-1, 1)
-    mean_1d, var_1d = rng.normal(size=8), rng.uniform(0.2, 2.0, size=8)
-    theta_1d = rng.normal(size=8)
+    grid_1d, mean_1d, var_1d = data["grid_1d"], data["mean_1d"], data["var_1d"]
     for name, cls in (("waldo", Waldo), ("sqrt_waldo", SqrtWaldo)):
         statistic = _waldo(cls, 1)
-        out[f"{name}_1d_pairs"] = statistic._compute(theta_1d, mean_1d, var_1d, "critical_values")
+        out[f"{name}_1d_pairs"] = statistic._compute(
+            data["theta_1d"], mean_1d, var_1d, "critical_values"
+        )
         out[f"{name}_1d_grid"] = statistic._compute(grid_1d, mean_1d, var_1d, "confidence_sets")
 
-    g = np.linspace(-2, 2, 11)
-    grid_2d = np.stack(np.meshgrid(g, g, indexing="ij"), axis=-1).reshape(-1, 2)
-    means_2d = list(rng.normal(size=(5, 1, 2)))
-    a = rng.normal(size=(5, 2, 2))
-    covs_2d = list(a @ a.transpose(0, 2, 1) + 0.5 * np.eye(2))
-    theta_2d = rng.normal(size=(5, 2))
+    means_2d, covs_2d = list(data["means_2d"]), list(data["covs_2d"])
     statistic = _waldo(Waldo, 2)
-    out["waldo_2d_pairs"] = statistic._compute(theta_2d, means_2d, covs_2d, "critical_values")
-    out["waldo_2d_grid"] = statistic._compute(grid_2d, means_2d, covs_2d, "confidence_sets")
+    out["waldo_2d_pairs"] = statistic._compute(
+        data["theta_2d"], means_2d, covs_2d, "critical_values"
+    )
+    out["waldo_2d_grid"] = statistic._compute(data["grid_2d"], means_2d, covs_2d, "confidence_sets")
 
-    x = torch.as_tensor(rng.normal(size=(6, 1)))
-    theta = torch.as_tensor(rng.normal(size=(6, 1)))
+    x, theta = torch.as_tensor(data["x"]), torch.as_tensor(data["theta"])
     grid = torch.as_tensor(grid_1d)
     prior = torch.distributions.Normal(torch.tensor(0.0, dtype=torch.float64), PRIOR_SCALE)
     for name, statistic in (
@@ -147,34 +168,38 @@ def compute():
         out[f"{name}_pairs"] = statistic.evaluate(theta, x, mode="critical_values")
         out[f"{name}_grid"] = statistic.evaluate(grid, x, mode="confidence_sets")
 
-    t = rng.normal(size=(4, len(grid_1d)))
-    critical = rng.normal(size=len(grid_1d))
-    p = rng.uniform(size=(4, len(grid_1d)))
     for side in ("left", "right"):
         out[f"neyman_critical_{side}"] = _mask(
             compute_confidence_regions(
-                "critical-values", t, grid_1d, critical, None, None, side, 1, return_indices=True
+                "critical-values",
+                data["t"],
+                grid_1d,
+                data["critical"],
+                None,
+                None,
+                side,
+                1,
+                return_indices=True,
             ),
             len(grid_1d),
         )
     out["neyman_pvalues"] = _mask(
         compute_confidence_regions(
-            "p-values", None, grid_1d, None, p, 0.1, None, 1, return_indices=True
+            "p-values", None, grid_1d, None, data["p"], 0.1, None, 1, return_indices=True
         ),
         len(grid_1d),
     )
 
-    calib_theta, calib_x = rng.normal(size=(200, 1)), rng.normal(size=(200, 1))
     mean_model = _Linear(0.8, 0.1)  # conditional mean, linear in x
     log_var_model = _Linear(0.3, -0.5)  # log variance, linear in x, so each row differs
     out["split_conformal_bounds"] = split_conformal_prediction_sets(
         mean_model,
         log_var_model,
-        rng.normal(size=(3, 1)),
+        data["conformal_x"],
         grid_1d.reshape(-1),
         confidence_level=0.9,
         param_dim=1,
-        T_prime=(calib_theta, calib_x),
+        T_prime=(data["calib_theta"], data["calib_x"]),
     )
     return {name: np.asarray(value) for name, value in out.items()}
 

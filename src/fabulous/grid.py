@@ -266,3 +266,7 @@ def _check_weights(weights: Any, m: int) -> FloatArray:
         raise ValueError("weights must be finite and nonnegative with a positive sum")
     array = array / array.max()  # scaling first keeps the sum of finite weights finite
     return array / array.sum()
+
+
+def _as_grid(name: str, value: Any) -> Grid:
+    return value if isinstance(value, Grid) else Grid(as_parameters(name, value))

@@ -8,7 +8,14 @@ import numpy as np
 from scipy import special, stats
 from sklearn.utils import gen_batches
 
-from fabulous._arrays import FloatArray, as_parameters, as_rng, check_paired, positive_int
+from fabulous._arrays import (
+    FloatArray,
+    as_parameters,
+    as_rng,
+    check_paired,
+    positive_int,
+    squared_norm,
+)
 from fabulous.grid import Grid
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic"]
@@ -181,11 +188,11 @@ class _Example(ABC):
         return self._statistics[name]
 
     def _parameters(self, theta: Any) -> FloatArray:
-        return _points("theta", theta, self.theta_dim)
+        return as_parameters("theta", theta, dim=self.theta_dim)
 
     def _observations(self, x: Any) -> FloatArray:
         # every example observes one point of the same dimension as θ
-        return _points("x", x, self.theta_dim)
+        return as_parameters("x", x, dim=self.theta_dim)
 
 
 class GaussianMean(_Example):
@@ -297,14 +304,14 @@ class GaussianMean(_Example):
         return as_rng(rng).normal(theta_array, self.sigma)
 
     def _waldo(self, x: FloatArray, theta: FloatArray) -> FloatArray:
-        return _squared_norm(self.shrinkage * x - theta) / self.variance
+        return squared_norm(self.shrinkage * x - theta) / self.variance
 
     def _log_posterior(self, x: FloatArray, theta: FloatArray) -> FloatArray:
         constant = 0.5 * self.theta_dim * float(np.log(2 * np.pi * self.variance))
         return constant + 0.5 * self._waldo(x, theta)
 
     def _noncentral(self, theta: FloatArray, scale: float, loc: float = 0.0) -> "_ContinuousLaw":
-        nc = (1 - self.shrinkage) ** 2 * _squared_norm(theta) / (self.shrinkage * self.sigma) ** 2
+        nc = (1 - self.shrinkage) ** 2 * squared_norm(theta) / (self.shrinkage * self.sigma) ** 2
         return _ContinuousLaw(stats.ncx2(self.theta_dim, nc, loc=loc, scale=scale))
 
     def _waldo_law(self, theta: FloatArray) -> "_ContinuousLaw":
@@ -589,7 +596,7 @@ class _NormalPrior:
         self.dim, self.scale = dim, scale
 
     def log_prob(self, theta: Any) -> FloatArray:
-        array = _points("theta", theta, self.dim)
+        array = as_parameters("theta", theta, dim=self.dim)
         return np.asarray(stats.norm(0, self.scale).logpdf(array).sum(axis=1), np.float64)
 
     def sample(self, m: int, *, rng: np.random.Generator | int | None = None) -> FloatArray:
@@ -601,7 +608,7 @@ class _UniformPrior:
         self.low, self.high = low, high
 
     def log_prob(self, theta: Any) -> FloatArray:
-        array = _points("theta", theta, len(self.low))
+        array = as_parameters("theta", theta, dim=len(self.low))
         logpdf = stats.uniform(self.low, self.high - self.low).logpdf(array)
         return np.asarray(logpdf.sum(axis=1), np.float64)
 
@@ -616,13 +623,13 @@ class _GaussianPosterior:
         self.dim, self.shrinkage, self.shift, self.scale = dim, shrinkage, shift, scale
 
     def mean(self, x: Any) -> FloatArray:
-        return self.shrinkage * _points("x", x, self.dim) + self.shift
+        return self.shrinkage * as_parameters("x", x, dim=self.dim) + self.shift
 
     def cov(self, x: Any) -> FloatArray:
-        return np.full(_points("x", x, self.dim).shape, self.scale**2)
+        return np.full(as_parameters("x", x, dim=self.dim).shape, self.scale**2)
 
     def log_prob(self, theta: Any, x: Any) -> FloatArray:
-        theta_array = _points("theta", theta, self.dim)
+        theta_array = as_parameters("theta", theta, dim=self.dim)
         mean = self.mean(x)
         check_paired(theta_array, mean)
         logpdf = stats.norm(mean, self.scale).logpdf(theta_array)
@@ -634,23 +641,12 @@ class _GaussianPosterior:
         return mean + self.scale * noise
 
 
-def _points(name: str, value: Any, dim: int) -> FloatArray:
-    array = as_parameters(name, value)
-    if array.shape[1] != dim:
-        raise ValueError(f"{name} must have shape (n, {dim}), got shape {array.shape}")
-    return array
-
-
 def _noise_scale(theta: FloatArray) -> FloatArray:
     return 0.3 + 0.2 * np.abs(theta)
 
 
-def _squared_norm(array: FloatArray) -> FloatArray:
-    return np.asarray(np.einsum("...j,...j->...", array, array), np.float64)
-
-
 def _squared_distance(x: FloatArray, theta: FloatArray) -> FloatArray:
-    return _squared_norm(x - theta)
+    return squared_norm(x - theta)
 
 
 def _finite(name: str, value: Any) -> float:

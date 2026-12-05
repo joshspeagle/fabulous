@@ -9,12 +9,6 @@ MANIFEST = json.loads(cases.MANIFEST.read_text())
 
 
 @pytest.fixture(scope="module")
-def recorded():
-    with np.load(cases.OUTPUTS) as data:
-        return {name: data[name] for name in data.files}
-
-
-@pytest.fixture(scope="module")
 def computed():
     return cases.compute()
 

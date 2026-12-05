@@ -22,6 +22,10 @@ semantic versioning.
 - `fab.PosteriorModel` and `fab.RatioModel`, the protocols of trained models;
   `fab.as_posterior` and `fab.as_ratio`; and `fab.adapters` for `sbi` posteriors and ratio
   estimators, PyTorch conditional distributions and scikit-learn classifiers (#17).
+- The statistics `fab.Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo` (from a posterior
+  or from given moments), `ACORE` and `BFF`, evaluated on pairs or over a grid in batches,
+  with larger values meaning less agreement; `PosteriorRatio` is a difference of log
+  densities, finite where the inherited quotient underflowed (#18).
 
 ### Changed
 

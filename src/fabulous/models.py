@@ -3,7 +3,7 @@
 from typing import Any, Protocol, runtime_checkable
 
 from fabulous import adapters
-from fabulous._arrays import from_package
+from fabulous._arrays import FloatArray, as_float64, from_package, import_torch
 
 __all__ = ["PosteriorModel", "RatioModel", "as_posterior", "as_ratio"]
 
@@ -154,3 +154,49 @@ def _unconditional_distribution(model: Any) -> bool:
     return from_package(model, "nflows") or any(
         cls.__module__.startswith("torch.distributions") for cls in type(model).__mro__
     )
+
+
+class _Prior:
+    # log π(θ) of a prior with log_prob(theta) (the examples' priors, a PyTorch
+    # distribution, evaluated in float64 on the device of its parameters) or logpdf
+    # (SciPy), shape (n,); a univariate distribution evaluated elementwise, shape (n, 1),
+    # is accepted when p = 1
+    def __init__(self, prior: Any):
+        if not (hasattr(prior, "log_prob") or hasattr(prior, "logpdf")):
+            raise TypeError(
+                f"prior must have log_prob(theta) or logpdf(theta), got {type(prior).__name__}"
+            )
+        self.prior = prior
+
+    def log_prob(self, theta: FloatArray) -> FloatArray:
+        if from_package(self.prior, "torch"):
+            torch = import_torch()
+            with torch.no_grad():
+                values = self.prior.log_prob(torch.tensor(theta, device=_device(self.prior)))
+            values = values.cpu()
+        elif hasattr(self.prior, "log_prob"):
+            values = self.prior.log_prob(theta)
+        else:
+            values = self.prior.logpdf(theta)
+        array = as_float64("the prior's log density", values)
+        if theta.shape[1] == 1 and array.shape == (len(theta), 1):
+            array = array[:, 0]
+        elif array.ndim == 0 and len(theta) == 1:  # SciPy squeezes a single point
+            array = array[None]
+        if array.shape != (len(theta),):
+            raise ValueError(
+                f"the prior's log density must have shape ({len(theta)},), got {array.shape}"
+            )
+        return array
+
+
+def _device(distribution: Any) -> Any:
+    # the device of a PyTorch distribution's parameters, found among its tensor
+    # attributes and those of the distribution it wraps (a transformed or independent one)
+    torch = import_torch()
+    while distribution is not None:
+        for value in vars(distribution).values():
+            if isinstance(value, torch.Tensor):
+                return value.device
+        distribution = getattr(distribution, "base_dist", None)
+    return None

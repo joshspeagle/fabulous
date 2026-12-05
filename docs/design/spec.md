@@ -147,8 +147,8 @@ notice.
   samplers take no `torch.Generator`.
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
-  statistic raises `ValueError` with the index of the offending pair; `+inf` is allowed
-  (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels every
+  or −inf statistic raises `ValueError` with the index of the offending pair; `+inf` is
+  allowed (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels every
   cutoff as exceeded (§7.3) but is never itself a cutoff, it counts as larger than every
   finite value in conformal ranks (§7.4), and for quantile regression it is replaced by
   the largest finite calibration statistic plus one. Dropping infinite values would be
@@ -206,7 +206,6 @@ writes one vectorized method.
 
 ```python
 class Statistic:
-    theta_dim: int
     def paired(self, x, theta, *, batch_size=None, rng=None) -> np.ndarray:   # (n,)
     def grid(self, x, grid, *, batch_size=None, rng=None) -> np.ndarray:      # (n_obs, n_grid)
 ```
@@ -218,8 +217,11 @@ class Statistic:
   that its draws are made once per observation whatever the chunking.
 * A statistic is stateless apart from the model it wraps and its options, and is
   picklable when its model is.
-* `fab.Statistic(fn, *, theta_dim, larger_means="disagreement")` wraps a user callable
+* `fab.Statistic(fn, *, larger_means="disagreement")` wraps a user callable
   `fn(x, theta) -> (n,)` evaluated paired; `larger_means="agreement"` negates it.
+* Every statistic has the attributes `discrete`, whether it takes values in a discrete
+  set (False for every built-in; read by §7.2), and `randomized`, whether it draws
+  random numbers (True for `Waldo` from a posterior) (DECISIONS #22).
 
 ### 6.2 Built-in statistics
 
@@ -229,7 +231,7 @@ keyword-only.
 | Name | λ(x; θ) | Model | Source |
 |---|---|---|---|
 | `LogPosterior(posterior)` | −log π̂(θ ∣ x) | `PosteriorModel` | FreB, Carzon et al. 2026 |
-| `PosteriorRatio(posterior, prior)` | −[log π̂(θ ∣ x) − log π(θ)] | `PosteriorModel`, prior with `log_prob` | inherited, fixes D-20, D-31 |
+| `PosteriorRatio(posterior, prior)` | −[log π̂(θ ∣ x) − log π(θ)] | `PosteriorModel`, prior with `log_prob` (also PyTorch, evaluated in float64) or SciPy's `logpdf`; for p = 1 a univariate prior of shape (n, 1) | inherited, fixes D-20, D-31 |
 | `Waldo(posterior, *, n_samples=1000)` | (μ̂(x) − θ)ᵀ Σ̂(x)⁻¹ (μ̂(x) − θ), with μ̂, Σ̂ the mean and covariance of `n_samples` posterior draws | `PosteriorModel` with `sample` | Masserano et al. 2023 |
 | `Waldo.from_moments(mean, cov)` | the same, with μ̂ = `mean(x)` of shape (n, p) and Σ̂ = `cov(x)` of shape (n, p, p) or (n, p) for diagonal | two callables | Masserano et al. 2023 |
 | `ACORE(ratio, *, reference, nuisance_reference=None)` | max_{θ′ ∈ reference} log r̂(x; θ′) − log r̂(x; θ); with nuisances, max over (θ′, ν′) in `reference` minus max over ν in `nuisance_reference` of log r̂(x; θ, ν) | `RatioModel` | Dalmasso et al. 2020 |
@@ -243,7 +245,12 @@ keyword-only.
   fitted predictor's `predict` methods; fabulous fits neither (DECISIONS #5). For
   p = 1, `cov` may return variances of shape (n,).
 * Covariances are inverted by Cholesky solves, batched over observations (D-30); a
-  covariance that is not positive definite raises with the observation's index.
+  covariance that is not positive definite raises with the observation's index. From a
+  posterior, Σ̂ is the sample covariance with divisor `n_samples − 1`, and `n_samples`
+  must exceed p.
+* Where log π(θ) = −inf, `PosteriorRatio` is +inf: θ is outside the prior's support.
+* Without `batch_size`, a batch gathers about 2²³ observation entries (64 MB in float64),
+  whatever the size of one observation (DECISIONS #22).
 * Waldo from a posterior is a randomized statistic. It overrides `grid` to draw
   `n_samples` posterior samples once per observation per call, whatever `batch_size`, and
   caches nothing between calls. Calibration and inference must use the same `Waldo`
@@ -572,7 +579,8 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 * The `Simulator` base class and its `simulate_for_*` methods: a simulator is any
   callable `simulator(theta, *, rng)`.
 * `LF2I` and its `inference`, `coverage`, `power`, `diagnostics`, `mc_diagnostics`
-  methods (D-10, D-16); `PriorPosteriorRatio` (S1 makes it redundant).
+  methods (D-10, D-16); `PriorPosteriorRatio` (S1 makes it redundant); `SqrtWaldo`, a
+  monotone transform of Waldo with the same Neyman sets (DECISIONS #22).
 * The per-module `utils/*_inputs.py` preprocessing (D-32), the CLI, the animation and
   alpha-shape plotting, the deprecation shims (D-33).
 * CatBoost and PyTorch as core dependencies (DECISIONS #7): their calibration learners
