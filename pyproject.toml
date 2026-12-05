@@ -1,0 +1,95 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fabulous-sbi"
+dynamic = ["version"]
+description = "Confidence sets with local frequentist coverage from any simulation-based inference model"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE.txt"]
+requires-python = ">=3.10"
+authors = [{ name = "Josh Speagle" }]
+keywords = ["simulation-based inference", "confidence sets", "frequentist coverage", "Neyman construction", "calibration"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+torch = ["torch>=2.1"]
+sbi = ["sbi>=0.25"]
+catboost = ["catboost>=1.2.8"]
+# the inherited lf2i package, kept installable until milestone 3.8 removes it
+legacy = [
+    "torch>=1.12.1",
+    "catboost>=1.2.8",
+    "xgboost>=1.6.2",
+    "joblib",
+    "tqdm",
+    "alphashape",
+    "descartes",
+    "seaborn>=0.12.1",
+    "click",
+]
+
+[project.urls]
+Repository = "https://github.com/joshspeagle/fabulous"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "codespell>=2.3",
+    "pre-commit>=4",
+]
+
+[tool.hatch.version]
+path = "src/fabulous/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fabulous", "src/lf2i"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+# not linted or formatted: the inherited code and Sphinx sources, frozen experiment scripts and
+# Markdown prose; src/lf2i and tests/legacy are removed in milestone 3.8
+extend-exclude = [
+    "src/lf2i", "tests/legacy", "docs/source", "examples", "notes/experiments", "*.md",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
+
+[tool.mypy]
+files = ["src/fabulous"]
+python_version = "3.10"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-m", "not slow"]
+markers = ["slow: statistical tests with many replicates or longer than 5 s (run on main)"]
+
+[tool.coverage.run]
+source = ["src/fabulous"]
+
+[tool.codespell]
+skip = "*.ipynb,*.npz,*.json,./src/lf2i,./docs/source,./notes/experiments,./research_notes"
+ignore-words-list = "nd,ans,te,fo,ue"
