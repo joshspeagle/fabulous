@@ -26,7 +26,8 @@ fabulous/
 │   │   ├── __init__.py       # Calibrator (spec §7.1)
 │   │   ├── _quantile.py      # spec §7.2
 │   │   ├── _pvalue.py        # spec §7.3, the augmentation
-│   │   └── _conformal.py     # spec §7.4, §7.5
+│   │   ├── _conformal.py     # spec §7.4, §7.5
+│   │   └── backends.py       # optional learners behind extras (spec §7.6)
 │   ├── results.py            # ConfidenceSets, PValues, CoverageReport, PowerReport (spec §8.3, §8.4, §10.2)
 │   ├── diagnostics.py        # coverage, coverage_exact, power, power_exact (spec §10)
 │   ├── plot.py               # spec §12 (public submodule)
@@ -81,8 +82,12 @@ outputs alone.
 * **3.3 Models and adapters.** `models.py`, `adapters.py` (spec §5).
 * **3.4 Statistics.** `statistics.py` (spec §6), fixing D-20, D-30, D-31; golden
   comparison of Waldo and the posterior statistics.
-* **3.5 Calibration.** `calibration/` (spec §7) with the defaults that issue #4 chose;
-  the exact-coverage tests of test-plan §4 with the allowances δ.
+* **3.5 Calibration.** `calibration/` (spec §7) with the reference learners of spec
+  §7.6, the discrete projection and `randomize`; the exact-coverage tests of test-plan
+  §4.
+* **3.5b Calibration back ends.** `calibration/backends.py` (CatBoost and neural
+  learners behind their extras, spec §7.6) and `benchmarks/calibrators/` from the
+  harness of issue #4.
 * **3.6 Inversion and results.** `results.py` for `ConfidenceSets` and `PValues`, and the
   `Calibrator` methods that build them (spec §8); golden comparison of inversion.
 * **3.7 Nuisances.** spec §9 and its tests on `OnOff`.

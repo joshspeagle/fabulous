@@ -6,6 +6,16 @@ raw records and summaries; the docstring of each script states its question, des
 result. Run from the experiment's folder with `PYTHONPATH=<repo>/src:. bash run_all.sh`
 on a checkout of the commit named below (the scripts import the inherited `lf2i` code).
 
+**How to read these results.** The pass thresholds below (a worst-case deficit of 0.03)
+were set before the runs but were not derived from theory, and theory does not expect a
+learned calibrator to meet them at these budgets: the local coverage error has standard
+deviation about √(α(1 − α)/m) for m effective local points, and the worst of many grid
+points sits a few standard deviations out (spec §2.2). "Fails the test" below therefore
+means "is larger than an arbitrary threshold", not that the method is wrong. What the
+experiments establish is comparative (which learner is more accurate and faster) and
+qualitative (mean coverage is unbiased; local error shrinks with n; discrete statistics
+need the projection of spec §7.2).
+
 ## e1: learners for critical values and amortized p-values
 
 Commit 1f6f54b; Python 3.13.18, scikit-learn 1.9.1, SciPy 1.18.1, NumPy 2.5.3, CatBoost

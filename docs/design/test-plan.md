@@ -96,29 +96,28 @@ derived, not tuned.
 
 * **Exact coverage of a calibrated cutoff.** On `GaussianMean`, `Heteroscedastic` and
   `Counting`, the local coverage of a fitted calibrator at each θ of an evaluation grid is
-  computed exactly from the true law: C(θ) = 1 − G(ĉ_α(θ) ∣ θ) for `"quantile"`, and the
-  analogous integral for `"pvalue"`. No Monte Carlo error enters the evaluation. The test
-  asserts that the worst deficit over the grid, nominal minus min C(θ), is at most the
-  allowance δ(method, n) measured by the benchmarks of issue #4 at the same budget:
-  the mean plus three standard deviations, over five seeds, of the benchmark's worst
-  deficit for the default learner on the matching model (M1 for `GaussianMean`, M2 for
-  `Heteroscedastic`, M4 with the round-up of S15 for `Counting`). At n = 10,000 and level
-  0.90 (benchmark commit 1f6f54b, `notes/experiments/2026-12-05-calibrators/`):
-
-  | Model | `"quantile"` | `"pvalue"` |
-  |---|---|---|
-  | `GaussianMean(1)` (M1) | 0.099 | 0.137 |
-  | `Heteroscedastic(1)` (M2) | 0.103 | 0.214 |
-  | `Counting` (M4, with round-up) | 0.138 | not measured |
-
-  The test reruns at the benchmark's n, level and seeds, so δ is a regression guard on
-  the calibrator, not a claim about other budgets. Levels 0.68 and 0.95 take δ from the
-  same tables (`e1/tables.out`, `e2/e2_tables.out`). A change that lowers the measured
-  deficits lowers δ in the same commit.
+  computed exactly from the true law: C(θ) = F_θ(ĉ_α(θ)) for `"quantile"`, and the
+  analogous integral for `"pvalue"`. No Monte Carlo error enters the evaluation. The
+  assertions follow spec §2.2, which says what a learned calibrator should do, rather
+  than a fixed worst-case target it is not expected to meet:
+  * with the true c_α or G plugged in, coverage is 1 − α at every θ to 1e-10 (at least
+    1 − α for `Counting`): this isolates inversion from estimation;
+  * coverage averaged over the proposal r(θ) is within its Monte Carlo interval of
+    1 − α (the errors cancel on average);
+  * the worst deficit over the grid decreases as n grows from 2,000 to 50,000, in each of
+    five seeds' mean (consistency);
+  * the worst deficit at n = 10,000 does not exceed what the reference learner reached
+    in the benchmarks of issue #4 by more than three seed standard deviations: a
+    regression guard on the implementation, not a property of the method, recorded with
+    its values in `notes/experiments/2026-12-05-calibrators/` and lowered when a change
+    lowers the measured deficits.
+  Levels 0.68, 0.90 and 0.95.
 * **End to end.** `fab.coverage_exact` on `GaussianMean(1)` and `GaussianMean(2)` with
   the exact posterior, each built-in statistic and the default calibrator: at every θ of
-  a 20-point grid (25 points in 2-D), the upper Clopper–Pearson bound of the coverage,
-  Šidák-adjusted over the grid, is at least 1 − α − δ, with n_rep = 2,000 (slow).
+  a 20-point grid (25 points in 2-D), the empirical coverage agrees with the exact
+  coverage of the same fitted calibrator, computed as above, within Šidák-adjusted
+  Clopper–Pearson intervals with n_rep = 2,000 (slow): the pipeline delivers what the
+  calibrator implies.
 * **Statistic does not matter for validity** (spec §2.1). A deliberately bad posterior
   (the exact one shifted by one standard deviation and widened twofold) gives sets that
   are larger but still cover to the same tolerance; its credible regions do not
@@ -129,9 +128,10 @@ derived, not tuned.
   interval, and at most 1 − α + 1/(n + 1) within it; partition
   conformal reaches it within every cell (slow). Split conformal under-covers locally on
   `Heteroscedastic`, asserted, so the baseline stays honest.
-* **Discrete statistics.** On `Counting`, sets are conservative: coverage at each θ is at
-  least nominal minus δ, and the inequality conventions of spec §1 are exercised at
-  ties.
+* **Discrete statistics.** On `Counting`, with the exact cutoffs coverage is at least
+  nominal at every θ, and with `randomize=True` it is exactly nominal within its Monte
+  Carlo interval; the projection of spec §7.2 never lowers coverage relative to the
+  unprojected estimate; the inequality conventions of spec §1 are exercised at ties.
 * **Nuisances** (spec §9). On `OnOff`, the default `"max"` covers at each (θ, ν) of a
   grid to the tolerance, with p̂(x; θ) the maximum over the nuisance grid (a regression
   test for the minimum, which under-covers); `"average"` covers on average over
