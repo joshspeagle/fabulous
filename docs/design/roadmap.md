@@ -23,7 +23,7 @@ The weeks are a guide for sizing, not a commitment.
   issue and pull request templates), records (`notes/`), inventory of the inherited code
   (`notes/inventory.md`), literature and process surveys (`research_notes/`), identity
   brief (`brand.md`), this roadmap.
-* **Gate:** Josh has answered or accepted the defaults of `notes/QUESTIONS.md` Q-1 to
+* **Gate:** Josh has answered or accepted the defaults of the open items of `notes/QUESTIONS.md`
   Q-10; issues are enabled on the repository.
 
 ## Phase 1: specification
@@ -38,17 +38,17 @@ The weeks are a guide for sizing, not a commitment.
   `slow`.
 * `implementation-plan.md`: the module layout, internal interfaces, milestones in
   dependency order, and the documentation each milestone owes.
-* Benchmarks that settle the default calibrator (Q-3, Q-6), as experiments in
+* Benchmarks that settle the default calibrator (DECISIONS #7, Q-6), as experiments in
   `notes/experiments/`.
 * **Gate:** Josh approves the spec in its pull request. From then on it is the
   requirement every change and review is checked against.
 
 ## Phase 2: foundations
 
-* Merge upstream `lf2i` 0.4.2 (Q-4), then record its outputs on the example models as
+* Merge upstream `lf2i` 0.4.2 (DECISIONS #8), then record its outputs on the example models as
   golden files with a manifest of hashes and tolerances, *before* any refactor.
 * Packaging: `pyproject.toml` (hatchling), dependency groups, extras, Python 3.10 to
-  3.13, the distribution name (Q-2).
+  3.13, the distribution name `fabulous-sbi` (DECISIONS #6).
 * Tooling: `scripts/verify.sh` (ruff lint and format, codespell, mypy, fast tests),
   pre-commit, CI on a matrix of Python and operating systems with an oldest-dependencies
   job, slow tests on `main`, a coverage floor.

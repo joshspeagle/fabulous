@@ -96,7 +96,7 @@ calibrators and benchmark them.
 
 * **Bring your own model.** fabulous does not need to own training. A small protocol
   (`log_prob`, `sample`, `predict`, or a plain callable) is all a model needs, and
-  adapters wrap `sbi`, `zuko` and scikit-learn objects directly **[Q-1]**.
+  adapters wrap `sbi`, `zuko` and scikit-learn objects directly (DECISIONS #5).
 * **A valid set in three lines.**
 
   ```python
@@ -146,7 +146,7 @@ calibrators and benchmark them.
 
 ### Out of scope
 
-* Training density estimators or classifiers; `sbi` and `zuko` do that well **[Q-1]**.
+* Training density estimators or classifiers; `sbi` and `zuko` do that well (DECISIONS #5).
 * Simulators or a simulator language.
 * Bayesian samplers.
 * Conformal prediction of observables.
@@ -172,7 +172,7 @@ calibrators and benchmark them.
    on dictionaries of options.
 4. **Protocols, not inheritance**, for user models.
 5. **A light core.** NumPy, SciPy and scikit-learn (and matplotlib for plots); PyTorch,
-   CatBoost, `sbi` and the rest are optional extras **[Q-3]**.
+   CatBoost, `sbi` and the rest are optional extras (DECISIONS #7).
 6. **Every guarantee is tested.** The suite checks coverage on models with exact Neyman
    sets, not just shapes.
 7. **The docs teach the method**, with schematics and worked science, not only the API.

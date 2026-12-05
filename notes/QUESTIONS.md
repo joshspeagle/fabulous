@@ -3,24 +3,6 @@
 Each item has the default that work proceeds on until Josh answers. The `[Q-n]` marks in
 `docs/design/vision.md` point here.
 
-- [ ] **Q-1. Does fabulous train models?** Upstream `lf2i` trains inside each statistic
-  (`estimate`), which ties it to `sbi`'s trainer interface (inventory D-13).
-  Default: no. Statistics take *trained* models through small protocols and adapters;
-  a convenience that trains an `sbi` model may live in an optional extra later.
-- [ ] **Q-2. Names.** `fabulous` is taken on PyPI and as an import name (D-08).
-  Default: distribution `fabulous-sbi`, import `fabulous`, so `import fabulous as fab`
-  reads as the brand. Alternatives: `fabulous-inference`; a distinct import name such as
-  `fabinf`. Free on PyPI as of 2026-12-05: `fabulous-sbi`, `fabulous-inference`,
-  `fab-inference`, `pyfabulous`.
-- [ ] **Q-3. Dependency floor.** Default: Python 3.10+; core needs NumPy, SciPy,
-  scikit-learn and matplotlib; extras `torch` (neural calibrators, PyTorch inputs),
-  `sbi`, `catboost`, `docs`, `dev`. The default calibrator must then be scikit-learn or
-  NumPy (for example histogram gradient boosting with quantile or monotone loss), which
-  the spec's benchmarks confirm or overturn.
-- [ ] **Q-4. Relationship to upstream `lf2i`.** Default: a hard fork with full
-  attribution (authors, papers, license), seeded by merging upstream 0.4.2 once at the
-  start of Phase 2 so the golden reference includes its features; no further syncing.
-  Contributing back is Josh's call with the Lee group.
 - [ ] **Q-5. Compatibility.** Default: a clean break to a new API at 0.5 (or 1.0), with a
   migration guide (old usage, new usage), golden-output tests against `lf2i` 0.4.2 for
   every shared computation, and no deprecation shims.
