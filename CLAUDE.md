@@ -36,13 +36,15 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ```bash
 pip install -e ".[legacy]" --group dev   # once (pip ≥ 25.1): the package, legacy extra, tools
+pre-commit install                       # once: runs the gate before each push
 scripts/verify.sh                        # the gate: ruff lint and format check, codespell, mypy, fast tests
 pytest -m slow                           # the statistical tests (run on main in CI)
 python tests/golden/cases.py             # re-record golden outputs: only with a decision
 ```
 
-`pyproject.toml` holds every tool's configuration. The inherited `src/lf2i` and
-`tests/legacy` are excluded from lint and type checks until milestone 3.8 removes them.
+`pyproject.toml` holds every tool's configuration. The inherited `src/lf2i` is excluded
+from lint and type checks until milestone 3.8 removes it; `tests/legacy` and
+`tests/golden` are skipped when the `legacy` extra is not installed.
 
 ## Plan
 

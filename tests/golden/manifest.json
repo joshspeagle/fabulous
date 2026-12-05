@@ -10,12 +10,12 @@
     "neyman_critical_right": {
       "dtype": "bool",
       "sha256": "7c0053c491ed37f06e40f5d09b5feef4f14b60563eb342e341599ff7a98ceedb",
-      "difference": "S1: fabulous accepts only lambda <= c; negate statistic and cutoffs"
+      "difference": "S1: fabulous accepts only lambda <= c; compare after negating the statistic and the critical values"
     },
     "neyman_pvalues": {
       "dtype": "bool",
       "sha256": "dc160e7199e1acc249e14c185479bd2a542434178bccd6b19162ec497dccf43f",
-      "difference": "spec \u00a71: legacy accepts p >= alpha, fabulous p > alpha"
+      "difference": "spec \u00a71: legacy accepts p >= alpha, fabulous p > alpha; equal unless a p-value equals alpha"
     },
     "posterior_grid": {
       "dtype": "float64",
@@ -30,12 +30,12 @@
     "posterior_prior_ratio_grid": {
       "dtype": "float64",
       "sha256": "cf7c86026ac3f29e19c9fe1966dfc5439894aea4b94ae379ec3be8e67a72b585",
-      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement); D-20: legacy computes log(exp(a) / exp(b)), equal to a - b here"
+      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement); D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
     },
     "posterior_prior_ratio_pairs": {
       "dtype": "float64",
       "sha256": "1a8df67aca77beb5aeef8bc16dacc03249f91cbfa3360ca0262a43d2cad1915d",
-      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement); D-20: legacy computes log(exp(a) / exp(b)), equal to a - b here"
+      "difference": "S1: fabulous negates the legacy orientation (larger means less agreement); D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
     },
     "split_conformal_bounds": {
       "dtype": "float64",
@@ -60,7 +60,7 @@
     "waldo_2d_grid": {
       "dtype": "float64",
       "sha256": "e33764af5bd57d17145cd3032467a736c51721bae6aeb48d4a01f86c2c4a9cdb",
-      "difference": "legacy layout (n_obs * n_grid, 1); fabulous returns (n_obs, n_grid)"
+      "difference": "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)"
     },
     "waldo_2d_pairs": {
       "dtype": "float64",

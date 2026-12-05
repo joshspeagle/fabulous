@@ -29,15 +29,26 @@ PRECISION = 1 / PRIOR_SCALE**2 + 1 / NOISE**2
 # Outputs whose fabulous counterpart is meant to differ, keyed by output name, and the
 # computations of test-plan §5 that are not compared, with the decision behind each.
 _NEGATED = "S1: fabulous negates the legacy orientation (larger means less agreement)"
-_RATIO = f"{_NEGATED}; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b here"
+_RATIO = (
+    f"{_NEGATED}; D-20: legacy computes log(exp(a) / exp(b)), "
+    "equal to a - b at these moderate values"
+)
 DIFFERENCES = {
     "posterior_pairs": _NEGATED,
     "posterior_grid": _NEGATED,
     "posterior_prior_ratio_pairs": _RATIO,
     "posterior_prior_ratio_grid": _RATIO,
-    "neyman_critical_right": "S1: fabulous accepts only lambda <= c; negate statistic and cutoffs",
-    "waldo_2d_grid": "legacy layout (n_obs * n_grid, 1); fabulous returns (n_obs, n_grid)",
-    "neyman_pvalues": "spec §1: legacy accepts p >= alpha, fabulous p > alpha",
+    "neyman_critical_right": (
+        "S1: fabulous accepts only lambda <= c; "
+        "compare after negating the statistic and the critical values"
+    ),
+    "waldo_2d_grid": (
+        "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)"
+    ),
+    "neyman_pvalues": (
+        "spec §1: legacy accepts p >= alpha, fabulous p > alpha; "
+        "equal unless a p-value equals alpha"
+    ),
 }
 NOT_COMPARED = {
     "ACORE maximum": "S5: maximum over a reference set replaces the optimizer",
