@@ -5,64 +5,66 @@
   "outputs": {
     "neyman_critical_left": {
       "dtype": "bool",
-      "sha256": "5b782ac05917e0f14b6ff5c0e2e623b3d3feec9740dc9649280684f4b62f70a9"
+      "sha256": "48856b6c1aff398793391c107cbdb1c7dc4cc3e958254263c481b55d1076e2d8"
     },
     "neyman_critical_right": {
       "dtype": "bool",
-      "sha256": "e2f3b00860d9caa082c9856d6f8cead46e94658ef8b300f8c9a62e12c8abf878"
+      "sha256": "7c0053c491ed37f06e40f5d09b5feef4f14b60563eb342e341599ff7a98ceedb",
+      "difference": "S1: fabulous accepts only lambda <= c; compare after negating the statistic and the critical values"
     },
     "neyman_pvalues": {
       "dtype": "bool",
-      "sha256": "8e440020a24da1f1404a3f99262485be713125e56302ec4c68aff595698863fa",
+      "sha256": "dc160e7199e1acc249e14c185479bd2a542434178bccd6b19162ec497dccf43f",
       "difference": "spec \u00a71: legacy accepts p >= alpha, fabulous p > alpha; equal unless a p-value equals alpha"
     },
     "posterior_grid": {
       "dtype": "float64",
-      "sha256": "039f95b7b2fd20bce665ed09a8fa830f393664c8ada6b0045cff7f1b89d4d6fb",
+      "sha256": "5285ca438e62b19546abf785d76a862ef8c3f3b8e0b7938ef699f4a910cbde15",
       "difference": "S1: fabulous negates the legacy orientation (larger means less agreement)"
     },
     "posterior_pairs": {
       "dtype": "float64",
-      "sha256": "5a8d4e4d9f7ad3e037a94bfdac0d447f56d6df769b8099b3302b6dca7b53b6dc",
+      "sha256": "e797510e0e3cf48eb2b4bd8ce5fd310bd7e9836d2fe2a41c5d4296a6374bc9bd",
       "difference": "S1: fabulous negates the legacy orientation (larger means less agreement)"
     },
     "posterior_prior_ratio_grid": {
       "dtype": "float64",
-      "sha256": "30e12635780e2a715f9a5524a74223a3d532591284dfe1904b2a43ba4aa561f8",
-      "difference": "D-20: legacy computes log(exp(a) / exp(b)); equal to a - b at these moderate values"
+      "sha256": "cf7c86026ac3f29e19c9fe1966dfc5439894aea4b94ae379ec3be8e67a72b585",
+      "difference": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
     },
     "posterior_prior_ratio_pairs": {
       "dtype": "float64",
-      "sha256": "d026f352095b371cf6cf25aa90c519ba7d1540e455bd57747958324660f26be6",
-      "difference": "D-20: legacy computes log(exp(a) / exp(b)); equal to a - b at these moderate values"
+      "sha256": "1a8df67aca77beb5aeef8bc16dacc03249f91cbfa3360ca0262a43d2cad1915d",
+      "difference": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values"
     },
     "split_conformal_bounds": {
       "dtype": "float64",
-      "sha256": "79673ed2e6ebdb4dffb3b169e351ab4879721c66b4258f8bb881d28d3bb601e3"
+      "sha256": "5f0089fb86f77d92b606507af532922b927381a8875ccc62083d7edc1cee20c1"
     },
     "sqrt_waldo_1d_grid": {
       "dtype": "float64",
-      "sha256": "47212e24f3d20f7440c782142805924055d6677d3fc6d0d09945195b5dcdf3ca"
+      "sha256": "f4aa0568e8431bf4057a9d6bf88fb5e4849a937a2c2e6cd2300af042c7692f1a"
     },
     "sqrt_waldo_1d_pairs": {
       "dtype": "float64",
-      "sha256": "4e881a1edc1b64d36a2fea665793c0bbeb5a0e48658916d1a73a8b080aa3c51d"
+      "sha256": "bf5a85f90e1b384c8ba5203984f6956445c4d8284c7ff0e842e39b93f8d9e6b8"
     },
     "waldo_1d_grid": {
       "dtype": "float64",
-      "sha256": "2386d2c079f340706091cc285cd3f0deb1970d1160ea3dc6b228e670c405e7d5"
+      "sha256": "9eadfd8a2aed2f5daeea428a8a0cf621efbea99b953dfb0ffd72305baa426433"
     },
     "waldo_1d_pairs": {
       "dtype": "float64",
-      "sha256": "05ccc1b1af218d7a9c73124e6f6bc94d84373c8a3966d8771cbf5dd789c49006"
+      "sha256": "f5cc82b24c57753e3757da0b6190a921fa083a4f69108c19021c596265503c3d"
     },
     "waldo_2d_grid": {
       "dtype": "float64",
-      "sha256": "c7fea56750e2368daf128c9626e384654b44154871138f17b98b08890d33aae4"
+      "sha256": "e33764af5bd57d17145cd3032467a736c51721bae6aeb48d4a01f86c2c4a9cdb",
+      "difference": "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)"
     },
     "waldo_2d_pairs": {
       "dtype": "float64",
-      "sha256": "0308e0761dd15daa2c6b76b904127a330a3005eaf18c913abf2e9d3cce01adb1"
+      "sha256": "74be291923352ab78c39fbd63615feb92b554c51552caa5382f496a583e8ce66"
     }
   },
   "not_compared": {

@@ -7,6 +7,7 @@ commit that merged `lf2i` 0.4.2; rerun only with a decision that says why.
 import hashlib
 import json
 import pathlib
+import subprocess
 
 import numpy as np
 import torch
@@ -29,8 +30,10 @@ PRECISION = 1 / PRIOR_SCALE**2 + 1 / NOISE**2
 DIFFERENCES = {
     "posterior_pairs": "S1: fabulous negates the legacy orientation (larger means less agreement)",
     "posterior_grid": "S1: fabulous negates the legacy orientation (larger means less agreement)",
-    "posterior_prior_ratio_pairs": "D-20: legacy computes log(exp(a) / exp(b)); equal to a - b at these moderate values",
-    "posterior_prior_ratio_grid": "D-20: legacy computes log(exp(a) / exp(b)); equal to a - b at these moderate values",
+    "posterior_prior_ratio_pairs": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values",
+    "posterior_prior_ratio_grid": "S1: fabulous negates the legacy orientation; D-20: legacy computes log(exp(a) / exp(b)), equal to a - b at these moderate values",
+    "neyman_critical_right": "S1: fabulous accepts only lambda <= c; compare after negating the statistic and the critical values",
+    "waldo_2d_grid": "legacy layout (n_obs * n_grid, 1), observation-major; fabulous returns (n_obs, n_grid)",
     "neyman_pvalues": "spec §1: legacy accepts p >= alpha, fabulous p > alpha; equal unless a p-value equals alpha",
 }
 NOT_COMPARED = {
@@ -57,12 +60,12 @@ class _GaussianPosterior:
         return torch.distributions.Normal(mean, PRECISION**-0.5).log_prob(theta.reshape(-1))
 
 
-class _Constant:
-    def __init__(self, value):
-        self.value = value
+class _Linear:
+    def __init__(self, slope, intercept):
+        self.slope, self.intercept = slope, intercept
 
     def predict(self, X):
-        return np.full(len(X), self.value)
+        return self.slope * np.asarray(X)[:, 0] + self.intercept
 
 
 def _trained(statistic):
@@ -83,7 +86,8 @@ def _mask(indices, size):
 
 
 def digest(array):
-    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+    header = f"{array.dtype.str}{array.shape}".encode()
+    return hashlib.sha256(header + np.ascontiguousarray(array).tobytes()).hexdigest()
 
 
 def compute():
@@ -131,13 +135,18 @@ def compute():
         "p-values", None, grid_1d, None, p, 0.1, None, 1, return_indices=True), len(grid_1d))
 
     calib_theta, calib_x = rng.normal(size=(200, 1)), rng.normal(size=(200, 1))
+    mean_model = _Linear(0.8, 0.1)  # conditional mean, linear in x
+    log_var_model = _Linear(0.3, -0.5)  # log variance, linear in x, so each row differs
     out["split_conformal_bounds"] = split_conformal_prediction_sets(
-        _Constant(0.3), _Constant(-0.2), rng.normal(size=(3, 1)), grid_1d.reshape(-1),
+        mean_model, log_var_model, rng.normal(size=(3, 1)), grid_1d.reshape(-1),
         confidence_level=0.9, param_dim=1, T_prime=(calib_theta, calib_x))
     return {name: np.asarray(value) for name, value in out.items()}
 
 
 def record():
+    # refuse to stamp outputs of modified legacy code as lf2i 0.4.2
+    if subprocess.run(["git", "diff", "--quiet", "upstream-0.4.2", "--", "src/lf2i"], cwd=HERE).returncode:
+        raise SystemExit("src/lf2i differs from tag upstream-0.4.2; not recording")
     outputs = compute()
     np.savez_compressed(OUTPUTS, **outputs)
     manifest = {
