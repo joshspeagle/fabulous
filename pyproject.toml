@@ -100,6 +100,8 @@ skip_covered = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/fabulous"]
+# the golden tests import their shared inputs as tests.golden, whatever the pytest version
+pythonpath = ["."]
 addopts = [
     "--strict-markers", "--import-mode=importlib", "--doctest-modules", "-m", "not slow",
 ]
