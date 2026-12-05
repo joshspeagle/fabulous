@@ -1,0 +1,130 @@
+# fabulous: implementation plan (v1)
+
+How to build what [`spec.md`](spec.md) specifies: layout, internal interfaces, the
+milestones of roadmap Phases 2 to 4 in dependency order, and what each owes in tests
+([`test-plan.md`](test-plan.md)) and documentation. Each milestone is one issue and one
+pull request under `CLAUDE.md` (Changes) unless it says otherwise.
+
+## 1. Repository layout (end of Phase 4)
+
+```
+fabulous/
+├── pyproject.toml            # hatchling; version from src/fabulous/__init__.py; extras; dependency groups; ruff, mypy, pytest, coverage, codespell
+├── README.md  CHANGELOG.md  CONTRIBUTING.md  CITATION.cff  LICENSE.txt  CLAUDE.md  AGENTS.md
+├── .pre-commit-config.yaml
+├── .github/workflows/        # ci.yml (lint, types, tests: matrix and no-extras job, oldest dependencies, slow on main); docs.yml (Phase 5); release.yml (Phase 6)
+├── scripts/verify.sh         # the gate: what CI's lint and fast-test jobs run
+├── src/fabulous/
+│   ├── __init__.py           # the public names of spec §3.1, __version__
+│   ├── _arrays.py            # input normalization (spec §4): as_parameters, as_observations, rng handling, chunking
+│   ├── warnings.py           # FabulousWarning and subclasses (spec §11)
+│   ├── grid.py               # Grid (spec §8.1)
+│   ├── models.py             # PosteriorModel, RatioModel protocols; as_posterior, as_ratio (spec §5)
+│   ├── adapters.py           # SbiPosterior, SbiRatio, DistributionPosterior, ClassifierRatio, HPD indicators (public submodule)
+│   ├── statistics.py         # Statistic and the built-ins (spec §6)
+│   ├── calibration/
+│   │   ├── __init__.py       # Calibrator (spec §7.1)
+│   │   ├── _quantile.py      # spec §7.2
+│   │   ├── _pvalue.py        # spec §7.3, the augmentation
+│   │   └── _conformal.py     # spec §7.4, §7.5
+│   ├── results.py            # ConfidenceSets, PValues, CoverageReport, PowerReport (spec §8.3, §8.4, §10.2)
+│   ├── diagnostics.py        # coverage, coverage_exact, power, power_exact (spec §10)
+│   ├── plot.py               # spec §12 (public submodule)
+│   └── examples.py           # test-plan §2 (public submodule)
+├── tests/                    # test-plan §1
+├── benchmarks/               # timing scripts, run by hand
+├── docs/                     # Phase 5
+└── notes/  research_notes/  .agents/
+```
+
+`src/lf2i/` is deleted in milestone 3.8, once the golden tests stand on their recorded
+outputs alone.
+
+## 2. Internal interfaces
+
+* `_arrays.as_parameters(name, value, *, dim=None) -> np.ndarray (n, p)` and
+  `_arrays.as_observations(name, value) -> array` (NumPy float64, or the tensor
+  unchanged when it is one), raising the errors of spec §4.
+* `_arrays.chunks(n, batch_size)` yields slices; every grid evaluation goes through it.
+* `_arrays.as_rng(rng) -> np.random.Generator` and `_arrays.torch_generator(rng)`.
+* Calibration back ends share one internal shape:
+  `fit(theta (n, p), t (n,), *, rng) -> self`, `critical_values(theta, alphas) -> (n, k)`,
+  and, where supported, `survival(t (n, m), theta (m, p)) -> (n, m)`. The `Calibrator`
+  owns validation, warnings, the nuisance strategies and the fingerprint; back ends own
+  only the estimation.
+
+## 3. Milestones
+
+### Phase 2: foundations
+
+* **2.1 Upstream and golden files.** Merge `lf2i` 0.4.2 into `main` (DECISIONS #8).
+  Write `tests/golden/record.py`, which runs the legacy code on fixed seeded inputs for
+  every computation listed in test-plan §5, and commit its outputs and manifest.
+  The golden tests compare the legacy code to its own records until the new code exists.
+* **2.2 Packaging and the gate.** `pyproject.toml` with name `fabulous-sbi`, Python ≥ 3.10,
+  the core dependencies and extras of spec §3 (the legacy package keeps working through
+  a `legacy` extra until 3.8); `scripts/verify.sh`; pre-commit; delete the built HTML
+  under `docs/` except `docs/source/` (D-04), `environment_dev.yml`, `setup.py`,
+  `setup.cfg` and the dead tests (D-02). `CLAUDE.md` (Commands) documents the gate.
+* **2.3 CI.** `ci.yml`: lint, types, fast tests on Python 3.10 and 3.13 on Linux and
+  macOS, a no-extras job, an oldest-dependencies job, slow tests on `main`. A coverage
+  floor applies from milestone 3.2 on (before then there is no new code to cover).
+
+**Gate:** CI green on `main`; golden tests pass.
+
+### Phase 3: core
+
+* **3.1 Foundations of the new package.** `src/fabulous/` with `__init__.py`,
+  `_arrays.py`, `warnings.py`, `grid.py`; tests of test-plan §3 Inputs and Grid.
+* **3.2 Examples.** `examples.py` with the exact quantities of test-plan §2 and their
+  slow Monte Carlo checks. Built early because every later test needs them.
+* **3.3 Models and adapters.** `models.py`, `adapters.py` (spec §5).
+* **3.4 Statistics.** `statistics.py` (spec §6), fixing D-20, D-30, D-31; golden
+  comparison of Waldo and the posterior statistics.
+* **3.5 Calibration.** `calibration/` (spec §7) with the defaults that issue #4 chose;
+  the exact-coverage tests of test-plan §4 with the allowances δ.
+* **3.6 Inversion and results.** `results.py` for `ConfidenceSets` and `PValues`, and the
+  `Calibrator` methods that build them (spec §8); golden comparison of inversion.
+* **3.7 Nuisances.** spec §9 and its tests on `OnOff`.
+* **3.8 End to end and removal.** The vision's quickstart as a test; the end-to-end and
+  "statistic does not matter" coverage tests; delete `src/lf2i/` and the `legacy` extra;
+  the golden tests now read only recorded files.
+
+**Gate:** the coverage tests of test-plan §4 pass; the quickstart runs.
+
+### Phase 4: diagnostics and plots
+
+* **4.1 Coverage and power.** `diagnostics.py`, `CoverageReport`, `PowerReport` (spec
+  §10); "diagnostics find failure".
+* **4.2 Plots.** `plot.py` (spec §12) with matplotlib defaults, restyled in Phase 5.
+* **4.3 Release 0.5 to TestPyPI.** CHANGELOG, `CITATION.cff` crediting the `lf2i` authors
+  and papers, `release.yml` with trusted publishing behind an approval environment.
+
+**Gate:** diagnostics recover known miscoverage; 0.5 installs from TestPyPI.
+
+## 4. Inventory
+
+Every item of `notes/inventory.md` is resolved by a milestone or a decision:
+
+| Items | Resolved by |
+|---|---|
+| D-01, D-02, D-04 | 2.2 |
+| D-03 | 2.2, 3.8, 4.2 (spec §3, §12) |
+| D-05 | 2.2 (README rewritten in 3.8), Phase 5 |
+| D-06 | 2.1 |
+| D-07 | issues enabled by Josh (2026-12-05); the base-repository rule in `CLAUDE.md` (Changes) |
+| D-08 | DECISIONS #6; 2.2 |
+| D-10 to D-16 | 3.5, 3.6, 3.8 (spec §7, §8, S3, S4) |
+| D-20, D-30, D-31 | 3.4 |
+| D-21, D-26, D-33 | 3.8 (the code is removed; spec §14) |
+| D-22 | 3.5 (the holdout recalibration is not carried over; spec §7) |
+| D-23 | 3.4 (BFF averages over a reference, S5) |
+| D-24 | 4.1 |
+| D-25 | 3.5 |
+| D-32 | 3.1 |
+
+## 5. Documentation owed per milestone
+
+Every public name ships with its NumPy-style docstring and example in its milestone.
+The site is rebuilt in Phase 5; until then, each milestone that changes user-visible
+behavior updates `README.md` only where it would otherwise be false.
