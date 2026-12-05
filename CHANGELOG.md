@@ -17,6 +17,8 @@ semantic versioning.
 - The new package's first public names: `Grid` (arbitrary, regular and sampled grids of
   parameter values) and the warning classes `FabulousWarning`, `CalibrationWarning`,
   `GridWarning` and `DataReuseWarning` (#15).
+- `fab.examples`: `GaussianMean`, `Heteroscedastic` and `Counting`, models with exact
+  critical values, p-values and Neyman sets for testing and tutorials (#16).
 
 ### Changed
 

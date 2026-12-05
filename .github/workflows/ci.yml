@@ -54,7 +54,7 @@ jobs:
           activate-environment: true
           enable-cache: true
       - run: uv pip install -e ".[legacy]" --group test
-      - run: pytest -q
+      - run: pytest -q --cov=fabulous --cov-report=term-missing:skip-covered --cov-fail-under=90
 
   no-extras:
     runs-on: ubuntu-latest
@@ -92,5 +92,4 @@ jobs:
           activate-environment: true
           enable-cache: true
       - run: uv pip install -e ".[legacy]" --group test
-      # exit code 5 is "no tests collected": accepted until milestone 3.2 adds slow tests
-      - run: pytest -q -m slow || [ $? -eq 5 ]
+      - run: pytest -q -m slow

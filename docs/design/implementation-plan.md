@@ -81,8 +81,10 @@ outputs alone.
 
 * **3.1 Foundations of the new package.** `src/fabulous/` with `__init__.py`,
   `_arrays.py`, `warnings.py`, `grid.py`; tests of test-plan §3 Inputs and Grid.
-* **3.2 Examples.** `examples.py` with the exact quantities of test-plan §2 and their
-  slow Monte Carlo checks. Built early because every later test needs them.
+* **3.2 Examples.** `examples.py` with `GaussianMean`, `Heteroscedastic` and `Counting`,
+  the exact quantities of test-plan §2 and their slow Monte Carlo checks. Built early
+  because every later test needs them. `OnOff` comes with the nuisances (3.7) and
+  `GaussianMixture` with the first test or tutorial that uses it (DECISIONS #20).
 * **3.3 Models and adapters.** `models.py`, `adapters.py` (spec §5).
 * **3.4 Statistics.** `statistics.py` (spec §6), fixing D-20, D-30, D-31; golden
   comparison of Waldo and the posterior statistics.
@@ -94,7 +96,7 @@ outputs alone.
   harness of issue #4.
 * **3.6 Inversion and results.** `results.py` for `ConfidenceSets` and `PValues`, and the
   `Calibrator` methods that build them (spec §8); golden comparison of inversion.
-* **3.7 Nuisances.** spec §9 and its tests on `OnOff`.
+* **3.7 Nuisances.** spec §9, the `OnOff` example and its tests.
 * **3.8 End to end and removal.** The vision's quickstart as a test; the end-to-end and
   "statistic does not matter" coverage tests; delete `src/lf2i/` and the `legacy` extra;
   the golden tests now read only recorded files.
