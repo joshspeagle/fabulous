@@ -1,7 +1,8 @@
 """Confidence sets with local frequentist coverage from any simulation-based inference model."""
 
-from fabulous import examples
+from fabulous import adapters, examples
 from fabulous.grid import Grid
+from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
 from fabulous.warnings import CalibrationWarning, DataReuseWarning, FabulousWarning, GridWarning
 
 __all__ = [
@@ -10,7 +11,12 @@ __all__ = [
     "FabulousWarning",
     "Grid",
     "GridWarning",
+    "PosteriorModel",
+    "RatioModel",
     "__version__",
+    "adapters",
+    "as_posterior",
+    "as_ratio",
     "examples",
 ]
 

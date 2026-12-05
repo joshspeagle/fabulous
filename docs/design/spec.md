@@ -183,9 +183,13 @@ writes one vectorized method.
 
 * `fab.as_posterior(obj)` returns a `PosteriorModel` for: an object already satisfying
   the protocol (returned unchanged); an `sbi` posterior (`fab.adapters.SbiPosterior`,
-  which batches over observations with `sbi`'s batched methods where they exist);
-  any callable `x -> torch.distributions.Distribution` (covers `zuko` flows and
-  conditional `nflows`; `fab.adapters.DistributionPosterior`).
+  which batches over observations with `sbi`'s batched methods where they exist and
+  otherwise evaluates the posterior's `potential` once per distinct observation: `sbi`'s
+  unnormalized density, −∞ outside the prior's support, DECISIONS #21);
+  any callable `x -> torch.distributions.Distribution` (covers conditional `zuko`
+  flows; `fab.adapters.DistributionPosterior`). Observations given as NumPy arrays reach
+  a PyTorch model as tensors of the dtype and device of its parameters; tensors are
+  passed as they are.
 * `fab.as_ratio(obj)` returns a `RatioModel` for: an object satisfying the protocol; an
   `sbi` ratio estimator (`fab.adapters.SbiRatio`); a fitted scikit-learn classifier with
   `predict_proba` trained to separate (θ, x) pairs from the joint (label 1) and from the

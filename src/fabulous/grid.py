@@ -10,7 +10,7 @@ from fabulous._arrays import (
     as_float64,
     as_parameters,
     as_rng,
-    is_torch,
+    from_package,
     positive_int,
     read_only,
     torch_seeded,
@@ -177,7 +177,7 @@ class Grid:
         """
         m = positive_int("m", m)
         generator = as_rng(rng)
-        if is_torch(dist_or_callable) and hasattr(dist_or_callable, "sample"):
+        if from_package(dist_or_callable, "torch") and hasattr(dist_or_callable, "sample"):
             with torch_seeded(generator):
                 drawn = dist_or_callable.sample((m,))
         elif hasattr(dist_or_callable, "rvs"):

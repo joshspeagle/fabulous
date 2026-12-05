@@ -8,7 +8,7 @@ import numpy as np
 from scipy import special, stats
 from sklearn.utils import gen_batches
 
-from fabulous._arrays import FloatArray, as_parameters, as_rng, positive_int
+from fabulous._arrays import FloatArray, as_parameters, as_rng, check_paired, positive_int
 from fabulous.grid import Grid
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic"]
@@ -66,11 +66,7 @@ class _Example(ABC):
         function, _ = self._statistic(statistic)
         x_array = self._observations(x)
         theta_array = self._parameters(theta)
-        if x_array.shape[:1] != theta_array.shape[:1]:
-            raise ValueError(
-                f"x and theta must have the same number of rows, got {x_array.shape[0]} "
-                f"and {theta_array.shape[0]}"
-            )
+        check_paired(theta_array, x_array)
         return function(x_array, theta_array)
 
     def law(self, theta: Any, *, statistic: str | None = None) -> Any:
@@ -628,11 +624,7 @@ class _GaussianPosterior:
     def log_prob(self, theta: Any, x: Any) -> FloatArray:
         theta_array = _points("theta", theta, self.dim)
         mean = self.mean(x)
-        if len(mean) != len(theta_array):
-            raise ValueError(
-                "theta and x must have the same number of rows, "
-                f"got {len(theta_array)} and {len(mean)}"
-            )
+        check_paired(theta_array, mean)
         logpdf = stats.norm(mean, self.scale).logpdf(theta_array)
         return np.asarray(logpdf.sum(axis=1), np.float64)
 
