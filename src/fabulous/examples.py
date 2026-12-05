@@ -10,6 +10,7 @@ from sklearn.utils import gen_batches
 
 from fabulous._arrays import (
     FloatArray,
+    as_levels,
     as_parameters,
     as_rng,
     check_paired,
@@ -484,15 +485,6 @@ class Counting(_Example):
         return _DiscreteLaw(values, stats.poisson(mean).pmf(counts[None, :]))
 
 
-def _levels(level: Any) -> FloatArray:
-    levels = np.asarray(level, dtype=np.float64)
-    if levels.ndim > 1 or levels.size == 0 or not ((levels > 0) & (levels < 1)).all():
-        raise ValueError(
-            f"level must be a number or a sequence of numbers in (0, 1), got {level!r}"
-        )
-    return levels
-
-
 class _ContinuousLaw:
     # a SciPy distribution frozen with parameters of shape (n,)
     def __init__(self, distribution: Any):
@@ -505,7 +497,7 @@ class _ContinuousLaw:
         return np.asarray(self.distribution.sf(t), dtype=np.float64)
 
     def ppf(self, level: Any) -> FloatArray:
-        levels = _levels(level)
+        levels = as_levels("level", level)
         quantiles = self.distribution.ppf(levels if levels.ndim == 0 else levels[:, None])
         return np.asarray(quantiles if levels.ndim == 0 else quantiles.T, dtype=np.float64)
 
@@ -525,7 +517,7 @@ class _DiscreteLaw:
         return np.asarray((self.pmf * (self.support >= np.asarray(t)[:, None])).sum(axis=1))
 
     def ppf(self, level: Any) -> FloatArray:
-        levels = _levels(level)
+        levels = as_levels("level", level)
         quantiles = np.column_stack([self._ppf(q) for q in np.atleast_1d(levels)])
         return quantiles[:, 0] if levels.ndim == 0 else quantiles
 
@@ -546,13 +538,21 @@ class _WeightedChiSquare2:
         self.w_large, self.w_small = w_large, w_small
 
     def cdf(self, t: Any) -> FloatArray:
-        return self._integral(t, special.erf)
+        # the quadrature is for finite t; an infinite cutoff accepts everything
+        t = np.asarray(t, dtype=np.float64)
+        infinite = np.isposinf(t)
+        values = self._integral(np.where(infinite, 0.0, t), special.erf)
+        return np.where(infinite, 1.0, values)
 
     def sf(self, t: Any) -> FloatArray:
         # P(Λ ≥ t) = P(|Z₁| ≥ a) + ∫ φ(z) P(w₂Z₂² ≥ t − w₁z²) dz over |z| < a, every term
         # positive, so small p-values keep their relative precision
-        a = np.sqrt(np.maximum(np.asarray(t, dtype=np.float64), 0.0) / self.w_large)
-        return np.asarray(special.erfc(a / np.sqrt(2)) + self._integral(t, special.erfc))
+        t = np.asarray(t, dtype=np.float64)
+        infinite = np.isposinf(t)
+        t = np.where(infinite, 0.0, t)
+        a = np.sqrt(np.maximum(t, 0.0) / self.w_large)
+        values = special.erfc(a / np.sqrt(2)) + self._integral(t, special.erfc)
+        return np.where(infinite, 0.0, values)
 
     def _integral(self, t: Any, inner: Any) -> FloatArray:
         # ∫ φ(z) inner(√((t − w₁z²)/(2w₂))) dz over |z| < a, with z = a sin u
@@ -563,7 +563,7 @@ class _WeightedChiSquare2:
         return np.asarray(integrand @ self._weights, dtype=np.float64)
 
     def ppf(self, level: Any) -> FloatArray:
-        levels = _levels(level)
+        levels = as_levels("level", level)
         quantiles = np.column_stack([self._ppf(q) for q in np.atleast_1d(levels)])
         return quantiles[:, 0] if levels.ndim == 0 else quantiles
 

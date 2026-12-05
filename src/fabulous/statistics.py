@@ -43,6 +43,10 @@ class Statistic:
     larger_means : {"disagreement", "agreement"}, optional
         What a larger value of ``fn`` means. With ``"agreement"``, such as a likelihood,
         the statistic is −fn, so that larger values mean less agreement.
+    discrete : bool, optional
+        Whether ``fn`` takes values in a discrete set at each θ, as a function of counts
+        does; a quantile calibrator then projects its cutoffs onto those values (spec
+        §7.2).
 
     Examples
     --------
@@ -57,7 +61,8 @@ class Statistic:
     Attributes
     ----------
     discrete : bool
-        Whether the statistic takes values in a discrete set; False for every built-in.
+        Whether the statistic takes values in a discrete set at each θ; False for every
+        built-in.
     randomized : bool
         Whether the statistic draws random numbers, as `Waldo` from a posterior does.
     """
@@ -67,7 +72,13 @@ class Statistic:
     discrete = False
     randomized = False
 
-    def __init__(self, fn: Callable[[Any, Any], Any], *, larger_means: str = "disagreement"):
+    def __init__(
+        self,
+        fn: Callable[[Any, Any], Any],
+        *,
+        larger_means: str = "disagreement",
+        discrete: bool = False,
+    ):
         if not callable(fn):
             raise TypeError(f"fn must be callable fn(x, theta), got {type(fn).__name__}")
         if larger_means not in ("disagreement", "agreement"):
@@ -76,6 +87,7 @@ class Statistic:
             )
         self.fn = fn
         self.larger_means = larger_means
+        self.discrete = bool(discrete)
 
     def paired(
         self,
