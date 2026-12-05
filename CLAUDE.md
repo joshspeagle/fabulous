@@ -38,7 +38,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 pip install -e ".[legacy]" --group dev   # once (pip ≥ 25.1): the package, legacy extra, tools
 pre-commit install                       # once: runs the gate before each push
 scripts/verify.sh                        # the gate: ruff lint and format check, codespell, mypy, fast tests
-pytest -m slow                           # the statistical tests (run on main in CI)
+pytest -m slow                           # the statistical tests
 python tests/golden/cases.py             # re-record golden outputs: only with a decision
 ```
 

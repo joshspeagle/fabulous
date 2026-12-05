@@ -41,6 +41,7 @@ legacy = [
     "alphashape",
     "descartes",
     "seaborn>=0.12.1",
+    "click",
 ]
 
 [project.urls]
@@ -80,7 +81,7 @@ strict = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--import-mode=importlib", "-m", "not slow"]
-markers = ["slow: statistical tests with many replicates or longer than 5 s (run on main)"]
+markers = ["slow: statistical tests with many replicates or longer than 5 s"]
 
 [tool.codespell]
 skip = "*.ipynb,*.npz,*.json"

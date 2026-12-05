@@ -66,6 +66,9 @@ clone with its dependencies in the `legacy` extra:
 pip install -e ".[legacy]"
 ```
 
+It provides the import name `lf2i`, so do not install it in an environment that also has
+the `lf2i` distribution from PyPI.
+
 ## Feedback and Contributions
 
 We strongly encourage users to leave feedback and report bugs either by using the *Issues* tab, or by contacting us directly. The current maintainer(s) can be reached [here](mailto:jamescarzon98@gmail.com).
