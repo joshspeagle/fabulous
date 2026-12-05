@@ -60,6 +60,12 @@ def test_a_classifier_ratio_warns_when_clipping_exceeds_one_percent_of_pairs():
         past_threshold.log_ratio(theta, x)
 
 
+def test_a_classifier_ratio_raises_on_a_nan_probability_naming_the_pair():
+    ratio = ClassifierRatio(_Classifier([0.5, np.nan, 0.5]))
+    with pytest.raises(ValueError, match=r"NaN at pairs \[1\]"):
+        ratio.log_ratio(np.zeros((3, 1)), np.zeros((3, 1)))
+
+
 def test_a_classifier_without_the_classes_zero_and_one_raises():
     classifier = _Classifier([0.5])
     classifier.classes_ = np.array([0, 2])
@@ -98,7 +104,9 @@ def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
     x = np.array([[0.0], [100.0]])
     draws = posterior.sample(50, x, rng=0)
     assert draws.shape == (2, 50, 1)
-    assert abs(draws[1].mean() - 100.0) < 1.0  # draws of the second observation are near it
+    # the mean of 50 draws at sd 0.5 has standard error 0.5/√50 ≈ 0.07; five of them
+    # tell the second observation's draws from the first's, 100 away
+    assert abs(draws[1].mean() - 100.0) < 5 * 0.5 / np.sqrt(50)
     np.testing.assert_array_equal(draws, posterior.sample(50, x, rng=0))
     assert not np.array_equal(draws, posterior.sample(50, x, rng=1))
 
@@ -117,26 +125,36 @@ def test_a_model_output_of_the_wrong_shape_raises():
 
 
 def _fake_sbi_posterior(torch):
-    # an sbi-like posterior without batched methods: log_prob and sample take a single
-    # observation, and sample_batched is not implemented, as for RejectionPosterior
-    def log_prob(self, theta, x, norm_posterior=True):
+    # an sbi-like posterior whose batched methods raise NotImplementedError, as for
+    # FilteredDirectPosterior and RejectionPosterior: its potential and sample take a
+    # single observation
+    def log_prob_batched(self, theta, x, norm_posterior=True):
+        raise NotImplementedError
+
+    def potential(self, theta, x):
         assert x.shape[0] == 1
-        self.calls.append(norm_posterior)
+        self.calls += 1
         return -0.5 * ((theta - x) ** 2).sum(-1)
 
     def sample(self, sample_shape, x, show_progress_bars=True):
+        assert not show_progress_bars
         return x + torch.randn(*sample_shape, x.shape[-1])
 
-    def sample_batched(self, sample_shape, x, show_progress_bars=True):
+    def sample_batched(self, sample_shape, x, **kwargs):
         raise NotImplementedError
 
-    methods = {"log_prob": log_prob, "sample": sample, "sample_batched": sample_batched}
+    methods = {
+        "log_prob_batched": log_prob_batched,
+        "potential": potential,
+        "sample": sample,
+        "sample_batched": sample_batched,
+    }
     posterior = type("RejectionPosterior", (), {"__module__": "sbi.inference", **methods})()
-    posterior.calls = []
+    posterior.calls = 0
     return posterior
 
 
-def test_an_sbi_posterior_without_batched_methods_is_evaluated_per_observation():
+def test_an_sbi_posterior_without_batched_methods_uses_its_potential_per_observation():
     torch = pytest.importorskip("torch")
     fake = _fake_sbi_posterior(torch)
     posterior = fab.as_posterior(fake)
@@ -144,10 +162,35 @@ def test_an_sbi_posterior_without_batched_methods_is_evaluated_per_observation()
     theta = np.array([[0.0], [1.0], [2.0], [3.0]])
     x = np.array([[1.0], [0.0], [1.0], [0.0]])
     np.testing.assert_allclose(posterior.log_prob(theta, x), -0.5 * (theta - x)[:, 0] ** 2)
-    assert fake.calls == [False, False]  # once per distinct observation, unnormalized
+    assert fake.calls == 2  # once per distinct observation
     draws = posterior.sample(3, x, rng=0)
     assert draws.shape == (4, 3, 1)
     np.testing.assert_array_equal(draws, posterior.sample(3, x, rng=0))
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda torch: torch.distributions.Normal(0.0, 1.0),
+        lambda torch: type("ConditionalDensityEstimator", (), {"__module__": "sbi.neural_nets"})(),
+    ],
+    ids=["torch distribution", "sbi density estimator"],
+)
+def test_a_density_that_is_not_a_posterior_raises(make):
+    torch = pytest.importorskip("torch")
+    with pytest.raises(TypeError, match="an sbi posterior"):
+        fab.as_posterior(make(torch))
+
+
+def test_theta_takes_a_floating_dtype_when_x_holds_integer_counts():
+    torch = pytest.importorskip("torch")
+
+    def model(x):
+        return torch.distributions.Independent(torch.distributions.Normal(x.float(), 1.0), 1)
+
+    values = DistributionPosterior(model).log_prob([[0.4], [0.9]], torch.tensor([[0], [0]]))
+    # regression: θ was cast to the dtype of x, so 0.4 and 0.9 both became 0
+    np.testing.assert_allclose(values, stats.norm.logpdf([0.4, 0.9]), rtol=1e-6)
 
 
 @pytest.fixture(scope="module")

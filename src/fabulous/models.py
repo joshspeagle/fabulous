@@ -75,7 +75,8 @@ def as_posterior(model: Any) -> PosteriorModel:
     Raises
     ------
     TypeError
-        If the model is none of these.
+        If the model is none of these, for example an `sbi` density estimator, a PyTorch
+        distribution such as a prior, or an `nflows` flow (DECISIONS #21).
 
     Examples
     --------
@@ -84,12 +85,14 @@ def as_posterior(model: Any) -> PosteriorModel:
     >>> fab.as_posterior(posterior) is posterior
     True
     """
-    if from_package(model, "sbi") and hasattr(model, "sample_batched"):
-        return adapters.SbiPosterior(model)
-    if isinstance(model, PosteriorModel):
-        return model
-    if callable(model):
-        return adapters.DistributionPosterior(model)
+    if from_package(model, "sbi"):
+        if hasattr(model, "sample_batched"):
+            return adapters.SbiPosterior(model)
+    elif not _unconditional_distribution(model):
+        if isinstance(model, PosteriorModel):
+            return model
+        if callable(model):
+            return adapters.DistributionPosterior(model)
     raise TypeError(
         "model must be an sbi posterior, an object with log_prob(theta, x) or a callable "
         f"x -> torch.distributions.Distribution, got {type(model).__name__}"
@@ -132,13 +135,22 @@ def as_ratio(model: Any) -> RatioModel:
     >>> fab.as_ratio(ratio) is ratio
     True
     """
-    if from_package(model, "sbi") and hasattr(model, "unnormalized_log_ratio"):
-        return adapters.SbiRatio(model)
-    if isinstance(model, RatioModel):
+    if from_package(model, "sbi"):
+        if hasattr(model, "unnormalized_log_ratio"):
+            return adapters.SbiRatio(model)
+    elif isinstance(model, RatioModel):
         return model
-    if hasattr(model, "predict_proba"):
+    elif hasattr(model, "predict_proba"):
         return adapters.ClassifierRatio(model)
     raise TypeError(
         "model must be an sbi ratio estimator, an object with log_ratio(theta, x) or a "
         f"fitted scikit-learn classifier with predict_proba, got {type(model).__name__}"
+    )
+
+
+def _unconditional_distribution(model: Any) -> bool:
+    # a torch distribution, such as a prior, or an nflows flow has log_prob but is no
+    # posterior of the protocol; it is refused here rather than failing inside torch later
+    return from_package(model, "nflows") or any(
+        cls.__module__.startswith("torch.distributions") for cls in type(model).__mro__
     )

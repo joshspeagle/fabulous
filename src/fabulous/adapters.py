@@ -48,6 +48,11 @@ class _TorchPosterior(ABC):
         Returns
         -------
         ndarray, shape (n,)
+
+        Examples
+        --------
+        >>> posterior.log_prob([[0.0], [1.0]], [[0.0], [0.0]]).shape  # doctest: +SKIP
+        (2,)
         """
         torch = import_torch()
         theta_tensor, x_tensor = _paired_tensors(theta, x, self._network)
@@ -74,6 +79,11 @@ class _TorchPosterior(ABC):
         Returns
         -------
         ndarray, shape (m, n, p)
+
+        Examples
+        --------
+        >>> posterior.sample(1000, [[0.0], [3.0]], rng=0).shape  # doctest: +SKIP
+        (2, 1000, 1)
         """
         torch = import_torch()
         n = positive_int("n", n)
@@ -99,11 +109,11 @@ class SbiPosterior(_TorchPosterior):
     """The `PosteriorModel` of an `sbi` posterior.
 
     It evaluates log π̂(θᵢ ∣ xᵢ) with the posterior's batched method where it has one
-    (`DirectPosterior`), and otherwise once per distinct observation. For a posterior
-    whose prior is bounded, `sbi` can renormalize the density by the posterior mass
-    inside the prior's support, estimated by sampling; that estimate is random and
-    depends on the batch, so it is not used: the density is `sbi`'s unnormalized one,
-    −∞ outside the prior's support (DECISIONS #21).
+    (`DirectPosterior`), and otherwise with its ``potential``, once per distinct
+    observation. Both are `sbi`'s unnormalized log posterior, −∞ outside the prior's
+    support: `sbi` can renormalize by the posterior mass inside the support, but that
+    mass is estimated by sampling, so the density would be random and depend on the batch
+    (DECISIONS #21). Draws use the batched sampler where the posterior has one.
 
     Parameters
     ----------
@@ -119,31 +129,31 @@ class SbiPosterior(_TorchPosterior):
     """
 
     def __init__(self, posterior: Any):
-        if not (hasattr(posterior, "log_prob") and hasattr(posterior, "sample_batched")):
+        if not (hasattr(posterior, "potential") and hasattr(posterior, "sample_batched")):
             raise TypeError(f"posterior must be an sbi posterior, got {type(posterior).__name__}")
         self.posterior = posterior
         self._network = getattr(posterior, "posterior_estimator", None)
-        # sbi's posterior classes differ in the options they accept
-        log_prob = inspect.signature(posterior.log_prob).parameters
-        self._log_prob_options = {"norm_posterior": False} if "norm_posterior" in log_prob else {}
-        sample = inspect.signature(posterior.sample_batched).parameters
-        self._sample_options = (
-            {"show_progress_bars": False} if "show_progress_bars" in sample else {}
-        )
+        # the batched density is used only where it can be asked for unnormalized
+        batched = getattr(posterior, "log_prob_batched", None)
+        self._batched = batched is not None and "norm_posterior" in _parameters(batched)
+        self._batched_options = _progress_off(posterior.sample_batched)
+        self._sample_options = _progress_off(posterior.sample)
 
     def _log_prob(self, theta: Any, x: Any) -> Any:
-        if hasattr(self.posterior, "log_prob_batched"):
-            return self.posterior.log_prob_batched(theta[None], x, **self._log_prob_options)[0]
-        # without a batched method, one call per distinct observation, grouped by sorting
+        if self._batched:
+            try:
+                return self.posterior.log_prob_batched(theta[None], x, norm_posterior=False)[0]
+            except NotImplementedError:
+                pass
+        # otherwise the potential, sbi's deterministic unnormalized log posterior, once per
+        # distinct observation, with the pairs grouped by sorting
         torch = import_torch()
         unique, inverse = torch.unique(x, dim=0, return_inverse=True)
         order = torch.argsort(inverse)
         groups = torch.split(order, torch.bincount(inverse).tolist())
         values = torch.cat(
             [
-                self.posterior.log_prob(
-                    theta[rows], x=unique[index][None], **self._log_prob_options
-                )
+                self.posterior.potential(theta[rows], x=unique[index][None]).reshape(-1)
                 for index, rows in enumerate(groups)
             ]
         )
@@ -151,7 +161,7 @@ class SbiPosterior(_TorchPosterior):
 
     def _draws(self, n: int, x: Any) -> Any:
         try:
-            return self.posterior.sample_batched((n,), x, **self._sample_options)
+            return self.posterior.sample_batched((n,), x, **self._batched_options)
         except NotImplementedError:
             torch = import_torch()
             draws = [self.posterior.sample((n,), x=row[None], **self._sample_options) for row in x]
@@ -239,6 +249,11 @@ class SbiRatio:
         Returns
         -------
         ndarray, shape (n,)
+
+        Examples
+        --------
+        >>> ratio.log_ratio([[0.0], [1.0]], [[0.0], [0.0]]).shape  # doctest: +SKIP
+        (2,)
         """
         torch = import_torch()
         theta_tensor, x_tensor = _paired_tensors(theta, x, self.estimator)
@@ -297,12 +312,33 @@ class ClassifierRatio:
         Returns
         -------
         ndarray, shape (n,)
+
+        Raises
+        ------
+        ValueError
+            If the classifier returns a NaN probability.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from sklearn.linear_model import LogisticRegression
+        >>> from fabulous.adapters import ClassifierRatio
+        >>> rng = np.random.default_rng(0)
+        >>> features, labels = rng.normal(size=(100, 2)), rng.integers(0, 2, 100)
+        >>> ratio = ClassifierRatio(LogisticRegression().fit(features, labels))
+        >>> ratio.log_ratio([[0.0], [0.0]], [[-1.0], [1.0]]).round(3)
+        array([0.151, 0.159])
         """
         theta_array = as_parameters("theta", theta)
         x_array = as_float64("x", as_observations("x", x), copy=False)
         check_paired(theta_array, x_array)
         features = np.hstack([theta_array, x_array.reshape(len(x_array), -1)])
         probability = np.asarray(self.classifier.predict_proba(features))[:, self._column]
+        bad = np.isnan(probability)
+        if bad.any():
+            raise ValueError(
+                f"the classifier's probability is NaN at pairs {np.flatnonzero(bad)[:10].tolist()}"
+            )
         clipped = np.clip(probability, _CLIP, 1 - _CLIP)
         fraction = np.mean(clipped != probability)
         if fraction > _CLIP_WARNING_FRACTION:
@@ -315,20 +351,43 @@ class ClassifierRatio:
         return np.asarray(special.logit(clipped), np.float64)
 
 
+def _parameters(method: Any) -> dict[str, inspect.Parameter]:
+    return dict(inspect.signature(method).parameters)
+
+
+def _progress_off(method: Any) -> dict[str, bool]:
+    # sbi's methods differ in whether they take show_progress_bars, by name or in **kwargs
+    parameters = _parameters(method).values()
+    accepted = any(
+        parameter.name == "show_progress_bars" or parameter.kind is parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
+    return {"show_progress_bars": False} if accepted else {}
+
+
+def _float_dtype_and_device(network: Any) -> tuple[Any, Any]:
+    torch = import_torch()
+    parameter = next(network.parameters(), None) if hasattr(network, "parameters") else None
+    if parameter is None:
+        return torch.get_default_dtype(), None
+    return parameter.dtype, parameter.device
+
+
 def _observations(x: Any, network: Any) -> Any:
     # a tensor is kept; a NumPy array takes the dtype and device of the network's parameters
     torch = import_torch()
     x = as_observations("x", x)
     if not isinstance(x, np.ndarray):
         return x
-    parameter = next(network.parameters(), None) if hasattr(network, "parameters") else None
-    if parameter is None:
-        return torch.as_tensor(x, dtype=torch.get_default_dtype())
-    return torch.as_tensor(x, dtype=parameter.dtype, device=parameter.device)
+    dtype, device = _float_dtype_and_device(network)
+    return torch.as_tensor(x, dtype=dtype, device=device)
 
 
 def _paired_tensors(theta: Any, x: Any, network: Any) -> tuple[Any, Any]:
+    # θ takes the network's floating dtype, never that of x, which may hold integer counts
+    torch = import_torch()
     theta_array = as_parameters("theta", theta)
     x_tensor = _observations(x, network)
     check_paired(theta_array, x_tensor)
-    return x_tensor.new_tensor(theta_array), x_tensor
+    dtype, _ = _float_dtype_and_device(network)
+    return torch.as_tensor(theta_array, dtype=dtype, device=x_tensor.device), x_tensor
