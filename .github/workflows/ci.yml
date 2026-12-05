@@ -28,7 +28,8 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      - run: uv pip install -e . --group dev
+      # mypy checks the code of these extras
+      - run: uv pip install -e ".[torch]" --group dev
       - run: ruff check
       - run: ruff format --check
       - run: codespell
