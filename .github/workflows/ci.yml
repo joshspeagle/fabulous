@@ -44,6 +44,9 @@ jobs:
         python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v4
+      # the macOS wheel of xgboost (legacy extra) loads OpenMP from Homebrew
+      - if: runner.os == 'macOS'
+        run: brew install libomp
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
