@@ -95,7 +95,8 @@ fabulous makes, and its documentation states, exactly these claims:
   (DECISIONS #6). Python 3.10 to 3.13.
 * Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.5, matplotlib ≥ 3.8
   (DECISIONS #7). Extras: `torch` (PyTorch models and tensors, neural calibrators),
-  `sbi` (adapters for `sbi` objects), `docs`, and dependency groups `dev`, `docs`.
+  `sbi` (adapters for `sbi` objects), `catboost` (the CatBoost calibration learner,
+  §7.6), `docs`, and dependency groups `dev`, `docs`.
   Importing `fabulous` imports none of the extras; an adapter that needs one raises
   `ImportError` naming the extra to install.
 * One flat public namespace. Everything a user needs is `fab.<name>`; submodules exist for

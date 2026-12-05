@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to fabulous. The format follows Keep a Changelog, and versions follow
+semantic versioning.
+
+## Unreleased
+
+### Added
+
+- `pyproject.toml` for the distribution `fabulous-sbi` (Python 3.10 to 3.13), with extras
+  `torch`, `sbi`, `catboost` and `legacy`, and the `dev` dependency group (#9).
+- `scripts/verify.sh`, the gate: ruff lint and format check, codespell, mypy, fast tests
+  (#9).
+- Golden outputs of the inherited `lf2i` 0.4.2 code in `tests/golden/` (#8).
+
+### Changed
+
+- Merged upstream `lf2i` 0.4.2 (#8).
+
+### Removed
+
+- `setup.py`, `setup.cfg`, `environment_dev.yml`, the built HTML under `docs/`, the
+  broken inherited tests and the upstream PyPI workflow (#8, #9).

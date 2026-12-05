@@ -58,13 +58,13 @@ Check the [website](https://lee-group-cmu.github.io/lf2i/) for the full document
 
 ## Install
 
-The package available on PyPI at this [link](https://pypi.org/project/lf2i/). It can be installed using `pip`:
+This repository is being redeveloped as `fabulous` (distribution `fabulous-sbi`, not yet
+released). Until the rebuild replaces it, the inherited `lf2i` package installs from a
+clone with its dependencies in the `legacy` extra:
 
-```python
-pip install lf2i
+```bash
+pip install -e ".[legacy]"
 ```
-
-The diagnostics module leverages smoothing splines implemented in `R`, which is assumed to be installed along with the `mgcv` package.
 
 ## Feedback and Contributions
 

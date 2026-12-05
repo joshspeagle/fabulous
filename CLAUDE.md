@@ -34,9 +34,15 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ## Commands
 
-Phase 2 adds `scripts/verify.sh`, the gate that runs what CI runs (lint, format check,
-spelling, type check, fast tests), and this section then documents it. Until then there
-is no working test suite (`notes/inventory.md`, D-02).
+```bash
+pip install -e ".[legacy]" --group dev   # once (pip ≥ 25.1): the package, legacy extra, tools
+scripts/verify.sh                        # the gate: ruff lint and format check, codespell, mypy, fast tests
+pytest -m slow                           # the statistical tests (run on main in CI)
+python tests/golden/cases.py             # re-record golden outputs: only with a decision
+```
+
+`pyproject.toml` holds every tool's configuration. The inherited `src/lf2i` and
+`tests/legacy` are excluded from lint and type checks until milestone 3.8 removes them.
 
 ## Plan
 
