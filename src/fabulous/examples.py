@@ -13,7 +13,8 @@ from fabulous.grid import Grid
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic"]
 
-# confidence_sets evaluates the statistic on blocks of about this many pairs
+# confidence_sets evaluates the statistic on blocks of about this many pairs, so that each
+# float64 temporary stays near 32 MB
 _BLOCK = 2**22
 _StatisticAndLaw = tuple[
     Callable[[FloatArray, FloatArray], FloatArray], Callable[[FloatArray], Any]
@@ -63,7 +64,7 @@ class _Example(ABC):
         array([0.])
         """
         function, _ = self._statistic(statistic)
-        x_array = np.asarray(x, dtype=np.float64)
+        x_array = self._observations(x)
         theta_array = self._parameters(theta)
         if x_array.shape[:1] != theta_array.shape[:1]:
             raise ValueError(
@@ -148,7 +149,8 @@ class _Example(ABC):
 
         Notes
         -----
-        Costs n · m evaluations of the statistic, made in blocks of about four million.
+        Costs n · m evaluations of the statistic, made in blocks of about four million
+        pairs, after the law at all m grid points.
 
         Examples
         --------
@@ -164,7 +166,7 @@ class _Example(ABC):
             raise TypeError(f"grid must be a Grid of dimension {self.theta_dim}, got {grid!r}")
         function, _ = self._statistic(statistic)
         cutoffs = self.critical_value(grid.points, level, statistic=statistic)  # (m,) or (m, k)
-        x_array = np.asarray(x, dtype=np.float64)
+        x_array = self._observations(x)
         n, m = len(x_array), len(grid)
         sets = np.empty((n, *cutoffs.shape[1:], m), dtype=bool)
         theta = grid.points[None]
@@ -183,12 +185,11 @@ class _Example(ABC):
         return self._statistics[name]
 
     def _parameters(self, theta: Any) -> FloatArray:
-        array = as_parameters("theta", theta)
-        if array.shape[1] != self.theta_dim:
-            raise ValueError(
-                f"theta must have shape (n, {self.theta_dim}), got shape {array.shape}"
-            )
-        return array
+        return _points("theta", theta, self.theta_dim)
+
+    def _observations(self, x: Any) -> FloatArray:
+        # every example observes one point of the same dimension as θ
+        return _points("x", x, self.theta_dim)
 
 
 class GaussianMean(_Example):
@@ -196,8 +197,8 @@ class GaussianMean(_Example):
 
     X ∣ θ ~ N(θ, σ²I) in p dimensions, with prior θ ~ N(0, τ²I). The posterior is
     N(kx, vI) with shrinkage k = τ²/(τ² + σ²) and variance v = kσ². With its exact
-    moments, the Waldo statistic is λ = ‖kx − θ‖²/v (the statistic of
-    ``Waldo.from_moments(posterior.mean, posterior.cov)``) and the log-posterior
+    moments, the Waldo statistic is λ = ‖kx − θ‖²/v (the Waldo statistic built from
+    ``posterior.mean`` and ``posterior.cov``) and the log-posterior
     statistic is λ = −log π(θ ∣ x) = (p/2) log(2πv) + ‖kx − θ‖²/(2v). Since
     kX − θ ~ N((k − 1)θ, k²σ²I), both are affine in a noncentral χ² with p degrees of
     freedom and noncentrality (1 − k)²‖θ‖²/(k²σ²):
@@ -219,7 +220,7 @@ class GaussianMean(_Example):
     prior
         The prior N(0, τ²I), with ``log_prob(theta)`` and ``sample(m, *, rng)``.
     posterior
-        The exact posterior, a `PosteriorModel` with ``log_prob(theta, x)``,
+        The exact posterior, with ``log_prob(theta, x)``,
         ``sample(n, x, *, rng)``, ``mean(x)`` and ``cov(x)`` (diagonal, shape (n, p)).
 
     Examples
@@ -273,8 +274,9 @@ class GaussianMean(_Example):
         array([[1.7071]])
         """
         scale = np.sqrt(self.variance)
+        offset = _finite("shift", shift) * scale
         return _GaussianPosterior(
-            self.shrinkage, float(shift) * scale, _positive("widen", widen) * scale
+            self.theta_dim, self.shrinkage, offset, _positive("widen", widen) * scale
         )
 
     def simulate(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
@@ -352,7 +354,7 @@ class Heteroscedastic(_Example):
     """
 
     def __init__(self, dim: int = 1):
-        if dim not in (1, 2):
+        if positive_int("dim", dim) not in (1, 2):
             raise ValueError(f"dim must be 1 or 2, got {dim!r}")
         self.theta_dim = dim
         self.prior = _UniformPrior(np.full(dim, -5.0), np.full(dim, 5.0))
@@ -452,6 +454,15 @@ class Counting(_Example):
         mean = self._mean(self._parameters(theta))
         return as_rng(rng).poisson(mean).astype(np.float64)
 
+    def _observations(self, x: Any) -> FloatArray:
+        array = super()._observations(x)
+        if (array < 0).any() or (array != np.round(array)).any():
+            rows = np.flatnonzero(((array < 0) | (array != np.round(array))).any(axis=1))
+            raise ValueError(
+                f"x must hold nonnegative integer counts; rows {rows[:10].tolist()} do not"
+            )
+        return array
+
     def _mean(self, theta: FloatArray) -> FloatArray:
         if (theta < 0).any():
             raise ValueError("theta must be nonnegative for Counting")
@@ -472,7 +483,7 @@ class Counting(_Example):
 
 def _levels(level: Any) -> FloatArray:
     levels = np.asarray(level, dtype=np.float64)
-    if levels.ndim > 1 or not ((levels > 0) & (levels < 1)).all():
+    if levels.ndim > 1 or levels.size == 0 or not ((levels > 0) & (levels < 1)).all():
         raise ValueError(
             f"level must be a number or a sequence of numbers in (0, 1), got {level!r}"
         )
@@ -532,14 +543,21 @@ class _WeightedChiSquare2:
         self.w_large, self.w_small = w_large, w_small
 
     def cdf(self, t: Any) -> FloatArray:
+        return self._integral(t, special.erf)
+
+    def sf(self, t: Any) -> FloatArray:
+        # P(Λ ≥ t) = P(|Z₁| ≥ a) + ∫ φ(z) P(w₂Z₂² ≥ t − w₁z²) dz over |z| < a, every term
+        # positive, so small p-values keep their relative precision
+        a = np.sqrt(np.maximum(np.asarray(t, dtype=np.float64), 0.0) / self.w_large)
+        return np.asarray(special.erfc(a / np.sqrt(2)) + self._integral(t, special.erfc))
+
+    def _integral(self, t: Any, inner: Any) -> FloatArray:
+        # ∫ φ(z) inner(√((t − w₁z²)/(2w₂))) dz over |z| < a, with z = a sin u
         t = np.maximum(np.asarray(t, dtype=np.float64), 0.0)[:, None]
         a = np.sqrt(t / self.w_large[:, None])
         b = np.sqrt(t / (2 * self.w_small[:, None]))
-        integrand = np.exp(-0.5 * (a * self._sin) ** 2) * special.erf(b * self._cos) * a * self._cos
+        integrand = np.exp(-0.5 * (a * self._sin) ** 2) * inner(b * self._cos) * a * self._cos
         return np.asarray(integrand @ self._weights, dtype=np.float64)
-
-    def sf(self, t: Any) -> FloatArray:
-        return 1.0 - self.cdf(t)
 
     def ppf(self, level: Any) -> FloatArray:
         levels = _levels(level)
@@ -558,7 +576,7 @@ class _WeightedChiSquare2:
         low, high = self.w_small * quantile, self.w_large * quantile
         t = (low + high) / 2
         done = np.zeros(len(t), dtype=bool)
-        for _ in range(100):
+        for _ in range(100):  # Newton converges in under 10 steps; bisection halves the bracket
             excess = self.cdf(t) - level
             low, high = np.where(excess < 0, t, low), np.where(excess < 0, high, t)
             step = t - excess / self._density(t)
@@ -575,7 +593,7 @@ class _NormalPrior:
         self.dim, self.scale = dim, scale
 
     def log_prob(self, theta: Any) -> FloatArray:
-        array = as_parameters("theta", theta)
+        array = _points("theta", theta, self.dim)
         return np.asarray(stats.norm(0, self.scale).logpdf(array).sum(axis=1), np.float64)
 
     def sample(self, m: int, *, rng: np.random.Generator | int | None = None) -> FloatArray:
@@ -587,7 +605,7 @@ class _UniformPrior:
         self.low, self.high = low, high
 
     def log_prob(self, theta: Any) -> FloatArray:
-        array = as_parameters("theta", theta)
+        array = _points("theta", theta, len(self.low))
         logpdf = stats.uniform(self.low, self.high - self.low).logpdf(array)
         return np.asarray(logpdf.sum(axis=1), np.float64)
 
@@ -598,24 +616,37 @@ class _UniformPrior:
 
 class _GaussianPosterior:
     # N(shrinkage · x + shift, scale² I) on every axis
-    def __init__(self, shrinkage: float, shift: float, scale: float):
-        self.shrinkage, self.shift, self.scale = shrinkage, shift, scale
+    def __init__(self, dim: int, shrinkage: float, shift: float, scale: float):
+        self.dim, self.shrinkage, self.shift, self.scale = dim, shrinkage, shift, scale
 
     def mean(self, x: Any) -> FloatArray:
-        return self.shrinkage * np.asarray(x, dtype=np.float64) + self.shift
+        return self.shrinkage * _points("x", x, self.dim) + self.shift
 
     def cov(self, x: Any) -> FloatArray:
-        return np.full(np.shape(x), self.scale**2)
+        return np.full(_points("x", x, self.dim).shape, self.scale**2)
 
     def log_prob(self, theta: Any, x: Any) -> FloatArray:
-        theta_array = as_parameters("theta", theta)
-        logpdf = stats.norm(self.mean(x), self.scale).logpdf(theta_array)
+        theta_array = _points("theta", theta, self.dim)
+        mean = self.mean(x)
+        if len(mean) != len(theta_array):
+            raise ValueError(
+                "theta and x must have the same number of rows, "
+                f"got {len(theta_array)} and {len(mean)}"
+            )
+        logpdf = stats.norm(mean, self.scale).logpdf(theta_array)
         return np.asarray(logpdf.sum(axis=1), np.float64)
 
     def sample(self, n: int, x: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         mean = self.mean(x)[:, None, :]
         noise = as_rng(rng).standard_normal((mean.shape[0], positive_int("n", n), mean.shape[2]))
         return mean + self.scale * noise
+
+
+def _points(name: str, value: Any, dim: int) -> FloatArray:
+    array = as_parameters(name, value)
+    if array.shape[1] != dim:
+        raise ValueError(f"{name} must have shape (n, {dim}), got shape {array.shape}")
+    return array
 
 
 def _noise_scale(theta: FloatArray) -> FloatArray:
@@ -630,12 +661,19 @@ def _squared_distance(x: FloatArray, theta: FloatArray) -> FloatArray:
     return _squared_norm(x - theta)
 
 
-def _positive(name: str, value: Any, *, allow_zero: bool = False) -> float:
+def _finite(name: str, value: Any) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError) as error:
         raise TypeError(f"{name} must be a number, got {value!r}") from error
-    if not np.isfinite(number) or number < 0 or (number == 0 and not allow_zero):
+    if not np.isfinite(number):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return number
+
+
+def _positive(name: str, value: Any, *, allow_zero: bool = False) -> float:
+    number = _finite(name, value)
+    if number < 0 or (number == 0 and not allow_zero):
         expected = "nonnegative" if allow_zero else "positive"
         raise ValueError(f"{name} must be a finite {expected} number, got {value!r}")
     return number

@@ -13,13 +13,16 @@ def test_gaussian_posterior_equals_prior_times_likelihood_normalized_numerically
     unnormalized = stats.norm(0, 1.3).pdf(theta[:, 0]) * stats.norm(theta[:, 0], 0.7).pdf(1.9)
     density = unnormalized / integrate.trapezoid(unnormalized, theta[:, 0])
     exact = np.exp(model.posterior.log_prob(theta, np.repeat(x, len(theta), axis=0)))
+    # the trapezoid rule on a Gaussian that vanishes at the ends is accurate to rounding;
+    # an error in the conjugate mean or variance shows as a relative error above 1e-3
     np.testing.assert_allclose(exact, density, rtol=1e-6, atol=1e-12)
 
 
 def test_gaussian_posterior_draws_have_the_posterior_mean_and_variance():
     model = GaussianMean(2, sigma=1.0, prior_scale=1.0)
     draws = model.posterior.sample(200_000, np.array([[2.0, -4.0]]), rng=0)[0]
-    # mean kx = (1, -2), variance kσ² = 0.5; five standard errors of the mean
+    # mean kx = (1, -2), variance kσ² = 0.5; five standard errors of the mean, and about six
+    # of the sample variance, whose relative standard error is √(2/N) = 0.0032
     np.testing.assert_allclose(draws.mean(axis=0), [1.0, -2.0], atol=5 * np.sqrt(0.5 / 200_000))
     np.testing.assert_allclose(draws.var(axis=0), [0.5, 0.5], rtol=0.02)
 
@@ -49,6 +52,7 @@ def test_heteroscedastic_quadrature_matches_adaptive_integration():
         )[0]
         for w, s in zip(weights, t, strict=True)
     ]
+    # the quadrature's stated accuracy is about 1e-13; the reference's is 1e-14
     np.testing.assert_allclose(model.law(theta).cdf(t), reference, atol=1e-12)
 
 
@@ -57,7 +61,18 @@ def test_heteroscedastic_law_with_equal_weights_is_a_scaled_chi_square():
     theta = np.array([[1.0, -1.0], [2.5, 2.5]])
     scale = (0.3 + 0.2 * np.abs(theta[:, 0])) ** 2
     expected = scale * stats.chi2(2).ppf(0.95)
+    # the solver stops at a relative step of 1e-12, with the cdf accurate to about 1e-13
     np.testing.assert_allclose(model.critical_value(theta, 0.95), expected, rtol=1e-10)
+
+
+def test_heteroscedastic_p_values_keep_their_relative_precision_in_the_far_tail():
+    # equal weights make the law a scaled χ²₂, whose tail is exact; 1 − cdf would lose
+    # every digit here and could go negative
+    model = Heteroscedastic(2)
+    theta = np.array([[1.0, -1.0], [2.5, 2.5]])
+    scale = (0.3 + 0.2 * np.abs(theta[:, 0])) ** 2
+    t = scale * 90.0  # p-values near 3e-20
+    np.testing.assert_allclose(model.law(theta).sf(t), stats.chi2(2).sf(90.0), rtol=1e-9)
 
 
 @pytest.mark.parametrize(
@@ -163,6 +178,13 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
         (lambda: Heteroscedastic(3), ValueError, "dim must be 1 or 2"),
         (lambda: Counting(signal=0.0), ValueError, "signal"),
         (lambda: Counting().simulate([[-1.0]]), ValueError, "nonnegative"),
+        (lambda: Counting().evaluate([[0.5]], [[1.0]]), ValueError, "integer counts"),
+        (lambda: GaussianMean(2).evaluate([[1.0], [2.0]], np.zeros((2, 2))), ValueError, "x must"),
+        (lambda: GaussianMean(2).evaluate([[np.nan, 0.0]], [[0.0, 0.0]]), ValueError, "finite"),
+        (lambda: GaussianMean(2).prior.log_prob([[0.0]]), ValueError, "theta must"),
+        (lambda: GaussianMean(1).misspecified_posterior(shift=np.nan), ValueError, "shift"),
+        (lambda: Heteroscedastic(True), TypeError, "dim"),
+        (lambda: Counting().critical_value([[1.0]], []), ValueError, "level"),
         (lambda: GaussianMean(1).evaluate([[0.0]], [[0.0], [1.0]]), ValueError, "same number"),
     ],
 )
@@ -187,6 +209,9 @@ _CASES = [
 
 @pytest.mark.slow
 def test_exact_laws_agree_with_simulation():
+    # the frequency's standard error is at most √(0.25/N) = 0.0011, so a law that misstates
+    # the probability by 0.005 is rejected (more than 4.5 standard errors at the Šidák
+    # significance of about 2e-5)
     n_simulations = 200_000
     n_assertions = sum(len(thetas) for *_, thetas in _CASES) * len(_LEVELS)
     significance = 1 - 0.999 ** (1 / n_assertions)
