@@ -27,7 +27,7 @@ tutorials share one implementation. Every example exposes `simulate(theta, *, rn
 `prior` (with `log_prob` and `sample`), and the exact functions below.
 
 Monte Carlo tolerances use Clopper–Pearson intervals. A test that asserts at each of m
-grid points uses level 1 − (1 − 0.999)^(1/m) per point (Šidák), so the whole test fails
+grid points uses confidence level 0.999^(1/m) per point (Šidák), so the whole test fails
 by chance with probability at most 0.001. "5 se" below is the Clopper–Pearson
 interval at 5σ, for a one-sided assertion that a method under-covers.
 
