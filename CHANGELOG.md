@@ -14,6 +14,9 @@ semantic versioning.
 - Continuous integration: the gate on Linux and macOS with Python 3.10 and 3.13, a job
   without extras, an oldest-dependencies job and slow tests on `main` (#10).
 - Golden outputs of the inherited `lf2i` 0.4.2 code in `tests/golden/` (#8).
+- The new package's first public names: `Grid` (arbitrary, regular and sampled grids of
+  parameter values) and the warning classes `FabulousWarning`, `CalibrationWarning`,
+  `GridWarning` and `DataReuseWarning` (#15).
 
 ### Changed
 
