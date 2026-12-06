@@ -19,15 +19,19 @@ if TYPE_CHECKING:
 __all__ = ["compare", "coverage", "power", "pvalues", "sets", "style"]
 
 
+# the cycle's index of the alert, which marks under-coverage alone (DECISIONS #39)
+_ALERT = 3
+
+
 def style(theme: str = "light") -> dict[str, Any]:
     """Return the matplotlib settings of fabulous's identity, for ``rc_context``.
 
     The color cycle is the frequentist color, the Bayes color, a neutral and the alert
         color. The plots of this module draw sets, calibration and coverage in ``C0`` and
-        under-coverage in ``C3``, and ``compare`` gives its methods the cycle's colors in
-        order. The nominal level is drawn in the axes' edge color, and maps of values run
-        from a tint of ``C0`` over the axes' background to ``C0``, in the style in force when
-        a plot is called. Fonts are left to the user's setup.
+        under-coverage in ``C3``, and ``compare`` gives its methods the cycle's colors
+        other than ``C3`` in order. The nominal level is drawn in the axes' edge color, and
+        maps of values run from a tint of ``C0`` over the axes' background to ``C0``, in the
+        style in force when a plot is called. Fonts are left to the user's setup.
 
         Parameters
         ----------
@@ -197,7 +201,7 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
         ax.legend()
     else:
         ring = report.undercovered()
-        ax.scatter(ring[:, 0], ring[:, 1], facecolors="none", edgecolors=_color("C3"), s=80)
+        ax.scatter(ring[:, 0], ring[:, 1], facecolors="none", edgecolors=_color(f"C{_ALERT}"), s=80)
     return ax
 
 
@@ -276,13 +280,14 @@ def compare(
         _observation(i, len(each))
     import matplotlib
 
-    cycle = len(matplotlib.rcParams["axes.prop_cycle"])
-    if len(chosen) > cycle:
+    free = [f"C{j}" for j in range(len(matplotlib.rcParams["axes.prop_cycle"])) if j != _ALERT]
+    if len(chosen) > len(free):
         raise ValueError(
-            f"methods must be at most the {cycle} colors of the color cycle, got {len(chosen)}"
+            f"methods must be at most the {len(free)} colors of the color cycle other than "
+            f"C3, the alert, got {len(chosen)}"
         )
     ax = _axis(ax)
-    colors = {name: _color(f"C{j}") for j, name in enumerate(chosen)}
+    colors = {name: _color(j) for j, name in zip(free, chosen, strict=False)}
     if grid.dim == 1:
         for row, (name, each) in enumerate(chosen.items()):
             _row(ax, each.grid, 0, each.mask[i, 0], row, colors[name])
