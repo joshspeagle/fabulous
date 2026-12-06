@@ -117,9 +117,9 @@ by more than two standard errors in 2 of the 6 cells: "heteroscedastic_2d" at 10
 and "heteroscedastic" at 50,000.
 
 As an inference, CQR's local deficits follow those of the half-data fit it corrects:
-`quantile_half` and `cqr` differ by less than a seed standard deviation in every
-row. A constant shift moves every θ alike
-and cannot repair the shape.
+`quantile_half` and `cqr` differ by less than the larger of their two seed standard
+deviations in every row. A constant shift moves every θ alike and cannot repair the
+shape.
 
 The Mondrian form, a shift per learned cell, does not consistently lower the worst
 deficit relative to `cqr`. The paired differences mondrian_cqr − cqr at 10,000 pairs
