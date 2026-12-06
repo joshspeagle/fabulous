@@ -48,6 +48,7 @@ semantic versioning.
 ### Changed
 
 - Merged upstream `lf2i` 0.4.2 (#8).
+- An interim README for the redevelopment; Python 3.14 supported and tested in CI (#38).
 
 ### Removed
 
