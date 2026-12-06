@@ -381,7 +381,7 @@ def _observations(x: Any, network: Any) -> Any:
     if not isinstance(x, np.ndarray):
         return x
     dtype, device = _float_dtype_and_device(network)
-    return torch.as_tensor(x, dtype=dtype, device=device)
+    return _tensor(x, dtype, device)
 
 
 def _paired_tensors(theta: Any, x: Any, network: Any) -> tuple[Any, Any]:
@@ -391,4 +391,11 @@ def _paired_tensors(theta: Any, x: Any, network: Any) -> tuple[Any, Any]:
     x_tensor = _observations(x, network)
     check_paired(theta_array, x_tensor)
     dtype, _ = _float_dtype_and_device(network)
-    return torch.as_tensor(theta_array, dtype=dtype, device=x_tensor.device), x_tensor
+    return _tensor(theta_array, dtype, x_tensor.device), x_tensor
+
+
+def _tensor(array: FloatArray, dtype: Any, device: Any) -> Any:
+    # PyTorch warns on a read-only array even when the dtype conversion copies it, so a
+    # read-only array is copied here, and a writable one is converted once
+    torch = import_torch()
+    return torch.as_tensor(np.require(array, requirements="W"), dtype=dtype, device=device)

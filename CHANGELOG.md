@@ -57,6 +57,11 @@ semantic versioning.
 - The inherited Sphinx site (`docs/source/`) and the `lf2i` example notebooks
   (`examples/`), which documented the old API (#68).
 
+### Fixed
+
+- A PyTorch or `sbi` posterior no longer makes PyTorch warn that a NumPy array is not
+  writable when it is given a read-only array (#85).
+
 ## 0.5.0 - 2026-12-06
 
 The rebuilt core, with its diagnostics and plots.
