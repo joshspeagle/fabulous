@@ -12,7 +12,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | You want | Use |
 |---|---|
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
-| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, with a larger local error at a given level |
+| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose local error at a given level is about the same on a continuous statistic and larger on a discrete one |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` (the `torch` extra) |
 | a learner of your own | `estimator=` a callable from a level to an unfitted quantile regressor |
@@ -90,7 +90,7 @@ mystnb:
   figure:
     caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
   image:
-    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve jumps further, down to about 0.76 near the left edge; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve jumps about as far, between about 0.85 near the left edge and 0.98; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
 ---
 fig, ax = plt.subplots()
 for name in ["quantile", "pvalue", "quantile, NeuralQuantile"]:
@@ -102,10 +102,10 @@ ax.legend();
 
 The default `"quantile"` learner, histogram gradient boosting, fits a critical value
 that is a step function of θ, so its coverage moves a few points either side of 90%
-from one θ to the next, with its lowest values at isolated θ. `"pvalue"` errs more at
-this one level, as the five-seed comparison of
-{ref}`the calibration page <calibration-levels>` also finds, and its mean coverage is
-below 90% here. `"partition"` errs about as much as `"quantile"` on this model, and
+from one θ to the next, with its lowest values at isolated θ. `"pvalue"` errs about as
+much at this one level, as the five-seed comparison of
+{ref}`the calibration page <calibration-levels>` also finds on continuous statistics.
+`"partition"` errs about as much as `"quantile"` on this model, and
 `"conformal"`, with one cutoff for every θ, is far from 90% wherever the statistic's
 law differs from its average. `NeuralQuantile` fits a smooth function of θ, and its
 lowest coverage is the highest here. Its cost is `epochs · n / batch_size` gradient
@@ -212,4 +212,6 @@ should be non-increasing in τ, as `fab.calibration.backends.catboost_monotone()
 `fab.calibration.backends.boosting_monotone(k)`, the default for k calibration
 parameter columns (p, or p + q under `"max"`), is. fabulous warns when a fitted classifier is not, and
 the calibrator's `critical_values` raises when asked at a θ where it is not, since the
-sets there are not threshold sets in λ.
+sets there are not threshold sets in λ. For a `HistGradientBoostingClassifier` that stops
+early, the calibrator holds out its `validation_fraction` of whole calibration pairs,
+not of rows, and passes them to `fit` as `X_val` and `y_val`.

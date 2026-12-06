@@ -105,8 +105,9 @@ learner can raise it ({doc}`choose-a-calibrator`).
 
 When simulations are expensive, these choices lower the error at a given budget:
 
-- **Name the levels.** With levels given, `"auto"` picks `"quantile"`, which errs less
-  at a given level than `"pvalue"` ({ref}`the calibration page <calibration-levels>`).
+- **Name the levels.** With levels given, `"auto"` picks `"quantile"`, which errs about
+  as much as `"pvalue"` at a given level on a continuous statistic and less on a
+  discrete one ({ref}`the calibration page <calibration-levels>`).
   Calibrate only the levels you will report, since the highest sets the budget.
 - **Count the parameters the calibration conditions on.** The budget grows tenfold with
   each, nuisances included under the default `nuisance="max"`. `nuisance="average"`

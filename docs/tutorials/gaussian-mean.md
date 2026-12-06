@@ -36,7 +36,7 @@ at θᵢ. Here the proposal is uniform on [−10, 10], the range where sets will
 
 Given a posterior, the calibrator uses the negative log-posterior as its statistic,
 λ(x; θ) = −log π̂(θ ∣ x), and learns its 90% critical value as a function of θ. Naming the level selects
-the more accurate of the two calibrators that learn one
+`"quantile"`, the calibrator that learns one critical value per level
 ({ref}`which calibrator <calibration-levels>`).
 
 ```{code-cell} python

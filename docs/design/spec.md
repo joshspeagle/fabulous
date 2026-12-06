@@ -93,8 +93,8 @@ fabulous makes, and its documentation states, exactly these claims:
 
 * Distribution `fabulous-sbi`, import `fabulous`, conventionally `import fabulous as fab`
   (DECISIONS #6). Python 3.10 to 3.14 (DECISIONS #28).
-* Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.5, matplotlib ≥ 3.8
-  (DECISIONS #7). Extras: `torch` (PyTorch models and tensors, neural calibrators),
+* Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.7, matplotlib ≥ 3.8
+  (DECISIONS #7, #58). Extras: `torch` (PyTorch models and tensors, neural calibrators),
   `sbi` (adapters for `sbi` objects), `catboost` (the CatBoost calibration learner,
   §7.6), `docs` (Phase 5), and dependency groups `dev`, `docs` (Phase 5).
   Importing `fabulous` imports none of the extras; an adapter that needs one raises
@@ -438,7 +438,12 @@ learners:
   for `"quantile"`, `HistGradientBoostingRegressor(loss="quantile")` per level with
   learning rate 0.05, at most 500 iterations with early stopping (20 rounds, 10%
   validation), at most 15 leaves and at least 50 samples per leaf; for `"pvalue"`,
-  `HistGradientBoostingClassifier` with a monotonic constraint in τ. The minimum leaf
+  `HistGradientBoostingClassifier` with a monotonic constraint in τ and the same
+  setting, its 10% validation drawn as whole pairs: a pair's five rows share its
+  statistic, so for any `HistGradientBoostingClassifier` that early-stops, including a user's
+  passed unwrapped (one inside a pipeline keeps its own row split),
+  the calibrator holds out that share of pairs and passes their rows as `X_val`
+  (DECISIONS #58). The minimum leaf
   size is the smoothing that §2.2 says controls the variance of the local error. Neither
   is searched at fit time. Both are public in `fab.calibration.backends`, as
   `boosting_quantile(level, **options)` and `boosting_monotone(dim, **options)`,
@@ -707,7 +712,7 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S3 | A single `Calibrator` class with a `method` string, rather than one class per method | the methods share inputs, outputs and diagnostics; one name to learn | `QuantileCalibrator`, `PValueCalibrator`, ...; the cost is one string option, validated against a closed list |
 | S4 | Results are objects (`ConfidenceSets`, `PValues`, reports) with a stable array layout | fixes the shape-dependent returns of D-14; makes plotting and diagnostics one call | lists of arrays |
 | S5 | ACORE and BFF take their maximum or average over a reference set of points | exact at the reference's resolution, vectorized, no optimizer to tune | coordinate descent or Nelder-Mead per observation, as in `lf2i` |
-| S6 | Calibration learners are pluggable; the core's reference learners are scikit-learn gradient boosting; CatBoost and neural learners are extensions behind extras, compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4) | one fixed back end; CatBoost or PyTorch in the core; `"pvalue"` always |
+| S6 | Calibration learners are pluggable; the core's reference learners are scikit-learn gradient boosting; CatBoost and neural learners are extensions behind extras, compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4); since the classifier's early stopping on held-out pairs and its reading below a discrete statistic's values (#120, #124) they are about equal on continuous statistics and about half on a discrete one, and only the quantile regressor covers at the nominal level on average over r(θ) by its loss | one fixed back end; CatBoost or PyTorch in the core; `"pvalue"` always |
 | S7 | `n_cutoffs = 5` cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
 | S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs in the conformal half, α_min the smallest requested level (0.05 for p-values alone) | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells; counting the tree half |
 | S9 | Budget warning when n · α / m < 20 | with 20 points beyond the cutoff per neighborhood the standard deviation of the local coverage error is about α/4.5 (§2.2, §7.7), so the miscoverage rate is known to about ±20% of itself | a fixed n; no warning; a learned diagnostic |

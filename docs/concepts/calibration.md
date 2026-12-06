@@ -30,7 +30,11 @@ calibration budget grows. fabulous warns when the budget is small for the level,
 [diagnostics](coverage.md) measure the coverage that results.
 
 (calibration-levels)=
-When the levels are known, name them: `"auto"` then picks `"quantile"`, whose local
-error is about half that of `"pvalue"` or less. On four exact examples at level 0.90 with
-10,000 pairs, the worst local deficit averaged over five seeds was 0.028 to 0.126 for
-`"quantile"` against 0.100 to 0.285 for `"pvalue"`.
+When the levels are known, name them: `"auto"` then picks `"quantile"`. On four exact
+examples at level 0.90 with 10,000 pairs, the worst local deficit averaged over five
+seeds was 0.061, 0.076 and 0.126 for `"quantile"` against 0.055, 0.066 and 0.126 for
+`"pvalue"` on the three continuous ones, within one seed standard deviation of each
+other, and 0.028 against 0.049 on the discrete one. `"quantile"` also covers at the nominal level
+on average over the proposal, up to sampling error: its pinball loss leaves a fraction
+1 − α of the calibration statistics below the fit. A classifier has no such property at
+a fixed level.
