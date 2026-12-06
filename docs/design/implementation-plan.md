@@ -12,7 +12,7 @@ fabulous/
 ├── pyproject.toml            # hatchling; version from src/fabulous/__init__.py; extras; dependency groups; ruff, mypy, pytest, coverage, codespell
 ├── README.md  CHANGELOG.md  CONTRIBUTING.md  CITATION.cff  LICENSE.txt  CLAUDE.md  AGENTS.md
 ├── .pre-commit-config.yaml
-├── .github/workflows/        # ci.yml (lint, types, tests: matrix and no-extras job, oldest dependencies, slow on main); docs.yml (Phase 5); release.yml (Phase 6)
+├── .github/workflows/        # ci.yml (lint, types, tests: matrix and no-extras job, oldest dependencies, slow on main); docs.yml (Phase 5); release.yml (TestPyPI from 4.3, PyPI in Phase 6)
 ├── scripts/verify.sh         # the gate: what CI's lint and fast-test jobs run
 ├── src/fabulous/
 │   ├── __init__.py           # the public names of spec §3.1, __version__

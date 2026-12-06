@@ -5,6 +5,10 @@ semantic versioning.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-06
+
+The rebuilt core, with its diagnostics and plots.
+
 ### Added
 
 - `pyproject.toml` for the distribution `fabulous-sbi` (Python 3.10 to 3.14), with extras
@@ -62,6 +66,9 @@ semantic versioning.
 - Plots: `fab.plot.sets`, `pvalues`, `coverage`, `power` and `compare` on matplotlib axes,
   and `plot` methods of `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport`
   (#44).
+- `CITATION.cff`, which credits `lf2i` and the papers of its methods, and a release
+  workflow that publishes a tagged version to TestPyPI by trusted publishing after
+  approval (#45).
 
 ### Changed
 
@@ -69,6 +76,7 @@ semantic versioning.
 - An interim README that describes the redevelopment (#38).
 - `GaussianMean.misspecified_posterior` is twice too narrow by default (`widen=0.5`,
   previously 2.0), so that its credible regions under-cover (#23).
+- The sdist holds only the package, its tests and its metadata (#45).
 
 ### Removed
 
