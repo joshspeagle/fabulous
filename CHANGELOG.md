@@ -62,6 +62,10 @@ semantic versioning.
 
 ### Changed
 
+- `fab.plot` draws in the identity's colors by role whatever the matplotlib style, in
+  the light or dark theme by the axes' background; one-dimensional nested sets are
+  shaded by level, and one-dimensional coverage marks its under-covered estimates in
+  the alert color (#116).
 - A `"quantile"` estimator is fitted to the standardized statistics (t − m)/s, m their
   median and s their interquartile range, and its predictions are mapped back by
   m + s·ĉ (#101). A learner that assumes non-negative or raw-scale targets, or whose
