@@ -147,7 +147,7 @@ class Calibrator(BaseEstimator):
     >>> model = fab.examples.Heteroscedastic(1)
     >>> theta = model.prior.sample(2000, rng=0)
     >>> x = model.simulate(theta, rng=1)
-    >>> statistic = fab.Statistic(lambda x, theta: ((x - theta) ** 2)[:, 0])
+    >>> statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
     >>> calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
     >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
     >>> exact = model.critical_value([[0.0], [4.0]], 0.9)

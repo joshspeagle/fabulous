@@ -204,8 +204,8 @@ writes one vectorized method.
 
 ```python
 class Statistic:
-    def paired(self, x, theta, *, batch_size=None, rng=None) -> np.ndarray:   # (n,)
-    def grid(self, x, grid, *, batch_size=None, rng=None) -> np.ndarray:      # (n_obs, n_grid)
+    def paired(self, theta, x, *, batch_size=None, rng=None) -> np.ndarray:   # (n,)
+    def grid(self, grid, x, *, batch_size=None, rng=None) -> np.ndarray:      # (n_obs, n_grid)
 ```
 
 * Oriented by S1: larger means less agreement.

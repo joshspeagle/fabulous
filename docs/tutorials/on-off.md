@@ -166,8 +166,8 @@ mystnb:
 x_obs = np.array([[100.0, 70.0]])
 fab.plot.compare(
     {
-        "fixed background": maximum.confidence_sets(x_obs, grid, 0.9),
-        "profile likelihood": profiled.confidence_sets(x_obs, grid, 0.9),
+        "fixed background": maximum.confidence_sets(grid, x_obs, 0.9),
+        "profile likelihood": profiled.confidence_sets(grid, x_obs, 0.9),
     },
     0,
 );

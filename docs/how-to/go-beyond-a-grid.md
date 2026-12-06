@@ -50,7 +50,7 @@ calibrator.contains(theta, x_obs, 0.9)
 
 This is a test of the hypothesis that the parameters equal θ, at level α = 0.1. Any
 calibrator but a `"quantile"` one also gives its p-value,
-`calibrator.pvalues(x_obs, theta).values`. `contains` decides membership as the sets that
+`calibrator.pvalues(theta, x_obs).values`. `contains` decides membership as the sets that
 `confidence_sets` builds do, and takes `randomize=True` too. Sets already built, randomized or
 not, answer the same question at any θ, on their grid or off it, with
 `sets.contains(theta)`.

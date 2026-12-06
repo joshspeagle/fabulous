@@ -182,6 +182,8 @@ class Statistic:
         ------
         ValueError
             If a value is NaN or −inf, naming the observation and the grid point.
+        TypeError
+            If ``x`` is a `Grid`, as in the argument order of fabulous 0.5.
 
         Examples
         --------
@@ -190,6 +192,9 @@ class Statistic:
         >>> fab.LogPosterior(model.posterior).grid([0.0, 1.0], [[0.0], [1.0]]).shape
         (2, 2)
         """
+        if isinstance(x, Grid):
+            # the order before #105, grid(x, grid)
+            raise TypeError("x is a Grid; the grid comes first: grid(grid, x)")
         points = _as_grid("grid", grid).points
         x_array = as_observations("x", x)
         batch = _batch(batch_size, x_array, points.shape[1])

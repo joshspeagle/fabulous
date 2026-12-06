@@ -112,7 +112,7 @@ mystnb:
 ---
 theta_test = proposal(5_000, rng)
 x_test = simulate(theta_test, rng)
-inside = calibrator.contains(x_test, theta_test, 0.9)
+inside = calibrator.contains(theta_test, x_test, 0.9)
 report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
 report.plot()
 print(report.summary())

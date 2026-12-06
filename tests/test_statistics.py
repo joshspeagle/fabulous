@@ -414,3 +414,9 @@ def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():
 
     assert repr(Scaled(2.0)) == "Scaled()"
     assert repr(fab.Calibrator(Scaled(2.0))) == "Calibrator(statistic=Scaled())"
+
+
+def test_a_grid_passed_as_x_is_refused_with_the_order_to_use():
+    statistic = fab.Statistic(lambda theta, x: np.zeros(len(theta)))
+    with pytest.raises(TypeError, match=r"grid comes first: grid\(grid, x\)"):
+        statistic.grid([[0.0]], fab.Grid([0.0, 1.0]))
