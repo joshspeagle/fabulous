@@ -1,7 +1,7 @@
 """The identity's colors (brand.md): contrast and separation, measured as drawn."""
 
-import importlib.util
 import pathlib
+import runpy
 from itertools import combinations
 
 import colorspacious
@@ -11,7 +11,6 @@ from matplotlib.colors import to_rgb
 
 from fabulous._brand import FILL, THEMES
 
-SOLID = ["ink", "muted", "nominal", "bayes", "frequentist", "alert"]
 # each role as a figure draws it: (color, opacity over the background); a region and the
 # nominal band are translucent fills, outlined by a solid line of their color
 DRAWN = {
@@ -23,29 +22,24 @@ DRAWN = {
     "nominal band": ("nominal", FILL / 2),
     "alert": ("alert", 1.0),
 }
-# the chosen palette's worst case on the identity board is ΔE 8.9 (Bayes region against
-# the nominal band, tritanopia, dark theme); a change that brings two roles closer than
-# this, rounded down, makes them harder to tell apart than what was chosen (DECISIONS #37)
+# the identity board's worst case for the chosen palette, ΔE 8.9, rounded down
+# (DECISIONS #37d)
 SEPARATION = 8.0
 
 
-def _luminance(color):
-    # WCAG 2.1 relative luminance: linearized sRGB, weighted
-    rgb = np.asarray(to_rgb(color))
-    linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    return linear @ [0.2126, 0.7152, 0.0722]
-
-
 def _contrast(color, background):
-    high, low = sorted([_luminance(color), _luminance(background)], reverse=True)
+    # WCAG 2.1: relative luminance is the CIE Y of sRGB
+    pair = [to_rgb(color), to_rgb(background)]
+    high, low = sorted(colorspacious.cspace_convert(pair, "sRGB1", "XYZ1")[:, 1], reverse=True)
     return (high + 0.05) / (low + 0.05)
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
 def test_every_solid_color_reaches_text_contrast_on_its_background(theme):
-    # 4.5:1 is WCAG 2.1's minimum for text (SC 1.4.3); each solid color can also be text
+    # WCAG 2.1's minimum for text (SC 1.4.3), since each can also be text (DECISIONS #37d)
     c = THEMES[theme]
-    low = {role: _contrast(c[role], c["background"]) for role in SOLID}
+    solid = [role for role in c if role not in ("background", "code")]
+    low = {role: _contrast(c[role], c["background"]) for role in solid}
     low["ink on code"] = _contrast(c["ink"], c["code"])
     assert min(low.values()) >= 4.5, low
 
@@ -78,10 +72,7 @@ def test_roles_stay_apart_with_each_color_vision_deficiency(theme, deficiency):
 
 def test_the_brand_script_writes_every_color_and_a_mark_per_theme(tmp_path):
     path = pathlib.Path(__file__).parents[1] / "docs" / "_scripts" / "brand.py"
-    spec = importlib.util.spec_from_file_location("brand", path)
-    brand = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(brand)
-    brand.main(tmp_path)
+    runpy.run_path(str(path))["main"](tmp_path)
     css = (tmp_path / "tokens.css").read_text()
     assert all(color in css for colors in THEMES.values() for color in colors.values())
     assert {path.name for path in tmp_path.glob("*.svg")} == {"mark-dark.svg", "mark-light.svg"}

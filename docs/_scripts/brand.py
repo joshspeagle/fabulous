@@ -1,4 +1,4 @@
-"""Write the identity's CSS tokens and marks from fabulous._brand (brand.md).
+"""Write the identity's CSS tokens and marks, from the colors of fabulous._brand.
 
 Run: python docs/_scripts/brand.py [OUT], by default into docs/_static/brand. It writes
 tokens.css, the colors and fonts as CSS custom properties for the light theme and the
@@ -13,7 +13,10 @@ import numpy as np
 from matplotlib import rc_context
 from matplotlib.figure import Figure
 
-from fabulous._brand import FILL, FONTS, THEMES
+from fabulous._brand import FILL, THEMES
+
+# the type pairing (brand.md §6), as CSS font stacks
+FONTS = {"font-text": '"Source Sans 3", sans-serif', "font-code": '"JetBrains Mono", monospace'}
 
 # the stroke of the mark, as a fraction of its side
 STROKE = 0.028
@@ -24,14 +27,13 @@ def tokens():
         lines = [f"  --fab-{name}: {value};" for name, value in entries.items()]
         return "\n".join([f"{selector} {{", *lines, "}"])
 
-    shared = {
-        "font-text": f'"{FONTS["text"]}", sans-serif',
-        "font-code": f'"{FONTS["code"]}", monospace',
-        "fill": FILL,
-    }
-    light = block(":root", THEMES["light"] | shared)
+    light = block(":root", THEMES["light"] | FONTS | {"fill": FILL})
     dark = block('[data-theme="dark"]', THEMES["dark"])
     return f"{light}\n\n{dark}\n"
+
+
+# the mark's geometry is that of mark B on the identity board
+# (notes/experiments/2026-12-06-identity-board/board.py), which stays a frozen record
 
 
 def capped(ax, start, end, cap, color, width):

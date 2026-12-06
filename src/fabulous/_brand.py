@@ -1,4 +1,4 @@
-# The identity's colors, opacity and fonts: the one source that fab.plot and
+# The identity's colors and fill opacity: the one source that fab.plot and
 # docs/_scripts/brand.py read (DECISIONS #37). brand.md records the choice.
 
 THEMES = {
@@ -25,4 +25,3 @@ THEMES = {
 }
 # the opacity of a region over the background; a solid line of its color outlines it
 FILL = 0.3
-FONTS = {"text": "Source Sans 3", "code": "JetBrains Mono"}

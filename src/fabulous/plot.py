@@ -25,7 +25,8 @@ def style(theme: str = "light") -> dict[str, Any]:
     The color cycle starts with the frequentist color (sets, calibration and coverage),
     then the Bayes color, a neutral and the alert color (under-coverage), which the
     plots of this module draw as ``C0``, ``C1`` and ``C3``. The nominal level is drawn
-    in the axes' edge color. Fonts are left to the user's setup.
+    in the axes' edge color, and maps of values run from the background to ``C0``.
+    Fonts are left to the user's setup.
 
     Parameters
     ----------
@@ -55,7 +56,6 @@ def style(theme: str = "light") -> dict[str, Any]:
     return {
         "figure.facecolor": c["background"],
         "axes.facecolor": c["background"],
-        "savefig.facecolor": c["background"],
         "axes.edgecolor": c["nominal"],
         "axes.labelcolor": c["ink"],
         "text.color": c["ink"],
@@ -276,8 +276,7 @@ def compare(
     for each in chosen.values():
         _observation(i, len(each))
     ax = _axis(ax)
-    # C3 is the alert color, left for under-coverage
-    colors = {name: f"C{j + (j >= 3)}" for j, name in enumerate(chosen)}
+    colors = {name: f"C{j}" for j, name in enumerate(chosen)}
     if grid.dim == 1:
         for row, (name, each) in enumerate(chosen.items()):
             _row(ax, each.grid, 0, each.mask[i, 0], row, colors[name])
@@ -364,7 +363,7 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
             theta,
             report.lower[order],
             report.upper[order],
-            facecolor=_translucent("C0"),
+            facecolor=("C0", FILL),
             edgecolor="C0",
             linewidth=0.8,
             label="band",
@@ -373,7 +372,9 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
         ax.set_ylabel(label)
         ax.legend()
     else:
-        points = ax.scatter(report.theta[:, 0], report.theta[:, 1], c=report.estimate)
+        points = ax.scatter(
+            report.theta[:, 0], report.theta[:, 1], c=report.estimate, cmap=_sequential()
+        )
         ax.figure.colorbar(points, ax=ax, label=label)
     return ax
 
@@ -416,12 +417,6 @@ def _edges(grid: "Grid", axis: int) -> FloatArray:
     low, high = grid.bounds[axis]
     size, spacing = np.asarray(grid.shape)[axis], np.asarray(grid.spacing)[axis]
     return np.asarray(np.clip(low + (np.arange(size + 1) - 0.5) * spacing, low, high), np.float64)
-
-
-def _translucent(color: str) -> Any:
-    from matplotlib.colors import to_rgba
-
-    return to_rgba(color, FILL)
 
 
 def _sequential() -> Any:

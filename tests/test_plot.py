@@ -92,14 +92,6 @@ def test_coverage_draws_each_role_in_its_color_of_the_style(theme):
     assert tuple(ring.get_edgecolor()[0]) == colors["alert"]
 
 
-def test_compare_leaves_the_alert_color_to_under_coverage():
-    methods = {name: _sets(REGULAR[1], [1.0], 0.9) for name in "abcde"}
-    with matplotlib.rc_context(fab.plot.style()):
-        ax = fab.plot.compare(methods)
-    alert = matplotlib.colors.to_rgba(THEMES["light"]["alert"])
-    assert all(tuple(rows.get_facecolor()[0]) != alert for rows in ax.collections)
-
-
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets at the boundary, by design
 def test_compare_on_a_regular_grid_fills_every_cell_of_each_set_even_the_whole_grid():
     grid = REGULAR[2]

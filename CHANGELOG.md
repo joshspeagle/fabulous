@@ -13,9 +13,9 @@ semantic versioning.
 ### Changed
 
 - The plots draw each role in a color of the current style: sets, calibration and
-  coverage in the first color of the cycle, under-coverage in the fourth and the nominal
-  level in the axes' edge color; `compare` leaves the fourth color to under-coverage
-  (#52).
+  coverage in the first color of the cycle, under-coverage in the fourth, the nominal
+  level in the axes' edge color, and maps of values from the background to the first
+  color (#52).
 
 ## 0.5.0 - 2026-12-06
 
