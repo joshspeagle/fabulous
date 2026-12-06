@@ -3,21 +3,14 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
-## Q-20 (2026-12-06, #117): a smooth default learner for `"pvalue"`
+## Q-21 (2026-12-06, #117): PyTorch in the core?
 
-On the three continuous exact examples, a smooth classifier (scikit-learn's `MLPClassifier`, untuned) roughly halves the worst local deficit (0.33 to 0.74 of it) of the fixed boosting default at 10,000 and 50,000 pairs. On the 1-D models it also leaves no set disconnected, against 10 to 47% for the default at level 0.90. On Counting it is level with the default. Evidence: `notes/experiments/2026-12-06-smooth-pvalue` (PR #126).
+You ruled that the smooth learners are built on PyTorch (DECISIONS #59). For a smooth learner to be the default, PyTorch must become a core dependency, which reverses DECISIONS #7 ("yes, for now").
 
-That MLP is not fit to be the default as it stands:
-- it is not monotone in τ, and the package refused its critical values in 2 of 60 fits;
-- its mean coverage on Heteroscedastic at 50,000 pairs is below the Monte Carlo band;
-- it costs about four times the default.
+- (a) PyTorch in the core, with the network the default of `"pvalue"` and `"quantile"`, once it passes the experiments.
+- (b) PyTorch stays an extra; `"auto"` picks the network when PyTorch is installed and boosting otherwise.
 
-The choice is which smooth, monotone learner to measure next:
-- (a) e1's monotone network (`MonotoneNet`), with PyTorch an optional dependency that `"auto"` uses when installed;
-- (b) a scikit-learn-only form: the MLP with Ĝ rearranged in τ;
-- (c) both.
-
-**Default:** (c). Measure both on the same runs, keep the boosting default until you have seen them, and bring you the result.
+**Default:** (b) until the network is ready, because nothing yet needs the core change. Then ask again with the evidence.
 
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI
 

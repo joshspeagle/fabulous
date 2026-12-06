@@ -65,5 +65,7 @@ def mlp_rearranged():
 
 
 if __name__ == "__main__":
-    run.ESTIMATORS.update(monotone_net=smooth.MonotoneNet, mlp_rearranged=mlp_rearranged)
-    run.main(("monotone_net", "mlp_rearranged"), run.HERE / "monotone.jsonl")
+    # "mlp_rearranged" was stopped by Josh's ruling on Q-20 (README); its partial
+    # records were discarded, and it is kept here as it was measured
+    run.ESTIMATORS.update(monotone_net=smooth.MonotoneNet)
+    run.main(("monotone_net",), run.HERE / "monotone.jsonl")
