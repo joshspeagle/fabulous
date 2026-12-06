@@ -27,6 +27,7 @@ fabulous builds on `lf2i` and the articles of Lee's group at Carnegie Mellon; se
 :hidden:
 
 concepts/index
+tutorials/index
 theory
 reference/index
 ```

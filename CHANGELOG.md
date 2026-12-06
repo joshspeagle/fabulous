@@ -19,6 +19,8 @@ semantic versioning.
 - The site's Concepts pages (the Neyman construction, statistics, calibration, local and
   average coverage, nuisances, power and priors) with five figures drawn from the
   package's exact examples at each build, and a Theory page (#54).
+- The site's first tutorial, a Gaussian mean, which calibrates a posterior, builds
+  confidence sets and diagnoses their coverage against the exact answer (#55).
 
 ### Changed
 

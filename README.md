@@ -28,10 +28,10 @@ The package currently provides:
 
 ## Quickstart
 
-The following example calibrates a Gaussian mean's posterior on 5,000 simulated pairs,
-with the default calibrator, and prints the 90% confidence interval for one observation.
-With your own simulator, pass a trained `sbi` posterior, or any model with
-`log_prob(theta, x)`, in place of `model.posterior`.
+The following example calibrates a Gaussian mean's posterior on 5,000 simulated pairs
+and prints the 90% confidence interval for one observation. Naming the level selects the
+more accurate calibrator for it. With your own simulator, pass a trained `sbi`
+posterior, or any model with `log_prob(theta, x)`, in place of `model.posterior`.
 
 ```python
 import fabulous as fab
@@ -41,7 +41,7 @@ theta = model.prior.sample(5000, rng=0)
 x = model.simulate(theta, rng=1)
 
 # calibrates λ(x; θ) = −log π̂(θ | x); pass fab.Waldo(model.posterior) for another statistic
-calibrator = fab.Calibrator(model.posterior).fit(theta, x, rng=2)
+calibrator = fab.Calibrator(model.posterior, levels=0.9).fit(theta, x, rng=2)
 sets = calibrator.confidence_sets([[0.5]], fab.Grid.regular([-4, 4], 161), 0.9)
 print(sets.intervals()[0, 0, 0])  # lower and upper end
 ```
