@@ -1,0 +1,204 @@
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.3% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.0% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 3.5% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.0% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 2.5% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.7% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.7% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 2.5% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.7% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.7% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.8% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.7% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.0% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 2.5% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.7% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 2.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 1.0% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 5.0% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 2.0% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 1.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.5% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.9% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.4% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.3% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.1% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.1% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 1.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.2% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.1% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.1% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the critical value is infinite at 0.0% of the parameter values and levels, so every value of the statistic is accepted there; a larger calibration set, or a lower level, gives a finite one
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: 10000 calibration pairs are few for level 0.95 with 100 neighborhoods: about 40000 would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.7% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.4% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.9% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.9% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+e1/common.py:140: CalibrationWarning: the quantile estimates crossed at 0.6% of the parameter values and were rearranged; a larger calibration set reduces crossing
+  cutoffs_hat = calibrator.critical_values(grid, LEVELS)
+
+=== part A ===
+
+gaussian, n = 10000, 5 seeds: mean (sd) over seeds; levels .68 .90 .95
+variant       worst deficit                        mean cov - nominal (z of seed mean)           cost  Ghat-a at c*: bias / sd            rough@.90
+pvalue        0.152(0.018) 0.100(0.012) 0.073(0.013) -0.0118(-2.5) -0.0096(-3.2) -0.0075(-3.4)     1.00  -0.012/0.046 -0.006/0.022 -0.003/0.013 0.0128
+groupES       0.088(0.034) 0.054(0.029) 0.040(0.023) -0.0009(-0.2) -0.0008(-0.3) +0.0011(+0.5)     0.82  -0.004/0.033 +0.002/0.016 +0.003/0.011 0.0047
+groupES_K10   0.075(0.031) 0.043(0.021) 0.049(0.022) -0.0039(-0.8) +0.0018(+0.6) +0.0010(+0.5)     1.41  -0.002/0.026 +0.003/0.016 +0.002/0.010 0.0041
+groupES_K20   0.063(0.014) 0.040(0.019) 0.036(0.015) -0.0029(-0.6) +0.0011(+0.4) +0.0022(+1.0)     2.48  -0.002/0.022 +0.001/0.012 +0.003/0.009 0.0031
+groupES_strata 0.077(0.020) 0.051(0.013) 0.044(0.022) -0.0009(-0.2) +0.0011(+0.4) +0.0016(+0.7)     0.73  -0.001/0.025 +0.002/0.015 +0.001/0.010 0.0033
+groupES_bins63 0.060(0.014) 0.050(0.017) 0.043(0.016) +0.0000(+0.0) +0.0003(+0.1) +0.0007(+0.3)     0.78  -0.003/0.032 +0.001/0.016 +0.001/0.012 0.0028
+
+heteroscedastic, n = 10000, 5 seeds: mean (sd) over seeds; levels .68 .90 .95
+variant       worst deficit                        mean cov - nominal (z of seed mean)           cost  Ghat-a at c*: bias / sd            rough@.90
+pvalue        0.191(0.034) 0.149(0.058) 0.090(0.033) -0.0122(-2.6) -0.0101(-3.4) +0.0014(+0.6)     1.00  -0.008/0.048 -0.004/0.028 +0.004/0.019 0.0172
+groupES       0.111(0.032) 0.073(0.013) 0.060(0.010) -0.0072(-1.6) +0.0030(+1.0) +0.0106(+4.9)     0.87  -0.005/0.037 +0.005/0.027 +0.013/0.021 0.0086
+groupES_K10   0.099(0.020) 0.075(0.017) 0.042(0.017) -0.0066(-1.4) +0.0035(+1.2) +0.0144(+6.6)     1.45  -0.006/0.033 +0.004/0.024 +0.014/0.020 0.0080
+groupES_K20   0.114(0.010) 0.070(0.018) 0.046(0.011) -0.0073(-1.6) +0.0038(+1.3) +0.0152(+7.0)     2.89  -0.007/0.033 +0.005/0.023 +0.015/0.020 0.0088
+groupES_strata 0.093(0.013) 0.063(0.009) 0.046(0.014) -0.0053(-1.1) +0.0066(+2.2) +0.0173(+7.9)     0.82  -0.006/0.032 +0.008/0.024 +0.017/0.021 0.0080
+groupES_bins63 0.091(0.015) 0.072(0.009) 0.051(0.009) -0.0059(-1.3) +0.0016(+0.5) +0.0093(+4.3)     0.87  -0.005/0.035 +0.004/0.027 +0.010/0.022 0.0084
+
+=== part B ===
+
+heteroscedastic_2d, n = 10000, 5 seeds: mean (sd) over seeds; levels .68 .90 .95
+variant       worst deficit                        mean cov - nominal (z of seed mean)           cost  Ghat-a at c*: bias / sd            rough@.90
+quantile      0.153(0.021) 0.126(0.014) 0.094(0.024) -0.0014(-0.3) -0.0048(-1.6) -0.0056(-2.6)     0.44                                     0.0176
+pvalue        0.347(0.085) 0.285(0.074) 0.226(0.060) -0.0182(-3.9) -0.0067(-2.2) +0.0021(+0.9)     1.00  -0.012/0.075 +0.002/0.039 +0.010/0.029 0.0304
+groupES       0.169(0.033) 0.105(0.030) 0.087(0.026) -0.0072(-1.5) +0.0119(+4.0) +0.0140(+6.4)     0.56  -0.006/0.046 +0.012/0.032 +0.020/0.029 0.0150
+bins63        0.308(0.060) 0.268(0.046) 0.203(0.046) -0.0164(-3.5) -0.0096(-3.2) -0.0003(-0.1)     1.42  -0.011/0.073 -0.001/0.038 +0.007/0.028 0.0307
+groupES_bins63 0.179(0.049) 0.122(0.047) 0.100(0.021) -0.0080(-1.7) +0.0099(+3.3) +0.0129(+5.9)     0.56  -0.007/0.045 +0.011/0.033 +0.019/0.028 0.0161
+
+=== part C ===
+
+gaussian, n = 10000, 20 seeds: mean (sd) over seeds; levels .68 .90 .95
+variant       worst deficit                        mean cov - nominal (z of seed mean)           cost  Ghat-a at c*: bias / sd            rough@.90
+quantile      0.093(0.024) 0.064(0.017) 0.049(0.008) -0.0006(-0.1) -0.0023(-0.8) -0.0023(-1.1)     0.36                                     0.0074
+pvalue        0.152(0.028) 0.102(0.017) 0.078(0.015) -0.0108(-2.3) -0.0108(-3.6) -0.0070(-3.2)     1.00  -0.009/0.045 -0.007/0.022 -0.003/0.015 0.0137
+groupES       0.083(0.025) 0.061(0.018) 0.048(0.018) -0.0026(-0.6) -0.0016(-0.5) +0.0017(+0.8)     0.71  -0.003/0.029 +0.002/0.016 +0.004/0.012 0.0039
+bins63        0.080(0.025) 0.067(0.016) 0.055(0.021) -0.0045(-1.0) -0.0042(-1.4) -0.0035(-1.6)     0.91  -0.005/0.031 -0.003/0.017 -0.000/0.013 0.0042
+groupES_bins63 0.070(0.018) 0.061(0.020) 0.049(0.016) -0.0027(-0.6) -0.0016(-0.5) +0.0007(+0.3)     0.72  -0.003/0.029 -0.000/0.015 +0.002/0.012 0.0029
+
+heteroscedastic, n = 10000, 20 seeds: mean (sd) over seeds; levels .68 .90 .95
+variant       worst deficit                        mean cov - nominal (z of seed mean)           cost  Ghat-a at c*: bias / sd            rough@.90
+quantile      0.107(0.025) 0.079(0.016) 0.062(0.012) +0.0007(+0.1) -0.0013(-0.4) -0.0028(-1.3)     0.56                                     0.0123
+pvalue        0.197(0.057) 0.137(0.043) 0.094(0.031) -0.0125(-2.7) -0.0081(-2.7) +0.0011(+0.5)     1.00  -0.010/0.050 -0.004/0.029 +0.005/0.020 0.0188
+groupES       0.120(0.034) 0.075(0.022) 0.058(0.016) -0.0062(-1.3) +0.0059(+2.0) +0.0131(+6.0)     0.79  -0.005/0.038 +0.006/0.027 +0.015/0.022 0.0089
+bins63        0.099(0.018) 0.083(0.020) 0.070(0.025) -0.0084(-1.8) -0.0019(-0.6) +0.0030(+1.4)     1.05  -0.007/0.038 +0.000/0.028 +0.006/0.022 0.0093
+groupES_bins63 0.095(0.014) 0.073(0.020) 0.054(0.016) -0.0067(-1.4) +0.0040(+1.3) +0.0099(+4.5)     0.82  -0.005/0.036 +0.005/0.028 +0.011/0.022 0.0082
