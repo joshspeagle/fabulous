@@ -110,7 +110,7 @@ class Calibrator(BaseEstimator):
     estimator : optional
         The calibration learner. For ``"quantile"``, a callable ``level -> regressor``
         that returns an unfitted scikit-learn-compatible quantile regressor; for
-        ``"pvalue"``, an unfitted scikit-learn-compatible classifier with
+        ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
         cutoff τ. By default, scikit-learn's histogram gradient boosting (spec §7.6).
     nuisance : {"max", "average"}, default "max"
@@ -759,10 +759,11 @@ def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, di
     level = _DEFAULT_LEVEL if levels is None else float(levels.max())
     needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
     if n < needed:
-        assumed = " (assumed, as no levels were given; name levels to check others)"
+        named = (
+            f"{level:g}" if levels is not None else f"{level:g}, assumed as no levels were given,"
+        )
         warnings.warn(
-            f"{n} calibration pairs are few for level {level:g}"
-            f"{assumed if levels is None else ''} with {m} "
+            f"{n} calibration pairs are few for level {named} with {m} "
             f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
             "beyond the cutoff in each, and the local coverage error grows as the "
             "number shrinks",

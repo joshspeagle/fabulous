@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.estimator_checks import (
     check_get_params_invariance,
@@ -22,6 +22,10 @@ MODEL = fab.examples.Heteroscedastic(1)
 
 def _squared_distance(x, theta):
     return ((x - theta) ** 2)[:, 0]
+
+
+def _unevaluated(x, theta):
+    raise RuntimeError("the statistic was evaluated")
 
 
 STATISTIC = fab.Statistic(_squared_distance)
@@ -237,6 +241,9 @@ def test_the_budget_warning_fires_exactly_below_its_threshold():
             fab.Calibrator(method="conformal", levels=0.9).fit_statistics(_uniform(n), np.ones(n))
         budget = [w for w in caught if "would give 20 pairs" in str(w.message)]
         assert bool(budget) == warns
+        assert not any("assumed" in str(w.message) for w in budget)
+    with pytest.warns(fab.CalibrationWarning, match="level 0.95, assumed as no levels"):
+        fab.Calibrator(method="conformal").fit_statistics(_uniform(399), np.ones(399))
     # quantile in one dimension has 10: n = 2,000 at 0.9
     with pytest.warns(fab.CalibrationWarning, match="about 2000 would give"):
         fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:1999], X[:1999])
@@ -293,11 +300,14 @@ def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_project():
         ({"levels": 1.5}, ValueError, r"levels must be a number .* in \(0, 1\)"),
         ({"method": "conformal", "estimator": object()}, ValueError, "estimator applies"),
         ({"levels": 0.9, "estimator": object()}, TypeError, "callable level"),
-        ({"estimator": object()}, TypeError, "unfitted classifier"),
+        ({"estimator": object()}, TypeError, "classifier instance, got object"),
+        ({"estimator": HistGradientBoostingClassifier}, TypeError, "got HistGradientBoosting"),
+        ({"levels": 0.9, "estimator": GradientBoostingRegressor}, TypeError, "level 0.9 failed"),
+        ({"levels": 0.9, "estimator": lambda level: None}, TypeError, "NoneType, which has no"),
     ],
 )
-def test_invalid_options_raise_at_fit_naming_them(arguments, error, message):
-    calibrator = fab.Calibrator(STATISTIC, **arguments)
+def test_invalid_options_raise_at_fit_before_the_statistic_runs(arguments, error, message):
+    calibrator = fab.Calibrator(fab.Statistic(_unevaluated), **arguments)
     with pytest.raises(error, match=message):
         calibrator.fit(THETA, X)
 
@@ -317,25 +327,18 @@ def test_fit_and_inputs_are_validated():
         fab.Calibrator(method="conformal").fit_statistics([[0.5], [0.5]], [1.0, 2.0])
 
 
-def test_a_classifier_class_given_as_estimator_is_refused_naming_the_argument():
-    calibrator = fab.Calibrator(STATISTIC, estimator=HistGradientBoostingClassifier)
-    with pytest.raises(TypeError, match=r"estimator .* classifier instance"):
-        calibrator.fit(THETA, X)
+class _Failing:
+    def __init__(self, level):
+        self.level = level
 
-
-def test_the_budget_warning_says_its_level_is_assumed_when_no_levels_were_given():
-    with pytest.warns(fab.CalibrationWarning, match=r"level 0\.95 \(assumed"):
-        fab.Calibrator(STATISTIC).fit(THETA[:1000], X[:1000], rng=0)
-
-
-def _failing(level):
-    raise RuntimeError("the estimator failed")
+    def fit(self, theta, t):
+        raise RuntimeError("the estimator failed")
 
 
 def test_a_refit_that_fails_leaves_the_fitted_calibrator_as_it_was():
     calibrator = _fit("quantile")
     before = calibrator.critical_values(INSIDE, [0.68, 0.9])
-    calibrator.estimator = _failing
+    calibrator.estimator = _Failing
     with pytest.raises(RuntimeError, match="the estimator failed"):
         calibrator.fit(THETA[:100], X[:100])
     np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)

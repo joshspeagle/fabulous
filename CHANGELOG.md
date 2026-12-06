@@ -79,9 +79,11 @@ semantic versioning.
 ### Fixed
 
 - The budget warning of a calibrator fitted without levels says that its level, 0.95,
-  is assumed, and that naming `levels` checks others; a `"pvalue"` calibrator given a
-  classifier class as `estimator`, not an instance, is refused at `fit` before the
-  statistic runs, naming the argument (#92).
+  is assumed (#92).
+- An `estimator` that cannot build a learner is refused at `fit` before the statistic
+  runs, naming the argument: for `"pvalue"`, one that scikit-learn cannot clone, such
+  as a classifier class; for `"quantile"`, a callable that fails at a level or returns
+  an object without `fit` (#92).
 - The budget warning also checks a level asked for after fitting, in `critical_values`,
   `confidence_sets` and `PValues.sets`, as the spec says; a calibrator fitted without
   levels was checked only at 0.95 (#95).
