@@ -54,10 +54,9 @@ path = "src/fabulous/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/fabulous"]
 
-# the package, its tests and its metadata: the notes, design and inherited docs stay in
-# the repository
+# the notes, design and inherited docs are not shipped
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/README.md", "/CHANGELOG.md", "/CITATION.cff", "/LICENSE.txt"]
+include = ["/src", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
 
 [tool.ruff]
 line-length = 100

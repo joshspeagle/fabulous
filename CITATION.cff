@@ -9,12 +9,6 @@ authors:
     family-names: Speagle
 repository-code: "https://github.com/joshspeagle/fabulous"
 license: MIT
-keywords:
-  - simulation-based inference
-  - confidence sets
-  - frequentist coverage
-  - Neyman construction
-  - calibration
 references:
   - type: software
     title: lf2i

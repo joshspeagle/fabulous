@@ -12,7 +12,7 @@ the item moves to `DECISIONS.md`.
 
 Then push the tag (`git tag v0.5.0 && git push origin v0.5.0` on `main`) and approve the run, or ask an agent to push it. The run installs the package back from TestPyPI, which is the milestone's acceptance.
 
-`CITATION.cff` lists you as the software's author and credits `lf2i` and the LF2I, ACORE, WALDO and FreB papers as references (DECISIONS #35). **Default:** keep it so, since the code is a rewrite; the alternative is to list the `lf2i` authors as co-authors of the software.
+`CITATION.cff` lists you as the software's author and credits `lf2i` and its papers as references (DECISIONS #35a). **Default:** keep it so, since the code is a rewrite; the alternative is to list the `lf2i` authors as co-authors of the software.
 
 ## Q-12 (2026-12-06, #20): should `NeuralQuantile` become the recommended learner for `"quantile"`?
 

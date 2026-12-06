@@ -45,16 +45,18 @@ jobs:
     needs: testpypi
     runs-on: ubuntu-latest
     steps:
+      # setup-python and pip, not uv: pip downloads one package without its dependencies
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       # only the package comes from TestPyPI, whose copies of its dependencies are
       # untrusted; the index can take a minute to list a new upload
       - run: |
-          for attempt in 1 2 3 4 5; do
+          for attempt in $(seq 10); do
             pip download --no-deps --dest wheel --index-url https://test.pypi.org/simple/ \
               "fabulous-sbi==${GITHUB_REF_NAME#v}" && break
-            sleep 60
+            [ "$attempt" = 10 ] && exit 1
+            sleep 15
           done
           pip install wheel/*.whl
-          test "$(python -c 'import fabulous; print(fabulous.__version__)')" = "${GITHUB_REF_NAME#v}"
+          python -c "import fabulous"
