@@ -266,7 +266,7 @@ class GaussianMean(_Example):
         axis, with its standard deviation multiplied by ``widen``. The default is biased
         and twice too narrow, the overconfidence of a poorly trained neural posterior:
         confidence sets built from it with a calibrated statistic still cover, while its
-        credible regions do not (as little as 0.11 at 0.9 in one dimension, at θ = −4).
+        credible regions under-cover far from the prior's mean.
 
         Parameters
         ----------

@@ -11,6 +11,7 @@ import functools
 import warnings
 
 import numpy as np
+from scipy import stats
 
 import fabulous as fab
 
@@ -18,6 +19,34 @@ LEVELS = np.array([0.68, 0.9, 0.95])
 SIZES = (2_000, 10_000, 50_000)
 SEEDS = range(5)
 EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
+
+# The worst deficit at n = 10,000 per level (0.68, 0.90, 0.95), mean and standard
+# deviation over the five seeds, as measured for this implementation in
+# notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
+# "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
+# standard deviations. Lower these when a change lowers the measured deficits.
+RECORDED = {
+    ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
+    ("gaussian", "pvalue"): ([0.152, 0.100, 0.073], [0.018, 0.012, 0.013]),
+    ("heteroscedastic", "quantile"): ([0.104, 0.076, 0.049], [0.016, 0.013, 0.003]),
+    ("heteroscedastic", "pvalue"): ([0.191, 0.149, 0.090], [0.034, 0.058, 0.033]),
+    ("heteroscedastic_2d", "quantile"): ([0.153, 0.126, 0.094], [0.021, 0.014, 0.024]),
+    ("heteroscedastic_2d", "pvalue"): ([0.347, 0.285, 0.226], [0.085, 0.074, 0.060]),
+    ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
+    ("counting", "pvalue"): ([0.244, 0.149, 0.092], [0.071, 0.031, 0.017]),
+}
+
+
+class ExactRatio:
+    # the exact log ratio of GaussianMean: log N(x; θ, σ²I) − log N(x; 0, (σ² + τ²)I)
+    def __init__(self, model):
+        self.model = model
+
+    def log_ratio(self, theta, x):
+        x, theta = np.asarray(x), np.asarray(theta)
+        likelihood = stats.norm(theta, self.model.sigma).logpdf(x).sum(axis=1)
+        evidence = stats.norm(0, np.hypot(self.model.sigma, self.model.prior_scale)).logpdf(x)
+        return likelihood - evidence.sum(axis=1)
 
 
 def example(name):
@@ -40,9 +69,6 @@ def coverage(name, method, n, seed, estimator=None):
     # the exact coverage at each grid point and level, (m, 3), and the grid's weights
     # under the proposal, (m,)
     model, statistic_name, grid = example(name)
-    rng = np.random.default_rng([seed, n])
-    theta = model.prior.sample(n, rng=rng)
-    x = model.simulate(theta, rng=rng)
 
     def evaluate(x, theta):
         return model.evaluate(x, theta, statistic=statistic_name)
@@ -51,8 +77,9 @@ def coverage(name, method, n, seed, estimator=None):
     levels = LEVELS if method == "quantile" else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # budget, at 2,000 pairs
-        calibrator = fab.Calibrator(statistic, method=method, levels=levels, estimator=estimator)
-        calibrator = calibrator.fit(theta, x, rng=rng)
+        calibrator = fit(
+            model, statistic, n, seed, method=method, levels=levels, estimator=estimator
+        )
         law = model.law(grid, statistic=statistic_name)
         if method == "pvalue" and name == "counting":
             # the accepted atoms are those with p̂ > α; p-values become public in 3.6
@@ -61,7 +88,19 @@ def coverage(name, method, n, seed, estimator=None):
             accepted = pvalues.reshape(-1, 1, k) > 1 - LEVELS[:, None]
             covered = (law.pmf[:, None] * accepted).sum(axis=2)
         else:
-            cutoffs = calibrator.critical_values(grid, LEVELS)
-            covered = np.column_stack([law.cdf(cutoffs[:, j]) for j in range(len(LEVELS))])
+            covered = law_coverage(law, calibrator.critical_values(grid, LEVELS))
     weights = np.exp(model.prior.log_prob(grid))
     return covered, weights / weights.sum()
+
+
+def fit(model, statistic, n, seed, **options):
+    # a calibrator fitted on n pairs from the model's prior, seeded by (seed, n)
+    rng = np.random.default_rng([seed, n])
+    theta = model.prior.sample(n, rng=rng)
+    x = model.simulate(theta, rng=rng)
+    return fab.Calibrator(statistic, **options).fit(theta, x, rng=rng)
+
+
+def law_coverage(law, cutoffs, shift=0.0):
+    # P(Λ_θ + shift ≤ ĉ(θ)) at each θ and level, (m, k), for cutoffs (m, k)
+    return np.column_stack([law.cdf(cutoffs[:, j] - shift) for j in range(cutoffs.shape[1])])
