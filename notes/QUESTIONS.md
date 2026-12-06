@@ -22,18 +22,6 @@ one argument shorter. **Default:** keep the grid required. A grid inferred from 
 calibration θ clips any set that reaches past the proposal's support, and the clipping
 would be silent; a required grid makes the user state where sets are built.
 
-## Q-18 (2026-12-06, #70): `Calibrator(posterior)`?
-
-`Calibrator` takes a statistic. It could also take a posterior and wrap it in
-`LogPosterior`, as `sbi` users would expect, with plain callables still requiring
-`Statistic(fn)` so that the dispatch never guesses. **Default:** accept it, since the
-workflow should start from the model the user already has, in one line, as in `sbi`: an
-object recognized as a posterior is wrapped in `LogPosterior`, a statistic is used as it
-is, and anything else raises with a message that names `Statistic(fn)`. The choice of
-statistic still shows in `calibrator.statistic_`. The alternative keeps the statistic
-explicit, so that the choice that sets the power is always written. The default is
-implemented in #74 (DECISIONS #46), which waits for your review.
-
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI
 
 `release.yml` publishes a tag `v0.5.0` to TestPyPI, but two account settings that only you can change must come first:
