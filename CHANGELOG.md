@@ -17,6 +17,8 @@ semantic versioning.
   level in the axes' edge color, and maps of values from a tint of the first color to
   the first color; regions are outlined in their color, and `compare` raises when its
   methods outnumber the colors of the cycle (#52).
+- `compare` skips the alert color, `C3`, which marks only under-coverage, so a fourth
+  method takes `C4`, and it raises past the cycle's other colors (#64).
 
 ## 0.5.0 - 2026-12-06
 
