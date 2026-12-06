@@ -227,7 +227,7 @@ class CoverageReport(_Report):
 
 
 class PowerReport(_Report):
-    """The expected volume V(θ) = E[|R(X)| ∣ θ] of a region method's sets, with bands.
+    """The expected volume V(θ) of a region method's sets R(X) given θ, with bands.
 
     By Pratt's identity, V(θ) = ∫ P(θ′ ∈ R(X) ∣ θ) dθ′, the probability of covering each
     value θ′ integrated over them: of two methods that cover at the nominal level, the one
@@ -482,10 +482,11 @@ def power(
 ) -> PowerReport:
     """Estimate the expected volume V(θ) of any region method's sets from held-out pairs.
 
-    The volumes |R(xᵢ)| are those of fabulous sets (`ConfidenceSets.volume`) or given by
-    any method. V(θ) = E[|R(X)| ∣ θ] is estimated by a gradient-boosted regression of the
-    volumes on the true θᵢ, with bands from a nonparametric bootstrap of that fit, which
-    show how much the fit moves with the data and are not confidence bands for V(θ).
+    The volumes of the sets R(xᵢ) are those of fabulous sets (`ConfidenceSets.volume`)
+    or given by any method. V(θ), the mean volume of R(X) given θ, is estimated by a
+    gradient-boosted regression of the volumes on the true θᵢ, with bands from a
+    nonparametric bootstrap of that fit, which show how much the fit moves with the data
+    and are not confidence bands for V(θ).
 
     Parameters
     ----------
