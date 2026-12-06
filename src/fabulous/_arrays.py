@@ -17,8 +17,9 @@ ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 
 
 def from_package(value: object, package: str) -> bool:
-    # detects an object of an optional extra (torch, sbi) without importing it; through the
-    # MRO, so that subclasses from other packages (sbi's priors are torch's) are included
+    # detects an object of a package not imported yet without importing it (PyTorch is
+    # imported on first use, DECISIONS #61); through the MRO, so that subclasses from
+    # other packages (sbi's priors are torch's) are included
     return any(cls.__module__.split(".")[0] == package for cls in type(value).__mro__)
 
 
@@ -29,10 +30,6 @@ def import_extra(module: str, name: str, extra: str) -> Any:
         raise ImportError(
             f"this needs {name}; install it with pip install 'fabulous-sbi[{extra}]'"
         ) from error
-
-
-def import_torch() -> Any:
-    return import_extra("torch", "PyTorch", "torch")
 
 
 def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:
@@ -83,7 +80,9 @@ def as_observations(name: str, value: Any) -> Any:
 def take(x: Any, index: npt.NDArray[np.intp]) -> Any:
     # rows of an array or a tensor; a tensor is indexed on its own device
     if from_package(x, "torch"):
-        return x[import_torch().as_tensor(index, device=x.device)]
+        import torch
+
+        return x[torch.as_tensor(index, device=x.device)]
     return x[index]
 
 
@@ -172,7 +171,8 @@ def torch_seeded(rng: np.random.Generator) -> Iterator[None]:
     # torch.distributions and sbi's samplers take no torch.Generator, so PyTorch's global
     # state is forked and seeded from rng; manual_seed seeds every CUDA device as well, so
     # all of them are forked, and the user's state is restored on exit
-    torch = import_torch()
+    import torch
+
     with torch.random.fork_rng(devices=range(torch.cuda.device_count())):
         torch.manual_seed(int(rng.integers(2**63 - 1)))
         yield

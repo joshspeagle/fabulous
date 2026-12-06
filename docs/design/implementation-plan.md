@@ -27,7 +27,7 @@ fabulous/
 │   │   ├── _quantile.py      # spec §7.2
 │   │   ├── _pvalue.py        # spec §7.3, the augmentation
 │   │   ├── _conformal.py     # spec §7.4, §7.5
-│   │   └── backends.py       # optional learners behind extras (spec §7.6)
+│   │   └── backends.py       # CatBoost learners behind an extra, and the neural quantile learner (spec §7.6)
 │   ├── results.py            # ConfidenceSets, PValues, CoverageReport, PowerReport (spec §8.3, §8.4, §10.2)
 │   ├── diagnostics.py        # coverage, coverage_exact, power, power_exact (spec §10)
 │   ├── plot.py               # spec §12 (public submodule)

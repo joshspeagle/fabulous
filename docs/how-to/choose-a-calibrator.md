@@ -14,7 +14,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
 | p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose local error at a given level is about the same on a continuous statistic and larger on a discrete one |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
-| a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` (the `torch` extra) |
+| a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` |
 | a learner of your own | `estimator=` a callable from a level to an unfitted quantile regressor |
 
 {doc}`../concepts/calibration` describes the four methods, including `"conformal"`, a

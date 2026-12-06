@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import torch
 from scipy import stats
 
 import fabulous as fab
@@ -85,7 +86,6 @@ def test_sampled_grids_are_reproducible_from_the_seed(dist):
 
 
 def test_sampling_a_torch_distribution_is_reproducible():
-    torch = pytest.importorskip("torch")
     prior = torch.distributions.Uniform(torch.zeros(2), torch.ones(2))
     first = fab.Grid.sample(prior, 20, rng=3)
     np.testing.assert_array_equal(first.points, fab.Grid.sample(prior, 20, rng=3).points)

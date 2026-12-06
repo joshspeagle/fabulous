@@ -171,8 +171,8 @@ calibrators and benchmark them.
    scikit-learn verbs (`fit`, `predict`), keyword-only options, no string-keyed dispatch
    on dictionaries of options.
 4. **Protocols, not inheritance**, for user models.
-5. **A light core.** NumPy, SciPy and scikit-learn (and matplotlib for plots); PyTorch,
-   CatBoost, `sbi` and the rest are optional extras (DECISIONS #7).
+5. **A light core.** NumPy, SciPy, scikit-learn and PyTorch (and matplotlib for plots);
+   CatBoost, `sbi` and the rest are optional extras (DECISIONS #7, #60).
 6. **Every guarantee is tested.** The suite checks coverage on models with exact Neyman
    sets, not just shapes.
 7. **The docs teach the method**, with schematics and worked science, not only the API.

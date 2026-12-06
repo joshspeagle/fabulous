@@ -9,8 +9,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
-
-backends = pytest.importorskip("fabulous.calibration.backends")
+from fabulous.calibration import backends
 
 MODEL = fab.examples.Heteroscedastic(1)
 THETA = MODEL.prior.sample(2000, rng=0)
@@ -26,7 +25,8 @@ QUANTILE = {
 
 @pytest.fixture(scope="module", params=["catboost", "torch", "monotone"])
 def fitted(request):
-    pytest.importorskip("catboost" if request.param == "monotone" else request.param)
+    if request.param != "torch":
+        pytest.importorskip("catboost")
     calibrator = (
         fab.Calibrator(method="pvalue", estimator=backends.catboost_monotone(iterations=50))
         if request.param == "monotone"
@@ -86,7 +86,6 @@ def test_an_unseeded_learner_is_seeded_from_the_rng_and_a_seeded_one_is_kept():
 
 
 def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
-    pytest.importorskip("torch")
     model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
     edge = model.predict(np.array([[THETA.max()], [THETA.max() + 3.0]]))
     assert edge[0] == edge[1]
@@ -113,7 +112,6 @@ def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     ],
 )
 def test_neural_quantile_validates_its_options(options, message):
-    pytest.importorskip("torch")
     with pytest.raises(ValueError, match=message):
         backends.NeuralQuantile(**options).fit(THETA, T)
     with pytest.raises(ValueError, match=r"y must have shape \(2000,\)"):
@@ -121,7 +119,6 @@ def test_neural_quantile_validates_its_options(options, message):
 
 
 def test_neural_quantile_fits_a_read_only_target_without_warning():
-    pytest.importorskip("torch")
     target = T.copy()
     target.flags.writeable = False
     with warnings.catch_warnings():
@@ -174,8 +171,8 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
     # q_α(a + bT) = a + b q_α(T): regression for learners whose tolerances are absolute
     # (#101), on maps far from unit scale; the tolerance allows the float64 rounding of
     # a + b·c at a = 1e8, ε·a/c ≈ 6e-8 for cutoffs c near 0.4
-    if learner != "default":
-        pytest.importorskip(learner)
+    if learner == "catboost":
+        pytest.importorskip("catboost")
     estimator = None if learner == "default" else QUANTILE[learner]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)

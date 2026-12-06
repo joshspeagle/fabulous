@@ -14,9 +14,10 @@ changing its seed.
 * Fast tests (the default) finish in under 2 minutes in total on one core. Tests that
   need many replicates, or take more than 5 s, are marked `slow`; CI runs them on pushes
   to `main` and on request.
-* Optional dependencies: tests that need PyTorch or `sbi` are skipped by
+* Optional dependencies: tests that need `sbi` or CatBoost are skipped by
   `pytest.importorskip` when the extra is missing, and CI has one job with all extras
-  and one with none, so both paths run.
+  and one with none, so both paths run. PyTorch is a core dependency (DECISIONS #60), so
+  its tests always run.
 * Coverage floor: 90% of lines in `src/fabulous/`, measured on the fast tests with all
   extras (the floor of Josh's recent packages).
 
@@ -177,7 +178,7 @@ output's SHA-256, and its tolerance.
 | Spec section | Tests |
 |---|---|
 | §1, §2 | §4 all |
-| §3 | packaging job in CI: wheel builds, `import fabulous` without extras imports no extra (checked through `sys.modules`) |
+| §3 | packaging job in CI: wheel builds, `import fabulous` imports neither PyTorch nor an extra (checked through `sys.modules`) |
 | §4 | §3 Inputs |
 | §5 | §3 Adapters |
 | §6 | §3 Statistics; §4 end to end; §5 |

@@ -3,7 +3,7 @@
 from typing import Any, Protocol, runtime_checkable
 
 from fabulous import adapters
-from fabulous._arrays import FloatArray, as_float64, from_package, import_torch
+from fabulous._arrays import FloatArray, as_float64, from_package
 
 __all__ = ["PosteriorModel", "RatioModel", "as_posterior", "as_ratio"]
 
@@ -170,7 +170,8 @@ class _Prior:
 
     def log_prob(self, theta: FloatArray) -> FloatArray:
         if from_package(self.prior, "torch"):
-            torch = import_torch()
+            import torch
+
             with torch.no_grad():
                 values = self.prior.log_prob(torch.tensor(theta, device=_device(self.prior)))
             values = values.cpu()
@@ -193,7 +194,8 @@ class _Prior:
 def _device(distribution: Any) -> Any:
     # the device of a PyTorch distribution's parameters, found among its tensor
     # attributes and those of the distribution it wraps (a transformed or independent one)
-    torch = import_torch()
+    import torch
+
     while distribution is not None:
         for value in vars(distribution).values():
             if isinstance(value, torch.Tensor):

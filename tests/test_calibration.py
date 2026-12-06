@@ -3,6 +3,7 @@ import warnings
 
 import numpy as np
 import pytest
+import torch
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
@@ -659,7 +660,6 @@ def test_a_clone_shares_a_posterior_without_copying_it():
 
 
 def test_an_unconditional_distribution_is_refused_with_the_calibrators_message():
-    torch = pytest.importorskip("torch")
     calibrator = fab.Calibrator(torch.distributions.Normal(0.0, 1.0))
     with pytest.raises(TypeError, match=r"statistic must be.*got Normal"):
         calibrator.fit(THETA, X)

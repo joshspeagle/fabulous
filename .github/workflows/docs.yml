@@ -26,7 +26,7 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      # the flow-posterior tutorial trains an sbi posterior; the sbi extra brings PyTorch
+      # the flow-posterior tutorial trains an sbi posterior
       - run: uv pip install -e ".[sbi]" --group docs
       # -W: a warning fails the build, so a broken reference or docstring never ships;
       # -d: the build's cache stays out of the published site
@@ -38,7 +38,7 @@ jobs:
       - if: github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
-          uv pip install -e ".[torch,sbi,catboost]" --group test
+          uv pip install -e ".[sbi,catboost]" --group test
           pytest -q --cov --cov-fail-under=0
           total=$(coverage report --format=total)
           color=$(coverage report > /dev/null && echo brightgreen || echo red)

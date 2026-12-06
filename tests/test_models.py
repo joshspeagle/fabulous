@@ -2,6 +2,7 @@ import warnings
 
 import numpy as np
 import pytest
+import torch
 from scipy import special, stats
 
 import fabulous as fab
@@ -78,7 +79,7 @@ def test_a_classifier_ratio_raises_when_theta_and_x_have_different_lengths():
         ClassifierRatio(_Classifier([0.5] * 3)).log_ratio(np.zeros((2, 1)), np.zeros((3, 1)))
 
 
-def _gaussian(torch):
+def _gaussian():
     # the posterior N(x, 0.5²) of a one-dimensional parameter
     def model(x):
         return torch.distributions.Independent(torch.distributions.Normal(x, 0.5), 1)
@@ -87,8 +88,7 @@ def _gaussian(torch):
 
 
 def test_a_distribution_posterior_evaluates_the_distribution_of_each_observation():
-    torch = pytest.importorskip("torch")
-    posterior = fab.as_posterior(_gaussian(torch))
+    posterior = fab.as_posterior(_gaussian())
     assert isinstance(posterior, DistributionPosterior)
     theta, x = np.array([[0.0], [1.0], [3.0]]), np.array([[0.0], [0.0], [2.0]])
     expected = stats.norm(x[:, 0], 0.5).logpdf(theta[:, 0])
@@ -99,8 +99,7 @@ def test_a_distribution_posterior_evaluates_the_distribution_of_each_observation
 
 
 def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
-    torch = pytest.importorskip("torch")
-    posterior = DistributionPosterior(_gaussian(torch))
+    posterior = DistributionPosterior(_gaussian())
     x = np.array([[0.0], [100.0]])
     draws = posterior.sample(50, x, rng=0)
     assert draws.shape == (2, 50, 1)
@@ -112,7 +111,6 @@ def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
 
 
 def test_a_model_output_of_the_wrong_shape_raises():
-    torch = pytest.importorskip("torch")
 
     def unbatched(x):
         return torch.distributions.Normal(torch.zeros(()), 1.0)
@@ -124,7 +122,7 @@ def test_a_model_output_of_the_wrong_shape_raises():
         posterior.sample(5, np.zeros((3, 1)))
 
 
-def _fake_sbi_posterior(torch):
+def _fake_sbi_posterior():
     # an sbi-like posterior whose batched methods raise NotImplementedError, as for
     # FilteredDirectPosterior and RejectionPosterior: its potential and sample take a
     # single observation
@@ -155,8 +153,7 @@ def _fake_sbi_posterior(torch):
 
 
 def test_an_sbi_posterior_without_batched_methods_uses_its_potential_per_observation():
-    torch = pytest.importorskip("torch")
-    fake = _fake_sbi_posterior(torch)
+    fake = _fake_sbi_posterior()
     posterior = fab.as_posterior(fake)
     assert isinstance(posterior, SbiPosterior)
     theta = np.array([[0.0], [1.0], [2.0], [3.0]])
@@ -171,19 +168,17 @@ def test_an_sbi_posterior_without_batched_methods_uses_its_potential_per_observa
 @pytest.mark.parametrize(
     "make",
     [
-        lambda torch: torch.distributions.Normal(0.0, 1.0),
-        lambda torch: type("ConditionalDensityEstimator", (), {"__module__": "sbi.neural_nets"})(),
+        lambda: torch.distributions.Normal(0.0, 1.0),
+        lambda: type("ConditionalDensityEstimator", (), {"__module__": "sbi.neural_nets"})(),
     ],
     ids=["torch distribution", "sbi density estimator"],
 )
 def test_a_density_that_is_not_a_posterior_raises(make):
-    torch = pytest.importorskip("torch")
     with pytest.raises(TypeError, match="an sbi posterior"):
-        fab.as_posterior(make(torch))
+        fab.as_posterior(make())
 
 
 def test_theta_takes_a_floating_dtype_when_x_holds_integer_counts():
-    torch = pytest.importorskip("torch")
 
     def model(x):
         return torch.distributions.Independent(torch.distributions.Normal(x.float(), 1.0), 1)
@@ -194,10 +189,9 @@ def test_theta_takes_a_floating_dtype_when_x_holds_integer_counts():
 
 
 def test_a_pytorch_posterior_takes_read_only_arrays_without_warning():
-    torch = pytest.importorskip("torch")
     theta, x = np.array([[0.0], [1.0]]), np.array([[0.0], [0.5]])
     theta.flags.writeable = x.flags.writeable = False
-    posterior = fab.as_posterior(_gaussian(torch))
+    posterior = fab.as_posterior(_gaussian())
     with warnings.catch_warnings():
         # regression: PyTorch warned that the array is not writable; it warns once per
         # process, so this test catches the bug only while no earlier test triggers it
@@ -209,7 +203,6 @@ def test_a_pytorch_posterior_takes_read_only_arrays_without_warning():
 @pytest.fixture(scope="module")
 def sbi_models():
     pytest.importorskip("sbi")
-    import torch
     from sbi.inference import NPE, NRE
     from sbi.utils import BoxUniform
 
@@ -230,7 +223,6 @@ def sbi_models():
 
 
 def test_an_sbi_posterior_matches_its_unnormalized_log_prob_pair_by_pair(sbi_models):
-    import torch
 
     sbi_posterior, _ = sbi_models
     posterior = fab.as_posterior(sbi_posterior)
@@ -252,7 +244,6 @@ def test_an_sbi_posterior_matches_its_unnormalized_log_prob_pair_by_pair(sbi_mod
 
 
 def test_an_sbi_ratio_estimator_gives_its_unnormalized_log_ratio(sbi_models):
-    import torch
 
     _, estimator = sbi_models
     ratio = fab.as_ratio(estimator)

@@ -27,11 +27,11 @@ dependencies = [
     "scipy>=1.11",
     "scikit-learn>=1.7",
     "matplotlib>=3.8",
+    "torch>=2.1",
 ]
 
 [project.optional-dependencies]
-torch = ["torch>=2.1"]
-sbi = ["sbi>=0.25", "torch>=2.1"]
+sbi = ["sbi>=0.25"]
 catboost = ["catboost>=1.2.8"]
 
 [project.urls]

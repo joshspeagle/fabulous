@@ -94,11 +94,11 @@ fabulous makes, and its documentation states, exactly these claims:
 * Distribution `fabulous-sbi`, import `fabulous`, conventionally `import fabulous as fab`
   (DECISIONS #6). Python 3.10 to 3.14 (DECISIONS #28).
 * Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.7, matplotlib ≥ 3.8
-  (DECISIONS #7, #58). Extras: `torch` (PyTorch models and tensors, neural calibrators),
-  `sbi` (adapters for `sbi` objects), `catboost` (the CatBoost calibration learner,
-  §7.6), `docs` (Phase 5), and dependency groups `dev`, `docs` (Phase 5).
-  Importing `fabulous` imports none of the extras; an adapter that needs one raises
-  `ImportError` naming the extra to install.
+  and PyTorch ≥ 2.1 (DECISIONS #7, #58, #60). Extras: `sbi` (adapters for `sbi`
+  objects), `catboost` (the CatBoost calibration learner, §7.6), and dependency groups
+  `dev`, `docs` (Phase 5). Importing `fabulous` imports neither PyTorch nor an extra:
+  PyTorch is imported on first use (DECISIONS #61), and an adapter that needs an extra
+  raises `ImportError` naming the extra to install.
 * One flat public namespace. Everything a user needs is `fab.<name>`; submodules exist for
   organization and for `fab.examples`, `fab.plot` and `fab.adapters`, which are public.
 * The package does not train models (DECISIONS #5) and has no command-line interface.
@@ -450,11 +450,12 @@ learners:
   whose options replace the setting (DECISIONS #50); `dim` counts the calibration
   parameter columns, p, or p + q under `nuisance="max"`, and a constraint of another
   length is refused at `fit` before the statistic runs.
-* Extensions, in `fab.calibration.backends`, each behind its extra:
+* Extensions, in `fab.calibration.backends`:
   `catboost_quantile(level, **options)` and `catboost_monotone(**options)`, which return
   a CatBoost quantile regressor and a CatBoost classifier with a monotone constraint in
-  τ, with `lf2i`'s setting without a search (`catboost`); and `NeuralQuantile`, `lf2i`'s
-  neural quantile regression in float64 (`torch`), whose class takes the level first.
+  τ, with `lf2i`'s setting without a search, behind the `catboost` extra; and
+  `NeuralQuantile`, `lf2i`'s neural quantile regression in float64 on the core's
+  PyTorch, whose class takes the level first.
   `catboost_quantile` and `NeuralQuantile` are themselves the callables `estimator=`
   takes for `"quantile"`. The inherited
   parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
@@ -699,9 +700,9 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
   monotone transform of Waldo with the same Neyman sets (DECISIONS #22).
 * The per-module `utils/*_inputs.py` preprocessing (D-32), the CLI, the animation and
   alpha-shape plotting, the deprecation shims (D-33).
-* CatBoost and PyTorch as core dependencies (DECISIONS #7): their calibration learners
-  return as extensions behind extras (§7.6). The logistic parametric CDF estimator is
-  replaced (D-28).
+* CatBoost as a core dependency (DECISIONS #7): its calibration learners return as an
+  extension behind an extra (§7.6); PyTorch is in the core (DECISIONS #60). The
+  logistic parametric CDF estimator is replaced (D-28).
 
 ## 15. Decision table
 
@@ -712,7 +713,7 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S3 | A single `Calibrator` class with a `method` string, rather than one class per method | the methods share inputs, outputs and diagnostics; one name to learn | `QuantileCalibrator`, `PValueCalibrator`, ...; the cost is one string option, validated against a closed list |
 | S4 | Results are objects (`ConfidenceSets`, `PValues`, reports) with a stable array layout | fixes the shape-dependent returns of D-14; makes plotting and diagnostics one call | lists of arrays |
 | S5 | ACORE and BFF take their maximum or average over a reference set of points | exact at the reference's resolution, vectorized, no optimizer to tune | coordinate descent or Nelder-Mead per observation, as in `lf2i` |
-| S6 | Calibration learners are pluggable; the core's reference learners are scikit-learn gradient boosting; CatBoost and neural learners are extensions behind extras, compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4); since the classifier's early stopping on held-out pairs and its reading below a discrete statistic's values (#120, #124) they are about equal on continuous statistics and about half on a discrete one, and only the quantile regressor covers at the nominal level on average over r(θ) by its loss | one fixed back end; CatBoost or PyTorch in the core; `"pvalue"` always |
+| S6 | Calibration learners are pluggable; the core's reference learners are scikit-learn gradient boosting; CatBoost learners are an extension behind an extra and neural learners use the core's PyTorch (DECISIONS #60), compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4); since the classifier's early stopping on held-out pairs and its reading below a discrete statistic's values (#120, #124) they are about equal on continuous statistics and about half on a discrete one, and only the quantile regressor covers at the nominal level on average over r(θ) by its loss | one fixed back end; CatBoost in the core; `"pvalue"` always |
 | S7 | `n_cutoffs = 5` cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
 | S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs in the conformal half, α_min the smallest requested level (0.05 for p-values alone) | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells; counting the tree half |
 | S9 | Budget warning when n · α / m < 20 | with 20 points beyond the cutoff per neighborhood the standard deviation of the local coverage error is about α/4.5 (§2.2, §7.7), so the miscoverage rate is known to about ±20% of itself | a fixed n; no warning; a learned diagnostic |
