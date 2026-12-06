@@ -197,8 +197,8 @@ lowest coverage is lower too, so compare learners by both.
 After the fit, the calibrator checks that each level's learner leaves about α of the
 calibration statistics above its fitted values, as a quantile at that level does, and
 warns when it is far from that, such as for a learner of the mean or one that ignores
-its level. The check catches the wrong loss or level, not a poor fit, which only the
-coverage measures.
+its level. The check catches mainly the wrong loss or level; a poor fit with the right
+loss shows only in the coverage, except with few pairs beyond the cutoff.
 
 A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
 unless the callable sets it. `functools.partial` sets the options of the level

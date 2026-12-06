@@ -91,7 +91,10 @@ def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
             return np.where(theta[:, 0] > 0, 1 - self.level, self.level)
 
     calibrator = fab.Calibrator(method="quantile", levels=[0.5, 0.9], estimator=Reversed)
-    with pytest.warns(fab.CalibrationWarning, match=r"leaves 0\.0% at level 0\.5"):
+    with pytest.warns(
+        fab.CalibrationWarning,
+        match=r"leaves 0\.0% of the calibration statistics above its fit at level 0\.5",
+    ):
         calibrator.fit_statistics(_uniform(400) * 2 - 1, np.zeros(400))
     with pytest.warns(fab.CalibrationWarning, match="crossed at 50.0%"):
         values = calibrator.critical_values([[-0.5], [0.5]], [0.5, 0.9])
@@ -148,17 +151,19 @@ def test_the_quantile_check_warns_exactly_outside_its_band(above, warns):
     assert bool(found) == warns
 
 
-def test_infinite_statistics_at_the_fit_count_as_ties_in_the_quantile_check():
-    # 1,000 infinite statistics, at θ > 0, where the learner fits their clipped value;
-    # counted as above it, they would make the share 10.9%, outside the band at 0.99
-    theta = np.vstack([-_uniform(9_000), _uniform(1_000) + 1])
+@pytest.mark.parametrize(("sign", "warns"), [(1, False), (-1, True)])
+def test_infinite_statistics_are_ties_only_where_the_fit_reaches_them(sign, warns):
+    # 1,000 infinite statistics at θ > 0 and 90 finite ones above the fit elsewhere: where
+    # the learner fits the infinite statistics' clipped value they are ties and the share
+    # is 0.9% to 10.9%, which holds α = 1%; where it fits below them, it is 10.9%
+    theta = np.vstack([-_uniform(9_000), sign * (_uniform(1_000) + 1)])
     t = np.concatenate([np.arange(9_000.0), np.full(1_000, np.inf)])
-    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(90))
-    assert _check_warnings(calibrator, theta, t) == []
+    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(1_090))
+    assert bool(_check_warnings(calibrator, theta, t)) == warns
 
 
 class _Column:
-    # fits each statistic exactly, from above but for the top 1%, as a column
+    # fits each statistic plus 0.5, or minus 0.5 for the top 1%, as a column
     def fit(self, theta, t):
         self.values = np.where(t >= np.quantile(t, 0.99), t - 0.5, t + 0.5)[:, None]
         return self
@@ -173,10 +178,28 @@ def test_a_learner_that_predicts_a_column_is_checked_row_by_row():
     assert _check_warnings(calibrator, _uniform(10_000), np.arange(10_000.0)) == []
 
 
-def test_a_level_learner_that_ignores_its_level_warns_and_one_that_predicts_nan_raises():
+class _Constant:
+    def __init__(self, value):
+        self.value = value
+
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.full(len(theta), self.value)
+
+
+def test_a_level_learner_that_ignores_its_level_warns_unless_its_fit_is_an_atom():
     calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=lambda level: _Leaves(700))
     (found,) = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
-    assert "same values at levels 0.9 and 0.95" in found
+    assert "same values at levels 0.9, 0.95" in found
+    # an atom at 0 of mass 0.97 is the quantile at both levels
+    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=lambda level: _Constant(0.0))
+    t = np.concatenate([np.zeros(9_700), np.arange(1.0, 301.0)])
+    assert _check_warnings(calibrator, -_uniform(10_000), t) == []
+
+
+def test_a_level_learner_that_predicts_nan_raises_naming_the_level():
     calibrator = fab.Calibrator(levels=0.9, estimator=lambda level: _NaN())
     with pytest.raises(ValueError, match=r"level 0\.9 predicts NaN"):
         calibrator.fit_statistics(_uniform(100), np.arange(100.0))

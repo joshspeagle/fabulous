@@ -36,14 +36,17 @@ _BISECTIONS = 60
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
 _CHECKS = 60
-# a given quantile learner of level 1 − α leaves at most α of its training statistics
-# strictly above its fit and at least α at or above it (the pinball loss's first-order
-# condition); it warns when that bracket misses the band whose odds are within a factor
-# of 2 of α's, widened by 4 binomial standard deviations √(α(1 − α)/n), which catches
-# the wrong loss or level but not a poor fit (DECISIONS #49)
+# a quantile learner of level 1 − α leaves at most α of its training statistics strictly
+# above its fit and at least α at or above it (the pinball loss's first-order
+# condition); the check warns when that bracket misses the band whose odds are within a
+# factor of 2 of α's, widened by 4 times √(α(1 − α)/n), the scale at which n pairs
+# resolve a quantile, for regularized fits; it catches the wrong loss or level, and a
+# fit far off where n · α is small (DECISIONS #49)
 _ODDS_FACTOR = 2.0
 _DEVIATIONS = 4.0
-# fitted values within this fraction of the statistics' scale count as ties
+# a fitted value within 10⁻⁹ of a statistic, relative to their size, is a tie: about 10⁷
+# float64 epsilons, room for a learner's rounding, and far below any gap a statistic
+# resolves
 _TIE = 1e-9
 
 
@@ -121,49 +124,47 @@ class Quantile(_Method):
 def _check_quantiles(
     models: list[Any], levels: FloatArray, theta: FloatArray, t: FloatArray, target: FloatArray
 ) -> None:
-    fitted = []
-    for model, level in zip(models, levels, strict=True):
-        values = np.asarray(model.predict(theta), np.float64).reshape(len(target))
-        if np.isnan(values).any():
-            raise ValueError(f"the estimator for level {level:g} predicts NaN on the calibration θ")
-        fitted.append(values)
-    tie = _TIE * np.max(np.abs(target))
-    # infinite statistics, clipped to one value, and atoms at the fit are ties
-    brackets = []
-    for values in fitted:
-        ties = ~np.isfinite(t) | (np.abs(target - values) <= tie)
-        above = target > values
-        brackets.append((np.mean(above & ~ties), np.mean(above | ties)))
-    slack = _DEVIATIONS * np.sqrt(levels * (1 - levels) / len(target))
-    missed = []
-    for (lower, upper), level, deviation in zip(brackets, levels, slack, strict=True):
-        alpha = float(miscoverage(level))
-        odds = alpha / (1 - alpha)
-        low, high = odds / _ODDS_FACTOR, odds * _ODDS_FACTOR
-        if upper < low / (1 + low) - deviation:
-            missed.append(f"{upper:.1%} at level {level:g} (α = {alpha:.1%})")
-        elif lower > high / (1 + high) + deviation:
-            missed.append(f"{lower:.1%} at level {level:g} (α = {alpha:.1%})")
-    # one fit serves two levels only where both α lie in its bracket, as at an atom
-    same = [
-        f"{levels[i]:g} and {levels[j]:g}"
-        for i in range(len(levels))
-        for j in range(i + 1, len(levels))
-        if np.array_equal(fitted[i], fitted[j])
-        and not all(
-            brackets[i][0] - slack[k] <= miscoverage(levels[k]) <= brackets[i][1] + slack[k]
-            for k in (i, j)
-        )
+    fitted = np.stack(
+        [np.asarray(model.predict(theta), np.float64).reshape(len(target)) for model in models]
+    )
+    nan = np.isnan(fitted).any(axis=1)
+    if nan.any():
+        raise ValueError(f"the estimator for level {levels[nan][0]:g} predicts NaN on the θ")
+    # ties: atoms at the fit, and infinite statistics where the fit reaches their clipped
+    # value, above every finite statistic
+    # the tolerance is relative to each pair's own size, floored at the statistics'
+    # median size for atoms at 0, so that one large statistic does not widen it elsewhere
+    floor = max(float(np.median(np.abs(target))), np.finfo(np.float64).tiny)
+    size = np.maximum(np.maximum(np.abs(target), np.abs(fitted)), floor)
+    finite = np.isfinite(t)
+    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= t[finite].max()))
+    above = target > fitted
+    lower, upper = np.mean(above & ~ties, axis=1), np.mean(above | ties, axis=1)
+    alpha = miscoverage(levels)
+    slack = _DEVIATIONS * np.sqrt(alpha * (1 - alpha) / len(target))
+    low = alpha / (alpha + _ODDS_FACTOR * (1 - alpha)) - slack
+    high = _ODDS_FACTOR * alpha / (_ODDS_FACTOR * alpha + 1 - alpha) + slack
+    share = np.where(upper < low, upper, lower)
+    missed = np.flatnonzero((upper < low) | (lower > high))
+    found = [
+        f"leaves {share[i]:.1%} of the calibration statistics above its fit at level "
+        f"{levels[i]:g}, where α is {alpha[i]:.1%}"
+        for i in missed
     ]
-    if missed or same:
-        found = []
-        if missed:
-            found.append(f"leaves {', '.join(missed)} of the calibration statistics above its fit")
-        if same:
-            found.append(f"fits the same values at levels {', '.join(same)}")
+    # one fit serves several levels only where every α lies in its bracket, as at an atom
+    _, group = np.unique(fitted + 0.0, axis=0, return_inverse=True)
+    for g in np.unique(group):
+        shared = group.ravel() == g
+        first = np.flatnonzero(shared)[0]
+        holds = (lower[first] - slack <= alpha) & (alpha <= upper[first] + slack)
+        if shared.sum() > 1 and not holds[shared].all():
+            found.append(
+                f"fits the same values at levels {', '.join(f'{v:g}' for v in levels[shared])}"
+            )
+    if found:
         warnings.warn(
             f"the estimator {'; it '.join(found)}; check that it minimizes the pinball loss "
-            "at the level it is given",
+            "at the level it is given, and that the budget leaves enough pairs beyond it",
             CalibrationWarning,
             stacklevel=user_stacklevel(),
         )
