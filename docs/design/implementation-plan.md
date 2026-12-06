@@ -127,7 +127,8 @@ outputs alone.
   (DECISIONS #40); the API reference; a strict build in CI (`docs.yml`)
   deployed to GitHub Pages; the inherited `docs/source` and notebooks removed.
 * **5.4 Concepts and theory.** Those pages, with the schematic figures of `brand.md` §5
-  from `docs/_scripts/figures.py`, checked for staleness in CI.
+  drawn by `docs/_scripts/figures.py` at every build, so that they cannot go stale
+  (DECISIONS #43).
 * **5.5 Tutorials and how-to guides.** Executed at build, each in under two minutes.
 * **5.6 Landing page and gallery.** The landing page, quickstart and gallery; the README
   points to the site.

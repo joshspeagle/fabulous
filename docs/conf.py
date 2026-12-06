@@ -15,6 +15,8 @@ STATIC = HERE / "_static/brand"
 # the identity's tokens and marks, written from fabulous._brand at every build
 BRAND = runpy.run_path(str(HERE / "_scripts/brand.py"))
 BRAND["main"](STATIC)
+# the Concepts pages' figures, drawn from the package as it is at every build
+runpy.run_path(str(HERE / "_scripts/figures.py"))["main"](HERE / "_static/figures")
 # code colors for the dark theme, scoped to it; the light theme's are the theme's style
 (STATIC / "pygments-dark.css").write_text(
     HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')

@@ -229,6 +229,16 @@ aside.sidebar {
   border-color: var(--fab-muted);
 }
 
+/* figures: each in its theme's colors, and only that theme's shown */
+.fab-body img {
+  max-width: 100%;
+  height: auto;
+}
+[data-theme="dark"] img.only-light,
+[data-theme="light"] img.only-dark {
+  display: none;
+}
+
 /* the API reference */
 dl.py > dt {
   font-family: var(--fab-font-code);
