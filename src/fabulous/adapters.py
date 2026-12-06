@@ -18,6 +18,7 @@ from fabulous._arrays import (
     import_torch,
     positive_int,
     torch_seeded,
+    user_stacklevel,
 )
 from fabulous.warnings import CalibrationWarning
 
@@ -346,7 +347,7 @@ class ClassifierRatio:
                 f"the classifier's probability was clipped to [{_CLIP}, 1 - {_CLIP}] on "
                 f"{fraction:.1%} of pairs; its log ratios there are bounds, not estimates",
                 CalibrationWarning,
-                stacklevel=2,
+                stacklevel=user_stacklevel(),
             )
         return np.asarray(special.logit(clipped), np.float64)
 

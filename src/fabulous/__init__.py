@@ -4,6 +4,7 @@ from fabulous import adapters, examples
 from fabulous.calibration import Calibrator
 from fabulous.grid import Grid
 from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
+from fabulous.results import ConfidenceSets, PValues
 from fabulous.statistics import ACORE, BFF, LogPosterior, PosteriorRatio, Statistic, Waldo
 from fabulous.warnings import CalibrationWarning, DataReuseWarning, FabulousWarning, GridWarning
 
@@ -12,11 +13,13 @@ __all__ = [
     "BFF",
     "CalibrationWarning",
     "Calibrator",
+    "ConfidenceSets",
     "DataReuseWarning",
     "FabulousWarning",
     "Grid",
     "GridWarning",
     "LogPosterior",
+    "PValues",
     "PosteriorModel",
     "PosteriorRatio",
     "RatioModel",

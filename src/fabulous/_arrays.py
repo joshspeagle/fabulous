@@ -1,12 +1,16 @@
 import importlib
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any
+from types import FrameType
+from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
 FloatArray = npt.NDArray[np.float64]
+BoolArray = npt.NDArray[np.bool_]
+ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 
 
 def from_package(value: object, package: str) -> bool:
@@ -80,6 +84,13 @@ def take(x: Any, index: npt.NDArray[np.intp]) -> Any:
     return x[index]
 
 
+def miscoverage(level: Any) -> Any:
+    # α = 1 − level, rounded to 12 decimals: the subtraction's representation error
+    # (1 − 0.9 < 0.1) would otherwise make counts such as 20/α at 0.9 round up to 201,
+    # and accept a p-value equal to α
+    return np.round(1 - np.asarray(level, dtype=np.float64), 12)
+
+
 def squared_norm(array: FloatArray) -> FloatArray:
     return np.asarray(np.einsum("...j,...j->...", array, array), np.float64)
 
@@ -99,7 +110,17 @@ def positive_int(name: str, value: Any) -> int:
     return int(value)
 
 
-def read_only(array: FloatArray) -> FloatArray:
+def user_stacklevel() -> int:
+    # the stacklevel that names the first frame outside fabulous, for warnings.warn called
+    # in the caller of this function: the user's line, however deep the call chain
+    frame: FrameType | None = sys._getframe(1)
+    level = 1
+    while frame is not None and frame.f_globals.get("__name__", "").split(".")[0] == "fabulous":
+        frame, level = frame.f_back, level + 1
+    return level
+
+
+def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array
 

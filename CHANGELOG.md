@@ -37,6 +37,10 @@ semantic versioning.
   (#20).
 - `benchmarks/calibrators/`, which compares calibration learners by their exact local
   coverage on the examples (#20).
+- `Calibrator.confidence_sets` and `Calibrator.pvalues`, which invert the calibrated
+  statistic on a `Grid`, at one or several levels from one evaluation; `fab.ConfidenceSets`
+  (masks, `volume`, `intervals`, `points`, and `contains`, which decides membership of any θ
+  at θ itself) and `fab.PValues`, with `GridWarning`s for truncated or coarse sets (#21).
 
 ### Changed
 
