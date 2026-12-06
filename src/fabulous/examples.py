@@ -538,29 +538,24 @@ class _WeightedChiSquare2:
         self.w_large, self.w_small = w_large, w_small
 
     def cdf(self, t: Any) -> FloatArray:
-        # the quadrature is for finite t; an infinite cutoff accepts everything
-        t = np.asarray(t, dtype=np.float64)
-        infinite = np.isposinf(t)
-        values = self._integral(np.where(infinite, 0.0, t), special.erf)
-        return np.where(infinite, 1.0, values)
+        return self._integral(t, special.erf)
 
     def sf(self, t: Any) -> FloatArray:
         # P(Λ ≥ t) = P(|Z₁| ≥ a) + ∫ φ(z) P(w₂Z₂² ≥ t − w₁z²) dz over |z| < a, every term
         # positive, so small p-values keep their relative precision
-        t = np.asarray(t, dtype=np.float64)
-        infinite = np.isposinf(t)
-        t = np.where(infinite, 0.0, t)
-        a = np.sqrt(np.maximum(t, 0.0) / self.w_large)
-        values = special.erfc(a / np.sqrt(2)) + self._integral(t, special.erfc)
-        return np.where(infinite, 0.0, values)
+        a = np.sqrt(np.maximum(np.asarray(t, dtype=np.float64), 0.0) / self.w_large)
+        return np.asarray(special.erfc(a / np.sqrt(2)) + self._integral(t, special.erfc))
 
     def _integral(self, t: Any, inner: Any) -> FloatArray:
-        # ∫ φ(z) inner(√((t − w₁z²)/(2w₂))) dz over |z| < a, with z = a sin u
-        t = np.maximum(np.asarray(t, dtype=np.float64), 0.0)[:, None]
+        # ∫ φ(z) inner(√((t − w₁z²)/(2w₂))) dz over |z| < a, with z = a sin u; at t = +inf
+        # the quadrature is undefined and the integral is ∫ φ(z) inner(∞) dz = inner(∞)
+        t = np.maximum(np.asarray(t, dtype=np.float64), 0.0)
+        infinite = np.isposinf(t)
+        t = np.where(infinite, 0.0, t)[:, None]
         a = np.sqrt(t / self.w_large[:, None])
         b = np.sqrt(t / (2 * self.w_small[:, None]))
         integrand = np.exp(-0.5 * (a * self._sin) ** 2) * inner(b * self._cos) * a * self._cos
-        return np.asarray(integrand @ self._weights, dtype=np.float64)
+        return np.asarray(np.where(infinite, inner(np.inf), integrand @ self._weights), np.float64)
 
     def ppf(self, level: Any) -> FloatArray:
         levels = as_levels("level", level)

@@ -67,6 +67,24 @@ def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
     np.testing.assert_allclose(values, [[0.5, 0.9], [0.1, 0.5]])
 
 
+def test_warnings_name_the_line_of_the_users_call():
+    calls = [
+        lambda: fab.Calibrator(method="conformal").fit_statistics(_uniform(9), np.ones(9)),
+        lambda: fab.Calibrator(STATISTIC, estimator=_Increasing()).fit(THETA, X),
+        lambda: (
+            fab.Calibrator(method="conformal")
+            .fit_statistics(_uniform(99), np.ones(99))
+            .critical_values([[5.0]], 0.5)
+        ),
+    ]
+    for call in calls:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            call()
+        assert caught
+        assert {w.filename for w in caught} == {__file__}
+
+
 def test_a_level_the_quantile_calibrator_was_not_fitted_at_raises_listing_its_levels():
     calibrator = _fit("quantile")
     with pytest.raises(ValueError, match=r"level 0\.95 was not fitted; .* levels 0\.68, 0\.9"):
@@ -85,7 +103,9 @@ def test_split_conformal_cutoff_is_the_ceiling_rank_and_infinite_past_n():
 
 def test_split_conformal_pvalues_count_the_ties_as_at_least():
     t = np.array([3.0, 1.0, 2.0, 2.0, 2.0, 4.0, 4.0, 0.0, 5.0])
-    method = _methods.Conformal().fit(_uniform(9), t, np.random.default_rng(0))
+    method = _methods.Conformal(np.array([0.95]), None).fit(
+        _uniform(9), t, np.random.default_rng(0)
+    )
     # (1 + #{tᵢ ≥ t}) / 10, with the three ties at 2 counted for t = 2
     values = method.pvalues(np.array([2.0, 2.5, 6.0, -1.0]), _uniform(4))
     np.testing.assert_array_equal(values, [0.8, 0.5, 0.1, 1.0])
@@ -96,9 +116,9 @@ def test_pvalue_cutoffs_are_never_the_pairs_own_statistic_nor_infinite():
     theta = rng.uniform(size=(300, 2))
     t = rng.exponential(size=300)
     t[::7] = np.inf
-    pairs, cutoffs = _methods.augment(theta, t, rng)
-    assert pairs.shape == cutoffs.shape == (300, 5)
-    assert not (pairs == cutoffs).any()
+    cutoffs = _methods.augment(theta, t, rng)
+    assert cutoffs.shape == (300, 5)
+    assert not (cutoffs == np.arange(300)[:, None]).any()
     assert np.isfinite(t[cutoffs]).all()
 
 
@@ -107,8 +127,8 @@ def test_pvalue_cutoffs_come_from_neighbors_in_theta():
     theta = (
         np.concatenate([np.zeros((100, 1)), np.ones((100, 1))]) + np.linspace(0, 0.1, 200)[:, None]
     )
-    pairs, cutoffs = _methods.augment(theta, np.arange(200.0), np.random.default_rng(4))
-    assert ((pairs < 100) == (cutoffs < 100)).all()
+    cutoffs = _methods.augment(theta, np.arange(200.0), np.random.default_rng(4))
+    assert ((np.arange(200)[:, None] < 100) == (cutoffs < 100)).all()
 
 
 def test_pvalues_are_zero_for_an_infinite_statistic_and_non_increasing_in_it():
@@ -137,7 +157,7 @@ def test_a_pvalue_estimator_that_is_not_monotone_warns_with_the_fraction():
 
 def test_partition_conformal_uses_disjoint_halves_and_cells_of_the_minimum_size():
     rng = np.random.default_rng(5)
-    method = _methods.Partition(np.array([0.9]))
+    method = _methods.Partition(np.array([0.9]), None)
     assert method.min_cell_size == 200  # max(100, ⌈20 / 0.1⌉)
     theta = rng.uniform(size=(4000, 2))
     method.fit(theta, rng.exponential(size=4000) * (1 + theta[:, 0]), rng)
@@ -188,20 +208,14 @@ def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         projected = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
-        raw = fab.Calibrator(statistic, levels=0.9).fit_statistics(
-            theta, statistic.paired(x, theta), rng=projected_rng()
-        )
+        # the same learner, fitted on the same statistics, without the projection
+        raw = fab.Calibrator(fab.Statistic(model.evaluate), levels=0.9).fit(theta, x, rng=2)
     cutoffs = projected.critical_values(grid, 0.9)
     law = model.law(grid)
     on_support = np.isclose(law.support, cutoffs[:, None], rtol=0, atol=1e-12).any(axis=1)
     assert on_support.all()
     # projection never lowers coverage: it only raises cutoffs
     assert (law.cdf(cutoffs) >= law.cdf(raw.critical_values(grid, 0.9))).all()
-
-
-def projected_rng():
-    # the generator fit(rng=2) hands the learner, so both calibrators fit the same model
-    return np.random.default_rng(2).spawn(2)[1]
 
 
 def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_project():

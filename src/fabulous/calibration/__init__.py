@@ -5,6 +5,8 @@ from typing import Any, cast
 
 import numpy as np
 from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import StandardScaler
+from sklearn.utils import gen_batches
 
 from fabulous._arrays import (
     FloatArray,
@@ -16,7 +18,6 @@ from fabulous._arrays import (
     check_paired,
     from_package,
     import_torch,
-    row_hashes,
 )
 from fabulous.calibration import _methods
 from fabulous.statistics import Statistic, _no_nan
@@ -24,7 +25,6 @@ from fabulous.warnings import CalibrationWarning
 
 __all__ = ["Calibrator"]
 
-_METHODS = ("auto", "pvalue", "quantile", "conformal", "partition")
 # the budget warning fires below 20 calibration points beyond the cutoff per neighborhood
 # (spec §7.7, S9), at α = 0.05 when no level is given
 _BEYOND_CUTOFF = 20
@@ -37,6 +37,8 @@ _DEFAULT_LEVEL = 0.95
 # exceeded there with probability 10⁻⁹, and a hole of a few spacings still exceeds it.
 _EXTRAPOLATION_QUANTILE = 0.99
 _FALSE_ALARM = 1e-9
+# the projection compares about 2²³ (observation, θ, level) entries at a time, 64 MB
+_BLOCK_ENTRIES = 2**23
 
 
 class Calibrator:
@@ -103,28 +105,22 @@ class Calibrator:
         levels: Any = None,
         estimator: Any = None,
     ):
-        if statistic is not None and not isinstance(statistic, Statistic):
-            raise TypeError(f"statistic must be a fab.Statistic, got {type(statistic).__name__}")
-        if method not in _METHODS:
-            raise ValueError(f"method must be one of {', '.join(_METHODS)}, got {method!r}")
+        if method != "auto" and method not in _methods.METHODS:
+            names = ", ".join(["auto", *_methods.METHODS])
+            raise ValueError(f"method must be one of {names}, got {method!r}")
         levels_array = None if levels is None else np.unique(as_levels("levels", levels))
         if method == "auto":
             method = "quantile" if levels_array is not None else "pvalue"
         if method == "quantile" and levels_array is None:
             raise ValueError('method="quantile" needs levels, the confidence levels to fit')
-        if estimator is not None and method not in ("quantile", "pvalue"):
-            raise ValueError(f'estimator applies to "quantile" and "pvalue", not {method!r}')
-        if method == "quantile" and estimator is not None and not callable(estimator):
-            raise TypeError(
-                'estimator for "quantile" must be a callable level -> unfitted regressor'
-            )
-        if method == "pvalue" and estimator is not None and not hasattr(estimator, "fit"):
-            raise TypeError('estimator for "pvalue" must be an unfitted classifier with fit')
-        self.statistic = statistic
+        self.statistic = _checked(statistic)
         self.method = method
         self.levels = levels_array
         self.estimator = estimator
         self.n_calibration: int | None = None
+        # without levels, the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
+        self._levels = levels_array if levels_array is not None else np.array([_DEFAULT_LEVEL])
+        self._method = _methods.METHODS[method](self._levels, estimator)
 
     def fit(
         self,
@@ -217,11 +213,7 @@ class Calibrator:
                     "statistic differs from the calibrator's own; calibration and "
                     "inference must use the same statistic"
                 )
-            if not isinstance(statistic, Statistic):
-                raise TypeError(
-                    f"statistic must be a fab.Statistic, got {type(statistic).__name__}"
-                )
-            self.statistic = statistic
+            self.statistic = _checked(statistic)
         theta_array = as_parameters("theta", theta)
         t_array = as_float64("t", t)
         if t_array.shape != (len(theta_array),):
@@ -276,13 +268,14 @@ class Calibrator:
         array([[499., 899.],
                [499., 899.]])
         """
-        method = self._fitted()
+        if self.n_calibration is None:
+            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
         theta_array = as_parameters("theta", theta, dim=self._dim)
         levels = as_levels("level", level)
-        values = method.critical_values(theta_array, np.atleast_1d(levels))
+        values = self._method.critical_values(theta_array, np.atleast_1d(levels))
         self._warn_extrapolation(theta_array)
         if self._observations is not None:
-            values = self._project(values, theta_array)
+            values = self._project(values, theta_array, self._observations)
         if np.isposinf(values).any():
             warnings.warn(
                 f"the critical value is infinite at {np.isposinf(values).mean():.1%} of the "
@@ -298,45 +291,27 @@ class Calibrator:
         return f"Calibrator(method={self.method!r}, {fitted})"
 
     def _projects(self) -> bool:
-        return self.method == "quantile" and bool(getattr(self.statistic, "discrete", False))
+        return self.method == "quantile" and self.statistic is not None and self.statistic.discrete
 
     def _fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Calibrator":
-        method: _methods._Method
-        if self.method == "quantile":
-            method = _methods.Quantile(cast(FloatArray, self.levels), self.estimator)
-        elif self.method == "pvalue":
-            method = _methods.PValue(self.estimator)
-        elif self.method == "conformal":
-            method = _methods.Conformal()
-        else:
-            method = _methods.Partition(self.levels)
-        self._method = method.fit(theta, t, rng)
+        self._method.fit(theta, t, rng)
         self.n_calibration, self._dim = len(t), theta.shape[1]
-        self._hashes = row_hashes(theta)
-        self._center = theta.mean(axis=0)
-        scale = theta.std(axis=0)
-        self._scale = np.where(scale > 0, scale, 1.0)
-        z = (theta - self._center) / self._scale
-        self._neighbors = NearestNeighbors(n_neighbors=1).fit(z)
-        distances = NearestNeighbors(n_neighbors=2).fit(z).kneighbors(z)[0][:, 1]
+        self._scaler = StandardScaler().fit(theta)
+        self._neighbors = NearestNeighbors(n_neighbors=1).fit(self._scaler.transform(theta))
+        # kneighbors without points leaves each calibration point out of its own neighbors
+        distances = self._neighbors.kneighbors()[0][:, 0]
         stretch = (np.log(_FALSE_ALARM) / np.log(1 - _EXTRAPOLATION_QUANTILE)) ** (1 / self._dim)
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
-        self._warn_budget(self.levels if self.levels is not None else [_DEFAULT_LEVEL])
+        self._warn_budget(len(t))
         return self
 
-    def _fitted(self) -> _methods._Method:
-        if self.n_calibration is None:
-            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
-        return self._method
-
-    def _warn_budget(self, levels: Any) -> None:
+    def _warn_budget(self, n: int) -> None:
         # n · α / m < 20: fewer than 20 calibration points beyond the cutoff in each of
         # the m neighborhoods, where the local coverage error's standard deviation exceeds
         # about α/4.5 (spec §7.7, S9); checked at the smallest α
-        n, m = int(self.n_calibration or 0), self._method.neighborhoods(self._dim)
-        level = float(np.max(levels))
-        alpha = 1 - level
-        needed = _methods.ceil(_BEYOND_CUTOFF * m / alpha)
+        m = self._method.neighborhoods(self._dim)
+        level = float(self._levels.max())
+        needed = int(np.ceil(_BEYOND_CUTOFF * m / _methods.miscoverage(level)))
         if n < needed:
             warnings.warn(
                 f"{n} calibration pairs are few for level {level:g} with {m} "
@@ -344,12 +319,12 @@ class Calibrator:
                 "beyond the cutoff in each, and the local coverage error grows as the "
                 "number shrinks",
                 CalibrationWarning,
-                stacklevel=3,
+                stacklevel=4,  # through _fit and fit or fit_statistics
             )
 
     def _warn_extrapolation(self, theta: FloatArray) -> None:
-        z = (theta - self._center) / self._scale
-        far = self._neighbors.kneighbors(z)[0][:, 0] > self._reach
+        distances = self._neighbors.kneighbors(self._scaler.transform(theta))[0][:, 0]
+        far = distances > self._reach
         if far.any():
             warnings.warn(
                 f"{far.sum()} of {len(theta)} parameter values lie in a gap of the "
@@ -359,17 +334,27 @@ class Calibrator:
                 stacklevel=3,
             )
 
-    def _project(self, values: FloatArray, theta: FloatArray) -> FloatArray:
+    def _project(self, values: FloatArray, theta: FloatArray, observations: Any) -> FloatArray:
         # each cutoff moves up to the smallest value of λ(xᵢ; θ) at least as large, over
         # the distinct calibration observations: the cutoffs a non-randomized test can
-        # use (spec §7.2, S15); a cutoff above all of them accepts the same observations
-        atoms = cast(Statistic, self.statistic).grid(self._observations, theta)  # (n_distinct, n)
+        # use (spec §7.2, S15); a cutoff above all of them accepts the same observations.
+        # θ in blocks, so that the (distinct, θ, level) comparison stays bounded
+        statistic = cast(Statistic, self.statistic)
+        n_distinct = len(observations)
         projected = np.empty_like(values)
-        for column in range(values.shape[1]):
-            cutoff = values[:, column]
-            upper = np.where(atoms >= cutoff, atoms, np.inf).min(axis=0)
-            projected[:, column] = np.where(np.isfinite(upper), upper, cutoff)
+        block = max(1, _BLOCK_ENTRIES // (n_distinct * values.shape[1]))
+        for rows in gen_batches(len(theta), block):
+            atoms = statistic.grid(observations, theta[rows])[:, :, None]
+            cutoffs = values[rows]
+            upper = np.where(atoms >= cutoffs, atoms, np.inf).min(axis=0)
+            projected[rows] = np.where(np.isfinite(upper), upper, cutoffs)
         return projected
+
+
+def _checked(statistic: Any) -> Statistic | None:
+    if statistic is not None and not isinstance(statistic, Statistic):
+        raise TypeError(f"statistic must be a fab.Statistic, got {type(statistic).__name__}")
+    return statistic
 
 
 def _distinct(x: Any) -> Any:

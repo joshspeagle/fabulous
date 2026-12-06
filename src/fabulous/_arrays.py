@@ -80,20 +80,6 @@ def squared_norm(array: FloatArray) -> FloatArray:
     return np.asarray(np.einsum("...j,...j->...", array, array), np.float64)
 
 
-def row_hashes(array: FloatArray) -> npt.NDArray[np.uint64]:
-    # a 64-bit hash of each row's float64 bits (spec §11.3), by the SplitMix64 finalizer
-    # applied column after column; −0.0 is hashed as 0.0, since the two compare equal
-    bits = np.ascontiguousarray(array + 0.0).view(np.uint64)
-    hashes = np.zeros(len(array), dtype=np.uint64)
-    with np.errstate(over="ignore"):
-        for column in bits.T:
-            value = hashes ^ column
-            value = (value ^ (value >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
-            value = (value ^ (value >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
-            hashes = value ^ (value >> np.uint64(31))
-    return hashes
-
-
 def check_paired(theta: FloatArray, x: Any) -> None:
     if len(theta) != len(x):
         raise ValueError(

@@ -106,7 +106,8 @@ outputs alone.
 ### Phase 4: diagnostics and plots
 
 * **4.1 Coverage and power.** `diagnostics.py`, `CoverageReport`, `PowerReport` (spec
-  §10); "diagnostics find failure".
+  §10), with the calibrator's row hashes and the data-reuse check (§11.3); "diagnostics
+  find failure".
 * **4.2 Plots.** `plot.py` (spec §12) with matplotlib defaults, restyled in Phase 5.
 * **4.3 Release 0.5 to TestPyPI.** CHANGELOG, `CITATION.cff` crediting the `lf2i` authors
   and papers, `release.yml` with trusted publishing behind an approval environment.

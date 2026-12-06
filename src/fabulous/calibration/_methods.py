@@ -1,7 +1,5 @@
-import math
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -9,6 +7,7 @@ from scipy import stats
 from sklearn.base import clone
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import FloatArray
@@ -32,10 +31,19 @@ _CUTOFFS = 5
 # bisection steps for a critical value of "pvalue": 2⁻⁶⁰ of the range of the statistic,
 # below float64 resolution
 _BISECTIONS = 60
+# Warnings name the user's call: a method's prediction is two frames below it (through
+# Calibrator.critical_values), its fit four (through fit or fit_statistics and _fit)
+_PREDICTING, _FITTING = 3, 4
 
 
 class _Method(ABC):
-    # the fitted calibration of one method: critical values at levels, and p-values
+    # one method's calibration; the constructor validates the method's own options
+    def __init__(self, levels: FloatArray, estimator: Any):
+        if estimator is not None:
+            raise ValueError(
+                f'estimator applies to "quantile" and "pvalue", not {type(self).__name__.lower()!r}'
+            )
+
     @abstractmethod
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "_Method": ...
 
@@ -51,7 +59,11 @@ class _Method(ABC):
 
 
 class Quantile(_Method):
-    def __init__(self, levels: FloatArray, estimator: Callable[[float], Any] | None):
+    def __init__(self, levels: FloatArray, estimator: Any):
+        if estimator is not None and not callable(estimator):
+            raise TypeError(
+                'estimator for "quantile" must be a callable level -> unfitted regressor'
+            )
         self.levels, self.estimator = levels, estimator
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
@@ -84,7 +96,7 @@ class Quantile(_Method):
                 f"the quantile estimates crossed at {crossed.mean():.1%} of the parameter "
                 "values and were rearranged; a larger calibration set reduces crossing",
                 CalibrationWarning,
-                stacklevel=4,
+                stacklevel=_PREDICTING,
             )
             values = np.sort(values, axis=1)
         return values[:, np.searchsorted(self.levels, levels)]
@@ -97,13 +109,15 @@ class Quantile(_Method):
 
 
 class PValue(_Method):
-    def __init__(self, estimator: Any):
+    def __init__(self, levels: FloatArray, estimator: Any):
+        if estimator is not None and not hasattr(estimator, "fit"):
+            raise TypeError('estimator for "pvalue" must be an unfitted classifier with fit')
         self.estimator = estimator
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
-        pairs, cutoffs = augment(theta, t, rng)
-        features = np.column_stack([t[cutoffs].ravel(), theta[pairs.ravel()]])
-        labels = (t[pairs] >= t[cutoffs]).ravel().astype(np.int64)
+        cutoffs = augment(theta, t, rng)
+        features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])
+        labels = (t[:, None] >= t[cutoffs]).ravel().astype(np.int64)
         if self.estimator is None:
             # Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) is non-increasing in τ, the first feature
             model = HistGradientBoostingClassifier(
@@ -120,23 +134,20 @@ class PValue(_Method):
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range:
-        # Ĝ is non-increasing, so the set {Ĝ > α} is the values up to c
-        low, high = self.range
-        values = np.empty((len(theta), len(levels)))
-        for column, level in enumerate(levels):
-            alpha = 1 - level
-            below = np.full(len(theta), low)
-            above = np.full(len(theta), high)
-            for _ in range(_BISECTIONS):
-                middle = (below + above) / 2
-                accepted = self._survival(middle, theta) > alpha
-                below = np.where(accepted, middle, below)
-                above = np.where(accepted, above, middle)
-            # beyond the range Ĝ is extrapolated; where even the largest value is accepted,
-            # so is every value
-            values[:, column] = np.where(self._survival(above, theta) > alpha, np.inf, below)
-        return values
+        # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
+        # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
+        alpha = np.tile(1 - levels, len(theta))
+        repeated = np.repeat(theta, len(levels), axis=0)
+        below, above = np.full(len(alpha), self.range[0]), np.full(len(alpha), self.range[1])
+        for _ in range(_BISECTIONS):
+            middle = (below + above) / 2
+            accepted = self._survival(middle, repeated) > alpha
+            below = np.where(accepted, middle, below)
+            above = np.where(accepted, above, middle)
+        # beyond the range Ĝ is extrapolated; where even the largest value is accepted, so
+        # is every value
+        values = np.where(self._survival(above, repeated) > alpha, np.inf, below)
+        return values.reshape(len(theta), len(levels))
 
     def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
         # an infinite statistic rules θ out (spec §4): its p-value is 0
@@ -161,7 +172,7 @@ class PValue(_Method):
                 f"{increasing.mean():.1%} of the calibration parameters; a classifier "
                 "monotone in its first feature gives nested threshold sets",
                 CalibrationWarning,
-                stacklevel=4,
+                stacklevel=_FITTING + 1,
             )
 
 
@@ -181,11 +192,11 @@ class Conformal(_Method):
 
 
 class Partition(_Method):
-    def __init__(self, levels: FloatArray | None):
+    def __init__(self, levels: FloatArray, estimator: Any):
+        super().__init__(levels, estimator)
         # S8: each cell's conformal half holds max(100, ⌈20/α_min⌉) pairs, α_min the
-        # smallest requested α, 0.05 for p-values alone
-        alpha = 1 - (levels.max() if levels is not None else 0.95)
-        self.min_cell_size = max(100, ceil(20 / alpha))
+        # smallest α of the levels
+        self.min_cell_size = max(100, int(np.ceil(20 / miscoverage(levels.max()))))
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Partition":
         # the tree and the conformal quantiles use disjoint halves (spec §7.5)
@@ -195,31 +206,29 @@ class Partition(_Method):
         self.tree = DecisionTreeRegressor(
             min_samples_leaf=self.min_cell_size, random_state=_seed(rng)
         ).fit(theta[tree_half], stats.rankdata(t[tree_half]))
-        leaves = self.tree.apply(theta[conformal_half])
-        self.cell_of = self._cells(leaves)
-        cells = self.cell_of[leaves]
-        self.sorted = [np.sort(t[conformal_half][cells == cell]) for cell in range(cells.max() + 1)]
+        counts = np.asarray(self.tree.decision_path(theta[conformal_half]).sum(axis=0)).ravel()
+        self.cell_of = self._cells(counts)
+        cells = self.cell_of[self.tree.apply(theta[conformal_half])]
+        values = t[conformal_half]
+        by_cell = values[np.lexsort((values, cells))]
+        self.sorted = np.split(by_cell, np.cumsum(np.bincount(cells))[:-1])
         return self
 
-    def _cells(self, leaves: np.ndarray) -> np.ndarray:
+    def _cells(self, counts: np.ndarray) -> np.ndarray:
         # a node is split into its children only when both hold at least min_cell_size
         # pairs of the conformal half, so small leaves merge with their siblings
         tree = self.tree.tree_
-        counts = np.bincount(leaves, minlength=tree.node_count)
-        for node in range(tree.node_count - 1, -1, -1):  # children follow their parent
-            if tree.children_left[node] >= 0:
-                counts[node] = counts[tree.children_left[node]] + counts[tree.children_right[node]]
         cell_of = np.zeros(tree.node_count, dtype=np.intp)
         n_cells = 1
-        for node in range(tree.node_count):
-            children = tree.children_left[node], tree.children_right[node]
-            if children[0] < 0:
+        for node in range(tree.node_count):  # children follow their parent
+            left, right = tree.children_left[node], tree.children_right[node]
+            if left < 0:
                 continue
-            if min(counts[children[0]], counts[children[1]]) >= self.min_cell_size:
-                cell_of[children[0]], cell_of[children[1]] = cell_of[node], n_cells
+            if min(counts[left], counts[right]) >= self.min_cell_size:
+                cell_of[left], cell_of[right] = cell_of[node], n_cells
                 n_cells += 1
             else:
-                cell_of[children[0]] = cell_of[children[1]] = cell_of[node]
+                cell_of[left] = cell_of[right] = cell_of[node]
         return cell_of
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
@@ -239,17 +248,22 @@ class Partition(_Method):
         return len(self.sorted)
 
 
-def augment(
-    theta: FloatArray, t: FloatArray, rng: np.random.Generator
-) -> tuple[np.ndarray, np.ndarray]:
-    # the pair index (n, 5) and the cutoff index (n, 5) of each augmented row: cutoffs are
-    # the statistics of pairs among the 50 nearest neighbors of θᵢ, standardized per
-    # coordinate, never pair i itself and never an infinite statistic (spec §7.3, S13)
+METHODS: dict[str, type[_Method]] = {
+    "quantile": Quantile,
+    "pvalue": PValue,
+    "conformal": Conformal,
+    "partition": Partition,
+}
+
+
+def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.ndarray:
+    # the index of each pair's five cutoffs, (n, 5): the statistics of pairs among the 50
+    # nearest neighbors of θᵢ, standardized per coordinate, never pair i itself and never
+    # an infinite statistic (spec §7.3, S13)
     candidates = np.flatnonzero(np.isfinite(t))
     if len(candidates) < 2:
         raise ValueError("calibration needs at least two finite statistics for p-values")
-    scale = theta.std(axis=0)
-    z = (theta - theta.mean(axis=0)) / np.where(scale > 0, scale, 1)
+    z = StandardScaler().fit_transform(theta)
     k = min(_NEIGHBORS + 1, len(candidates))
     index = NearestNeighbors(n_neighbors=k).fit(z[candidates])
     neighbors = candidates[index.kneighbors(z, return_distance=False)]
@@ -258,13 +272,19 @@ def augment(
     own[~own.any(axis=1), -1] = True
     neighbors = neighbors[~own].reshape(len(t), k - 1)
     picks = rng.integers(0, k - 1, size=(len(t), _CUTOFFS))
-    pairs = np.repeat(np.arange(len(t))[:, None], _CUTOFFS, axis=1)
-    return pairs, np.take_along_axis(neighbors, picks, axis=1)
+    return np.take_along_axis(neighbors, picks, axis=1)
+
+
+def miscoverage(level: float) -> float:
+    # α = 1 − level, rounded to 12 decimals: the subtraction's representation error
+    # (1 − 0.9 < 0.1) would otherwise make counts such as 20/α at 0.9 round up to 201
+    return round(1 - float(level), 12)
 
 
 def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
-    # the ⌈(n + 1)(1 − α)⌉-th smallest statistic, +inf past n (spec §7.4); the ceiling of
-    # the float product rounds up on a representation error, the conservative side
+    # the ⌈(n + 1)(1 − α)⌉-th smallest statistic, +inf past n (spec §7.4); the level is
+    # the user's number, and a representation error in the product rounds the rank up,
+    # the conservative side
     n = len(sorted_t)
     ranks = np.ceil((n + 1) * levels).astype(np.intp)
     padded = np.append(sorted_t, np.inf)
@@ -285,12 +305,6 @@ def _finite_target(t: FloatArray) -> FloatArray:
     if not finite.any():
         raise ValueError("calibration needs at least one finite statistic")
     return np.where(finite, t, t[finite].max() + 1)
-
-
-def ceil(value: float) -> int:
-    # the ceiling of a count computed from α = 1 − level, which carries a representation
-    # error (1 − 0.9 < 0.1): without the allowance, 20/α at 0.9 would round up to 201
-    return math.ceil(value * (1 - 1e-12))
 
 
 def _seed(rng: np.random.Generator) -> int:
