@@ -15,7 +15,6 @@ from fabulous._arrays import (
     as_parameters,
     as_rng,
     check_paired,
-    import_torch,
     positive_int,
     torch_seeded,
     user_stacklevel,
@@ -55,7 +54,8 @@ class _TorchPosterior(ABC):
         >>> posterior.log_prob([[0.0], [1.0]], [[0.0], [0.0]]).shape  # doctest: +SKIP
         (2,)
         """
-        torch = import_torch()
+        import torch
+
         theta_tensor, x_tensor = _paired_tensors(theta, x, self._network)
         with torch.no_grad():
             values = self._log_prob(theta_tensor, x_tensor)
@@ -86,7 +86,8 @@ class _TorchPosterior(ABC):
         >>> posterior.sample(1000, [[0.0], [3.0]], rng=0).shape  # doctest: +SKIP
         (2, 1000, 1)
         """
-        torch = import_torch()
+        import torch
+
         n = positive_int("n", n)
         x_tensor = _observations(x, self._network)
         with torch_seeded(as_rng(rng)), torch.no_grad():
@@ -148,7 +149,8 @@ class SbiPosterior(_TorchPosterior):
                 pass
         # otherwise the potential, sbi's deterministic unnormalized log posterior, once per
         # distinct observation, with the pairs grouped by sorting
-        torch = import_torch()
+        import torch
+
         unique, inverse = torch.unique(x, dim=0, return_inverse=True)
         order = torch.argsort(inverse)
         groups = torch.split(order, torch.bincount(inverse).tolist())
@@ -164,7 +166,8 @@ class SbiPosterior(_TorchPosterior):
         try:
             return self.posterior.sample_batched((n,), x, **self._batched_options)
         except NotImplementedError:
-            torch = import_torch()
+            import torch
+
             draws = [self.posterior.sample((n,), x=row[None], **self._sample_options) for row in x]
             return torch.stack(draws, dim=1)
 
@@ -255,7 +258,8 @@ class SbiRatio:
         >>> ratio.log_ratio([[0.0], [1.0]], [[0.0], [0.0]]).shape  # doctest: +SKIP
         (2,)
         """
-        torch = import_torch()
+        import torch
+
         theta_tensor, x_tensor = _paired_tensors(theta, x, self.estimator)
         with torch.no_grad():
             values = self.estimator.unnormalized_log_ratio(theta_tensor, x_tensor)
@@ -366,7 +370,8 @@ def _progress_off(method: Any) -> dict[str, bool]:
 
 
 def _float_dtype_and_device(network: Any) -> tuple[Any, Any]:
-    torch = import_torch()
+    import torch
+
     parameter = next(network.parameters(), None) if hasattr(network, "parameters") else None
     if parameter is None:
         return torch.get_default_dtype(), None
@@ -394,5 +399,6 @@ def _paired_tensors(theta: Any, x: Any, network: Any) -> tuple[Any, Any]:
 def _tensor(array: FloatArray, dtype: Any, device: Any) -> Any:
     # PyTorch warns on a read-only array even when the dtype conversion copies it, so a
     # read-only array is copied here, and a writable one is converted once
-    torch = import_torch()
+    import torch
+
     return torch.as_tensor(np.require(array, requirements="W"), dtype=dtype, device=device)

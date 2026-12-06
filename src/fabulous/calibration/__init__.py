@@ -23,7 +23,6 @@ from fabulous._arrays import (
     as_rng,
     check_paired,
     from_package,
-    import_torch,
     miscoverage,
     positive_int,
     read_only,
@@ -943,7 +942,9 @@ def _check_randomize(randomize: Any, method: str) -> None:
 
 def _distinct(x: Any) -> Any:
     if from_package(x, "torch"):
-        return import_torch().unique(x, dim=0)
+        import torch
+
+        return torch.unique(x, dim=0)
     return np.unique(x, axis=0)
 
 

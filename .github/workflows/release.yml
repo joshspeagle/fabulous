@@ -63,6 +63,8 @@ jobs:
             [ "$attempt" = 10 ] && exit 1
             sleep 15
           done
-          # PyTorch's CPU wheels, as CI installs, not its default CUDA build
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu wheel/*.whl
-          python -c "import fabulous"
+          # PyTorch's CPU build first, as CI installs, not its default CUDA build; the
+          # rest from PyPI alone
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install wheel/*.whl
+          python -c "import fabulous, torch"

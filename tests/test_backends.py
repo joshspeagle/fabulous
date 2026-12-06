@@ -9,8 +9,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
-
-backends = pytest.importorskip("fabulous.calibration.backends")
+from fabulous.calibration import backends
 
 MODEL = fab.examples.Heteroscedastic(1)
 THETA = MODEL.prior.sample(2000, rng=0)
@@ -26,7 +25,8 @@ QUANTILE = {
 
 @pytest.fixture(scope="module", params=["catboost", "torch", "monotone"])
 def fitted(request):
-    pytest.importorskip("catboost" if request.param == "monotone" else request.param)
+    if request.param != "torch":
+        pytest.importorskip("catboost")
     calibrator = (
         fab.Calibrator(method="pvalue", estimator=backends.catboost_monotone(iterations=50))
         if request.param == "monotone"
@@ -171,8 +171,8 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
     # q_α(a + bT) = a + b q_α(T): regression for learners whose tolerances are absolute
     # (#101), on maps far from unit scale; the tolerance allows the float64 rounding of
     # a + b·c at a = 1e8, ε·a/c ≈ 6e-8 for cutoffs c near 0.4
-    if learner != "default":
-        pytest.importorskip(learner)
+    if learner == "catboost":
+        pytest.importorskip("catboost")
     estimator = None if learner == "default" else QUANTILE[learner]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)

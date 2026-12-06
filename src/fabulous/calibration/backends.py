@@ -16,7 +16,6 @@ from fabulous._arrays import (
     as_parameters,
     as_rng,
     import_extra,
-    import_torch,
     positive_int,
     torch_seeded,
 )
@@ -254,7 +253,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
 
     def fit(self, X: Any, y: Any) -> "NeuralQuantile":
         """Fit to θ of shape (n, p) and statistics of shape (n,)."""
-        torch = import_torch()
+        import torch
+
         as_levels("quantile", self.quantile)
         sizes = {"epochs": self.epochs, "batch_size": self.batch_size}
         sizes |= {f"hidden[{i}]": width for i, width in enumerate(self.hidden)}
@@ -279,21 +279,22 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
             for _ in range(self.epochs):
                 order = torch.randperm(len(t))
                 batches = zip(
-                    inputs[order].split(self.batch_size),
-                    targets[order].split(self.batch_size),
+                    torch.split(inputs[order], self.batch_size),
+                    torch.split(targets[order], self.batch_size),
                     strict=True,
                 )
                 for batch_inputs, batch_targets in batches:
                     errors = batch_targets - self.network_(batch_inputs)[:, 0]
                     loss = torch.maximum(self.quantile * errors, (self.quantile - 1) * errors)
                     optimizer.zero_grad()
-                    loss.mean().backward()
+                    torch.autograd.backward(loss.mean())
                     optimizer.step()
         return self
 
     def predict(self, X: Any) -> FloatArray:
         """The fitted quantile at each row of θ, shape (n,)."""
-        torch = import_torch()
+        import torch
+
         scaled = self.scaler_.transform(as_float64("X", X, copy=False))
         with torch.no_grad():
             return np.asarray(self.network_(torch.from_numpy(scaled))[:, 0].numpy(), np.float64)
