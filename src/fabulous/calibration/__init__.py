@@ -386,6 +386,15 @@ class Calibrator:
         ConfidenceSets
             With ``mask`` of shape (n, k, m), k the number of levels.
 
+        Raises
+        ------
+        ValueError
+            For a level a ``"quantile"`` calibrator was not fitted at, before the
+            statistic is evaluated.
+        TypeError
+            With ``randomize`` for a method other than ``"conformal"`` and
+            ``"partition"``.
+
         Examples
         --------
         >>> import fabulous as fab
