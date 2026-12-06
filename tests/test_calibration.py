@@ -353,12 +353,11 @@ def test_parameters_set_after_construction_take_effect_at_fit():
 
 def test_inference_uses_the_fitted_statistic_and_method_until_the_next_fit():
     calibrator = _fit("partition")
-    before = calibrator.confidence_sets(X[:5], fab.Grid.regular([-4, 4], 41), 0.9).mask
+    grid = fab.Grid.regular([-4, 4], 41)
+    before = calibrator.pvalues(X[:5], grid).values
     other = fab.Statistic(lambda x, theta: np.zeros(len(x)))
-    calibrator.set_params(statistic=other, method="conformal", levels=0.5)
-    np.testing.assert_array_equal(
-        calibrator.confidence_sets(X[:5], fab.Grid.regular([-4, 4], 41), 0.9).mask, before
-    )
+    calibrator.set_params(statistic=other, method="quantile", levels=0.5)
+    np.testing.assert_array_equal(calibrator.pvalues(X[:5], grid).values, before)
 
 
 def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_was():
