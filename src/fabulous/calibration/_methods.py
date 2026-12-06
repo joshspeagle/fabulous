@@ -190,6 +190,17 @@ class PValue(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
         self.estimator = None if estimator is None else _cloned(estimator)
 
+    def check_columns(self, columns: int) -> None:
+        # scikit-learn places a monotone constraint by column and fails only at fit
+        constraint = getattr(self.estimator, "monotonic_cst", None)
+        if constraint is not None and not isinstance(constraint, dict):
+            if len(constraint) != 1 + columns:
+                raise ValueError(
+                    f"the estimator's monotonic_cst has {len(constraint)} entries, but its "
+                    f"features are the cutoff and {columns} calibration parameter columns; "
+                    f"boosting_monotone({columns}) builds the default for them"
+                )
+
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
         cutoffs = augment(theta, t, rng)
         features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])

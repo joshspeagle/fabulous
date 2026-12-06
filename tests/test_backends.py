@@ -130,11 +130,11 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
         backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, target)
 
 
-@pytest.mark.parametrize("method", ["quantile", "pvalue"])
-def test_the_public_boosting_learners_are_the_defaults(method):
-    estimator = (
-        backends.boosting_quantile if method == "quantile" else backends.boosting_monotone(1)
-    )
+@pytest.mark.parametrize(
+    ("method", "estimator"),
+    [("quantile", backends.boosting_quantile), ("pvalue", backends.boosting_monotone(1))],
+)
+def test_the_public_boosting_learners_are_the_defaults(method, estimator):
     default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA, T, rng=3)
     given = fab.Calibrator(method=method, levels=0.9, estimator=estimator)
     given.fit_statistics(THETA, T, rng=3)
@@ -143,12 +143,27 @@ def test_the_public_boosting_learners_are_the_defaults(method):
     )
 
 
-@pytest.mark.parametrize(
-    ("n_parameters", "error", "message"),
-    [(0, ValueError, "at least 1, got 0"), (1.0, TypeError, "integer, got float")],
-)
-def test_boosting_monotone_refuses_a_count_that_is_not_a_positive_integer(
-    n_parameters, error, message
-):
-    with pytest.raises(error, match=message):
-        backends.boosting_monotone(n_parameters)
+def test_the_boosting_learners_validate_their_level_and_column_count():
+    for level in (1.5, [0.5, 0.9]):
+        with pytest.raises(ValueError, match="level must be"):
+            backends.boosting_quantile(level)
+    with pytest.raises(ValueError, match="dim must be a positive integer"):
+        backends.boosting_monotone(0)
+    assert backends.boosting_quantile(0.9, quantile=0.5).quantile == 0.5
+
+
+def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statistic_runs():
+    def unevaluated(x, theta):
+        raise RuntimeError("the statistic was evaluated")
+
+    model = fab.examples.OnOff()
+    theta = model.prior.sample(50, rng=0)
+    calibrator = fab.Calibrator(
+        fab.Statistic(unevaluated),
+        method="pvalue",
+        nuisance="max",
+        nuisance_grid=fab.Grid.regular(model.nuisance_range, 5),
+        estimator=backends.boosting_monotone(1),
+    )
+    with pytest.raises(ValueError, match=r"boosting_monotone\(2\) builds the default"):
+        calibrator.fit(theta, model.simulate(theta, rng=1), theta_dim=1)

@@ -113,7 +113,9 @@ class Calibrator(BaseEstimator):
         after its fit for the share of statistics it leaves above it (spec §7.6); for
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
-        cutoff τ. By default, scikit-learn's histogram gradient boosting (spec §7.6).
+        cutoff τ. By default, scikit-learn's histogram gradient boosting, built by
+        `fabulous.calibration.backends.boosting_quantile` and
+        `fabulous.calibration.backends.boosting_monotone` (spec §7.6).
     nuisance : {"max", "average"}, default "max"
         The strategy for nuisance parameters, used when `fit` is given ``theta_dim``.
     nuisance_grid : Grid or array_like, shape (g, q), optional
@@ -229,7 +231,7 @@ class Calibrator(BaseEstimator):
         theta_array = as_parameters("theta", theta)
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
-        p = self._split(theta_array, theta_dim, settings.nuisance_grid)
+        p = self._split(theta_array, theta_dim, settings)
         statistic_rng, fit_rng = as_rng(rng).spawn(2)
         t = settings.statistic.paired(
             x_array, theta_array[:, :p], batch_size=batch_size, rng=statistic_rng
@@ -281,7 +283,7 @@ class Calibrator(BaseEstimator):
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
-        p = self._split(theta_array, theta_dim, settings.nuisance_grid)
+        p = self._split(theta_array, theta_dim, settings)
         if _projects(settings):
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations the "
@@ -630,8 +632,16 @@ class Calibrator(BaseEstimator):
         t = self.statistic_.grid(x, grid_object, batch_size=batch_size, rng=rng)
         return grid_object, t
 
-    def _split(self, theta: FloatArray, theta_dim: int | None, grid: Grid | None) -> int:
-        # the number p of parameters of interest, checked against the nuisance strategy
+    def _split(self, theta: FloatArray, theta_dim: int | None, settings: "_Settings") -> int:
+        # the number p of parameters of interest, checked against the nuisance strategy and,
+        # before the statistic is evaluated, against a "pvalue" classifier's constraint
+        p = self._interest(theta, theta_dim, settings.nuisance_grid)
+        if isinstance(settings.learner, _methods.PValue):
+            grid = settings.nuisance_grid
+            settings.learner.check_columns(p + (0 if grid is None else grid.dim))
+        return p
+
+    def _interest(self, theta: FloatArray, theta_dim: int | None, grid: Grid | None) -> int:
         d = theta.shape[1]
         if theta_dim is None:
             if grid is not None:

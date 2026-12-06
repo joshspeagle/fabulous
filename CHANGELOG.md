@@ -8,7 +8,7 @@ semantic versioning.
 ### Added
 
 - `fab.calibration.backends.boosting_quantile(level, **options)` and
-  `boosting_monotone(n_parameters, **options)`, the default learners of `"quantile"` and
+  `boosting_monotone(dim, **options)`, the default learners of `"quantile"` and
   `"pvalue"`, whose options replace their setting (#92).
 - A `"quantile"` calibrator given a level callable warns when a level's learner leaves
   a share of the calibration statistics above its fit far from α, as a learner of the

@@ -207,9 +207,9 @@ The default learner is `fab.calibration.backends.boosting_quantile`, so
 `partial(boosting_quantile, min_samples_leaf=500)` changes one of its settings and keeps
 the rest.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
-features are the cutoff τ followed by θ, and which should be non-increasing in τ, as
-`fab.calibration.backends.catboost_monotone()` or
-`fab.calibration.backends.boosting_monotone(p)`, the default for p calibration
-parameters, is. fabulous warns when a fitted classifier is not, and
+features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
+should be non-increasing in τ, as `fab.calibration.backends.catboost_monotone()` or
+`fab.calibration.backends.boosting_monotone(k)`, the default for k calibration
+parameter columns (p, or p + q under `"max"`), is. fabulous warns when a fitted classifier is not, and
 the calibrator's `critical_values` raises when asked at a θ where it is not, since the
 sets there are not threshold sets in λ.
