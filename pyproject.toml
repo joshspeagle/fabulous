@@ -55,7 +55,7 @@ path = "src/fabulous/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/fabulous"]
 
-# the notes, design and inherited docs are not shipped
+# the notes, design documents and site sources are not shipped
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
 
