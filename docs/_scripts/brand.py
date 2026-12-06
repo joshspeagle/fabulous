@@ -17,6 +17,12 @@ from fabulous._brand import FILL, THEMES
 
 # the type pairing (brand.md §6), as CSS font stacks
 FONTS = {"font-text": '"Source Sans 3", sans-serif', "font-code": '"JetBrains Mono", monospace'}
+# their styles that the site draws (Google Fonts axes): text in regular, italic, semibold
+# and bold; code in regular and bold, which the syntax colors use
+FONT_URL = (
+    "https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400"
+    "&family=JetBrains+Mono:wght@400;700&display=swap"
+)
 
 # the stroke of the mark, as a fraction of its side
 STROKE = 0.028
@@ -60,6 +66,16 @@ def mark(colors, path):
     # no date and fixed element ids, so that a rerun writes the same bytes
     with rc_context({"svg.hashsalt": "fabulous"}):
         fig.savefig(path, format="svg", transparent=True, metadata={"Date": None})
+
+
+def underline():
+    # word mark W3's figure under the name, in a 100 by 16 box: a posterior density
+    # (center 55, scale 12, peak 7 above the baseline at 10), as SVG path data, and the
+    # capped interval beneath it, its center ± 22 (notes/experiments/2026-12-06-identity-board-2)
+    x = np.linspace(0, 100, 41)
+    y = 10 - 7 * np.exp(-0.5 * ((x - 55) / 12) ** 2)
+    curve = "M" + " L".join(f"{a:.1f} {b:.2f}" for a, b in zip(x, y, strict=True))
+    return {"curve": curve, "interval": "M33 14 H77 M33 12 V16 M77 12 V16"}
 
 
 def main(out):

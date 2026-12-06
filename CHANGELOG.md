@@ -9,6 +9,9 @@ semantic versioning.
 
 - `fab.plot.style`, the matplotlib settings of fabulous's identity in a light or dark
   theme, and `docs/_scripts/brand.py`, which writes its CSS tokens and marks (#52).
+- The documentation site: Sphinx with MyST-NB and numpydoc, in a theme of fabulous's
+  own with word mark W3, light and dark, a start page and the API reference, built
+  strictly on every pull request and deployed to GitHub Pages from `main` (#68).
 
 ### Changed
 
@@ -21,6 +24,11 @@ semantic versioning.
   the first color; regions are outlined in their color (#52).
 - `compare` gives its methods the cycle's colors other than the alert, `C3`, and raises
   when they outnumber them (#64).
+
+### Removed
+
+- The inherited Sphinx site (`docs/source/`) and the `lf2i` example notebooks
+  (`examples/`), which documented the old API (#68).
 
 ## 0.5.0 - 2026-12-06
 

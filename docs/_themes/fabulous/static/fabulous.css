@@ -1,0 +1,274 @@
+/* fabulous's theme. Colors and fonts are the --fab-* tokens that docs/_scripts/brand.py
+   writes from src/fabulous/_brand.py; nothing here names a color of its own. The colors
+   of code are Pygments' default style and, in the dark theme, its github-dark style. */
+
+:root {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--fab-background);
+}
+body {
+  margin: 0;
+  color: var(--fab-ink);
+  font-family: var(--fab-font-text);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+a,
+a:visited {
+  color: var(--fab-frequentist);
+  text-underline-offset: 0.15em;
+}
+a:hover {
+  color: var(--fab-bayes);
+}
+
+/* the header: word mark W3, the sections, search and the theme switch */
+.fab-header {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.9rem 1.5rem;
+  border-bottom: 1px solid var(--fab-code);
+}
+.fab-wordmark,
+.fab-wordmark:visited {
+  display: inline-flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: var(--fab-ink);
+}
+.fab-name {
+  font-weight: 700;
+  font-size: 1.8rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.fab-f {
+  color: var(--fab-frequentist);
+}
+.fab-b {
+  color: var(--fab-bayes);
+}
+.fab-under {
+  width: 100%;
+  height: 0.6rem;
+  margin-top: 0.15rem;
+  overflow: visible;
+}
+.fab-density {
+  fill: var(--fab-bayes);
+  fill-opacity: var(--fab-fill);
+}
+.fab-curve {
+  fill: none;
+  stroke: var(--fab-bayes);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.fab-interval {
+  fill: none;
+  stroke: var(--fab-frequentist);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.fab-nav ul {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fab-nav a,
+.fab-nav a:visited {
+  color: var(--fab-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+.fab-nav a:hover,
+.fab-nav .current > a {
+  color: var(--fab-ink);
+}
+.fab-search {
+  margin-left: auto;
+}
+.fab-search input {
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--fab-muted);
+  border-radius: 0.4rem;
+  background: var(--fab-background);
+  color: var(--fab-ink);
+}
+.fab-theme {
+  display: flex;
+  padding: 0.3rem;
+  border: none;
+  background: none;
+  color: var(--fab-muted);
+  cursor: pointer;
+}
+.fab-theme:hover {
+  color: var(--fab-ink);
+}
+.fab-theme svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+/* the page: a column of text with the page's contents beside it */
+.fab-page {
+  display: flex;
+  gap: 2.5rem;
+  max-width: 66rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.fab-body {
+  flex: 1;
+  min-width: 0;
+  max-width: 46rem;
+}
+.fab-toc {
+  flex: 0 0 14rem;
+  font-size: 0.92rem;
+}
+.fab-toc > div {
+  position: sticky;
+  top: 1rem;
+}
+.fab-toc h3,
+.fab-toc h3 a {
+  font-size: 0.85rem;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fab-muted);
+}
+.fab-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fab-toc ul ul {
+  margin-left: 0.9rem;
+}
+.fab-toc a {
+  text-decoration: none;
+}
+.fab-toc code.literal {
+  background: none;
+  padding: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  font-weight: 700;
+}
+h1 {
+  font-size: 2.1rem;
+}
+h2 {
+  font-size: 1.5rem;
+  margin-top: 2.2rem;
+}
+a.headerlink,
+a.headerlink:visited {
+  color: var(--fab-muted);
+  text-decoration: none;
+  margin-left: 0.3em;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--fab-font-code);
+  font-size: 0.88em;
+}
+code.literal {
+  background: var(--fab-code);
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+}
+/* the code block's color and corners are its pre's; Pygments colors the div too */
+div.highlight,
+[data-theme="dark"] div.highlight {
+  background: none;
+}
+div.highlight pre {
+  background: var(--fab-code);
+  border-radius: 0.5rem;
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+
+/* basic.css's light colors, in the identity's: search hits, the target of a link, the
+   index's letter rows and the search results' context */
+span.highlighted,
+dt:target,
+dl.py > dt:target {
+  background: color-mix(in srgb, var(--fab-bayes) 22%, transparent);
+}
+table.indextable tr.cap {
+  background: var(--fab-code);
+}
+ul.search li p.context {
+  color: var(--fab-muted);
+}
+aside.sidebar {
+  background: var(--fab-code);
+  border-color: var(--fab-muted);
+}
+
+/* the API reference */
+dl.py > dt {
+  font-family: var(--fab-font-code);
+  font-size: 0.92rem;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--fab-frequentist);
+  background: var(--fab-code);
+}
+dl.py > dd {
+  margin-left: 1.2rem;
+}
+table.docutils {
+  width: 100%;
+}
+table.docutils td,
+table.docutils th {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--fab-code);
+  text-align: left;
+  vertical-align: top;
+}
+
+.fab-footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 1.2rem 1.5rem;
+  border-top: 1px solid var(--fab-code);
+  color: var(--fab-muted);
+  font-size: 0.9rem;
+}
+
+/* narrow screens: W1, the name alone, and the page without its contents column */
+@media (max-width: 52rem) {
+  .fab-under,
+  .fab-toc {
+    display: none;
+  }
+  .fab-header {
+    flex-wrap: wrap;
+  }
+}

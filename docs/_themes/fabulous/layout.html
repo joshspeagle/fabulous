@@ -1,0 +1,58 @@
+{#- fabulous's theme: the header with word mark W3, the theme switch and search, and a
+    page of text with its contents beside it (DECISIONS #40, #41) -#}
+{%- extends "basic/layout.html" %}
+
+{%- block extrahead %}
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="{{ font_url }}">
+  <link rel="stylesheet" href="{{ pathto('_static/brand/tokens.css', 1) }}">
+  <link rel="stylesheet" href="{{ pathto('_static/brand/pygments-dark.css', 1) }}">
+  <script>
+    // the reader's choice, where storage is allowed, else the system's
+    let theme = null;
+    try { theme = localStorage.getItem("fab-theme"); } catch (e) {}
+    document.documentElement.dataset.theme = theme
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+{%- endblock %}
+
+{%- block relbar1 %}{% endblock %}
+{%- block relbar2 %}{% endblock %}
+
+{%- block header %}
+  <header class="fab-header">
+    <a class="fab-wordmark" href="{{ pathto(root_doc) }}" aria-label="fabulous: home">
+      <span class="fab-name"><span class="fab-f">f</span>a<span class="fab-b">b</span>ulous</span>
+      <svg class="fab-under" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
+        <path class="fab-density" d="{{ underline.curve }} L100 10 L0 10 Z"/>
+        <path class="fab-curve" d="{{ underline.curve }}"/>
+        <path class="fab-interval" d="{{ underline.interval }}"/>
+      </svg>
+    </a>
+    <nav class="fab-nav" aria-label="Sections">
+      {{ toctree(maxdepth=1, collapse=True, includehidden=True, titles_only=True) }}
+    </nav>
+    <form class="fab-search" action="{{ pathto('search') }}" method="get" role="search">
+      <input type="search" name="q" placeholder="Search" aria-label="Search the documentation">
+    </form>
+    <button class="fab-theme" type="button" aria-label="Switch between light and dark"
+      onclick="const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+               document.documentElement.dataset.theme = t; try { localStorage.setItem('fab-theme', t); } catch (e) {}">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2 A8 8 0 0 1 10 18 Z" fill="currentColor"/></svg>
+    </button>
+  </header>
+{%- endblock %}
+
+{%- block content %}
+  <div class="fab-page">
+    <main class="fab-body" role="main">{% block body %}{% endblock %}</main>
+    <aside class="fab-toc" aria-label="On this page">{% include "localtoc.html" %}</aside>
+  </div>
+{%- endblock %}
+
+{%- block footer %}
+  <footer class="fab-footer">
+    <em>Bayesian power, frequentist guarantees.</em>
+    <span>fabulous {{ release }} · {{ copyright }} · {{ license }} license</span>
+  </footer>
+{%- endblock %}

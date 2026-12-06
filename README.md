@@ -65,8 +65,10 @@ The vision, roadmap, specification and test plan are in `docs/design/`, decision
 
 ## Credit
 
-fabulous builds on `lf2i`, by Luca Masserano, James Carzon and their colleagues in Ann B.
-Lee's group at Carnegie Mellon, and on these articles:
+fabulous is a redevelopment of [`lf2i`](https://github.com/lee-group-cmu/lf2i), written
+in Ann B. Lee's group at Carnegie Mellon by Luca Masserano, Niccolò Dalmasso, David Zhao,
+Rafael Izbicki, James Carzon, Joshua D. Ingram and Ann B. Lee, and maintained by James
+Carzon. Its methods are those of these articles:
 
 - Dalmasso, Izbicki and Lee, [Confidence sets and hypothesis testing in a
   likelihood-free inference setting](https://arxiv.org/abs/2002.10399),

@@ -26,32 +26,33 @@ _ALERT = 3
 def style(theme: str = "light") -> dict[str, Any]:
     """Return the matplotlib settings of fabulous's identity, for ``rc_context``.
 
-    The color cycle is the frequentist color, the Bayes color, a third color for a series
-        that is neither, and the alert color. The plots of this module draw sets, calibration and
-        coverage in ``C0`` and under-coverage in ``C3``, and ``compare`` gives its methods the
-        cycle's colors other than ``C3`` in order. The nominal level is drawn in the axes' edge
-        color, and maps of values run from a tint of ``C0`` over the axes' background to ``C0``, in
-        the style in force when a plot is called. Fonts are left to the user's setup.
+    The color cycle is the frequentist color, the Bayes color, a third color for a
+    series that is neither, and the alert color. The plots of this module draw sets,
+    calibration and coverage in ``C0`` and under-coverage in ``C3``, and ``compare``
+    gives its methods the cycle's colors other than ``C3`` in order. The nominal level
+    is drawn in the axes' edge color, and maps of values run from a tint of ``C0`` over
+    the axes' background to ``C0``, in the style in force when a plot is called. Fonts
+    are left to the user's setup.
 
-        Parameters
-        ----------
-        theme : {"light", "dark"}, optional
-            The background the figures are shown on.
+    Parameters
+    ----------
+    theme : {"light", "dark"}, optional
+        The background the figures are shown on.
 
-        Returns
-        -------
-        dict
-            matplotlib settings (rcParams) by name.
+    Returns
+    -------
+    dict
+        matplotlib settings (rcParams) by name.
 
-        Examples
-        --------
-        >>> import matplotlib
-        >>> matplotlib.use("Agg")
-        >>> import fabulous as fab
-        >>> grid = fab.Grid.regular([-3, 3], 61)
-        >>> sets = fab.ConfidenceSets((abs(grid.points[:, 0]) <= 1.0)[None, None], grid, [0.68])
-        >>> with matplotlib.rc_context(fab.plot.style("dark")):
-        ...     ax = fab.plot.sets(sets)
+    Examples
+    --------
+    >>> import matplotlib
+    >>> matplotlib.use("Agg")
+    >>> import fabulous as fab
+    >>> grid = fab.Grid.regular([-3, 3], 61)
+    >>> sets = fab.ConfidenceSets((abs(grid.points[:, 0]) <= 1.0)[None, None], grid, [0.68])
+    >>> with matplotlib.rc_context(fab.plot.style("dark")):
+    ...     ax = fab.plot.sets(sets)
     """
     if theme not in THEMES:
         raise ValueError(f"theme must be one of {sorted(THEMES)}, got {theme!r}")

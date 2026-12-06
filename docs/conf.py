@@ -1,0 +1,108 @@
+"""Sphinx configuration of fabulous's documentation site (DECISIONS #41)."""
+
+import pathlib
+import re
+import runpy
+from importlib.metadata import metadata
+
+from pygments.formatters import HtmlFormatter
+
+import fabulous
+
+HERE = pathlib.Path(__file__).parent
+STATIC = HERE / "_static/brand"
+
+# the identity's tokens and marks, written from fabulous._brand at every build
+BRAND = runpy.run_path(str(HERE / "_scripts/brand.py"))
+BRAND["main"](STATIC)
+# code colors for the dark theme, scoped to it; the light theme's are the theme's style
+(STATIC / "pygments-dark.css").write_text(
+    HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')
+)
+
+project = "fabulous"
+# the notice of the license the package ships under, so that the site cannot contradict it
+copyright = re.search(r"Copyright \(c\) (.+)", (HERE.parent / "LICENSE.txt").read_text())[1]
+release = fabulous.__version__
+
+extensions = [
+    "myst_nb",
+    "numpydoc",
+    "sphinx.ext.autosummary",
+    "sphinx.ext.intersphinx",
+    "sphinx.ext.mathjax",
+]
+exclude_patterns = ["design"]
+templates_path = ["_templates"]
+
+# MyST: $...$ math
+myst_enable_extensions = ["dollarmath"]
+# notebooks run at every build, and an error fails it
+nb_execution_mode = "force"
+nb_execution_raise_on_error = True
+
+autosummary_generate = True
+autosummary_ignore_module_all = False
+numpydoc_show_class_members = False
+numpydoc_xref_param_type = True
+# parameter types link the package's classes and matplotlib's Axes; their other words,
+# such as shapes, name no object
+numpydoc_xref_ignore = "all"
+CLASSES = [name for name in fabulous.__all__ if isinstance(getattr(fabulous, name), type)]
+numpydoc_xref_aliases = {name: f"fabulous.{name}" for name in CLASSES}
+numpydoc_xref_aliases["Axes"] = "matplotlib.axes.Axes"
+toc_object_entries_show_parents = "hide"
+intersphinx_mapping = {
+    "python": ("https://docs.python.org/3", None),
+    "numpy": ("https://numpy.org/doc/stable", None),
+    "matplotlib": ("https://matplotlib.org/stable", None),
+}
+
+html_theme = "fabulous"
+html_theme_path = ["_themes"]
+html_title = "fabulous"
+html_static_path = ["_static"]
+html_favicon = "_static/brand/mark-light.svg"
+html_copy_source = False
+html_context = {
+    "font_url": BRAND["FONT_URL"],
+    "underline": BRAND["underline"](),
+    "license": metadata("fabulous-sbi")["License-Expression"],
+}
+
+
+# a * or | that would open emphasis or a substitution in reStructuredText; the docstrings
+# use neither, and write shapes as (n, *event_shape) and volumes as |R(X)|
+MARKUP = re.compile(r"(?<![\w\\`*])([*|])(?=[^\s*|])")
+# inline literals and roles, such as :math:`...`, whose text is not markup
+VERBATIM = re.compile(r"(``.*?``|`[^`]*`)")
+
+
+def escape_markup(app, what, name, obj, options, lines):
+    # prose only: a literal block or directive (after a line ending in ::, while indented
+    # past it), a doctest with its output (to the next blank line) and inline literals are
+    # read verbatim, where a backslash would show
+    block, doctest = None, False
+    for i, line in enumerate(lines):
+        indent = len(line) - len(line.lstrip())
+        if block is not None and (not line.strip() or indent > block):
+            continue
+        block = None
+        doctest = bool(line.strip()) and (doctest or line.lstrip().startswith(">>>"))
+        if line.rstrip().endswith("::"):
+            block = indent
+        if not doctest:
+            parts = VERBATIM.split(line)
+            parts[::2] = [MARKUP.sub(r"\\\1", part) for part in parts[::2]]
+            lines[i] = "".join(parts)
+
+
+def skip_sklearn(app, what, name, obj, skip, options):
+    # NeuralQuantile is a scikit-learn estimator; scikit-learn documents the methods it adds
+    return skip or (getattr(obj, "__module__", None) or "").startswith("sklearn")
+
+
+def setup(app):
+    # before numpydoc, which writes markup of its own
+    app.connect("autodoc-process-docstring", escape_markup, priority=100)
+    app.connect("autodoc-skip-member", skip_sklearn)
