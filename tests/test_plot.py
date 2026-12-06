@@ -2,11 +2,13 @@
 
 import warnings
 
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
 import fabulous as fab
+from fabulous._brand import THEMES
 
 plt.switch_backend("Agg")
 
@@ -72,6 +74,32 @@ def test_a_two_dimensional_coverage_report_rings_its_undercovered_theta():
     np.testing.assert_array_equal(ring.get_offsets(), report.undercovered())
 
 
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_coverage_draws_each_role_in_its_color_of_the_style(theme):
+    colors = {role: matplotlib.colors.to_rgba(hex) for role, hex in THEMES[theme].items()}
+    theta = np.linspace(-1, 1, 20)
+    estimate = np.linspace(0.7, 0.95, 20)
+    with matplotlib.rc_context(fab.plot.style(theme)):
+        one = fab.CoverageReport(theta[:, None], estimate, estimate - 0.05, estimate + 0.05, 0.9)
+        ax = one.plot()
+        # "C0" is stored as a name, resolved by the style in force
+        estimated, nominal = (matplotlib.colors.to_rgba(line.get_color()) for line in ax.lines)
+        two = fab.CoverageReport(np.c_[theta, theta], estimate, estimate, estimate, 0.9)
+        ring = two.plot().collections[-1]
+    assert tuple(ax.collections[0].get_edgecolor()[0]) == colors["frequentist"]
+    assert estimated == colors["frequentist"]
+    assert nominal == colors["nominal"]
+    assert tuple(ring.get_edgecolor()[0]) == colors["alert"]
+
+
+def test_compare_leaves_the_alert_color_to_under_coverage():
+    methods = {name: _sets(REGULAR[1], [1.0], 0.9) for name in "abcde"}
+    with matplotlib.rc_context(fab.plot.style()):
+        ax = fab.plot.compare(methods)
+    alert = matplotlib.colors.to_rgba(THEMES["light"]["alert"])
+    assert all(tuple(rows.get_facecolor()[0]) != alert for rows in ax.collections)
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets at the boundary, by design
 def test_compare_on_a_regular_grid_fills_every_cell_of_each_set_even_the_whole_grid():
     grid = REGULAR[2]
@@ -129,6 +157,7 @@ def test_corner_plots_accept_a_nested_list_of_axes():
             "one dimension",
         ),
         (lambda: fab.plot.sets(_sets(REGULAR[3], [1], 0.9), ax=plt.gca()), "\\(3, 3\\) array"),
+        (lambda: fab.plot.style("sepia"), "theme must be one of"),
     ],
 )
 def test_invalid_plot_inputs_raise_naming_the_argument(call, match):
