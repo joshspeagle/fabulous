@@ -9,4 +9,5 @@ guide when it is built, so the outputs shown are those of the current code.
 wrap-your-model
 choose-a-calibrator
 size-the-budget
+handle-nuisances
 ```
