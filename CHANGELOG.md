@@ -85,12 +85,16 @@ semantic versioning.
 - The identity's palette is rose and indigo: Bayes rose, frequentist indigo, an orange
   alert, and a green third color of the cycle in place of the gray, so that a third
   method in `compare` stays apart from the others with each color-vision deficiency (#66).
-- The plots draw each role in a color of the current style: sets, calibration and
-  coverage in the first color of the cycle, under-coverage in the fourth, the nominal
-  level in the axes' edge color, and maps of values from a tint of the first color to
-  the first color; regions are outlined in their color (#52).
-- `compare` gives its methods the cycle's colors other than the alert, `C3`, and raises
-  when they outnumber them (#64).
+- The plots draw each role in the identity's color whatever the matplotlib style, in
+  the light or dark theme whose background is nearer the one behind the axes: sets,
+  p-values and coverage in the frequentist color, the nominal level in the nominal
+  color, under-coverage in the alert color, and maps of values and nested sets from a
+  tint of the frequentist color to the color itself; regions are outlined in their
+  color, one-dimensional nested sets are shaded by level, and one-dimensional coverage
+  marks its under-covered estimates in the alert color (#52, #116).
+- `compare` gives its methods the identity's frequentist, Bayes and third colors: at
+  most three in two dimensions, repeated over the named rows of one dimension
+  (#64, #116).
 
 ### Removed
 

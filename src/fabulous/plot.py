@@ -19,20 +19,18 @@ if TYPE_CHECKING:
 __all__ = ["compare", "coverage", "power", "pvalues", "sets", "style"]
 
 
-# the cycle's index of the alert, which marks under-coverage alone (DECISIONS #39)
-_ALERT = 3
+# compare's colors: the identity's other than the alert, which marks under-coverage
+# alone (DECISIONS #39, #56)
+_METHODS = ("frequentist", "bayes", "other")
 
 
 def style(theme: str = "light") -> dict[str, Any]:
     """Return the matplotlib settings of fabulous's identity, for ``rc_context``.
 
-    The color cycle is the frequentist color, the Bayes color, a third color for a
-    series that is neither, and the alert color. The plots of this module draw sets,
-    calibration and coverage in ``C0`` and under-coverage in ``C3``, and ``compare``
-    gives its methods the cycle's colors other than ``C3`` in order. The nominal level
-    is drawn in the axes' edge color, and maps of values run from a tint of ``C0`` over
-    the axes' background to ``C0``, in the style in force when a plot is called. Fonts
-    are left to the user's setup.
+    The background, text, axes and color cycle of the light or dark theme; fonts are
+    left to the user's setup. The plots of this module draw in the identity's colors
+    whatever the style, in the theme whose background is nearer the one behind the axes
+    when a plot is called.
 
     Parameters
     ----------
@@ -79,8 +77,9 @@ def style(theme: str = "light") -> dict[str, Any]:
 def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
     """Draw the sets of observation ``i`` at all their levels, nested.
 
-    In one dimension, one row of intervals per level; in two, the grid's cells shaded by
-    the number of levels whose set holds them, so inner sets are darker; for p > 2, a
+    In one dimension, one row of intervals per level, the higher levels' wider sets
+    lighter; in two, the grid's cells shaded by the number of levels whose set holds
+    them, so inner sets are darker; for p > 2, a
     corner plot of the sets' projections onto each pair of axes and each axis.
 
     Parameters
@@ -107,10 +106,9 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
     """
     _observation(i, len(sets))
     grid, k = sets.grid, len(sets.levels)
-    labels = [f"{level:g}" for level in sets.levels]
     if grid.dim == 1:
         ax = _axis(ax)
-        _levels(ax, grid, 0, sets.mask[i], labels)
+        _levels(ax, grid, 0, sets.mask[i], sets.levels)
         ax.set_ylabel("level")
         return ax
     depth = sets.mask[i].sum(axis=0)
@@ -127,7 +125,7 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
         axes[low, high].set_axis_off()
         _shade(axes[high, low], grid, (low, high), depth, k)
     for axis in range(p):
-        _levels(axes[axis, axis], grid, axis, sets.mask[i], labels)
+        _levels(axes[axis, axis], grid, axis, sets.mask[i], sets.levels)
     return axes
 
 
@@ -161,7 +159,7 @@ def pvalues(pvalues: "PValues", i: int = 0, *, ax: "Axes | None" = None) -> "Axe
     ax = _axis(ax)
     if grid.dim == 1:
         order = np.argsort(grid.points[:, 0])
-        ax.plot(grid.points[order, 0], values[order], color=_color("C0"))
+        ax.plot(grid.points[order, 0], values[order], color=_theme(ax)[0]["frequentist"])
         ax.set_ylim(0, 1)
         ax.set_ylabel("p-value")
         _names(ax, grid.names, 1, (0,))
@@ -174,8 +172,9 @@ def pvalues(pvalues: "PValues", i: int = 0, *, ax: "Axes | None" = None) -> "Axe
 def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
     """Draw estimated coverage with its band and the nominal level, for p ≤ 2.
 
-    In one dimension, the estimate against θ with its band; in two, the estimate as
-    colored points, with a ring around those whose upper band is below the nominal level.
+    In one dimension, the estimate against θ with its band, and the estimates whose upper
+    band is below the nominal level marked in the alert color; in two, the estimate as
+    colored points, with a ring in the alert color around those.
 
     Parameters
     ----------
@@ -196,13 +195,19 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
     >>> ax = fab.plot.coverage(report)
     """
     ax = _band(report, ax, "coverage")
+    colors, _ = _theme(ax)
+    below = report._below(0.0)
     if report.theta.shape[1] == 1:
-        nominal = ax.spines["left"].get_edgecolor()
-        ax.axhline(report.level, color=nominal, linestyle="--", label="nominal")
+        ax.axhline(report.level, color=colors["nominal"], linestyle="--", label="nominal")
+        if below.any():
+            theta, estimate = report.theta[below, 0], report.estimate[below]
+            ax.scatter(
+                theta, estimate, color=colors["alert"], s=16, zorder=3, label="below nominal"
+            )
         ax.legend()
     else:
-        ring = report.undercovered()
-        ax.scatter(ring[:, 0], ring[:, 1], facecolors="none", edgecolors=_color(f"C{_ALERT}"), s=80)
+        ring = report.theta[below]
+        ax.scatter(ring[:, 0], ring[:, 1], facecolors="none", edgecolors=colors["alert"], s=80)
     return ax
 
 
@@ -241,8 +246,9 @@ def compare(
 ) -> "Axes":
     """Draw the sets of several region methods for observation ``i`` at one level, p ≤ 2.
 
-    In one dimension, one row of intervals per method; in two, each method's set as the
-    outline of its cells on a regular grid, or its points otherwise.
+    In one dimension, one row of intervals per method, named on the axis; in two, each
+    method's set as the outline of its cells on a regular grid, or its points otherwise,
+    for at most three methods, in the identity's frequentist, Bayes and third colors.
 
     Parameters
     ----------
@@ -279,16 +285,16 @@ def compare(
     _at_most_two(grid.dim, "methods' grids")
     for each in chosen.values():
         _observation(i, len(each))
-    import matplotlib
-
-    free = [f"C{j}" for j in range(len(matplotlib.rcParams["axes.prop_cycle"])) if j != _ALERT]
-    if len(chosen) > len(free):
+    if grid.dim == 2 and len(chosen) > len(_METHODS):
         raise ValueError(
-            f"methods must be at most the {len(free)} colors of the color cycle other than "
-            f"C3, the alert, got {len(chosen)}"
+            f"methods must be at most {len(_METHODS)} in two dimensions, one per color of "
+            f"the identity other than the alert, got {len(chosen)}; compare more in one "
+            "dimension, where each row is named, or over several plots"
         )
     ax = _axis(ax)
-    colors = {name: _color(j) for j, name in zip(free, chosen, strict=False)}
+    theme, _ = _theme(ax)
+    # in one dimension the rows are named, so their colors may repeat
+    colors = {name: theme[_METHODS[j % len(_METHODS)]] for j, name in enumerate(chosen)}
     if grid.dim == 1:
         for row, (name, each) in enumerate(chosen.items()):
             _row(ax, each.grid, 0, each.mask[i, 0], row, colors[name])
@@ -344,26 +350,34 @@ def _names(ax: Any, names: tuple[str, ...] | None, p: int, axes: tuple[int, ...]
         ax.set_ylabel(names[axes[1]])
 
 
-def _levels(ax: Any, grid: "Grid", axis: int, masks: Any, labels: list[str]) -> None:
+def _levels(ax: Any, grid: "Grid", axis: int, masks: Any, levels: FloatArray) -> None:
+    # each level's row in the shade of the 2-D cells as deep as its set: the number of
+    # levels at or above it, so the widest set is the lightest and equal levels match;
+    # outlined in the full color, which carries the contrast of the lightest (DECISIONS #56)
+    depth = (levels[None, :] >= levels[:, None]).sum(axis=1)
+    shades = _sequential(ax)(depth / len(levels))
+    edge = _theme(ax)[0]["frequentist"]
     for row, mask in enumerate(masks):
-        _row(ax, grid, axis, mask, row, _color("C0"))
-    ax.set_yticks(range(len(masks)), labels)
+        _row(ax, grid, axis, mask, row, shades[row], edge)
+    ax.set_yticks(range(len(masks)), [f"{level:g}" for level in levels])
     _names(ax, grid.names, grid.dim, (axis,))
 
 
-def _row(ax: Any, grid: "Grid", axis: int, mask: Any, row: int, color: str) -> None:
+def _row(
+    ax: Any, grid: "Grid", axis: int, mask: Any, row: int, color: Any, edge: Any = None
+) -> None:
     # a set projected onto one axis, at height row: the runs of its cells on a regular
-    # grid, its points otherwise
+    # grid, its points otherwise; outlined in edge, if given
     if grid.shape is None or grid.spacing is None:
         x = grid.points[mask, axis]
-        ax.scatter(x, np.full(len(x), row), color=color, s=4)
+        ax.scatter(x, np.full(len(x), row), color=color, s=4, edgecolors=edge, linewidths=0.3)
         return
     inside = _project(grid.shape, mask, (axis,)).astype(int)
     steps = np.diff(np.concatenate([[0], inside, [0]]))
     starts, stops = np.flatnonzero(steps == 1), np.flatnonzero(steps == -1)
     edges = _edges(grid, axis)
     bars = list(zip(edges[starts], edges[stops] - edges[starts], strict=True))
-    ax.broken_barh(bars, (row - 0.4, 0.8), color=color)
+    ax.broken_barh(bars, (row - 0.4, 0.8), facecolor=color, edgecolor=edge, linewidth=0.8)
 
 
 def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str) -> "Axes":
@@ -375,16 +389,17 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
         order = np.argsort(report.theta[:, 0])
         theta = report.theta[order, 0]
         # a translucent band outlined in its solid color (DECISIONS #36)
+        color = _theme(ax)[0]["frequentist"]
         ax.fill_between(
             theta,
             report.lower[order],
             report.upper[order],
-            facecolor=(_color("C0"), FILL),
-            edgecolor=_color("C0"),
+            facecolor=(color, FILL),
+            edgecolor=color,
             linewidth=0.8,
             label="band",
         )
-        ax.plot(theta, report.estimate[order], color=_color("C0"), label="estimate")
+        ax.plot(theta, report.estimate[order], color=color, label="estimate")
         ax.set_ylabel(label)
         ax.legend()
     else:
@@ -399,7 +414,7 @@ def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> 
     # the cells shaded by depth, the number of levels whose set holds them; cells of no
     # set are left blank
     shaded = _image(ax, grid, axes, depth, blank=True, cmap=_sequential(ax), vmin=0, vmax=k)
-    _outline(ax, grid, axes, depth, _color("C0"))
+    _outline(ax, grid, axes, depth, _theme(ax)[0]["frequentist"])
     return shaded
 
 
@@ -437,12 +452,25 @@ def _edges(grid: "Grid", axis: int) -> FloatArray:
     return np.asarray(np.clip(low + (np.arange(size + 1) - 0.5) * spacing, low, high), np.float64)
 
 
-def _color(name: str) -> Any:
-    # a color of the current style, resolved now: a name such as "C0" would be looked up
-    # when the figure is drawn, perhaps after the style's context has ended
+def _theme(ax: Any) -> tuple[dict[str, Any], FloatArray]:
+    # the identity's colors, as RGBA, of the theme whose background is nearer, in RGB,
+    # the one shown behind the axes, and that background: the axes' face over its
+    # figure's, over the root figure's, over white (DECISIONS #56). Read when a plot is
+    # called, so a background changed later keeps the colors chosen then
     from matplotlib.colors import to_rgba
 
-    return to_rgba(name)
+    layers = [ax.get_facecolor(), ax.figure.get_facecolor()]
+    if ax.figure.figure is not ax.figure:
+        layers.append(ax.figure.figure.get_facecolor())
+    shown = np.ones(3)
+    for layer in reversed(layers):
+        *rgb, alpha = to_rgba(layer)
+        shown = alpha * np.asarray(rgb) + (1 - alpha) * shown
+    name = min(
+        THEMES,
+        key=lambda name: np.sum((np.asarray(to_rgba(THEMES[name]["background"])[:3]) - shown) ** 2),
+    )
+    return {role: to_rgba(color) for role, color in THEMES[name].items()}, shown
 
 
 def _sequential(ax: Any) -> Any:
@@ -450,7 +478,8 @@ def _sequential(ax: Any) -> Any:
     # deeper or more plausible cell is drawn stronger, and the lowest value stays visible
     from matplotlib.colors import LinearSegmentedColormap, to_rgb
 
-    color, background = np.asarray(to_rgb(_color("C0"))), np.asarray(to_rgb(ax.get_facecolor()))
+    colors, background = _theme(ax)
+    color = np.asarray(to_rgb(colors["frequentist"]))
     tint = FILL * color + (1 - FILL) * background
     return LinearSegmentedColormap.from_list("frequentist", [tint, color])
 
@@ -468,7 +497,7 @@ def _outline(ax: Any, grid: "Grid", axes: tuple[int, int], values: Any, color: A
         ax.contour(*centers, inside, levels=[0.5], colors=[color], linewidths=0.8)
 
 
-def _single(color: str) -> Any:
+def _single(color: Any) -> Any:
     from matplotlib.colors import ListedColormap
 
     return ListedColormap([color])

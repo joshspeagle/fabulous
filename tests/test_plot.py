@@ -76,22 +76,29 @@ def test_a_two_dimensional_coverage_report_rings_its_undercovered_theta():
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
-def test_coverage_keeps_each_role_in_its_color_of_the_style_after_the_style_ends(theme):
-    # a notebook draws the figure after the with block, so colors are resolved at the call
+def test_coverage_draws_each_role_in_the_theme_of_the_axes_background_whatever_the_style(theme):
+    # matplotlib's default style, whose cycle is not the identity's, on axes of each
+    # theme's background
     colors = {role: matplotlib.colors.to_rgba(hex) for role, hex in THEMES[theme].items()}
     theta = np.linspace(-1, 1, 20)
     estimate = np.linspace(0.7, 0.95, 20)
-    with matplotlib.rc_context(fab.plot.style(theme)):
-        one = fab.CoverageReport(theta[:, None], estimate, estimate - 0.05, estimate + 0.05, 0.9)
-        ax = one.plot()
-        two = fab.CoverageReport(np.c_[theta, theta], estimate, estimate, estimate, 0.9)
-        points, ring = two.plot().collections[:2]
-    for figure in (ax.figure, points.figure):
-        figure.canvas.draw()
-    estimated, nominal = (matplotlib.colors.to_rgba(line.get_color()) for line in ax.lines)
-    assert tuple(ax.collections[0].get_edgecolor()[0]) == colors["frequentist"]
+    with matplotlib.rc_context(matplotlib.rcParamsDefault):
+        axes = plt.subplots(1, 2)[1]
+    for ax in axes:
+        ax.set_facecolor(THEMES[theme]["background"])
+    one = fab.CoverageReport(theta[:, None], estimate, estimate - 0.05, estimate + 0.05, 0.9)
+    one.plot(ax=axes[0])
+    two = fab.CoverageReport(np.c_[theta, theta], estimate, estimate, estimate, 0.9)
+    points, ring = two.plot(ax=axes[1]).collections[:2]
+    band, below = axes[0].collections
+    estimated, nominal = (matplotlib.colors.to_rgba(line.get_color()) for line in axes[0].lines)
+    assert tuple(band.get_edgecolor()[0]) == colors["frequentist"]
     assert estimated == colors["frequentist"]
     assert nominal == colors["nominal"]
+    # the estimates whose upper band is below 0.9 are marked in the alert color
+    marked = one.estimate[one.upper < 0.9]
+    np.testing.assert_array_equal(below.get_offsets(), np.c_[one.undercovered(), marked])
+    assert tuple(below.get_facecolor()[0]) == colors["alert"]
     assert tuple(ring.get_edgecolor()[0]) == colors["alert"]
     # the least covered θ is drawn in a tint, not in the background
     assert colors["background"] not in map(tuple, points.get_facecolors())
@@ -102,9 +109,38 @@ def test_maps_on_given_axes_start_from_those_axes_background():
         ax = plt.subplots()[1]
     grid = REGULAR[2]
     fab.plot.pvalues(fab.PValues(np.zeros((1, len(grid))), grid), ax=ax)
-    # the lowest value is a region's tint of C0 over the axes' dark background
-    background = np.asarray(matplotlib.colors.to_rgb(THEMES["dark"]["background"]))
-    tint = FILL * np.asarray(matplotlib.colors.to_rgb("C0")) + (1 - FILL) * background
+    # the lowest value is a region's tint of the frequentist color over the dark background
+    dark = {role: np.asarray(matplotlib.colors.to_rgb(hex)) for role, hex in THEMES["dark"].items()}
+    tint = FILL * dark["frequentist"] + (1 - FILL) * dark["background"]
+    np.testing.assert_allclose(ax.collections[0].cmap(0.0)[:3], tint, atol=1 / 255)
+
+
+def test_one_dimensional_nested_sets_take_the_shade_of_cells_as_deep_and_an_outline():
+    # levels out of order and one repeated: a level's shade is that of a 2-D cell held by
+    # the sets of the levels at or above it, on the axes' own map
+    levels = [0.9, 0.68, 0.99, 0.9]
+    ax = _sets(REGULAR[1], [2.0, 1.0, 5.0, 2.0], levels).plot()
+    shades = fab.plot._sequential(ax)(np.array([3, 4, 1, 3]) / 4)
+    for bars, shade in zip(ax.collections, shades, strict=True):
+        np.testing.assert_allclose(bars.get_facecolor()[0], shade)
+        frequentist = matplotlib.colors.to_rgba(THEMES["light"]["frequentist"])
+        assert tuple(bars.get_edgecolor()[0]) == frequentist
+
+
+@pytest.mark.parametrize(
+    ("figure", "subfigure", "theme"),
+    [("white", False, "light"), ("black", False, "dark"), ("black", True, "dark")],
+)
+def test_transparent_axes_take_the_theme_and_tint_of_the_figure_behind_them(
+    figure, subfigure, theme
+):
+    fig = plt.figure(facecolor=figure)
+    ax = (fig.subfigures(1, 2)[0] if subfigure else fig).subplots()
+    ax.set_facecolor("none")
+    fab.plot.pvalues(fab.PValues(np.zeros((1, len(REGULAR[2]))), REGULAR[2]), ax=ax)
+    behind = np.asarray(matplotlib.colors.to_rgb(figure))
+    color = np.asarray(matplotlib.colors.to_rgb(THEMES[theme]["frequentist"]))
+    tint = FILL * color + (1 - FILL) * behind
     np.testing.assert_allclose(ax.collections[0].cmap(0.0)[:3], tint, atol=1 / 255)
 
 
@@ -124,15 +160,20 @@ def test_compare_outlines_each_region_on_a_regular_grid_in_its_color():
     ax = fab.plot.compare(methods)
     outlines = [each for each in ax.collections if not isinstance(each, QuadMesh)]
     edges = {tuple(each.get_edgecolor()[0]) for each in outlines}
-    assert edges == {matplotlib.colors.to_rgba("C0"), matplotlib.colors.to_rgba("C1")}
+    light = THEMES["light"]
+    assert edges == {matplotlib.colors.to_rgba(light[role]) for role in ("frequentist", "bayes")}
 
 
-def test_compare_never_draws_a_method_in_the_alert_color():
-    methods = {str(j): _sets(REGULAR[1], [1.0 + j], 0.9) for j in range(4)}
-    ax = fab.plot.compare(methods)
-    faces = {tuple(each.get_facecolor()[0]) for each in ax.collections}
-    assert len(faces) == 4
-    assert matplotlib.colors.to_rgba("C3") not in faces
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_compare_draws_only_the_identity_colors_other_than_the_alert(theme):
+    # matplotlib's default cycle holds an orange near the alert; five named rows repeat
+    # the identity's three colors instead
+    with matplotlib.rc_context(fab.plot.style(theme) if theme == "dark" else {}):
+        methods = {str(j): _sets(REGULAR[1], [1.0 + j], 0.9) for j in range(5)}
+        ax = fab.plot.compare(methods)
+    faces = [tuple(each.get_facecolor()[0]) for each in ax.collections]
+    roles = [matplotlib.colors.to_rgba(THEMES[theme][r]) for r in ("frequentist", "bayes", "other")]
+    assert faces == roles + roles[:2]
 
 
 def test_compare_on_a_sampled_grid_draws_the_smaller_set_over_the_larger():
@@ -184,8 +225,8 @@ def test_corner_plots_accept_a_nested_list_of_axes():
         (lambda: fab.plot.sets(_sets(REGULAR[3], [1], 0.9), ax=plt.gca()), "\\(3, 3\\) array"),
         (lambda: fab.plot.style("sepia"), "theme must be one of"),
         (
-            lambda: fab.plot.compare({str(j): _sets(REGULAR[1], [1.0], 0.9) for j in range(10)}),
-            "at most the 9 colors",
+            lambda: fab.plot.compare({str(j): _sets(REGULAR[2], [1.0], 0.9) for j in range(4)}),
+            "at most 3 in two dimensions",
         ),
     ],
 )
