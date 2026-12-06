@@ -34,14 +34,15 @@ _BATCH_ENTRIES = 2**23
 class Statistic:
     """A test statistic λ(x; θ), larger when x agrees less with θ.
 
-    Wraps a function ``fn(x, theta) -> (n,)`` evaluated on pairs. Every built-in
+    Wraps a function ``fn(theta, x) -> (n,)`` evaluated on pairs. Every built-in
     statistic is a subclass; `paired` and `grid` are the two ways to evaluate one.
 
     Parameters
     ----------
     fn : callable
-        ``fn(x, theta)`` with x of shape (n, *event_shape) and θ of shape (n, p),
-        returning one value per pair, shape (n,).
+        ``fn(theta, x)`` with θ of shape (n, p) and x of shape (n, *event_shape),
+        returning one value per pair, shape (n,). θ comes first, as everywhere in the
+        package and in the models it wraps, such as ``log_prob(theta, x)``.
     larger_means : {"disagreement", "agreement"}, optional
         What a larger value of ``fn`` means. With ``"agreement"``, such as a likelihood,
         the statistic is −fn, so that larger values mean less agreement.
@@ -55,10 +56,10 @@ class Statistic:
     --------
     >>> import numpy as np
     >>> import fabulous as fab
-    >>> distance = fab.Statistic(lambda x, theta: np.abs(x - theta)[:, 0])
-    >>> distance.paired([[1.0], [2.0]], [[0.0], [0.0]])
+    >>> distance = fab.Statistic(lambda theta, x: np.abs(x - theta)[:, 0])
+    >>> distance.paired([[0.0], [0.0]], [[1.0], [2.0]])
     array([1., 2.])
-    >>> distance.grid([[1.0]], fab.Grid([0.0, 1.0, 3.0]))
+    >>> distance.grid(fab.Grid([0.0, 1.0, 3.0]), [[1.0]])
     array([[1., 0., 2.]])
 
     Attributes
@@ -83,7 +84,7 @@ class Statistic:
         discrete: bool = False,
     ):
         if not callable(fn):
-            raise TypeError(f"fn must be callable fn(x, theta), got {type(fn).__name__}")
+            raise TypeError(f"fn must be callable fn(theta, x), got {type(fn).__name__}")
         if larger_means not in ("disagreement", "agreement"):
             raise ValueError(
                 f'larger_means must be "disagreement" or "agreement", got {larger_means!r}'
@@ -113,8 +114,8 @@ class Statistic:
 
     def paired(
         self,
-        x: Any,
         theta: Any,
+        x: Any,
         *,
         batch_size: int | None = None,
         rng: np.random.Generator | int | None = None,
@@ -123,8 +124,8 @@ class Statistic:
 
         Parameters
         ----------
-        x : array_like or tensor, shape (n, *event_shape)
         theta : array_like, shape (n, p)
+        x : array_like or tensor, shape (n, *event_shape)
         batch_size : int, optional
             The number of pairs per model call; the result does not depend on it.
         rng : numpy.random.Generator, int or None, optional
@@ -156,8 +157,8 @@ class Statistic:
 
     def grid(
         self,
-        x: Any,
         grid: Any,
+        x: Any,
         *,
         batch_size: int | None = None,
         rng: np.random.Generator | int | None = None,
@@ -166,8 +167,8 @@ class Statistic:
 
         Parameters
         ----------
-        x : array_like or tensor, shape (n, *event_shape)
         grid : Grid or array_like, shape (m, p)
+        x : array_like or tensor, shape (n, *event_shape)
         batch_size : int, optional
             The number of pairs per model call; the result does not depend on it.
         rng : numpy.random.Generator, int or None, optional
@@ -186,7 +187,7 @@ class Statistic:
         --------
         >>> import fabulous as fab
         >>> model = fab.examples.GaussianMean()
-        >>> fab.LogPosterior(model.posterior).grid([[0.0], [1.0]], [0.0, 1.0]).shape
+        >>> fab.LogPosterior(model.posterior).grid([0.0, 1.0], [[0.0], [1.0]]).shape
         (2, 2)
         """
         points = _as_grid("grid", grid).points
@@ -200,7 +201,7 @@ class Statistic:
     # observation or per point; a randomized statistic overrides _paired and _grid
 
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
-        values = _values("fn", self.fn(x, theta), len(theta))
+        values = _values("fn", self.fn(theta, x), len(theta))
         return -values if self.larger_means == "agreement" else values
 
     def _offset(self, x: Any, batch: int) -> FloatArray | None:
@@ -242,7 +243,7 @@ class LogPosterior(Statistic):
     --------
     >>> import fabulous as fab
     >>> statistic = fab.LogPosterior(fab.examples.GaussianMean().posterior)
-    >>> statistic.grid([[0.0]], [-1.0, 0.0, 1.0]).round(3)
+    >>> statistic.grid([-1.0, 0.0, 1.0], [[0.0]]).round(3)
     array([[1.432, 0.807, 1.432]])
     """
 
@@ -314,7 +315,7 @@ class Waldo(Statistic):
     --------
     >>> import fabulous as fab
     >>> statistic = fab.Waldo(fab.examples.GaussianMean().posterior)
-    >>> statistic.paired([[0.0], [0.0]], [[0.0], [3.0]], rng=0).round(1)
+    >>> statistic.paired([[0.0], [3.0]], [[0.0], [0.0]], rng=0).round(1)
     array([ 0., 11.])
     """
 
@@ -363,7 +364,7 @@ class Waldo(Statistic):
         >>> import fabulous as fab
         >>> posterior = fab.examples.GaussianMean().posterior
         >>> statistic = fab.Waldo.from_moments(posterior.mean, posterior.cov)
-        >>> statistic.paired([[0.0]], [[1.0]])
+        >>> statistic.paired([[1.0]], [[0.0]])
         array([1.25])
         """
         if not (callable(mean) and callable(cov)):
@@ -537,7 +538,7 @@ class ACORE(_ReferenceStatistic):
     ...     def log_ratio(self, theta, x):
     ...         return -0.5 * np.sum((np.asarray(x) - theta) ** 2, axis=1)
     >>> statistic = fab.ACORE(Gaussian(), reference=np.linspace(-3, 3, 61))
-    >>> statistic.paired([[0.0]], [[1.0]])
+    >>> statistic.paired([[1.0]], [[0.0]])
     array([0.5])
     """
 
@@ -576,7 +577,7 @@ class BFF(_ReferenceStatistic):
     ...     def log_ratio(self, theta, x):
     ...         return -0.5 * np.sum((np.asarray(x) - theta) ** 2, axis=1)
     >>> statistic = fab.BFF(Gaussian(), reference=[[0.0], [2.0]])
-    >>> statistic.paired([[0.0]], [[1.0]]).round(4)
+    >>> statistic.paired([[1.0]], [[0.0]]).round(4)
     array([-0.0662])
     """
 

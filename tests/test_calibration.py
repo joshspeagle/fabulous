@@ -21,11 +21,11 @@ from fabulous.calibration import _methods
 MODEL = fab.examples.Heteroscedastic(1)
 
 
-def _squared_distance(x, theta):
+def _squared_distance(theta, x):
     return ((x - theta) ** 2)[:, 0]
 
 
-def _unevaluated(x, theta):
+def _unevaluated(theta, x):
     raise RuntimeError("the statistic was evaluated")
 
 
@@ -117,7 +117,7 @@ def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(loss,
         return GradientBoostingRegressor(loss=loss, alpha=level, max_depth=2)
 
     calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
-    found = _check_warnings(calibrator, THETA, STATISTIC.paired(X, THETA))
+    found = _check_warnings(calibrator, THETA, STATISTIC.paired(THETA, X))
     assert bool(found) == warns
 
 
@@ -314,8 +314,8 @@ def test_a_non_monotone_pvalue_calibrator_refuses_critical_values_but_gives_pval
     with pytest.raises(ValueError, match="no critical value; use pvalues or confidence_sets"):
         calibrator.critical_values(INSIDE, 0.9)
     grid = fab.Grid.regular([-5, 5], 11)
-    statistics = STATISTIC.grid(X[:3], grid)
-    np.testing.assert_allclose(calibrator.pvalues(X[:3], grid).values, special.expit(statistics))
+    statistics = STATISTIC.grid(grid, X[:3])
+    np.testing.assert_allclose(calibrator.pvalues(grid, X[:3]).values, special.expit(statistics))
 
 
 _FITS = []
@@ -450,8 +450,8 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
         calibrator = fab.Calibrator(statistic).fit(theta, model.simulate(theta, rng=1), rng=2)
         cutoffs = calibrator.critical_values(grid.points, [0.68, 0.9, 0.95])
         counts = np.arange(80.0)[:, None]  # the calibration saw few of them
-        pvalues = calibrator.pvalues(counts, grid).values
-    t = statistic.grid(counts, grid)
+        pvalues = calibrator.pvalues(grid, counts).values
+    t = statistic.grid(grid, counts)
     at_jump = calibrator._method.pvalues(t.ravel(), np.tile(grid.points, (80, 1))).reshape(t.shape)
     # Ĝ is non-increasing, so reading it below t never lowers p̂; read at the jump it
     # would equal it everywhere
@@ -464,7 +464,7 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
 @pytest.mark.parametrize("levels", [0.9, None])
 def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_values(levels):
     # "quantile" with levels, "pvalue" without
-    statistic = fab.Statistic(lambda x, theta: x[:, 0], discrete=True)
+    statistic = fab.Statistic(lambda theta, x: x[:, 0], discrete=True)
     with pytest.warns(fab.CalibrationWarning, match="cannot be placed relative to them"):
         fab.Calibrator(statistic, levels=levels).fit_statistics(THETA, X[:, 0])
 
@@ -576,7 +576,7 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
     copy = clone(calibrator).set_params(method="partition")
     assert copy.statistic is waldo
     theta = model.prior.sample(1000, rng=0)
-    t = waldo.paired(model.simulate(theta, rng=1), theta, rng=2)
+    t = waldo.paired(theta, model.simulate(theta, rng=1), rng=2)
     assert copy.fit_statistics(theta, t).method_ == "partition"
     assert not hasattr(calibrator, "method_")
 
@@ -591,10 +591,10 @@ def test_parameters_set_after_construction_take_effect_at_fit():
 def test_inference_uses_the_fitted_statistic_and_method_until_the_next_fit():
     calibrator = _fit("partition")
     grid = fab.Grid.regular([-4, 4], 41)
-    before = calibrator.pvalues(X[:5], grid).values
-    other = fab.Statistic(lambda x, theta: np.zeros(len(x)))
+    before = calibrator.pvalues(grid, X[:5]).values
+    other = fab.Statistic(lambda theta, x: np.zeros(len(x)))
     calibrator.set_params(statistic=other, method="quantile", levels=0.5)
-    np.testing.assert_array_equal(calibrator.pvalues(X[:5], grid).values, before)
+    np.testing.assert_array_equal(calibrator.pvalues(grid, X[:5]).values, before)
 
 
 def test_a_level_requested_after_fitting_is_checked_against_the_budget():
@@ -605,8 +605,8 @@ def test_a_level_requested_after_fitting_is_checked_against_the_budget():
     grid = fab.Grid.regular([-5, 5], 201)
     for request in (
         lambda: calibrator.critical_values(INSIDE, 0.999),
-        lambda: calibrator.confidence_sets(X[:2], grid, 0.999),
-        lambda: calibrator.pvalues(X[:2], grid).sets(0.999),
+        lambda: calibrator.confidence_sets(grid, X[:2], 0.999),
+        lambda: calibrator.pvalues(grid, X[:2]).sets(0.999),
     ):
         with pytest.warns(fab.CalibrationWarning, match="few for level 0.999"):
             request()
@@ -637,7 +637,7 @@ def test_a_posterior_stands_for_its_log_posterior_statistic():
     direct = fab.Calibrator(model.posterior, method="conformal").fit(theta, x)
     assert isinstance(direct.statistic_, fab.LogPosterior)
     np.testing.assert_array_equal(
-        direct.pvalues(x[:5], grid).values, wrapped.fit(theta, x).pvalues(x[:5], grid).values
+        direct.pvalues(grid, x[:5]).values, wrapped.fit(theta, x).pvalues(grid, x[:5]).values
     )
 
 
@@ -740,11 +740,11 @@ def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
         warnings.simplefilter("ignore", fab.GridWarning)
         calibrator.fit(THETA[:3000], X[:3000], rng=2)
         theta, x = THETA[3000:3200], X[3000:3200]
-        sets = calibrator.confidence_sets(x, fab.Grid.regular([-6, 6], 11), [0.68, 0.9])
+        sets = calibrator.confidence_sets(fab.Grid.regular([-6, 6], 11), x, [0.68, 0.9])
         expected = sets.contains(theta, rng=3)
-        inside = calibrator.contains(x, theta, [0.68, 0.9], rng=3)
+        inside = calibrator.contains(theta, x, [0.68, 0.9], rng=3)
         np.testing.assert_array_equal(inside, expected)
-        np.testing.assert_array_equal(calibrator.contains(x, theta, 0.9, rng=3), expected[:, 1])
+        np.testing.assert_array_equal(calibrator.contains(theta, x, 0.9, rng=3), expected[:, 1])
 
 
 class _NoisyRounded(fab.Statistic):
@@ -766,11 +766,11 @@ def test_randomized_contains_draws_u_after_the_statistic_so_randomize_keeps_its_
         calibrator.fit(THETA[:2000], X[:2000], rng=2)
         theta, x = THETA[3000:3400], X[3000:3400]
         generator = np.random.default_rng(5)
-        t = statistic.paired(x, theta, rng=generator)
+        t = statistic.paired(theta, x, rng=generator)
         u = generator.random(len(theta))
         level = np.array([0.9])
-        smoothed = calibrator.contains(x, theta, 0.9, randomize=True, rng=5)
-        plain = calibrator.contains(x, theta, 0.9, rng=5)
+        smoothed = calibrator.contains(theta, x, 0.9, randomize=True, rng=5)
+        plain = calibrator.contains(theta, x, 0.9, rng=5)
     np.testing.assert_array_equal(smoothed, calibrator._accepts(t, theta, level, u)[0])
     np.testing.assert_array_equal(plain, calibrator._accepts(t, theta, level)[0])
     assert (smoothed != plain).any()
@@ -781,15 +781,15 @@ def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_unfitted_or_ba
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:2000], X[:2000], rng=2)
     with pytest.raises(ValueError, match=r"level 0\.68 was not fitted"):
-        calibrator.contains(X[:5], THETA[:5], 0.68)
+        calibrator.contains(THETA[:5], X[:5], 0.68)
     with pytest.raises(ValueError, match="same number of rows"):
-        calibrator.contains(X[:5], THETA[:4], 0.9)
+        calibrator.contains(THETA[:4], X[:5], 0.9)
     with pytest.warns(fab.DataReuseWarning, match="5 of 5 diagnostic"):
-        calibrator.contains(X[:5], THETA[:5], 0.9)
+        calibrator.contains(THETA[:5], X[:5], 0.9)
     with pytest.raises(NotFittedError, match="not fitted"):
-        fab.Calibrator(STATISTIC, levels=0.9).contains(X[:5], THETA[:5], 0.9)
+        fab.Calibrator(STATISTIC, levels=0.9).contains(THETA[:5], X[:5], 0.9)
     bare = fab.Calibrator(levels=0.9).fit_statistics(
-        THETA[:2000], STATISTIC.paired(X[:2000], THETA[:2000])
+        THETA[:2000], STATISTIC.paired(THETA[:2000], X[:2000])
     )
     with pytest.raises(TypeError, match="contains evaluates the statistic"):
-        bare.contains(X[:5], THETA[:5], 0.9)
+        bare.contains(THETA[:5], X[:5], 0.9)

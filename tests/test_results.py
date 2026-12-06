@@ -9,7 +9,7 @@ import fabulous as fab
 MODEL = fab.examples.Heteroscedastic(1)
 
 
-def _squared_distance(x, theta):
+def _squared_distance(theta, x):
     return ((x - theta) ** 2)[:, 0]
 
 
@@ -47,12 +47,12 @@ def _between(low, high, grid=LINE):
 
 
 def test_sets_equal_the_brute_force_comparison_of_statistic_and_calibrator(calibrator):
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
-    t = STATISTIC.grid(OBSERVED, GRID.points)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
+    t = STATISTIC.grid(GRID.points, OBSERVED)
     if calibrator.method == "quantile":
         expected = t[:, None, :] <= calibrator.critical_values(GRID.points, LEVELS).T[None]
     else:
-        p = calibrator.pvalues(OBSERVED, GRID).values
+        p = calibrator.pvalues(GRID, OBSERVED).values
         np.testing.assert_array_equal(sets.pvalues.values, p)
         expected = p[:, None, :] > 1 - np.array(LEVELS)[None, :, None]
     np.testing.assert_array_equal(sets.mask, expected)
@@ -60,9 +60,9 @@ def test_sets_equal_the_brute_force_comparison_of_statistic_and_calibrator(calib
 
 
 def test_several_levels_in_one_call_equal_separate_calls_and_are_nested(calibrator):
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
     for column, level in enumerate(LEVELS):
-        alone = calibrator.confidence_sets(OBSERVED, GRID, level)
+        alone = calibrator.confidence_sets(GRID, OBSERVED, level)
         np.testing.assert_array_equal(sets.mask[:, column], alone.mask[:, 0])
         np.testing.assert_array_equal(sets.at(level).mask, alone.mask)
     assert (sets.mask[:, 0] <= sets.mask[:, 1]).all()
@@ -75,9 +75,9 @@ def test_contains_evaluates_the_calibrator_at_theta_not_at_the_nearest_grid_poin
     coarse = fab.Grid.regular([-4, 4], 17)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.GridWarning)  # too coarse, on purpose
-        sets = calibrator.confidence_sets(x, coarse, LEVELS)
+        sets = calibrator.confidence_sets(coarse, x, LEVELS)
     inside = sets.contains(fine)
-    t = STATISTIC.paired(x, fine)
+    t = STATISTIC.paired(fine, x)
     if calibrator.method == "quantile":
         expected = t[:, None] <= calibrator.critical_values(fine, LEVELS)
     else:
@@ -92,13 +92,13 @@ def test_pvalues_of_a_quantile_calibrator_raise_naming_the_methods_that_give_the
     if calibrator.method != "quantile":
         pytest.skip("only a quantile calibrator lacks p-values")
     with pytest.raises(TypeError, match='use method="pvalue"'):
-        calibrator.pvalues(OBSERVED, GRID)
+        calibrator.pvalues(GRID, OBSERVED)
 
 
 def test_contains_needs_sets_from_a_calibrator_and_one_theta_per_observation(calibrator):
     with pytest.raises(TypeError, match="not built by a calibrator"):
         _sets(_between(5, 25)).contains([[1.0]])
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
     with pytest.raises(ValueError, match="one row per observation, 3"):
         sets.contains([[0.0]])
 
@@ -147,12 +147,12 @@ def test_each_grid_warning_fires_on_its_case_and_not_otherwise(low, high, messag
 
 def test_grid_warnings_name_the_line_of_the_users_call(calibrator):
     with pytest.warns(fab.GridWarning, match="touch the grid's boundary") as caught:
-        calibrator.confidence_sets(OBSERVED, fab.Grid.regular([-0.5, 4], 451), 0.9)
+        calibrator.confidence_sets(fab.Grid.regular([-0.5, 4], 451), OBSERVED, 0.9)
     assert {w.filename for w in caught} == {__file__}
 
 
 def test_sets_survive_pickle_with_their_membership(calibrator):
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
     restored = pickle.loads(pickle.dumps(sets))
     np.testing.assert_array_equal(restored.mask, sets.mask)
     theta = np.array([[-1.2], [0.4], [1.9]])
@@ -160,7 +160,7 @@ def test_sets_survive_pickle_with_their_membership(calibrator):
 
 
 def test_indexing_keeps_the_observation_axis_and_the_membership(calibrator):
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
     one = sets[1]
     assert one.mask.shape == (1, 2, 401) and len(one) == 1
     np.testing.assert_array_equal(one.mask, sets.mask[1:2])
@@ -195,18 +195,18 @@ def test_a_pvalue_equal_to_alpha_is_rejected_although_one_minus_the_level_is_bel
 def test_contains_answers_for_the_calibration_that_built_the_sets(calibrator):
     calibrator = pickle.loads(pickle.dumps(calibrator))  # refitted below
     x = OBSERVED.copy()
-    sets = calibrator.confidence_sets(x, GRID, LEVELS)
+    sets = calibrator.confidence_sets(GRID, x, LEVELS)
     theta = np.array([[-1.2], [0.4], [1.9]])
     before = sets.contains(theta)
     x[:] = 100.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator.fit_statistics(THETA, 0.001 * STATISTIC.paired(X, THETA))
+        calibrator.fit_statistics(THETA, 0.001 * STATISTIC.paired(THETA, X))
     np.testing.assert_array_equal(sets.contains(theta), before)
 
 
 def test_a_selection_of_no_sets_is_empty_not_an_error(calibrator):
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
     none = sets[sets.full[:, 0]]
     assert len(none) == 0 and none.mask.shape == (0, 2, 401)
 
@@ -221,16 +221,16 @@ def test_a_set_of_exactly_ten_spacings_is_not_coarse_wherever_it_lies():
 
 
 def test_a_quantile_level_that_was_not_fitted_raises_before_the_statistic_is_evaluated():
-    def refuse(x, theta):
+    def refuse(theta, x):
         raise AssertionError("the statistic was evaluated")
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(fab.Statistic(refuse), levels=0.9).fit_statistics(
-            THETA, STATISTIC.paired(X, THETA)
+            THETA, STATISTIC.paired(THETA, X)
         )
     with pytest.raises(ValueError, match=r"level 0\.95 was not fitted"):
-        calibrator.confidence_sets(OBSERVED, GRID, 0.95)
+        calibrator.confidence_sets(GRID, OBSERVED, 0.95)
 
 
 def test_the_constructor_refuses_a_mask_that_is_not_bool_and_foreign_pvalues():
@@ -243,7 +243,7 @@ def test_the_constructor_refuses_a_mask_that_is_not_bool_and_foreign_pvalues():
         fab.ConfidenceSets(np.ones((2, 1, 31), bool), LINE, 0.9, pvalues=pvalues.values)
 
 
-def _count(x, theta):
+def _count(theta, x):
     return x[:, 0] + 0 * theta[:, 0]
 
 
@@ -257,8 +257,8 @@ def test_randomized_conformal_pvalues_split_the_ties_with_one_draw_per_observati
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator.fit_statistics(np.linspace(0, 1, 4), np.array([1.0, 2.0, 2.0, 3.0]))
-    fixed = calibrator.pvalues([[2.0], [2.0]], TWO).values
-    randomized = calibrator.pvalues([[2.0], [2.0]], TWO, randomize=True, rng=0).values
+    fixed = calibrator.pvalues(TWO, [[2.0], [2.0]]).values
+    randomized = calibrator.pvalues(TWO, [[2.0], [2.0]], randomize=True, rng=0).values
     u = np.random.default_rng(0).random(2)[:, None]
     np.testing.assert_allclose(fixed, 0.8)
     np.testing.assert_allclose(randomized, np.broadcast_to(0.2 + 0.6 * u, (2, 2)))
@@ -267,19 +267,19 @@ def test_randomized_conformal_pvalues_split_the_ties_with_one_draw_per_observati
 @pytest.mark.parametrize("method", ["quantile", "pvalue"])
 def test_randomize_is_refused_by_the_methods_that_estimate_their_pvalues(method):
     with pytest.raises(TypeError, match=f'not for "{method}"'):
-        _fit(method).confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
+        _fit(method).confidence_sets(GRID, OBSERVED, LEVELS, randomize=True)
 
 
 def test_randomize_must_be_a_bool(calibrator):
     with pytest.raises(TypeError, match="randomize must be True or False"):
-        calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize="no")
+        calibrator.confidence_sets(GRID, OBSERVED, LEVELS, randomize="no")
 
 
 def test_randomized_sets_are_reproducible_and_contains_agrees_with_their_mask(calibrator):
     if calibrator.method == "quantile":
         pytest.skip("a quantile calibrator refuses randomize")
-    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
-    again = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
+    sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS, randomize=True, rng=4)
+    again = calibrator.confidence_sets(GRID, OBSERVED, LEVELS, randomize=True, rng=4)
     np.testing.assert_array_equal(sets.mask, again.mask)
     # at the grid points, contains uses each observation's own draw, as the mask did
     edges = np.flatnonzero(np.diff(sets.mask[0, 0].astype(int)))

@@ -14,7 +14,7 @@ the API reference.
 | {class}`fab.Waldo <fabulous.Waldo>` | posterior samples, or a predictor of the mean and its covariance |
 | {class}`fab.ACORE <fabulous.ACORE>` | a likelihood-to-evidence ratio |
 | {class}`fab.BFF <fabulous.BFF>` | a likelihood-to-evidence ratio |
-| {class}`fab.Statistic(fn) <fabulous.Statistic>` | any function `fn(x, theta)` |
+| {class}`fab.Statistic(fn) <fabulous.Statistic>` | any function `fn(theta, x)` |
 
 A posterior-based statistic turns a Bayesian model into a frequentist procedure. The
 model's beliefs shape the sets, and so their power, while the calibration makes them

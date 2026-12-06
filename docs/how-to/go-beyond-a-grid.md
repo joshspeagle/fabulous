@@ -45,7 +45,7 @@ neither needs a grid:
 
 ```{code-cell} python
 theta = np.array([[1.0, 0.0, 1.5]])
-calibrator.contains(x_obs, theta, 0.9)
+calibrator.contains(theta, x_obs, 0.9)
 ```
 
 This is a test of the hypothesis that the parameters equal θ, at level α = 0.1. Any
@@ -72,11 +72,11 @@ warnings.filterwarnings(
 coarse = fab.Grid.regular([[-8, 8]] * 3, 21)
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always", fab.GridWarning)
-    coarse_sets = calibrator.confidence_sets(x_obs, coarse, 0.9)
+    coarse_sets = calibrator.confidence_sets(coarse, x_obs, 0.9)
 print(caught[0].message)
 box = coarse_sets.intervals()[0, 0] + coarse.spacing[:, None] * [-1, 1]
 fine = fab.Grid.regular(box, 41)
-sets = calibrator.confidence_sets(x_obs, fine, 0.9)
+sets = calibrator.confidence_sets(fine, x_obs, 0.9)
 full = np.prod(np.floor(16 / fine.spacing) + 1)  # the fine spacing over all of [-8, 8]³
 print(f"{len(coarse) + len(fine):,} points, against {full:,.0f}")
 sets.intervals()[0, 0]
@@ -88,7 +88,7 @@ grid with the fine grid's spacing over all of [−8, 8]³, as printed. On the fi
 calibrated set agrees with the exact Neyman set at nearly every point:
 
 ```{code-cell} python
-exact = model.confidence_sets(x_obs, fine, 0.9, statistic="waldo")[0]
+exact = model.confidence_sets(fine, x_obs, 0.9, statistic="waldo")[0]
 print(f"agreement {np.mean(sets.mask[0, 0] == exact):.4f}")
 print(f"volume {sets.volume[0, 0]:.1f}, exact {exact.sum() * np.prod(fine.spacing):.1f}")
 ```
@@ -112,7 +112,7 @@ calibration parameters, and the filter set above keeps the extrapolation warning
 
 ```{code-cell} python
 sampled = fab.Grid.sample(model.prior, 50_000, rng=1)
-prior_sets = calibrator.confidence_sets(x_obs, sampled, 0.9)
+prior_sets = calibrator.confidence_sets(sampled, x_obs, 0.9)
 print(f"prior probability of the set: {prior_sets.volume[0, 0]:.3f}")
 ```
 

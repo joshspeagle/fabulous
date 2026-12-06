@@ -31,7 +31,7 @@ def test_data_reuse_warns_with_the_count_for_any_shared_row_and_not_otherwise():
     calibrator, theta = _calibrator()
     fresh, x = _fresh(50, 10)
     mixed = np.vstack([fresh[:45], theta[:5]])
-    sets = calibrator.confidence_sets(x, [[-4.0], [0.0], [4.0]], 0.9)
+    sets = calibrator.confidence_sets([[-4.0], [0.0], [4.0]], x, 0.9)
     with pytest.warns(fab.DataReuseWarning, match="5 of 50"):
         fab.coverage(sets, mixed, n_boot=2, rng=0)
     with warnings.catch_warnings():
@@ -44,7 +44,7 @@ def test_indicators_of_sets_are_decided_at_the_true_theta_not_its_nearest_grid_p
     calibrator, _ = _calibrator()
     theta, x = _fresh(300, 20)
     grid = fab.Grid([[-4.0], [0.0], [4.0]])  # far from most θ, so snapping would differ
-    sets = calibrator.confidence_sets(x, grid, 0.9)
+    sets = calibrator.confidence_sets(grid, x, 0.9)
     report = fab.coverage(sets, theta, grid=[[0.0]], bins=1, n_boot=2, rng=0)
     expected = sets.contains(theta)[:, 0]
     nearest = np.abs(theta - grid.points[:, 0]).argmin(axis=1)
@@ -77,7 +77,7 @@ def test_coverage_exact_decides_membership_of_sets_at_the_true_theta():
     calibrator, _ = _calibrator()
     rng = np.random.default_rng(0)
     report = fab.coverage_exact(
-        lambda x: calibrator.confidence_sets(x, [[0.0]], [0.68, 0.9]),
+        lambda x: calibrator.confidence_sets([[0.0]], x, [0.68, 0.9]),
         MODEL.simulate,
         [[0.0], [1.0]],
         n_rep=200,
@@ -87,7 +87,7 @@ def test_coverage_exact_decides_membership_of_sets_at_the_true_theta():
     theta = np.repeat([[0.0], [1.0]], 200, axis=0)
     x = MODEL.simulate(theta, rng=np.random.default_rng(0))
     cutoffs = calibrator.critical_values(theta, 0.68)
-    expected = (STATISTIC.paired(x, theta) <= cutoffs).reshape(2, -1)
+    expected = (STATISTIC.paired(theta, x) <= cutoffs).reshape(2, -1)
     np.testing.assert_array_equal(report.estimate, expected.mean(axis=1))
     assert report.level == 0.68
 
@@ -96,7 +96,7 @@ def test_hpd_indicators_match_the_gaussian_posterior_interval():
     # the exact posterior N(kx, v): its HPD region at 0.9 is kx ± z₀.₉₅ √v
     theta, x = _fresh(400, 30)
     grid = fab.Grid.regular([-12, 12], 4801)
-    inside = fab.hpd_indicators(MODEL.posterior, x, theta, grid, 0.9)
+    inside = fab.hpd_indicators(MODEL.posterior, theta, x, grid, 0.9)
     distance = np.abs(MODEL.shrinkage * x - theta)[:, 0] / np.sqrt(MODEL.variance)
     clear = np.abs(distance - stats.norm.ppf(0.95)) > 0.01  # off the grid's resolution
     np.testing.assert_array_equal(inside[clear], distance[clear] <= stats.norm.ppf(0.95))
@@ -126,13 +126,13 @@ class _Uniform:
 def test_hpd_indicators_raise_when_the_grid_misses_the_posterior_support():
     grid = fab.Grid.regular([2, 3], 11)
     with pytest.raises(ValueError, match="no finite, positive mass on the grid"):
-        fab.hpd_indicators(_Uniform(), [[0.0]], [[0.5]], grid, 0.9)
+        fab.hpd_indicators(_Uniform(), [[0.5]], [[0.0]], grid, 0.9)
 
 
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
 def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_check():
     calibrator, theta = _calibrator()
-    sets = calibrator.confidence_sets(_fresh(5, 60)[1], [[0.0]], 0.9)
+    sets = calibrator.confidence_sets([[0.0]], _fresh(5, 60)[1], 0.9)
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.DataReuseWarning)
         with pytest.raises(ValueError, match="theta"):
@@ -170,7 +170,7 @@ def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
     calibrator, theta = _calibrator()
     fresh, x = _fresh(200, 70)
     mixed = np.vstack([fresh[:195], theta[:5]])
-    sets = calibrator.confidence_sets(x, fab.Grid.regular([-5, 5], 201), [0.68, 0.9])
+    sets = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 201), x, [0.68, 0.9])
     with pytest.warns(fab.DataReuseWarning, match="5 of 200"):
         report = fab.power(sets, mixed, level=0.68, n_boot=2, rng=0)
     expected = fab.power(sets.volume[:, 0], mixed, level=0.68, n_boot=2, rng=0)
@@ -194,7 +194,7 @@ def test_power_exact_gives_a_point_interval_where_the_volume_never_varies():
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
 def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check():
     calibrator, _ = _calibrator()
-    sets = calibrator.confidence_sets(_fresh(5, 80)[1], fab.Grid.regular([-5, 5], 101), 0.9)
+    sets = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 101), _fresh(5, 80)[1], 0.9)
     with pytest.raises(ValueError, match="theta must have shape \\(n, 1\\)"):
         fab.power(sets, np.zeros((5, 3)), n_boot=2, rng=0)
 
@@ -318,7 +318,7 @@ def test_coverage_flags_where_credible_regions_of_a_bad_posterior_under_cover():
     # well beyond a band's half-width
     bad = MODEL.misspecified_posterior()
     theta, x = _fresh(10_000, 50)
-    inside = fab.hpd_indicators(bad, x, theta, fab.Grid.regular([-12, 12], 2401), 0.9)
+    inside = fab.hpd_indicators(bad, theta, x, fab.Grid.regular([-12, 12], 2401), 0.9)
     grid = np.linspace(-4, 4, 17)[:, None]
     report = fab.coverage(inside, theta, grid=grid, level=0.9, rng=51)
     # the HPD region of N(kx + √v, v/4) is |kx + √v − θ| ≤ z √v / 2, and

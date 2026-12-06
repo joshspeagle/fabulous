@@ -1,6 +1,9 @@
 # API
 
 Every public name is reached from the package, imported as `import fabulous as fab`.
+Wherever a function or method takes both parameters and observations, the parameters
+come first: `theta` before `x`, and a grid of parameters before `x`, as in the models'
+`log_prob(theta, x)`. The theory keeps the notation λ(x; θ).
 
 ```{eval-rst}
 .. currentmodule:: fabulous

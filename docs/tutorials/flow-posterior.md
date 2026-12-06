@@ -126,7 +126,7 @@ simulations at each of eleven values that include both ends of the support:
 ```{code-cell} python
 theta_check = np.linspace(low, high, 11)[:, None]
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x, 0.9),
     simulate,
     theta_check,
     n_rep=1_000,

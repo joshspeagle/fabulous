@@ -28,6 +28,6 @@ def test_split_conformal_sets_reproduce_lf2i(recorded, data):
         warnings.simplefilter("ignore", fab.GridWarning)
         calibrator = fab.Calibrator(statistic, method="conformal", levels=0.9)
         calibrator = calibrator.fit(data["calib_theta"], data["calib_x"], rng=0)
-        sets = calibrator.confidence_sets(data["conformal_x"], data["grid_1d"], 0.9)
+        sets = calibrator.confidence_sets(data["grid_1d"], data["conformal_x"], 0.9)
         bounds = sets.intervals()[:, 0, 0]
     np.testing.assert_array_equal(bounds, recorded["split_conformal_bounds"])

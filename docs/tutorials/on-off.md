@@ -102,7 +102,7 @@ def check(calibrator):
             return model.simulate(np.hstack([theta, np.full_like(theta, nu)]), rng=rng)
 
         report = fab.coverage_exact(
-            lambda x: calibrator.confidence_sets(x, grid, 0.9),
+            lambda x: calibrator.confidence_sets(grid, x, 0.9),
             simulate,
             theta_check,
             n_rep=500,

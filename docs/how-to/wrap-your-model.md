@@ -86,7 +86,7 @@ class GaussianPosterior:
 posterior = GaussianPosterior()
 calibrator = fab.Calibrator(posterior, levels=0.9)
 calibrator.fit(theta_calibration, x_calibration, rng=rng)
-calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]  # the set's span
+calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]  # the set's span
 ```
 
 `intervals()[0, 0, 0]` is the span of the first observation's set, at the first level,
@@ -114,7 +114,7 @@ does; without one, the sets change from one run to the next.
 ```{code-cell} python
 calibrator = fab.Calibrator(fab.Waldo(posterior), levels=0.9)
 calibrator.fit(theta_calibration, x_calibration, rng=rng)
-calibrator.confidence_sets(x_obs, grid, 0.9, rng=rng).intervals()[0, 0, 0]
+calibrator.confidence_sets(grid, x_obs, 0.9, rng=rng).intervals()[0, 0, 0]
 ```
 
 ## A point predictor
@@ -131,7 +131,7 @@ regressor = LinearRegression().fit(x_train, theta_train[:, 0])
 statistic = fab.Waldo.from_moments(regressor.predict, lambda x: np.ones(len(x)))
 calibrator = fab.Calibrator(statistic, levels=0.9)
 calibrator.fit(theta_calibration, x_calibration, rng=rng)
-calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]
+calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 
 ## A classifier or a ratio estimator
@@ -162,7 +162,7 @@ reference = fab.Grid.regular([low, high], 101)
 statistic = fab.ACORE(classifier, reference=reference)
 calibrator = fab.Calibrator(statistic, levels=0.9)
 calibrator.fit(theta_calibration, x_calibration, rng=rng)
-calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]
+calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 
 `fab.BFF(classifier, reference=reference)` is used in the same way. The classifier is a
@@ -182,7 +182,7 @@ warnings.filterwarnings(
     "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
 )
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x, 0.9),
     simulate,
     np.linspace(-4.5, 4.5, 7)[:, None],
     n_rep=1_000,
@@ -198,20 +198,20 @@ shrink as the number of pairs grows ({doc}`../concepts/calibration`).
 
 ## Any function
 
-`fab.Statistic` wraps a function `fn(x, theta)` that returns one value per pair; it
-takes x first, unlike `log_prob(theta, x)`. When a larger value means better agreement,
+`fab.Statistic` wraps a function `fn(theta, x)` that returns one value per pair; it
+takes θ first, as `log_prob(theta, x)` does. When a larger value means better agreement,
 as for a log-likelihood, say so with `larger_means="agreement"`, and the statistic is
 −fn. Here the function is the exact log-likelihood of the simulator:
 
 ```{code-cell} python
-def log_likelihood(x, theta):
+def log_likelihood(theta, x):
     return stats.norm.logpdf(x[:, 0], theta[:, 0])
 
 
 statistic = fab.Statistic(log_likelihood, larger_means="agreement")
 calibrator = fab.Calibrator(statistic, levels=0.9)
 calibrator.fit(theta_calibration, x_calibration, rng=rng)
-calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]
+calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 
 A statistic that takes only a few values at each θ, such as a function of counts, also
