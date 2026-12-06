@@ -4,6 +4,7 @@ import warnings
 
 import numpy as np
 import pytest
+from sklearn.base import clone
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -46,9 +47,7 @@ def test_a_back_end_gives_critical_values_increasing_in_the_level(fitted):
 def test_a_back_end_fit_is_reproduced_by_its_rng_and_survives_pickle(fitted):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        again = fab.Calibrator(
-            method=fitted.method, levels=fitted.levels, estimator=fitted.estimator
-        ).fit_statistics(THETA, T, rng=2)
+        again = clone(fitted).fit_statistics(THETA, T, rng=2)
     restored = pickle.loads(pickle.dumps(fitted))
     expected = fitted.critical_values(INSIDE, [0.68, 0.9])
     np.testing.assert_array_equal(again.critical_values(INSIDE, [0.68, 0.9]), expected)

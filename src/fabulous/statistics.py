@@ -99,7 +99,6 @@ class Statistic:
             f"{parameter.name}={_brief(getattr(self, parameter.name))}"
             for parameter in parameters
             if parameter.name != "self"
-            and hasattr(self, parameter.name)
             and _differs(getattr(self, parameter.name), parameter.default)
         ]
         return f"{type(self).__name__}({', '.join(shown)})"
@@ -685,6 +684,7 @@ def _brief(value: Any) -> str:
 
 
 def _differs(value: Any, default: Any) -> bool:
-    if isinstance(value, bool | int | float | str) and isinstance(default, type(value)):
-        return bool(value != default)
-    return value is not default
+    # the defaults are None, a bool, a number or a string
+    return value is not default and not (
+        isinstance(value, bool | int | float | str) and value == default
+    )

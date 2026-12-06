@@ -239,13 +239,6 @@ def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_project():
         fab.Calibrator(statistic, levels=0.9).fit_statistics(THETA, X[:, 0])
 
 
-def test_a_calibrator_refuses_a_statistic_other_than_its_own():
-    calibrator = fab.Calibrator(STATISTIC, method="conformal")
-    other = fab.Statistic(lambda x, theta: x[:, 0])
-    with pytest.raises(ValueError, match="same statistic"):
-        calibrator.fit_statistics(THETA, X[:, 0], statistic=other)
-
-
 @pytest.mark.parametrize(
     ("arguments", "error", "message"),
     [
@@ -347,7 +340,7 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
     assert copy.statistic is waldo
     theta = model.prior.sample(1000, rng=0)
     t = waldo.paired(model.simulate(theta, rng=1), theta, rng=2)
-    assert copy.fit_statistics(theta, t, statistic=waldo).method_ == "partition"
+    assert copy.fit_statistics(theta, t).method_ == "partition"
     assert not hasattr(calibrator, "method_")
 
 
