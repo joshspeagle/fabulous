@@ -6,6 +6,7 @@ import warnings
 from typing import Any, NamedTuple, cast
 
 import numpy as np
+import numpy.typing as npt
 from sklearn.base import BaseEstimator, clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
@@ -297,7 +298,8 @@ class Calibrator(BaseEstimator):
         λ ≤ ĉ_α(θ) agrees with p̂ > α up to a tie at the cutoff.
 
         Each distinct θ is evaluated once, so repeating a θ, as the exact diagnostics
-        do for each replicate, costs only the indexing.
+        do for each replicate, costs only the indexing; the extrapolation warning
+        counts distinct values of θ.
 
         Parameters
         ----------
@@ -330,17 +332,14 @@ class Calibrator(BaseEstimator):
         """
         self._check_fitted()
         levels = as_levels("level", level)
-        # once per distinct θ: the exact diagnostics repeat each θ for every replicate
-        theta_array, inverse = np.unique(
-            as_parameters("theta", theta, dim=self._dim), axis=0, return_inverse=True
-        )
+        theta_array, inverse = _distinct_rows(as_parameters("theta", theta, dim=self._dim))
         pairs = self._with_nuisance(theta_array)
         values = self._method.critical_values(pairs, np.atleast_1d(levels))
         values = values.reshape(len(theta_array), -1, values.shape[1]).max(axis=1)
         self._warn_extrapolation(pairs)
         if self._observations is not None:
             values = self._project(values, theta_array, self._observations)
-        values = values[inverse.reshape(-1)]
+        values = values[inverse]
         if np.isposinf(values).any():
             warnings.warn(
                 f"the critical value is infinite at {np.isposinf(values).mean():.1%} of the "
@@ -587,7 +586,7 @@ class Calibrator(BaseEstimator):
                 beyond = conformal.pvalues(pairs, tiled, strict=True)
                 p = beyond + np.repeat(draws[block], g, axis=1).ravel() * (p - beyond)
             values[block] = p.reshape(-1, len(theta), g).max(axis=2)
-        self._warn_extrapolation(points)
+        self._warn_extrapolation(self._with_nuisance(_distinct_rows(theta)[0]))
         return values.reshape(t.shape)
 
     def _accepts(
@@ -725,6 +724,12 @@ class _Settings(NamedTuple):
     levels: FloatArray | None
     nuisance_grid: Grid | None
     learner: _methods._Method
+
+
+def _distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]:
+    # the distinct rows of θ, and the index of each row among them
+    _, first, inverse = np.unique(row_keys(theta), return_index=True, return_inverse=True)
+    return theta[first], inverse
 
 
 def _projects(settings: _Settings) -> bool:
