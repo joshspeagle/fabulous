@@ -117,17 +117,21 @@ derived, not tuned.
     with the benchmarks of issue #4 on the models they share, and lowered when a change
     lowers the measured deficits.
   Levels 0.68, 0.90 and 0.95.
-* **End to end.** `fab.coverage_exact` on `GaussianMean(1)` and `GaussianMean(2)` with
-  the exact posterior, each built-in statistic and the default calibrator: at every θ of
-  a 20-point grid (25 points in 2-D), the empirical coverage agrees with the exact
-  coverage of the same fitted calibrator, computed as above, within Šidák-adjusted
-  Clopper–Pearson intervals with n_rep = 2,000 (slow): the pipeline delivers what the
-  calibrator implies.
+* **End to end.** On `GaussianMean(1)` and `GaussianMean(2)`, with the default
+  calibrator fitted on 10,000 pairs: for `LogPosterior`, `PosteriorRatio` and
+  `Waldo.from_moments` with the exact posterior, at every θ of a 20-point grid (25 points
+  in 2-D), the empirical coverage of 2,000 replicates, by `ConfidenceSets.contains` (and
+  by `fab.coverage_exact` once milestone 4.1 adds it), agrees with the exact coverage of
+  the same fitted calibrator, computed as above, within Šidák-adjusted Clopper–Pearson
+  intervals (slow): the pipeline delivers what the calibrator implies. The sampled
+  `Waldo`, `ACORE` and `BFF`, without a closed-form law, cover on average over the prior
+  with the quantile calibrator (DECISIONS #30).
 * **Statistic does not matter for validity** (spec §2.1). A deliberately bad posterior
-  (the exact one shifted by one standard deviation and widened twofold) gives sets that
-  are larger but still cover to the same tolerance; its credible regions do not
-  (asserted to under-cover at some θ by more than 5 se, which documents why the package
-  exists).
+  (the exact one shifted by one standard deviation and twice too narrow) gives sets that
+  are larger but still cover to the same tolerance: the pipeline agrees with their exact
+  coverage, and their worst local deficit is within that recorded for the exact
+  posterior's statistic. Its credible regions do not (asserted to under-cover at some θ
+  by more than 5 se, which documents why the package exists).
 * **Conformal guarantees** (spec §2.3). Over 200 independent calibration draws, the
   mean marginal coverage of split conformal is at least 1 − α within its Monte Carlo
   interval, and at most 1 − α + 1/(n + 1) within it; partition

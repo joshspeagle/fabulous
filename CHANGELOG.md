@@ -50,11 +50,15 @@ semantic versioning.
   `fab.examples.OnOff`, the on-off counting model with exact laws (#22).
 - `nuisance_reference` for `ACORE` and `BFF`, which profile or average the ratio over
   the nuisance parameters (#36).
+- A quickstart in the README, run by the tests, and end-to-end coverage tests of the
+  pipeline (#23).
 
 ### Changed
 
 - Merged upstream `lf2i` 0.4.2 (#8).
 - An interim README that describes the redevelopment (#38).
+- `GaussianMean.misspecified_posterior` is twice too narrow by default (`widen=0.5`,
+  previously 2.0), so that its credible regions under-cover (#23).
 
 ### Removed
 

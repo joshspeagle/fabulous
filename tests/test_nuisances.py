@@ -191,7 +191,7 @@ def test_max_and_average_cover_on_average_over_the_proposal_and_min_does_not():
 # The worst deficit of "max" over the midpoints at n = 10,000 per level, mean and standard
 # deviation over the five seeds, as measured for this implementation (DECISIONS #27): the
 # local error of the joint quantile calibration on (θ, ν), like the recorded deficits of
-# the other examples (tests/test_calibration_coverage.py). Lower these when a change
+# the other examples (RECORDED in tests/exact_coverage.py). Lower these when a change
 # lowers them. For comparison, "average" has worst deficits of 0.60 to 0.64, 0.40 to 0.60
 # and 0.30 to 0.47 over the same seeds, at the largest ν.
 RECORDED_MAX = ([0.052, 0.031, 0.027], [0.023, 0.017, 0.012])
