@@ -253,8 +253,8 @@ keyword-only.
 * Waldo from a posterior is a randomized statistic. It overrides `grid` to draw
   `n_samples` posterior samples once per observation per call, whatever `batch_size`, and
   caches nothing between calls. Calibration and inference must use the same `Waldo`
-  object (§2.1); the calibrator records the statistic it was fitted with and refuses a
-  different one (§7.1).
+  object (§2.1); the calibrator takes the statistic only as its parameter, and inference
+  uses the one it was fitted with (§7.1).
 
 ## 7. Calibration
 
@@ -289,8 +289,8 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
   `"quantile"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
-  calibration pairs and the statistic it was fitted with (`fit_statistics` takes it as
-  `statistic=` when the calibrator was built without one); from milestone 4.1 it also
+  calibration pairs and the statistic it was fitted with, which is always its
+  `statistic` parameter, so that `get_params` and `clone` carry it (DECISIONS #44); from milestone 4.1 it also
   records the distinct rows of the calibration θ (§11.3). Fitting needs at least two
   distinct calibration θ, and a fit that raises leaves a fitted calibrator unchanged. `pvalues` and `confidence_sets` evaluate the recorded statistic,
   so calibration and inference cannot use different ones.

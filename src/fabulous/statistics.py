@@ -1,5 +1,6 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
+import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any
@@ -89,6 +90,25 @@ class Statistic:
         self.fn = fn
         self.larger_means = larger_means
         self.discrete = bool(discrete)
+
+    def __repr__(self) -> str:
+        # the constructor's named arguments that differ from their defaults, as
+        # scikit-learn shows an estimator; a model by its type, a function by its name.
+        # A subclass that stores an argument under another name omits it
+        named = (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+        shown = [
+            f"{name}={_brief(value)}"
+            for name, parameter in inspect.signature(type(self).__init__).parameters.items()
+            if name != "self"
+            and parameter.kind in named
+            and _differs(value := getattr(self, name, parameter.default), parameter.default)
+        ]
+        return f"{type(self).__name__}({', '.join(shown)})"
+
+    def __sklearn_clone__(self) -> "Statistic":
+        # a clone of a calibrator keeps its statistic: a randomized statistic must be the
+        # same object at calibration and at inference, and a model may be large
+        return self
 
     def paired(
         self,
@@ -314,6 +334,11 @@ class Waldo(Statistic):
             raise ValueError("n_samples must be at least 2 to estimate a covariance, got 1")
         self.posterior, self.n_samples = model, n_samples
         self.randomized = True
+
+    def __repr__(self) -> str:
+        if self.randomized:
+            return super().__repr__()
+        return f"Waldo.from_moments(mean={_brief(self.mean)}, cov={_brief(self.cov)})"
 
     @classmethod
     def from_moments(cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any]) -> "Waldo":
@@ -655,3 +680,20 @@ def _inverse_cholesky(cov: FloatArray) -> FloatArray:
         raise
     identity = np.broadcast_to(np.eye(cov.shape[1]), cov.shape)
     return np.linalg.solve(factor, identity)
+
+
+def _brief(value: Any) -> str:
+    if value is None or isinstance(value, bool | int | float | str):
+        return repr(value)
+    if callable(value) and not isinstance(value, type):
+        name = getattr(value, "__qualname__", None) or getattr(value, "__name__", None)
+        if name is not None:
+            return str(name)
+    return type(value).__name__
+
+
+def _differs(value: Any, default: Any) -> bool:
+    # the defaults are None, a bool, a number or a string
+    return value is not default and not (
+        isinstance(value, bool | int | float | str) and value == default
+    )

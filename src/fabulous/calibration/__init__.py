@@ -2,12 +2,14 @@
 
 import copy
 import warnings
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import numpy as np
+from sklearn.base import BaseEstimator
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.utils import gen_batches
+from sklearn.utils.validation import check_is_fitted
 
 from fabulous._arrays import (
     BoolArray,
@@ -55,7 +57,7 @@ _FALSE_ALARM = 1e-9
 _BLOCK_ENTRIES = 2**23
 
 
-class Calibrator:
+class Calibrator(BaseEstimator):
     """Critical values ĉ_α(θ) or p-values p̂(x; θ) of a statistic, calibrated at every θ.
 
     Fitted on calibration pairs (θᵢ, xᵢ) with θᵢ drawn from a proposal r(θ) and xᵢ
@@ -85,10 +87,15 @@ class Calibrator:
       proposal's ν given θ. Valid at θ only on average over that ν: at a fixed ν the
       coverage can be far below 1 − α.
 
+    The parameters are checked, and ``"auto"`` resolved, at `fit`, so that the calibrator
+    follows scikit-learn's conventions: `get_params`, `set_params` and
+    `sklearn.base.clone` work, and a clone keeps the same statistic object.
+
     Parameters
     ----------
     statistic : Statistic, optional
-        The statistic that `fit` evaluates; with `fit_statistics` it may be given there.
+        The statistic that `fit` evaluates and inference uses. `fit_statistics` needs it
+        only for inference that evaluates the statistic.
     method : {"auto", "pvalue", "quantile", "conformal", "partition"}, optional
     levels : float or sequence of float, optional
         Confidence levels 1 − α in (0, 1). Required for ``"quantile"``, which fits one
@@ -108,8 +115,15 @@ class Calibrator:
 
     Attributes
     ----------
-    n_calibration : int or None
-        The number of calibration pairs, None before fitting.
+    statistic_ : Statistic or None
+        The statistic the calibration was fitted with, which inference uses until the
+        next fit; None after `fit_statistics` on a calibrator without one.
+    method_ : str
+        The method fitted, ``"auto"`` resolved.
+    levels_ : ndarray, shape (k,) or None
+        The sorted distinct levels, None when none were given.
+    n_calibration_ : int
+        The number of calibration pairs.
 
     Examples
     --------
@@ -138,37 +152,12 @@ class Calibrator:
         nuisance: str = "max",
         nuisance_grid: Any = None,
     ):
-        if method != "auto" and method not in _methods.METHODS:
-            names = ", ".join(["auto", *_methods.METHODS])
-            raise ValueError(f"method must be one of {names}, got {method!r}")
-        levels_array = None if levels is None else np.unique(as_levels("levels", levels))
-        if method == "auto":
-            method = "quantile" if levels_array is not None else "pvalue"
-        if method == "quantile" and levels_array is None:
-            raise ValueError('method="quantile" needs levels, the confidence levels to fit')
-        if nuisance not in ("max", "average"):
-            raise ValueError(f'nuisance must be "max" or "average", got {nuisance!r}')
-        if nuisance == "average" and nuisance_grid is not None:
-            raise ValueError('nuisance_grid is for nuisance="max"; "average" takes no grid')
-        if method == "conformal" and nuisance_grid is not None:
-            # its calibration does not depend on the parameters, so the maximum over ν
-            # would return the marginal result at g times the cost
-            raise ValueError(
-                'nuisance_grid has no effect with method "conformal", whose cutoff is the '
-                'same at every parameter; use "partition", "quantile" or "pvalue"'
-            )
-        self.nuisance = nuisance
-        self.nuisance_grid = (
-            None if nuisance_grid is None else _as_grid("nuisance_grid", nuisance_grid)
-        )
-        self.statistic = _checked(statistic)
+        self.statistic = statistic
         self.method = method
-        self.levels = levels_array
+        self.levels = levels
         self.estimator = estimator
-        self.n_calibration: int | None = None
-        # without levels, the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
-        self._levels = levels_array if levels_array is not None else np.array([_DEFAULT_LEVEL])
-        self._method = _methods.METHODS[method](self._levels, estimator)
+        self.nuisance = nuisance
+        self.nuisance_grid = nuisance_grid
 
     def fit(
         self,
@@ -209,7 +198,7 @@ class Calibrator:
         >>> theta = model.prior.sample(500, rng=0)
         >>> x = model.simulate(theta, rng=1)
         >>> calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
-        >>> calibrator.fit(theta, x, rng=2).n_calibration
+        >>> calibrator.fit(theta, x, rng=2).n_calibration_
         500
 
         With a nuisance ν, the second column of the parameters of `OnOff`:
@@ -224,28 +213,28 @@ class Calibrator:
         >>> calibrator.critical_values([[0.0], [2.5]], 0.9).shape
         (2,)
         """
-        if self.statistic is None:
+        settings = self._resolve()
+        if settings.statistic is None:
             raise TypeError(
                 "this calibrator has no statistic; pass one to Calibrator, or use "
-                "fit_statistics(theta, t, statistic=...) with statistics computed elsewhere"
+                "fit_statistics(theta, t) with statistics computed elsewhere"
             )
         theta_array = as_parameters("theta", theta)
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
-        p = self._split(theta_array, theta_dim)
+        p = self._split(theta_array, theta_dim, settings.nuisance_grid)
         statistic_rng, fit_rng = as_rng(rng).spawn(2)
-        t = self.statistic.paired(
+        t = settings.statistic.paired(
             x_array, theta_array[:, :p], batch_size=batch_size, rng=statistic_rng
         )
-        observations = _distinct(x_array) if self._projects() else None
-        return self._fit(theta_array, p, t, fit_rng, observations)
+        observations = _distinct(x_array) if _projects(settings) else None
+        return self._fit(settings, theta_array, p, t, fit_rng, observations)
 
     def fit_statistics(
         self,
         theta: Any,
         t: Any,
         *,
-        statistic: Statistic | None = None,
         theta_dim: int | None = None,
         rng: np.random.Generator | int | None = None,
     ) -> "Calibrator":
@@ -257,9 +246,6 @@ class Calibrator:
             The calibration parameters, followed by the nuisance parameters if any.
         t : array_like, shape (n,)
             The statistic at each calibration pair. NaN and −inf raise; +inf is kept.
-        statistic : Statistic, optional
-            The statistic that computed ``t``, required when the calibrator has none; it
-            must be the calibrator's own when it has one.
         theta_dim : int, optional
             The number p of parameters of interest, as in `fit`.
         rng : numpy.random.Generator, int or None, optional
@@ -279,13 +265,7 @@ class Calibrator:
         >>> calibrator.fit_statistics(theta, np.arange(999.0)).critical_values([[0.5]], 0.9)
         array([899.])
         """
-        if statistic is not None:
-            if self.statistic is not None and statistic is not self.statistic:
-                raise ValueError(
-                    "statistic differs from the calibrator's own; calibration and "
-                    "inference must use the same statistic"
-                )
-            self.statistic = _checked(statistic)
+        settings = self._resolve()
         theta_array = as_parameters("theta", theta)
         t_array = as_float64("t", t)
         if t_array.shape != (len(theta_array),):
@@ -294,8 +274,8 @@ class Calibrator:
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
-        p = self._split(theta_array, theta_dim)
-        if self._projects():
+        p = self._split(theta_array, theta_dim, settings.nuisance_grid)
+        if _projects(settings):
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations the "
                 "cutoffs cannot be projected onto its values and may lose an atom's "
@@ -303,7 +283,7 @@ class Calibrator:
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        return self._fit(theta_array, p, t_array, as_rng(rng), None)
+        return self._fit(settings, theta_array, p, t_array, as_rng(rng), None)
 
     def critical_values(self, theta: Any, level: Any) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
@@ -413,7 +393,8 @@ class Calibrator:
         >>> calibrator.pvalues(x[:3], fab.Grid.regular([-4, 4], 81)).values.shape
         (3, 81)
         """
-        if self.method == "quantile":
+        self._check_fitted()
+        if self.method_ == "quantile":
             raise TypeError(_methods.QUANTILE_PVALUES)
         return self._pvalues(x, grid, randomize, rng, batch_size, "pvalues")
 
@@ -474,13 +455,13 @@ class Calibrator:
         (1, 1, 161)
         """
         levels = np.atleast_1d(as_levels("level", level)).copy()
-        _check_randomize(randomize, self.method)
-        if self.method != "quantile":
+        self._check_fitted()
+        _check_randomize(randomize, self.method_)
+        if self.method_ != "quantile":
             return self._pvalues(x, grid, randomize, rng, batch_size, "confidence_sets").sets(
                 levels
             )
         # before the statistic, which may take long, is evaluated
-        self._check_fitted()
         cast(_methods.Quantile, self._method).check_levels(levels)
         grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
         return ConfidenceSets._trusted(
@@ -491,18 +472,51 @@ class Calibrator:
             self._membership(x, batch_size),
         )
 
-    def __repr__(self) -> str:
-        fitted = "unfitted" if self.n_calibration is None else f"n={self.n_calibration}"
-        return f"Calibrator(method={self.method!r}, {fitted})"
-
     def _check_fitted(self) -> None:
-        if self.n_calibration is None:
-            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
+        check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
+
+    def _resolve(self) -> "_Settings":
+        # the parameters, checked and "auto" resolved, at each fit, so that set_params
+        # and clone see them as given (scikit-learn's convention); the fit stores them
+        # only once it succeeds
+        method = self.method
+        if method != "auto" and method not in _methods.METHODS:
+            names = ", ".join(["auto", *_methods.METHODS])
+            raise ValueError(f"method must be one of {names}, got {method!r}")
+        # read-only, as the learner shares it
+        levels = (
+            None if self.levels is None else read_only(np.unique(as_levels("levels", self.levels)))
+        )
+        if method == "auto":
+            method = "quantile" if levels is not None else "pvalue"
+        if method == "quantile" and levels is None:
+            raise ValueError('method="quantile" needs levels, the confidence levels to fit')
+        if self.nuisance not in ("max", "average"):
+            raise ValueError(f'nuisance must be "max" or "average", got {self.nuisance!r}')
+        if self.nuisance == "average" and self.nuisance_grid is not None:
+            raise ValueError('nuisance_grid is for nuisance="max"; "average" takes no grid')
+        if method == "conformal" and self.nuisance_grid is not None:
+            # its calibration does not depend on the parameters, so the maximum over ν
+            # would return the marginal result at g times the cost
+            raise ValueError(
+                'nuisance_grid has no effect with method "conformal", whose cutoff is the '
+                'same at every parameter; use "partition", "quantile" or "pvalue"'
+            )
+        grid = self.nuisance_grid
+        grid = None if grid is None else _as_grid("nuisance_grid", grid)
+        statistic = self.statistic
+        if statistic is not None and not isinstance(statistic, Statistic):
+            raise TypeError(f"statistic must be a fab.Statistic, got {type(statistic).__name__}")
+        # the learner is checked here, before the statistic is evaluated; without levels,
+        # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
+        budget = levels if levels is not None else np.array([_DEFAULT_LEVEL])
+        learner = _methods.METHODS[method](budget, self.estimator)
+        return _Settings(statistic, method, levels, grid, learner)
 
     def _pvalues(
         self, x: Any, grid: Any, randomize: bool, rng: Any, batch_size: int | None, name: str
     ) -> PValues:
-        _check_randomize(randomize, self.method)
+        _check_randomize(randomize, self.method_)
         generator = as_rng(rng)
         grid_object, t = self._statistic_on(x, grid, generator, batch_size, name)
         # one uniform draw per observation, after the statistic's, so that randomize=False
@@ -551,7 +565,7 @@ class Calibrator:
     ) -> BoolArray:
         # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p), randomized with draws u of t's
         # shape: shape (..., k, N)
-        if self.method != "quantile":
+        if self.method_ != "quantile":
             return _above(self._pvalues_at(t, theta, u), levels)
         return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
 
@@ -559,11 +573,10 @@ class Calibrator:
         self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
     ) -> tuple[Grid, FloatArray]:
         # λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
-        self._check_fitted()
-        if self.statistic is None:
+        if self.statistic_ is None:
             raise TypeError(
                 f"{name} evaluates the statistic, and this calibrator has none; pass it to "
-                "fit_statistics(theta, t, statistic=...)"
+                "Calibrator(statistic) or set_params(statistic=...) before fitting"
             )
         grid_object = _as_grid("grid", grid)
         if grid_object.dim != self._dim:
@@ -571,17 +584,14 @@ class Calibrator:
                 f"grid must have {self._dim} parameters, as in the calibration, "
                 f"got {grid_object.dim}"
             )
-        t = self.statistic.grid(x, grid_object, batch_size=batch_size, rng=rng)
+        t = self.statistic_.grid(x, grid_object, batch_size=batch_size, rng=rng)
         return grid_object, t
 
-    def _projects(self) -> bool:
-        return self.method == "quantile" and self.statistic is not None and self.statistic.discrete
-
-    def _split(self, theta: FloatArray, theta_dim: int | None) -> int:
+    def _split(self, theta: FloatArray, theta_dim: int | None, grid: Grid | None) -> int:
         # the number p of parameters of interest, checked against the nuisance strategy
         d = theta.shape[1]
         if theta_dim is None:
-            if self.nuisance_grid is not None:
+            if grid is not None:
                 raise ValueError(
                     "nuisance_grid is given, so the fit needs theta_dim, the number of "
                     "parameters of interest among the columns of theta"
@@ -591,14 +601,14 @@ class Calibrator:
         if p > d:
             raise ValueError(f"theta_dim must be at most {d}, the columns of theta, got {p}")
         q = d - p
-        if self.nuisance == "max" and q > 0 and self.nuisance_grid is None:
+        if self.nuisance == "max" and q > 0 and grid is None:
             raise ValueError(
                 f'nuisance="max" needs nuisance_grid, the values of the {q} nuisance '
                 'parameters over which the maximum is taken; or use nuisance="average"'
             )
-        if self.nuisance_grid is not None and self.nuisance_grid.dim != q:
+        if grid is not None and grid.dim != q:
             raise ValueError(
-                f"nuisance_grid has dimension {self.nuisance_grid.dim}, but theta has {q} "
+                f"nuisance_grid has dimension {grid.dim}, but theta has {q} "
                 f"nuisance columns beyond theta_dim={p}"
             )
         return p
@@ -611,16 +621,16 @@ class Calibrator:
 
     def _fit(
         self,
+        settings: "_Settings",
         theta: FloatArray,
         p: int,
         t: FloatArray,
         rng: np.random.Generator,
         observations: Any,
     ) -> "Calibrator":
-        # "max" calibrates on (θ, ν), "average" on θ alone; the nuisance grid is a
-        # snapshot, so that a later change of nuisance_grid leaves the fit as it was
-        grid = self.nuisance_grid
-        nuisance = np.empty((1, 0)) if grid is None else grid.points.copy()
+        # "max" calibrates on (θ, ν), "average" on θ alone
+        grid = settings.nuisance_grid
+        nuisance = np.empty((1, 0)) if grid is None else grid.points
         theta = theta[:, : p + nuisance.shape[1]]
         scaler = StandardScaler().fit(theta)
         distinct = np.unique(scaler.transform(theta), axis=0)
@@ -628,38 +638,25 @@ class Calibrator:
             raise ValueError(
                 f"theta must hold at least two distinct parameter values, got {len(distinct)}"
             )
-        # a fresh method, so that a fit that fails leaves a fitted calibrator as it was
-        method = type(self._method)(self._levels, self.estimator).fit(theta, t, rng)
+        # a fresh learner, so that a fit that fails leaves a fitted calibrator as it was
+        method = settings.learner.fit(theta, t, rng)
         neighbors = NearestNeighbors(n_neighbors=1).fit(distinct)
         # kneighbors without points leaves each calibration point out of its own neighbors
         distances = neighbors.kneighbors()[0][:, 0]
         dim = theta.shape[1]
         stretch = 2 * (np.log(_FALSE_ALARM) / np.log(1 - _EXTRAPOLATION_QUANTILE)) ** (1 / dim)
+        # before any state is replaced, so that a warning raised as an error leaves the
+        # calibrator as it was
+        _warn_budget(method, settings.levels, len(t), dim)
         self._method, self._scaler, self._neighbors = method, scaler, neighbors
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
-        self._observations, self._dim, self.n_calibration = observations, p, len(t)
+        self.statistic_, self.method_ = settings.statistic, settings.method
+        self.levels_ = settings.levels
+        self._observations, self._dim, self.n_calibration_ = observations, p, len(t)
         self._nuisance = nuisance
         # the calibration θ, by row, for the data-reuse check of the diagnostics (§11.3)
         self._rows = np.unique(row_keys(theta[:, :p]))
-        self._warn_budget(len(t), dim)
         return self
-
-    def _warn_budget(self, n: int, dim: int) -> None:
-        # n · α / m < 20: fewer than 20 calibration points beyond the cutoff in each of
-        # the m neighborhoods, where the local coverage error's standard deviation exceeds
-        # about α/4.5 (spec §7.7, S9); checked at the smallest α
-        m = self._method.neighborhoods(dim)
-        level = float(self._levels.max())
-        needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
-        if n < needed:
-            warnings.warn(
-                f"{n} calibration pairs are few for level {level:g} with {m} "
-                f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
-                "beyond the cutoff in each, and the local coverage error grows as the "
-                "number shrinks",
-                CalibrationWarning,
-                stacklevel=user_stacklevel(),
-            )
 
     def _warn_extrapolation(self, points: FloatArray) -> None:
         # points from _with_nuisance: a value of θ extrapolates when any of its g pairs
@@ -680,7 +677,7 @@ class Calibrator:
         # the distinct calibration observations: the cutoffs a non-randomized test can
         # use (spec §7.2, S15); a cutoff above all of them accepts the same observations.
         # θ in blocks, so that the (distinct, θ, level) comparison stays bounded
-        statistic = cast(Statistic, self.statistic)
+        statistic = cast(Statistic, self.statistic_)
         n_distinct = len(observations)
         projected = np.empty_like(values)
         block = max(1, _BLOCK_ENTRIES // (n_distinct * values.shape[1]))
@@ -690,6 +687,38 @@ class Calibrator:
             upper = np.where(atoms >= cutoffs, atoms, np.inf).min(axis=0)
             projected[rows] = np.where(np.isfinite(upper), upper, cutoffs)
         return projected
+
+
+class _Settings(NamedTuple):
+    statistic: Statistic | None
+    method: str
+    levels: FloatArray | None
+    nuisance_grid: Grid | None
+    learner: _methods._Method
+
+
+def _projects(settings: _Settings) -> bool:
+    # whether quantile cutoffs are projected onto the discrete statistic's values (§7.2)
+    statistic = settings.statistic
+    return settings.method == "quantile" and statistic is not None and statistic.discrete
+
+
+def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, dim: int) -> None:
+    # n · α / m < 20: fewer than 20 calibration points beyond the cutoff in each of
+    # the m neighborhoods, where the local coverage error's standard deviation exceeds
+    # about α/4.5 (spec §7.7, S9); checked at the smallest α
+    m = method.neighborhoods(dim)
+    level = _DEFAULT_LEVEL if levels is None else float(levels.max())
+    needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
+    if n < needed:
+        warnings.warn(
+            f"{n} calibration pairs are few for level {level:g} with {m} "
+            f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
+            "beyond the cutoff in each, and the local coverage error grows as the "
+            "number shrinks",
+            CalibrationWarning,
+            stacklevel=user_stacklevel(),
+        )
 
 
 def _check_randomize(randomize: Any, method: str) -> None:
@@ -702,12 +731,6 @@ def _check_randomize(randomize: Any, method: str) -> None:
             f'randomize is for method "conformal" or "partition", whose p-values count '
             f'the ties of the calibration statistics, not for "{method}"'
         )
-
-
-def _checked(statistic: Any) -> Statistic | None:
-    if statistic is not None and not isinstance(statistic, Statistic):
-        raise TypeError(f"statistic must be a fab.Statistic, got {type(statistic).__name__}")
-    return statistic
 
 
 def _distinct(x: Any) -> Any:
@@ -733,6 +756,6 @@ class _Membership:
         return int(np.isin(row_keys(theta), self.calibrator._rows).sum())
 
     def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray:
-        statistic = cast(Statistic, self.calibrator.statistic)
+        statistic = cast(Statistic, self.calibrator.statistic_)
         t = statistic.paired(self.x, theta, batch_size=self.batch_size, rng=rng)
         return self.calibrator._accepts(t, theta, levels, self.u).T

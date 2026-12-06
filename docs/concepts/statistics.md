@@ -24,5 +24,5 @@ posterior's would be.
 
 Two conditions do matter for validity:
 
-- The same statistic must be used to calibrate and to build sets. Waldo from posterior samples is random, and the calibrator remembers the statistic it was fitted with and refuses another.
+- The same statistic must be used to calibrate and to build sets. Waldo from posterior samples is random, and the calibrator takes its statistic once, when it is built, and builds sets with the statistic it was fitted with.
 - The data that calibrate the statistic must be independent of the data that trained the model. Pairs reused from training make the critical values too small, and no diagnostic can detect it.

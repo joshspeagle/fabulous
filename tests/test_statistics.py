@@ -382,3 +382,23 @@ def test_a_statistic_round_trips_through_pickle():
     np.testing.assert_array_equal(
         statistic.grid(X, GRID), STATISTICS["log_posterior"].grid(X, GRID)
     )
+
+
+def test_a_statistics_repr_names_its_type_and_non_default_arguments():
+    model = fab.examples.GaussianMean()
+    assert repr(fab.Waldo(model.posterior, n_samples=50)) == (
+        "Waldo(posterior=_GaussianPosterior, n_samples=50)"
+    )
+    assert repr(fab.Statistic(model.evaluate, discrete=True)) == (
+        "Statistic(fn=_Example.evaluate, discrete=True)"
+    )
+
+
+def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():
+    class Scaled(fab.Statistic):
+        def __init__(self, scale, *args, **options):
+            super().__init__(lambda x, theta: scale * x[:, 0])
+            self._scale = scale
+
+    assert repr(Scaled(2.0)) == "Scaled()"
+    assert repr(fab.Calibrator(Scaled(2.0))) == "Calibrator(statistic=Scaled())"

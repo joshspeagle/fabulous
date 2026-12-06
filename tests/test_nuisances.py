@@ -97,16 +97,16 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
 @pytest.mark.parametrize(
     ("make", "fit", "error", "match"),
     [
-        (lambda: fab.Calibrator(nuisance="min"), None, ValueError, "nuisance must"),
+        (lambda: fab.Calibrator(nuisance="min"), {}, ValueError, "nuisance must"),
         (
             lambda: fab.Calibrator(method="conformal", nuisance_grid=NUISANCE_GRID),
-            None,
+            {},
             ValueError,
             "no effect",
         ),
         (
             lambda: fab.Calibrator(nuisance="average", nuisance_grid=NUISANCE_GRID),
-            None,
+            {},
             ValueError,
             "takes no grid",
         ),

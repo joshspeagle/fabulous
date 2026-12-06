@@ -18,6 +18,12 @@ semantic versioning.
 
 ### Changed
 
+- `Calibrator` is a scikit-learn estimator: `get_params`, `set_params` and `clone` work,
+  its parameters are checked and `"auto"` resolved at `fit`, the fitted results are
+  `statistic_`, `method_`, `levels_` and `n_calibration_` (was `n_calibration`), and an
+  unfitted calibrator raises `sklearn.exceptions.NotFittedError` (was `RuntimeError`). A
+  clone keeps the same statistic object, and statistics have a readable `repr`.
+  `fit_statistics` no longer takes `statistic=`; pass the statistic to `Calibrator` (#70).
 - The identity's palette is rose and indigo: Bayes rose, frequentist indigo, an orange
   alert, and a green third color of the cycle in place of the gray, so that a third
   method in `compare` stays apart from the others with each color-vision deficiency (#66).
