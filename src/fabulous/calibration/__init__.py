@@ -1,5 +1,6 @@
 """Calibration of a test statistic's critical values or p-values as functions of θ."""
 
+import copy
 import warnings
 from typing import Any, cast
 
@@ -9,6 +10,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.utils import gen_batches
 
 from fabulous._arrays import (
+    BoolArray,
     FloatArray,
     as_float64,
     as_levels,
@@ -18,12 +20,14 @@ from fabulous._arrays import (
     check_paired,
     from_package,
     import_torch,
+    miscoverage,
+    read_only,
     take,
     user_stacklevel,
 )
 from fabulous.calibration import _methods
 from fabulous.grid import Grid, _as_grid
-from fabulous.results import BoolArray, ConfidenceSets, PValues, above
+from fabulous.results import ConfidenceSets, PValues, _above
 from fabulous.statistics import Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
 
@@ -384,13 +388,16 @@ class Calibrator:
         levels = np.atleast_1d(as_levels("level", level)).copy()
         if self.method != "quantile":
             return self._pvalues(x, grid, rng, batch_size, "confidence_sets").sets(levels)
+        # before the statistic, which may take long, is evaluated
+        self._check_fitted()
+        cast(_methods.Quantile, self._method).check_levels(levels)
         grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
         return ConfidenceSets._trusted(
             self._accepts(t, grid_object.points, levels),
             grid_object,
             levels,
             None,
-            _Membership(self, as_observations("x", x), batch_size),
+            self._membership(x, batch_size),
         )
 
     def __repr__(self) -> str:
@@ -404,19 +411,32 @@ class Calibrator:
     def _pvalues(self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str) -> PValues:
         grid_object, t = self._statistic_on(x, grid, rng, batch_size, name)
         pvalues = PValues(self._pvalues_at(t, grid_object.points), grid_object)
-        pvalues._membership = _Membership(self, as_observations("x", x), batch_size)
+        pvalues._membership = self._membership(x, batch_size)
         return pvalues
 
+    def _membership(self, x: Any, batch_size: int | None) -> "_Membership":
+        # a snapshot: a refit replaces the calibrator's fitted attributes, and the
+        # caller may reuse the buffer of x, neither of which may change these sets
+        x = as_observations("x", x)
+        owned = x.detach().clone() if from_package(x, "torch") else read_only(np.array(x))
+        return _Membership(copy.copy(self), owned, batch_size)
+
     def _pvalues_at(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes
-        values = self._method.pvalues(t.ravel(), np.tile(theta, (t.size // len(theta), 1)))
+        # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; in blocks of
+        # rows, so that the tiled θ stays bounded as the statistic's evaluation does
+        rows = t.reshape(-1, len(theta))
+        values = np.empty_like(rows)
+        for block in gen_batches(len(rows), max(1, _BLOCK_ENTRIES // len(theta))):
+            pairs = rows[block]
+            tiled = np.tile(theta, (len(pairs), 1))
+            values[block] = self._method.pvalues(pairs.ravel(), tiled).reshape(pairs.shape)
         self._warn_extrapolation(theta)
         return values.reshape(t.shape)
 
     def _accepts(self, t: FloatArray, theta: FloatArray, levels: FloatArray) -> BoolArray:
         # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p): shape (..., k, N)
         if self.method != "quantile":
-            return above(self._pvalues_at(t, theta), levels)
+            return _above(self._pvalues_at(t, theta), levels)
         return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
 
     def _statistic_on(
@@ -469,7 +489,7 @@ class Calibrator:
         # about α/4.5 (spec §7.7, S9); checked at the smallest α
         m = self._method.neighborhoods(self._dim)
         level = float(self._levels.max())
-        needed = int(np.ceil(_BEYOND_CUTOFF * m / _methods.miscoverage(level)))
+        needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
         if n < needed:
             warnings.warn(
                 f"{n} calibration pairs are few for level {level:g} with {m} "

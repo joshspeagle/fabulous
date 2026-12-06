@@ -4,13 +4,14 @@ import warnings
 from typing import Any, Protocol
 
 import numpy as np
-import numpy.typing as npt
 
 from fabulous._arrays import (
+    BoolArray,
     FloatArray,
     as_float64,
     as_levels,
     as_parameters,
+    miscoverage,
     read_only,
     user_stacklevel,
 )
@@ -23,20 +24,19 @@ __all__ = ["ConfidenceSets", "PValues"]
 # (spec §8.3, S12)
 _MIN_SPACINGS = 10
 
-BoolArray = npt.NDArray[np.bool_]
 
-
-class Membership(Protocol):
+class _MembershipRule(Protocol):
     # whether θᵢ (n, p) is in the set of observation i at each level, (n, k), decided by
     # the observations' own statistic and calibrator; indexing selects observations
     def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray: ...
 
-    def __getitem__(self, rows: Any) -> "Membership": ...
+    def __getitem__(self, rows: Any) -> "_MembershipRule": ...
 
 
-def above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
-    # p̂ > α, the acceptance rule (spec §1): p̂ of shape (..., m) gives (..., k, m)
-    return np.asarray(pvalues[..., None, :] > (1 - levels)[:, None])
+def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
+    # p̂ > α, the acceptance rule (spec §1), with α rounded so that p̂ = α is rejected at
+    # levels such as 0.9, where 1 − 0.9 < 0.1: p̂ of shape (..., m) gives (..., k, m)
+    return np.asarray(pvalues[..., None, :] > miscoverage(levels)[:, None])
 
 
 class PValues:
@@ -62,10 +62,8 @@ class PValues:
     >>> import fabulous as fab
     >>> grid = fab.Grid.regular([0, 30], 31)
     >>> pvalues = fab.PValues(np.exp(-((grid.points.T - 15) ** 2) / 50), grid)
-    >>> sets = pvalues.sets([0.68, 0.95])
-    >>> sets.intervals()[0, :, 0]
-    array([[ 7.5, 22.5],
-           [ 2.5, 27.5]])
+    >>> pvalues.values.shape
+    (1, 31)
     """
 
     def __init__(self, values: Any, grid: Any):
@@ -76,10 +74,10 @@ class PValues:
                 f"values must have shape (n, {len(self.grid)}), one column per grid point, "
                 f"got {array.shape}"
             )
-        if not (array.min() >= 0 and array.max() <= 1):
+        if array.size and not (array.min() >= 0 and array.max() <= 1):
             raise ValueError("values must be p-values in [0, 1]")
         self.values = read_only(array)
-        self._membership: Membership | None = None
+        self._membership: _MembershipRule | None = None
 
     def sets(self, level: Any) -> "ConfidenceSets":
         """The confidence sets {θⱼ : p̂(x; θⱼ) > α} at each level 1 − α.
@@ -87,16 +85,26 @@ class PValues:
         Parameters
         ----------
         level : float or sequence of float
-            Confidence levels in (0, 1).
+            The k confidence levels, in (0, 1).
 
         Returns
         -------
         ConfidenceSets
-            With ``mask`` of shape (n, k), k the number of levels, by m.
+            With ``mask`` of shape (n, k, m).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31)
+        >>> pvalues = fab.PValues(np.exp(-((grid.points.T - 15) ** 2) / 50), grid)
+        >>> pvalues.sets([0.68, 0.95]).intervals()[0, :, 0]
+        array([[ 7.5, 22.5],
+               [ 2.5, 27.5]])
         """
         levels = np.atleast_1d(as_levels("level", level)).copy()
         return ConfidenceSets._trusted(
-            above(self.values, levels), self.grid, levels, self, self._membership
+            _above(self.values, levels), self.grid, levels, self, self._membership
         )
 
     def __len__(self) -> int:
@@ -117,7 +125,7 @@ class ConfidenceSets:
     levels : float or sequence of float
         The k confidence levels, in (0, 1).
     pvalues : PValues, optional
-        The p-values the sets came from.
+        The p-values the sets came from, on the same grid, with n rows.
 
     Attributes
     ----------
@@ -132,7 +140,9 @@ class ConfidenceSets:
     GridWarning
         When a set touches the grid's boundary (it may be truncated), covers the whole
         grid, or spans fewer than 10 spacings of a regular grid along some axis (the grid
-        is too coarse to represent it); each once, with counts.
+        is too coarse to represent it); each once, with counts. On an irregular grid the
+        boundary is the points with a coordinate at the grid's bounds, which in a sampled
+        grid are few, so a truncated set may pass unflagged.
 
     Examples
     --------
@@ -143,20 +153,30 @@ class ConfidenceSets:
     >>> sets = fab.ConfidenceSets(mask, grid, 0.9)
     >>> sets.intervals()[0, 0, 0]
     array([ 8.5, 21.5])
-    >>> sets.volume  # 13 of 31 points of a grid of length 30
-    array([[12.58064516]])
+    >>> sets.volume  # 13 cells of width 1
+    array([[13.]])
     """
 
     def __init__(self, mask: Any, grid: Any, levels: Any, *, pvalues: PValues | None = None):
         grid = _as_grid("grid", grid)
         levels = np.atleast_1d(as_levels("levels", levels)).copy()
-        array = np.array(mask, dtype=bool)
+        array = np.array(mask)
+        if array.dtype != bool:
+            raise TypeError(f"mask must be an array of bool, got dtype {array.dtype}")
         expected = (len(levels), len(grid))
         if array.ndim != 3 or array.shape[1:] != expected:
             raise ValueError(
                 f"mask must have shape (n, {expected[0]}, {expected[1]}), one level per "
                 f"level and one column per grid point, got {array.shape}"
             )
+        if pvalues is not None:
+            if not isinstance(pvalues, PValues):
+                raise TypeError(f"pvalues must be a fab.PValues, got {type(pvalues).__name__}")
+            same_grid = np.array_equal(pvalues.grid.points, grid.points)
+            if not same_grid or len(pvalues) != len(array):
+                raise ValueError(
+                    f"pvalues must be on the sets' grid with one row per observation, {len(array)}"
+                )
         self._assign(array, grid, levels, pvalues, None)
         self._warn()
 
@@ -167,7 +187,7 @@ class ConfidenceSets:
         grid: Grid,
         levels: FloatArray,
         pvalues: PValues | None,
-        membership: Membership | None,
+        membership: _MembershipRule | None,
         *,
         warn: bool = True,
     ) -> "ConfidenceSets":
@@ -184,7 +204,7 @@ class ConfidenceSets:
         grid: Grid,
         levels: FloatArray,
         pvalues: PValues | None,
-        membership: Membership | None,
+        membership: _MembershipRule | None,
     ) -> None:
         self.mask, self.grid, self.levels = read_only(mask), grid, read_only(levels)
         self.pvalues, self._membership = pvalues, membership
@@ -211,31 +231,72 @@ class ConfidenceSets:
             return coarse
         for axis, step in enumerate(self.grid.spacing):
             low, high = _extent(self.mask, self.grid.points[:, axis])
-            coarse |= (high - low) / step < _MIN_SPACINGS
+            # in whole spacings, so that a span of exactly 10 is not flagged by rounding
+            coarse |= np.rint((high - low) / step) < _MIN_SPACINGS
         return coarse
 
     @property
     def empty(self) -> BoolArray:
-        """Whether each set holds no grid point, shape (n, k)."""
+        """Whether each set holds no grid point, shape (n, k).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31)
+        >>> fab.ConfidenceSets(np.zeros((1, 1, 31), bool), grid, 0.9).empty
+        array([[ True]])
+        """
         return np.asarray(~self.mask.any(axis=-1))
 
     @property
     def full(self) -> BoolArray:
-        """Whether each set holds every grid point, shape (n, k)."""
+        """Whether each set holds every grid point, shape (n, k).
+
+        Examples
+        --------
+        >>> import warnings
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31)
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore", fab.GridWarning)
+        ...     sets = fab.ConfidenceSets(np.ones((1, 1, 31), bool), grid, 0.9)
+        >>> sets.full
+        array([[ True]])
+        """
         return np.asarray(self.mask.all(axis=-1))
 
     @property
     def volume(self) -> FloatArray:
-        """The share of the grid's weight in each set, shape (n, k).
+        """The volume of each set, shape (n, k).
 
-        The weights are uniform when the grid has none; for a regular grid the share is
-        multiplied by the volume of the grid's bounds.
+        On a regular grid it is the volume of the set's grid cells, each the box of side
+        h_k centered on its point and clipped to the grid's bounds, so that it agrees with
+        `intervals` for a set without holes and the whole grid has the volume of its
+        bounds. On any other grid it is the set's share of the grid's weights, uniform
+        when the grid has none.
+
+        Examples
+        --------
+        >>> import warnings
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31)
+        >>> mask = (grid.points[:, 0] <= 6)[None, None, :]  # 6.5 after the half cell at 0
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore", fab.GridWarning)
+        ...     sets = fab.ConfidenceSets(mask, grid, 0.9)
+        >>> sets.volume
+        array([[6.5]])
         """
-        weights = self.grid.weights
-        share = self.mask.mean(axis=-1) if weights is None else self.mask @ weights
         if self.grid.spacing is not None:
-            share = share * np.prod(np.diff(self.grid.bounds, axis=1))
-        return np.asarray(share, np.float64)
+            weights = _cells(self.grid)
+        elif self.grid.weights is not None:
+            weights = self.grid.weights
+        else:
+            return np.asarray(self.mask.mean(axis=-1), np.float64)
+        return np.asarray(self.mask @ weights, np.float64)
 
     def intervals(self) -> FloatArray:
         """The projection of each set on each axis, shape (n, k, p, 2).
@@ -248,6 +309,21 @@ class ConfidenceSets:
         Returns
         -------
         ndarray, shape (n, k, p, 2)
+            The lower and upper end on each axis.
+
+        Examples
+        --------
+        >>> import warnings
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([[0, 30], [0, 1]], [31, 3])
+        >>> mask = ((np.abs(grid.points[:, 0] - 15) <= 6) & (grid.points[:, 1] == 0.5))
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore", fab.GridWarning)
+        ...     sets = fab.ConfidenceSets(mask[None, None, :], grid, 0.9)
+        >>> sets.intervals()[0, 0]
+        array([[ 8.5 , 21.5 ],
+               [ 0.25,  0.75]])
         """
         p = self.grid.dim
         result = np.empty((*self.mask.shape[:2], p, 2))
@@ -269,18 +345,61 @@ class ConfidenceSets:
         return result
 
     def points(self, i: int, level: float) -> FloatArray:
-        """The grid points in the set of observation i at a level, shape (s, p)."""
+        """The grid points in the set of observation i at a level.
+
+        Parameters
+        ----------
+        i : int
+            The observation's index.
+        level : float
+            One of the sets' levels.
+
+        Returns
+        -------
+        ndarray, shape (s, p)
+            The s grid points in the set.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31)
+        >>> mask = (np.abs(grid.points[:, 0] - 15) <= 6)[None, None, :]
+        >>> fab.ConfidenceSets(mask, grid, 0.9).points(0, 0.9)[[0, -1], 0]
+        array([ 9., 21.])
+        """
         return np.asarray(self.grid.points[self.mask[i, self._level_index(level)]], np.float64)
 
     def at(self, level: float) -> "ConfidenceSets":
-        """The sets at one level: ``mask`` of shape (n, 1, m)."""
+        """The sets at one of their levels.
+
+        Parameters
+        ----------
+        level : float
+            One of the sets' levels.
+
+        Returns
+        -------
+        ConfidenceSets
+            With ``mask`` of shape (n, 1, m).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31)
+        >>> pvalues = fab.PValues(np.exp(-((grid.points.T - 15) ** 2) / 50), grid)
+        >>> pvalues.sets([0.68, 0.95]).at(0.95).mask.shape
+        (1, 1, 31)
+        """
         return self._subset(None, [self._level_index(level)])
 
     def contains(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> BoolArray:
         """Whether θᵢ is in the set of observation i at each level, shape (n, k).
 
         Membership is decided by evaluating the statistic and the calibrator at θᵢ
-        itself, never at the nearest grid point (spec §2.6).
+        itself, never at the nearest grid point (spec §2.6), as they were when the sets
+        were built.
 
         Parameters
         ----------
@@ -297,6 +416,18 @@ class ConfidenceSets:
         ------
         TypeError
             For sets that were not built by a calibrator.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(2000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
+        >>> calibrator = calibrator.fit(theta, x, rng=2)
+        >>> sets = calibrator.confidence_sets([[0.0]], fab.Grid.regular([-4, 4], 161), 0.9)
+        >>> sets.contains([[0.013]], rng=3)
+        array([[ True]])
         """
         if self._membership is None:
             raise TypeError(
@@ -315,7 +446,7 @@ class ConfidenceSets:
         return self._subset(np.atleast_1d(rows), slice(None))
 
     def __len__(self) -> int:
-        return int(self.mask.shape[0])
+        return len(self.mask)
 
     def __repr__(self) -> str:
         levels = ", ".join(f"{level:g}" for level in self.levels)
@@ -348,8 +479,20 @@ class ConfidenceSets:
 
 def _on_boundary(grid: Grid) -> BoolArray:
     # the grid points with a coordinate at the grid's lower or upper bound
+    return np.asarray(_at_bound(grid).any(axis=1))
+
+
+def _at_bound(grid: Grid) -> BoolArray:
+    # (m, p): whether each coordinate of each point is at its axis's lower or upper bound
     points, bounds = grid.points, grid.bounds
-    return np.asarray(((points == bounds[:, 0]) | (points == bounds[:, 1])).any(axis=1))
+    return np.asarray((points == bounds[:, 0]) | (points == bounds[:, 1]))
+
+
+def _cells(grid: Grid) -> FloatArray:
+    # the volume of each point's cell on a regular grid, the box of side h_k centered on
+    # it, halved on each axis where the point is at a bound: they sum to the bounds' volume
+    spacing = np.asarray(grid.spacing)
+    return np.asarray(np.prod(np.where(_at_bound(grid), spacing / 2, spacing), axis=1))
 
 
 def _extent(mask: BoolArray, coordinate: FloatArray) -> tuple[FloatArray, FloatArray]:

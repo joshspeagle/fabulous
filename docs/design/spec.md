@@ -467,9 +467,12 @@ Holds `mask` (n_obs, n_levels, m) bool, `grid`, `levels`, and, when available,
 * `contains(theta, *, rng=None)`: membership of arbitrary parameter values, decided by
   evaluating the statistic and the calibrator at θ itself, never by the nearest grid
   point (§2.6); returns (n_obs, n_levels) for one θ per observation. Available when the
-  sets came from a calibrator, which they keep a reference to.
-* `volume`: (n_obs, n_levels), the set's share of the grid's weight (uniform when the
-  grid has none), times the volume of `bounds` for a regular grid.
+  sets came from a calibrator, of which they keep a snapshot, with a copy of the
+  observations, so that a refit does not change them.
+* `volume`: (n_obs, n_levels). On a regular grid, the volume of the set's cells, each the
+  box of side h_k centered on its point, clipped to the bounds (so the whole grid has the
+  volume of `bounds`, and a set without holes has the volume of its `intervals`); on
+  other grids, the set's share of the grid's weight (uniform when the grid has none).
 * `intervals()`: per observation, level and coordinate, the outer projection of the set
   on that axis: [min − h/2, max + h/2] over the set's grid points, with h the grid's
   spacing on that axis (regular grids), clipped to the grid's bounds. On irregular grids

@@ -9,6 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 FloatArray = npt.NDArray[np.float64]
+BoolArray = npt.NDArray[np.bool_]
 ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 
 
@@ -81,6 +82,13 @@ def take(x: Any, index: npt.NDArray[np.intp]) -> Any:
     if from_package(x, "torch"):
         return x[import_torch().as_tensor(index, device=x.device)]
     return x[index]
+
+
+def miscoverage(level: Any) -> Any:
+    # α = 1 − level, rounded to 12 decimals: the subtraction's representation error
+    # (1 − 0.9 < 0.1) would otherwise make counts such as 20/α at 0.9 round up to 201,
+    # and accept a p-value equal to α
+    return np.round(1 - np.asarray(level, dtype=np.float64), 12)
 
 
 def squared_norm(array: FloatArray) -> FloatArray:

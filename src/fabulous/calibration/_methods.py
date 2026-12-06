@@ -11,7 +11,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from fabulous._arrays import FloatArray, user_stacklevel
+from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
 from fabulous.warnings import CalibrationWarning
 
 # The reference learners' setting (spec §7.6): the regularized setting of the benchmarks of
@@ -82,13 +82,16 @@ class Quantile(_Method):
             self.models.append(_seeded(model, rng).fit(theta, target))
         return self
 
-    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+    def check_levels(self, levels: FloatArray) -> None:
         missing = levels[~np.isin(levels, self.levels)]
         if missing.size:
             fitted = ", ".join(f"{value:g}" for value in self.levels)
             raise ValueError(
                 f"level {missing[0]:g} was not fitted; this calibrator has levels {fitted}"
             )
+
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        self.check_levels(levels)
         values = np.column_stack([model.predict(theta) for model in self.models])
         values = np.asarray(values, np.float64)
         # rearrangement (Chernozhukov, Fernández-Val & Galichon 2010): sorting across the
@@ -136,7 +139,7 @@ class PValue(_Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
         # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
-        alpha = np.tile(1 - levels, len(theta))
+        alpha = np.tile(miscoverage(levels), len(theta))
         repeated = np.repeat(theta, len(levels), axis=0)
         below, above = np.full(len(alpha), self.range[0]), np.full(len(alpha), self.range[1])
         for _ in range(_BISECTIONS):
@@ -196,7 +199,7 @@ class Partition(_Method):
         super().__init__(levels, estimator)
         # S8: each cell's conformal half holds max(100, ⌈20/α_min⌉) pairs, α_min the
         # smallest α of the levels
-        self.min_cell_size = max(100, int(np.ceil(20 / miscoverage(levels.max()))))
+        self.min_cell_size = max(100, int(np.ceil(20 / float(miscoverage(levels.max())))))
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Partition":
         # the tree and the conformal quantiles use disjoint halves (spec §7.5)
@@ -273,12 +276,6 @@ def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.nd
     neighbors = neighbors[~own].reshape(len(t), k - 1)
     picks = rng.integers(0, k - 1, size=(len(t), _CUTOFFS))
     return np.take_along_axis(neighbors, picks, axis=1)
-
-
-def miscoverage(level: float) -> float:
-    # α = 1 − level, rounded to 12 decimals: the subtraction's representation error
-    # (1 − 0.9 < 0.1) would otherwise make counts such as 20/α at 0.9 round up to 201
-    return round(1 - float(level), 12)
 
 
 def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:

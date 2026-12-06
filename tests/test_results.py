@@ -105,8 +105,9 @@ def test_contains_needs_sets_from_a_calibrator_and_one_theta_per_observation(cal
 
 def test_volume_empty_and_full_of_hand_built_masks():
     sets = _sets(np.stack([_between(5, 25), np.zeros(31, bool), np.ones(31, bool)]))
-    # a share of the points times the length of the bounds, 30
-    np.testing.assert_allclose(sets.volume[:, 0], [21 / 31 * 30, 0, 30])
+    # cells of width 1, halved at the bounds: the whole grid has the bounds' length, 30
+    np.testing.assert_allclose(sets.volume[:, 0], [21, 0, 30])
+    np.testing.assert_allclose(_sets(_between(0, 6)).volume, [[6.5]])
     np.testing.assert_array_equal(sets.empty[:, 0], [False, True, False])
     np.testing.assert_array_equal(sets.full[:, 0], [False, False, True])
     weighted = fab.Grid(LINE.points, weights=np.arange(31.0))
@@ -180,3 +181,63 @@ def test_inputs_are_validated_and_not_modified():
     pvalues = fab.PValues(values, LINE)
     values[:] = 0
     assert (pvalues.values == 0.5).all() and not pvalues.values.flags.writeable
+
+
+def test_a_pvalue_equal_to_alpha_is_rejected_although_one_minus_the_level_is_below_it():
+    # 1 − 0.9 and 1 − 0.68 fall just below 0.1 and 0.32 in floating point
+    sets = fab.PValues([[0.1, 0.32, 0.1000001]], fab.Grid([[0.0], [1.0], [2.0]]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.GridWarning)
+        mask = sets.sets([0.9, 0.68]).mask
+    np.testing.assert_array_equal(mask, [[[False, True, True], [False, False, False]]])
+
+
+def test_contains_answers_for_the_calibration_that_built_the_sets(calibrator):
+    calibrator = pickle.loads(pickle.dumps(calibrator))  # refitted below
+    x = OBSERVED.copy()
+    sets = calibrator.confidence_sets(x, GRID, LEVELS)
+    theta = np.array([[-1.2], [0.4], [1.9]])
+    before = sets.contains(theta)
+    x[:] = 100.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit_statistics(THETA, 0.001 * STATISTIC.paired(X, THETA))
+    np.testing.assert_array_equal(sets.contains(theta), before)
+
+
+def test_a_selection_of_no_sets_is_empty_not_an_error(calibrator):
+    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS)
+    none = sets[sets.full[:, 0]]
+    assert len(none) == 0 and none.mask.shape == (0, 2, 401)
+
+
+def test_a_set_of_exactly_ten_spacings_is_not_coarse_wherever_it_lies():
+    grid = fab.Grid.regular([0, 1], 101)
+    masks = np.stack([np.isin(np.arange(101), np.arange(s, s + 11)) for s in range(1, 90)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fab.ConfidenceSets(masks[:, None, :], grid, 0.9)
+    assert not [w for w in caught if "spacings" in str(w.message)]
+
+
+def test_a_quantile_level_that_was_not_fitted_raises_before_the_statistic_is_evaluated():
+    def refuse(x, theta):
+        raise AssertionError("the statistic was evaluated")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(fab.Statistic(refuse), levels=0.9).fit_statistics(
+            THETA, STATISTIC.paired(X, THETA)
+        )
+    with pytest.raises(ValueError, match=r"level 0\.95 was not fitted"):
+        calibrator.confidence_sets(OBSERVED, GRID, 0.95)
+
+
+def test_the_constructor_refuses_a_mask_that_is_not_bool_and_foreign_pvalues():
+    with pytest.raises(TypeError, match="mask must be an array of bool"):
+        fab.ConfidenceSets(np.full((1, 1, 31), 0.5), LINE, 0.9)
+    pvalues = fab.PValues(np.full((2, 31), 0.5), LINE)
+    with pytest.raises(ValueError, match="one row per observation, 1"):
+        fab.ConfidenceSets(np.ones((1, 1, 31), bool), LINE, 0.9, pvalues=pvalues)
+    with pytest.raises(TypeError, match=r"pvalues must be a fab\.PValues"):
+        fab.ConfidenceSets(np.ones((2, 1, 31), bool), LINE, 0.9, pvalues=pvalues.values)
