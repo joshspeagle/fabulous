@@ -12,20 +12,22 @@ from matplotlib.colors import to_rgb
 
 from fabulous._brand import FILL, THEMES
 
-# each role as a figure draws it: (color, opacity over the background); a region and the
-# nominal band are translucent fills, outlined by a solid line of their color
+# each role as a figure draws it: (color, opacity over the background); a region is a
+# translucent fill, outlined by a solid line of its color
 DRAWN = {
     "bayes": ("bayes", 1.0),
     "bayes region": ("bayes", FILL),
     "frequentist": ("frequentist", 1.0),
     "frequentist region": ("frequentist", FILL),
     "nominal": ("nominal", 1.0),
-    "nominal band": ("nominal", FILL / 2),
     "alert": ("alert", 1.0),
 }
-# the identity board's worst case for the chosen palette, ΔE 8.9, rounded down
-# (DECISIONS #37d)
+# round 1's best palette, ΔE 8.9, rounded down (DECISIONS #37d): a guard against a palette
+# that separates worse, not a perceptual threshold; rose and indigo reaches 9.18 (#40)
 SEPARATION = 8.0
+# WCAG 2.1's minimum contrast for text (SC 1.4.3), and for graphics (SC 1.4.11): the alert
+# is never text, and at 4.5:1 an orange on the light background is brown (DECISIONS #40)
+TEXT, GRAPHIC = 4.5, 3.0
 
 
 def _contrast(color, background):
@@ -36,13 +38,17 @@ def _contrast(color, background):
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
-def test_every_solid_color_reaches_text_contrast_on_its_background(theme):
-    # WCAG 2.1's minimum for text (SC 1.4.3), since each can also be text (DECISIONS #37d)
+def test_every_solid_color_reaches_its_contrast_on_its_background(theme):
     c = THEMES[theme]
     solid = [role for role in c if role not in ("background", "code")]
-    low = {role: _contrast(c[role], c["background"]) for role in solid}
-    low["ink on code"] = _contrast(c["ink"], c["code"])
-    assert min(low.values()) >= 4.5, low
+    short = {
+        role: ratio
+        for role in solid
+        if (ratio := _contrast(c[role], c["background"])) < (GRAPHIC if role == "alert" else TEXT)
+    }
+    if (ratio := _contrast(c["ink"], c["code"])) < TEXT:
+        short["ink on code"] = ratio
+    assert not short, short
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))

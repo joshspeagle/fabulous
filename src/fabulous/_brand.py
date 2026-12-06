@@ -8,9 +8,9 @@ THEMES = {
         "muted": "#5B606B",
         "code": "#EFECE4",
         "nominal": "#3D424C",
-        "bayes": "#4B48C6",
-        "frequentist": "#A85800",
-        "alert": "#8C1C13",
+        "bayes": "#D80F65",
+        "frequentist": "#583BF5",
+        "alert": "#E27316",
     },
     "dark": {
         "background": "#15171C",
@@ -18,9 +18,9 @@ THEMES = {
         "muted": "#A3A8B3",
         "code": "#23262D",
         "nominal": "#C9CDD4",
-        "bayes": "#A3A1FF",
-        "frequentist": "#F5A742",
-        "alert": "#FF5C9A",
+        "bayes": "#FA8EA8",
+        "frequentist": "#AAAEFD",
+        "alert": "#FE613E",
     },
 }
 # the opacity of a region over the background; a solid line of its color outlines it

@@ -1,7 +1,8 @@
 # fabulous: identity and documentation brief
 
-Status: the identity of §6 is in use, on the default of Q-14 until Josh picks from the
-board of rendered options (DECISIONS #13, `notes/experiments/2026-12-06-identity-board/`).
+Status: the identity of §6 is Josh's choice from two rounds of rendered options
+(DECISIONS #13, #40; `notes/experiments/2026-12-06-identity-board/` and
+`2026-12-06-identity-board-2/`).
 The design is fabulous's own and is not borrowed from Josh's other packages (DECISIONS
 #11). Sections 1 to 5 are the brief that the board rendered.
 
@@ -75,9 +76,11 @@ one parameter axis; a credible region beside the calibrated set from the same po
 
 ## 6. The identity in use
 
-The default of Q-14: mark B (f + b), the indigo and amber palette, Source Sans 3 for
-text with JetBrains Mono for code, and tagline 1, *Bayesian power, frequentist
-guarantees*. The colors of each theme and the fill opacity are in
+Mark B as the square icon (the favicon), the rose and indigo palette (Bayes rose,
+frequentist indigo), Source Sans 3 for text with JetBrains Mono for code, tagline 1,
+*Bayesian power, frequentist guarantees*, and word mark W3 for the site's title: the
+name in two inks over a Bayes posterior with a capped frequentist interval beneath it,
+with W1, the name in two inks alone, where space is short. The colors of each theme and the fill opacity are in
 `src/fabulous/_brand.py`, by role: background, ink (text), muted (ticks and secondary
 text), code background, nominal level, Bayes, frequentist and alert (under-coverage).
 `fab.plot.style` builds the matplotlib style from them, and `docs/_scripts/brand.py`
@@ -87,11 +90,11 @@ Drawing rules:
 
 * Each role keeps its color of §2: the Bayes color for posteriors, credible regions and
   statistics; the frequentist color for sets, critical values and coverage; the alert
-  for under-coverage; the nominal color for the nominal level, as a dashed line or a
-  band.
+  for under-coverage; the nominal color for the nominal level, as a dashed line, with its
+  Monte Carlo uncertainty as solid lines of the same color, never as a fill.
 * A region or band is a translucent fill of its color (`FILL`), outlined by a solid line
-  of the same color, which carries its contrast; the nominal band is drawn at half that
-  opacity. The alert is always solid.
-* Every solid color is legible as text against its background, and the roles as drawn
-  stay apart with each common color-vision deficiency; `tests/test_brand.py` checks both
-  against the bounds of DECISIONS #37.
+  of the same color, which carries its contrast. The alert is always solid.
+* Every solid color is legible against its background, as text (4.5:1) or, for the
+  alert, which is never text, as a graphic (3:1), and the roles as drawn stay apart with
+  each common color-vision deficiency; `tests/test_brand.py` checks both against the
+  bounds of DECISIONS #37 and #40.
