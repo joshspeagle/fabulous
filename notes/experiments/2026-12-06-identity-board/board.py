@@ -3,33 +3,35 @@
 Question: which mark, palette and type pairing should fabulous use? Josh picks
 (DECISIONS #13); this script renders the options and measures what can be measured.
 
-Design. Three pages:
+Design. Three pages and one table, written to OUT_DIR:
 
-* marks.png: the four mark directions of brand.md §3 at 16, 64 and 256 px, in the light
-  and dark themes, beside the word mark, in the first palette;
-* palettes.png: three palettes of the two semantic colors (Bayes, frequentist), the
-  neutral (the nominal level) and the alert (under-coverage), each in both themes, with
-  a sample figure, the colors as seen with the three common color-vision deficiencies,
-  and the measurements below;
-* type.png: three pairings of a humanist sans for text with a monospace for code, all
-  with the Greek of the theory page.
+* marks.png: the four mark directions of brand.md §3, rasterized at 16, 64 and 256 px
+  and shown at one size, in the light and dark themes, beside the word mark, in the
+  first palette;
+* palettes.png: three palettes of the two semantic colors (Bayes, frequentist) and the
+  alert (under-coverage), with the themes' nominal color (the nominal level), each in
+  both themes with a sample figure drawn in a matplotlib style made from the palette;
+* type.png: four pairings of a humanist sans for text with a monospace for code, and
+  the tagline candidates of brand.md §1;
+* measurements.md: what is measured below, for every palette, theme and font.
 
-Measurements (palettes.json):
+Measurements, of the colors as drawn: a region is a translucent fill (alpha FILL) over
+the background, always bounded by a line of its solid color; every other mark is solid.
 
-* contrast against the theme's background by the WCAG 2.1 formula. WCAG 2.1 asks 3:1
-  of graphical objects (SC 1.4.11) and 4.5:1 of body text (SC 1.4.3); a semantic color
-  is drawn as lines and fills, and used as text only where it reaches 4.5:1;
-* the smallest perceptual distance between any two of the four colors, in CAM02-UCS
-  (ΔE ≈ 1 is about one just-noticeable difference), with normal vision and with
-  protanopia, deuteranopia and tritanopia simulated at full severity (Machado et al.
-  2009, as implemented by colorspacious). No pass mark is set: the distances compare
-  the palettes, and 5.2 sets the check of the chosen one.
+* Contrast against the theme's background, by the WCAG 2.1 formula. WCAG 2.1 asks 3:1
+  of graphical objects (SC 1.4.11) and 4.5:1 of text (SC 1.4.3). A region's fill need
+  not reach 3:1, since its solid boundary carries it; its contrast is reported.
+* Separation: the smallest CAM02-UCS distance between drawn colors of different roles
+  (ΔE ≈ 1 is about one just-noticeable difference), and the pair that reaches it, with
+  normal vision and with protanopia, deuteranopia and tritanopia simulated at full
+  severity (Machado et al. 2009, as implemented by colorspacious). No pass mark is set:
+  the distances compare the palettes, and 5.2 sets the check of the chosen one.
+* Glyphs: which characters of NOTATION each font lacks.
 
-Run: python board.py OUT_DIR. The fonts are fetched from Google Fonts into OUT_DIR/fonts
-on the first run. Needs matplotlib and colorspacious.
+Run: python board.py OUT_DIR. The fonts are fetched from Google Fonts into
+OUT_DIR/fonts on the first run. Needs matplotlib and colorspacious.
 """
 
-import json
 import pathlib
 import re
 import sys
@@ -42,77 +44,101 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import font_manager
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 from matplotlib.patches import Ellipse, Polygon
 
 THEMES = {
-    "light": {"background": "#FBFAF7", "ink": "#1C1E24", "muted": "#5B606B"},
-    "dark": {"background": "#15171C", "ink": "#ECEAE4", "muted": "#A3A8B3"},
+    "light": {
+        "background": "#FBFAF7",
+        "ink": "#1C1E24",
+        "muted": "#5B606B",
+        "code": "#EFECE4",
+        "nominal": "#3D424C",
+    },
+    "dark": {
+        "background": "#15171C",
+        "ink": "#ECEAE4",
+        "muted": "#A3A8B3",
+        "code": "#23262D",
+        "nominal": "#C9CDD4",
+    },
 }
-# each color in its light and dark variant
 PALETTES = {
     "indigo and amber": {
-        "bayes": ("#4B48C6", "#A3A1FF"),
-        "frequentist": ("#A85800", "#F5A742"),
-        "nominal": ("#3D424C", "#C9CDD4"),
-        "alert": ("#8C1C13", "#FF5C9A"),
+        "light": {"bayes": "#4B48C6", "frequentist": "#A85800", "alert": "#8C1C13"},
+        "dark": {"bayes": "#A3A1FF", "frequentist": "#F5A742", "alert": "#FF5C9A"},
     },
     "plum and teal": {
-        "bayes": ("#8A3A8C", "#DA94DB"),
-        "frequentist": ("#00776A", "#3FB8A0"),
-        "nominal": ("#3D424C", "#C9CDD4"),
-        "alert": ("#C94A00", "#FF9450"),
+        "light": {"bayes": "#8A3A8C", "frequentist": "#00776A", "alert": "#C94A00"},
+        "dark": {"bayes": "#DA94DB", "frequentist": "#3FB8A0", "alert": "#FF9450"},
     },
     "rose and slate": {
-        "bayes": ("#C2446A", "#E8668A"),
-        "frequentist": ("#22648F", "#79B8E3"),
-        "nominal": ("#3D424C", "#C9CDD4"),
-        "alert": ("#7A6A00", "#E7C14A"),
+        "light": {"bayes": "#C2446A", "frequentist": "#22648F", "alert": "#7A6A00"},
+        "dark": {"bayes": "#E8668A", "frequentist": "#79B8E3", "alert": "#E7C14A"},
     },
 }
-# text, heading and code families; the heading weight is its own family where the
-# static files of Google Fonts name it so
+FILL = 0.3
+# the colors as drawn: name -> (role, alpha)
+DRAWN = {
+    "bayes": ("bayes", 1.0),
+    "bayes region": ("bayes", FILL),
+    "frequentist": ("frequentist", 1.0),
+    "nominal": ("nominal", 1.0),
+    "alert": ("alert", 1.0),
+}
+VISION = {
+    None: "normal",
+    "protanomaly": "protanopia",
+    "deuteranomaly": "deuteranopia",
+    "tritanomaly": "tritanopia",
+}
+# text family, heading family and its Google Fonts weight, code family
 PAIRINGS = {
+    "Source Sans 3 + JetBrains Mono": (
+        "Source Sans 3",
+        "Source Sans 3 SemiBold",
+        600,
+        "JetBrains Mono",
+    ),
     "Source Sans 3 + Source Code Pro": (
         "Source Sans 3",
         "Source Sans 3 SemiBold",
+        600,
         "Source Code Pro",
     ),
-    "Fira Sans + Fira Code": ("Fira Sans", "Fira Sans SemiBold", "Fira Code"),
-    "Alegreya Sans + JetBrains Mono": ("Alegreya Sans", "Alegreya Sans Medium", "JetBrains Mono"),
+    "Fira Sans + Fira Code": ("Fira Sans", "Fira Sans SemiBold", 600, "Fira Code"),
+    "Alegreya Sans + JetBrains Mono": (
+        "Alegreya Sans",
+        "Alegreya Sans Medium",
+        500,
+        "JetBrains Mono",
+    ),
 }
-# the notation of the theory page and docstrings: ruff's allowed confusables, and ∈
+# the notation of the theory page and docstrings: ruff's allowed confusables
+# (pyproject.toml) and the θ, Θ and ∈ the docs write
 NOTATION = "αθνρσΘ−×∣–ℓ′∈"
-FONTS = [
-    "Source+Sans+3:wght@400;600",
-    "Source+Code+Pro",
-    "Fira+Sans:wght@400;600",
-    "Fira+Code",
-    "Alegreya+Sans:wght@400;500",
-    "JetBrains+Mono",
-]
+# brand.md §1
 TAGLINES = [
     "Bayesian power, frequentist guarantees.",
     "Confidence sets you can trust, from models you already have.",
     "Valid at every θ.",
     "Calibrate any inference model.",
 ]
-DEFICIENCIES = ["protanomaly", "deuteranomaly", "tritanomaly"]
-# at full severity the anomalies are the anopias
-SEEN_AS = {
-    "protanomaly": "protanopia",
-    "deuteranomaly": "deuteranopia",
-    "tritanomaly": "tritanopia",
-}
 
 
 def fetch_fonts(folder):
+    queries = {}
+    for sans, _, weight, mono in PAIRINGS.values():
+        queries[sans] = f"{sans}:wght@400;{weight}"
+        queries[mono] = mono
     folder.mkdir(parents=True, exist_ok=True)
-    for family in FONTS:
-        stem = family.split(":")[0].replace("+", "")
-        if not list(folder.glob(f"{stem}-*.ttf")):
+    for family, query in queries.items():
+        stem = family.replace(" ", "")
+        if not any(folder.glob(f"{stem}-*.ttf")):
             # an old user agent is served TrueType files
             request = urllib.request.Request(
-                f"https://fonts.googleapis.com/css2?family={family}",
+                "https://fonts.googleapis.com/css2?family=" + query.replace(" ", "+"),
                 headers={"User-Agent": "Mozilla/4.0"},
             )
             css = urllib.request.urlopen(request).read().decode()
@@ -123,53 +149,111 @@ def fetch_fonts(folder):
 
 
 def colors(palette, theme):
-    k = 0 if theme == "light" else 1
-    return {name: pair[k] for name, pair in PALETTES[palette].items()} | THEMES[theme]
+    return THEMES[theme] | PALETTES[palette][theme]
 
 
-def contrast(color, background):
-    def luminance(hex_color):
-        rgb = np.array(mpl.colors.to_rgb(hex_color))
-        linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-        return linear @ [0.2126, 0.7152, 0.0722]
+def style(c, family):
+    # the matplotlib style of a palette and theme, for 5.2's brand.py to take over
+    return {
+        "figure.facecolor": c["background"],
+        "axes.facecolor": c["background"],
+        "axes.edgecolor": c["muted"],
+        "axes.labelcolor": c["ink"],
+        "text.color": c["ink"],
+        "xtick.color": c["muted"],
+        "ytick.color": c["muted"],
+        "legend.labelcolor": c["ink"],
+        "legend.frameon": False,
+        "legend.fontsize": 8,
+        "font.family": family,
+        "lines.linewidth": 2,
+        "xtick.labelsize": 8,
+        "ytick.labelsize": 8,
+        "axes.prop_cycle": mpl.cycler(color=[c["bayes"], c["frequentist"], c["alert"]]),
+    }
 
-    high, low = sorted([luminance(color), luminance(background)], reverse=True)
+
+# measurements
+
+
+def drawn(c, name):
+    role, alpha = DRAWN[name]
+    rgb, background = mpl.colors.to_rgb(c[role]), mpl.colors.to_rgb(c["background"])
+    return alpha * np.array(rgb) + (1 - alpha) * np.array(background)
+
+
+def contrast(rgb, background):
+    # WCAG 2.1 relative luminance is CIE Y of sRGB
+    pair = [rgb, mpl.colors.to_rgb(background)]
+    high, low = sorted(colorspacious.cspace_convert(pair, "sRGB1", "XYZ1")[:, 1], reverse=True)
     return (high + 0.05) / (low + 0.05)
 
 
-def simulate(hex_color, deficiency):
-    rgb = np.array(mpl.colors.to_rgb(hex_color))
+def seen(rgb, deficiency):
     if deficiency is None:
         return rgb
     space = {"name": "sRGB1+CVD", "cvd_type": deficiency, "severity": 100}
     return np.clip(colorspacious.cspace_convert(rgb, space, "sRGB1"), 0, 1)
 
 
-def separation(hexes, deficiency):
-    seen = [simulate(h, deficiency) for h in hexes]
-    return min(
-        float(colorspacious.deltaE(a, b, input_space="sRGB1")) for a, b in combinations(seen, 2)
+def measure(c):
+    shown = {name: drawn(c, name) for name in DRAWN}
+    pairs = [(a, b) for a, b in combinations(DRAWN, 2) if DRAWN[a][0] != DRAWN[b][0]]
+    separation = {}
+    for deficiency, label in VISION.items():
+        distances = {
+            (a, b): float(
+                colorspacious.deltaE(
+                    seen(shown[a], deficiency), seen(shown[b], deficiency), input_space="sRGB1"
+                )
+            )
+            for a, b in pairs
+        }
+        closest = min(distances, key=distances.__getitem__)
+        separation[label] = (round(distances[closest], 1), closest)
+    return {
+        "contrast": {name: round(contrast(rgb, c["background"]), 2) for name, rgb in shown.items()},
+        "separation": separation,
+    }
+
+
+def missing(family):
+    path = font_manager.findfont(
+        font_manager.FontProperties(family=family), fallback_to_default=False
     )
+    charmap = font_manager.get_font(path).get_charmap()
+    return [unicodedata.name(ch).lower() for ch in NOTATION if ord(ch) not in charmap]
 
 
-# the marks, drawn in the unit square
+# the marks, drawn in the unit square; a stroke is a fraction of the mark's side
 
 
-def belt(ax, c, width):
-    t = np.linspace(0.12, 0.92, 200)
-    center = 0.25 + 0.62 * (t - 0.12) / 0.8 + 0.05 * np.sin(np.pi * (t - 0.12) / 0.8)
+def stroke(ax, fraction):
+    # in points, and at least 4/3 of a pixel, so that a 16 px favicon keeps its lines
+    side = ax.bbox.width / ax.figure.dpi * 72
+    return max(fraction * side, 4 / 3 * 72 / ax.figure.dpi)
+
+
+def capped(ax, start, end, cap, color, width):
+    # an interval bar: a segment with a perpendicular cap at each end
+    (x0, y0), (x1, y1) = start, end
+    length = np.hypot(x1 - x0, y1 - y0)
+    nx, ny = (y0 - y1) / length * cap, (x1 - x0) / length * cap
+    ax.plot([x0, x1], [y0, y1], color=color, lw=width, solid_capstyle="butt")
+    for x, y in (start, end):
+        ax.plot([x - nx, x + nx], [y - ny, y + ny], color=color, lw=width)
+
+
+def belt(ax, c):
+    width = stroke(ax, 0.014)
+    u = np.linspace(0, 1, 200)
+    t = 0.12 + 0.8 * u
+    center = 0.25 + 0.62 * u + 0.05 * np.sin(np.pi * u)
     low, high = center - 0.13, center + 0.13
-    ax.fill_between(t, low, high, color=c["frequentist"], alpha=0.28, lw=0)
+    ax.fill_between(t, low, high, color=c["frequentist"], alpha=FILL, lw=0)
     ax.plot(t, low, color=c["frequentist"], lw=width)
     ax.plot(t, high, color=c["frequentist"], lw=width)
-    ax.plot(
-        [0.08, 0.08, 0.95],
-        [0.95, 0.08, 0.08],
-        color=c["ink"],
-        lw=width,
-        solid_capstyle="round",
-        solid_joinstyle="round",
-    )
+    ax.plot([0.08, 0.08, 0.95], [0.95, 0.08, 0.08], color=c["ink"], lw=width)
     y = 0.55
     left, right = np.interp(y, high, t), np.interp(y, low, t)
     ax.plot([0.08, 0.95], [y, y], color=c["bayes"], lw=width)
@@ -180,45 +264,29 @@ def belt(ax, c, width):
         ax.plot([edge, edge], [0.08, y], color=c["frequentist"], lw=0.6 * width, ls=(0, (2, 2)))
 
 
-def monogram(ax, c, width):
-    stem, cap = 0.38, 0.07
-    ax.plot([stem, stem], [0.1, 0.9], color=c["frequentist"], lw=2 * width, solid_capstyle="butt")
-    for y in (0.1, 0.9):
-        ax.plot([stem - cap, stem + cap], [y, y], color=c["frequentist"], lw=2 * width)
-    ax.plot([0.18, 0.62], [0.66, 0.66], color=c["frequentist"], lw=2 * width, solid_capstyle="butt")
-    for x in (0.18, 0.62):
-        ax.plot([x, x], [0.66 - cap, 0.66 + cap], color=c["frequentist"], lw=2 * width)
+def monogram(ax, c):
+    width = stroke(ax, 0.028)
+    capped(ax, (0.38, 0.1), (0.38, 0.9), 0.07, c["frequentist"], width)
+    capped(ax, (0.18, 0.66), (0.62, 0.66), 0.07, c["frequentist"], width)
     y = np.linspace(0.1, 0.56, 200)
-    bowl = stem + 0.44 * np.exp(-0.5 * ((y - 0.31) / 0.085) ** 2)
-    ax.fill_betweenx(y, stem, bowl, color=c["bayes"], alpha=0.35, lw=0)
-    ax.plot(bowl, y, color=c["bayes"], lw=2 * width)
+    bowl = 0.38 + 0.44 * np.exp(-0.5 * ((y - 0.31) / 0.085) ** 2)
+    ax.fill_betweenx(y, 0.38, bowl, color=c["bayes"], alpha=FILL, lw=0)
+    ax.plot(bowl, y, color=c["bayes"], lw=width)
 
 
-def sparkle(ax, c, width):
+def sparkle(ax, c):
+    width = stroke(ax, 0.028)
     s = np.linspace(0, 2 * np.pi, 400)
     star = np.c_[0.5 + 0.42 * np.cos(s) ** 3, 0.5 + 0.42 * np.sin(s) ** 3]
-    ax.add_patch(Polygon(star, color=c["bayes"], alpha=0.3, lw=0))
-    arm, cap = 0.4, 0.07
-    for dx, dy in ((1, 0), (0, 1)):
-        ax.plot(
-            [0.5 - arm * dx, 0.5 + arm * dx],
-            [0.5 - arm * dy, 0.5 + arm * dy],
-            color=c["frequentist"],
-            lw=2 * width,
-            solid_capstyle="butt",
-        )
-        for sign in (-1, 1):
-            x, y = 0.5 + sign * arm * dx, 0.5 + sign * arm * dy
-            ax.plot(
-                [x - cap * dy, x + cap * dy],
-                [y - cap * dx, y + cap * dx],
-                color=c["frequentist"],
-                lw=2 * width,
-            )
-    ax.plot(0.5, 0.5, "o", color=c["bayes"], ms=3 * width)
+    ax.add_patch(Polygon(star, facecolor=c["bayes"], alpha=FILL, lw=0))
+    ax.add_patch(Polygon(star, fill=False, edgecolor=c["bayes"], lw=width / 2))
+    capped(ax, (0.1, 0.5), (0.9, 0.5), 0.07, c["frequentist"], width)
+    capped(ax, (0.5, 0.1), (0.5, 0.9), 0.07, c["frequentist"], width)
+    ax.plot(0.5, 0.5, "o", color=c["bayes"], ms=1.5 * width)
 
 
-def level_sets(ax, c, width):
+def level_sets(ax, c):
+    width = stroke(ax, 0.028)
     for scale, alpha in ((0.86, 0.18), (0.62, 0.32), (0.38, 0.55)):
         ax.add_patch(
             Ellipse(
@@ -226,7 +294,7 @@ def level_sets(ax, c, width):
             )
         )
     ax.add_patch(
-        Ellipse((0.55, 0.53), 0.7, 0.5, angle=32, fill=False, color=c["frequentist"], lw=2 * width)
+        Ellipse((0.55, 0.53), 0.7, 0.5, angle=32, fill=False, color=c["frequentist"], lw=width)
     )
 
 
@@ -238,112 +306,87 @@ MARKS = {
 }
 
 
-def square(ax, background):
-    ax.set(xlim=(0, 1), ylim=(0, 1), aspect="equal")
-    ax.set_facecolor(background)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    for spine in ax.spines.values():
-        spine.set_visible(False)
-
-
 def raster(draw, c, pixels):
-    # the mark drawn at its true pixel size, to be shown magnified
-    fig = plt.figure(figsize=(1, 1), dpi=pixels)
-    ax = fig.add_axes((0, 0, 1, 1))
-    square(ax, c["background"])
-    fig.set_facecolor(c["background"])
-    # a mark is one inch at `pixels` dpi, so a width in points is a fixed fraction of it;
-    # below 48 px the strokes thicken to stay at least a pixel wide
-    draw(ax, c, width=max(1.0, 48 / pixels))
-    fig.canvas.draw()
-    image = np.asarray(fig.canvas.buffer_rgba())
-    plt.close(fig)
-    return image
+    fig = Figure(figsize=(1, 1), dpi=pixels, facecolor=c["background"])
+    ax = fig.add_axes((0, 0, 1, 1), xlim=(0, 1), ylim=(0, 1))
+    ax.set_axis_off()
+    draw(ax, c)
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    return np.asarray(canvas.buffer_rgba())
 
 
-def marks_page(out, text_font):
+# pages
+
+
+def marks_page(out, heading):
     palette = next(iter(PALETTES))
     rows = [(name, draw, theme) for name, draw in MARKS.items() for theme in THEMES]
-    fig, axes = plt.subplots(
-        len(rows),
-        4,
-        figsize=(14, 3 * len(rows)),
-        gridspec_kw={"width_ratios": [1, 1, 1, 2.4], "hspace": 0.25, "top": 0.975, "bottom": 0.01},
-    )
-    fig.suptitle(
-        f"Marks in the palette \u201c{palette}\u201d, rasterized at 16, 64 and "
-        "256 px and shown at one size",
-        family=text_font,
+    # at 130 dpi each raster is shown at no less than 256 px, so no pixel is dropped
+    fig = plt.figure(figsize=(14, 3 * len(rows) + 0.6), dpi=130)
+    title, *bands = fig.subfigures(len(rows) + 1, 1, height_ratios=[0.2] + [1] * len(rows))
+    title.suptitle(
+        f"Marks in the palette “{palette}”, rasterized at 16, 64 and 256 px and shown at one size",
+        family=heading,
         size=16,
-        y=0.995,
     )
-    for row, (name, draw, theme) in zip(axes, rows, strict=True):
+    for band, (name, draw, theme) in zip(bands, rows, strict=True):
         c = colors(palette, theme)
-        top, bottom = row[0].get_position().y1, row[0].get_position().y0
-        fig.patches.append(
-            plt.Rectangle(
-                (0, bottom - 0.004),
-                1,
-                top - bottom + 0.014,
-                transform=fig.transFigure,
-                color=c["background"],
-                zorder=-1,
-            )
-        )
-        for ax, pixels in zip(row[:3], (16, 64, 256), strict=True):
+        band.set_facecolor(c["background"])
+        axes = band.subplots(1, 4, width_ratios=[1, 1, 1, 2.4])
+        for ax, pixels in zip(axes[:3], (16, 64, 256), strict=True):
             ax.imshow(raster(draw, c, pixels), interpolation="nearest")
             ax.set_axis_off()
-            ax.set_title(f"{pixels} px", color=c["muted"], family=text_font, size=9)
-        word = row[3]
+            ax.set_title(f"{pixels} px", color=c["muted"], family=heading, size=9)
+        word = axes[3]
         word.set_axis_off()
         word.text(
-            0.05,
-            0.9,
-            f"{name} \u00b7 {theme}",
-            family=text_font,
-            size=11,
-            color=c["muted"],
-            va="top",
+            0.05, 0.85, f"{name} · {theme}", family=heading, size=11, color=c["muted"], va="top"
         )
-        word.text(0.05, 0.5, "fabulous", family=text_font, size=40, color=c["ink"], va="center")
-        word.text(
-            0.05,
-            0.18,
-            TAGLINES[list(MARKS).index(name)],
-            family=text_font,
-            size=12,
-            color=c["muted"],
-            va="center",
-        )
+        word.text(0.05, 0.4, "fabulous", family=heading, size=40, color=c["ink"], va="center")
     fig.savefig(out / "marks.png", facecolor="white")
     plt.close(fig)
 
 
-def sample(fig, rect, c):
-    x0, y0, width, height = rect
-    top = fig.add_axes((x0, y0 + 0.62 * height, width, 0.38 * height))
-    bottom = fig.add_axes((x0, y0, width, 0.55 * height), sharex=top)
+def sample(panel, c):
+    # the sample figure on the right of a panel; returns the axes left for the legend
+    grid = panel.add_gridspec(
+        2,
+        2,
+        width_ratios=[1, 1.15],
+        height_ratios=[0.42, 0.58],
+        hspace=0.08,
+        left=0.03,
+        right=0.97,
+        top=0.85,
+        bottom=0.12,
+    )
+    top = panel.add_subplot(grid[0, 1])
+    bottom = panel.add_subplot(grid[1, 1], sharex=top)
     theta = np.linspace(-3, 3, 400)
     coverage = 0.9 - 0.12 * np.exp(-0.5 * ((theta - 1.8) / 0.4) ** 2)
-    top.plot(theta, coverage, color=c["ink"], lw=1.5, label="coverage")
+    # brand.md §4: the nominal level with the Monte Carlo band of a coverage estimate,
+    # here from n = 500 held-out points, ±1.96 √(0.9 × 0.1 / 500)
+    half = 1.96 * np.sqrt(0.9 * 0.1 / 500)
+    top.axhspan(0.9 - half, 0.9 + half, color=c["nominal"], alpha=FILL / 2, lw=0)
     top.axhline(0.9, color=c["nominal"], lw=1.2, ls=(0, (4, 3)), label="nominal level")
     top.fill_between(
         theta,
         coverage,
-        0.9,
-        where=coverage < 0.88,
+        0.9 - half,
+        where=coverage < 0.9 - half,
         color=c["alert"],
-        alpha=0.5,
         lw=0,
         label="under-coverage",
     )
+    top.plot(theta, coverage, color=c["ink"], lw=1.5, label="coverage")
     top.set_ylim(0.74, 0.96)
+    top.legend(loc="lower left")
     posterior = np.exp(-0.5 * ((theta - 0.4) / 0.6) ** 2)
     bottom.fill_between(
-        theta, posterior, where=np.abs(theta - 0.4) < 1.0, color=c["bayes"], alpha=0.3, lw=0
+        theta, posterior, where=np.abs(theta - 0.4) < 1.0, color=c["bayes"], alpha=FILL, lw=0
     )
-    bottom.plot(theta, posterior, color=c["bayes"], lw=2, label="posterior")
+    bottom.plot(theta, posterior, color=c["bayes"], label="posterior and region")
     bottom.plot(
         [-0.9, 1.9],
         [-0.12, -0.12],
@@ -352,119 +395,72 @@ def sample(fig, rect, c):
         solid_capstyle="butt",
         label="confidence set",
     )
-    bottom.set(xlim=(-3, 3), ylim=(-0.25, 1.1))
-    bottom.set_xlabel("θ", color=c["ink"])
-    for ax, place in ((top, "lower left"), (bottom, "upper left")):
-        ax.set_facecolor(c["background"])
-        ax.tick_params(colors=c["muted"], labelsize=7)
+    bottom.set(xlim=(-3, 3), ylim=(-0.25, 1.1), xlabel="θ")
+    bottom.legend(loc="upper left")
+    for ax in (top, bottom):
         ax.set_yticks([])
-        for spine in ax.spines.values():
-            spine.set_color(c["muted"])
-        ax.legend(fontsize=7, frameon=False, labelcolor=c["ink"], loc=place)
     top.tick_params(labelbottom=False)
+    return panel.add_subplot(grid[:, 0])
 
 
-def palettes_page(out, text_font):
+def palettes_page(out, heading):
     measured = {}
     fig = plt.figure(figsize=(16, 15), dpi=100)
-    fig.suptitle(
-        "Palettes: Bayes, frequentist, nominal level, alert", family=text_font, size=18, y=0.985
+    title, body = fig.subfigures(2, 1, height_ratios=[0.04, 1])
+    title.suptitle(
+        "Palettes: Bayes, frequentist and alert, with the nominal level", family=heading, size=18
     )
-    names = ["bayes", "frequentist", "nominal", "alert"]
-    for p, palette in enumerate(PALETTES):
-        measured[palette] = {}
-        for t, theme in enumerate(THEMES):
+    panels = body.subfigures(len(PALETTES), len(THEMES), wspace=0.02, hspace=0.02)
+    for row, palette in zip(panels, PALETTES, strict=True):
+        for panel, theme in zip(row, THEMES, strict=True):
             c = colors(palette, theme)
-            hexes = [c[n] for n in names]
-            ratios = {n: round(contrast(c[n], c["background"]), 2) for n in names}
-            distances = {
-                SEEN_AS.get(d, "normal"): round(separation(hexes, d), 1)
-                for d in [None, *DEFICIENCIES]
-            }
-            measured[palette][theme] = {
-                "colors": dict(zip(names, hexes, strict=True)),
-                "contrast": ratios,
-                "min_delta_e": distances,
-            }
-            x0, y0 = 0.03 + 0.49 * t, 0.95 - (p + 1) * 0.31
-            panel = fig.add_axes((x0, y0, 0.46, 0.29))
+            measured[palette, theme] = m = measure(c)
             panel.set_facecolor(c["background"])
-            panel.set_xticks([])
-            panel.set_yticks([])
-            panel.text(
-                0.02,
-                0.95,
-                f"{palette} · {theme}",
-                color=c["ink"],
-                size=13,
-                family=text_font,
-                weight="semibold",
-                transform=panel.transAxes,
-                va="top",
-            )
-            for k, n in enumerate(names):
-                panel.add_patch(
-                    plt.Rectangle(
-                        (0.02, 0.72 - 0.15 * k), 0.06, 0.11, color=c[n], transform=panel.transAxes
+            with plt.rc_context(style(c, heading)):
+                panel.suptitle(f"{palette} · {theme}", x=0.03, ha="left", size=13)
+                info = sample(panel, c)
+                info.set_axis_off()
+                for k, name in enumerate(DRAWN):
+                    info.add_patch(
+                        plt.Rectangle((0, 0.84 - 0.13 * k), 0.12, 0.09, color=drawn(c, name))
                     )
-                )
-                panel.text(
-                    0.1,
-                    0.775 - 0.15 * k,
-                    f"{n}  {c[n]}  {ratios[n]}:1",
-                    size=9,
-                    color=c["ink"],
-                    family=text_font,
-                    transform=panel.transAxes,
-                    va="center",
-                )
-            for j, d in enumerate(DEFICIENCIES):
-                for k, n in enumerate(names):
-                    panel.add_patch(
-                        plt.Rectangle(
-                            (0.02 + 0.035 * k + 0.16 * j, 0.06),
-                            0.03,
-                            0.07,
-                            color=simulate(c[n], d),
-                            transform=panel.transAxes,
+                    info.text(
+                        0.16,
+                        0.885 - 0.13 * k,
+                        f"{name}  {m['contrast'][name]}:1",
+                        size=9,
+                        va="center",
+                    )
+                for j, (deficiency, label) in enumerate(list(VISION.items())[1:]):
+                    for k, name in enumerate(DRAWN):
+                        info.add_patch(
+                            plt.Rectangle(
+                                (0.34 * j + 0.06 * k, 0.02),
+                                0.05,
+                                0.07,
+                                color=seen(drawn(c, name), deficiency),
+                            )
                         )
+                    info.text(
+                        0.34 * j,
+                        0.12,
+                        f"{label}  ΔE {m['separation'][label][0]}",
+                        size=8,
+                        color=c["muted"],
                     )
-                panel.text(
-                    0.02 + 0.16 * j,
-                    0.15,
-                    f"{SEEN_AS[d]}  ΔE {distances[SEEN_AS[d]]}",
-                    size=8,
-                    color=c["muted"],
-                    family=text_font,
-                    transform=panel.transAxes,
-                )
-            sample(fig, (x0 + 0.23, y0 + 0.03, 0.215, 0.23), c)
     fig.savefig(out / "palettes.png", facecolor="white")
     plt.close(fig)
-    (out / "palettes.json").write_text(json.dumps(measured, indent=2, ensure_ascii=False))
-
-
-def missing(family):
-    path = font_manager.findfont(
-        font_manager.FontProperties(family=family), fallback_to_default=False
-    )
-    charmap = font_manager.get_font(path).get_charmap()
-    return "".join(ch for ch in NOTATION if ord(ch) not in charmap)
+    return measured
 
 
 def type_page(out):
-    fig = plt.figure(figsize=(16, 10), dpi=100)
     c = THEMES["light"]
-    fig.set_facecolor(c["background"])
+    fig = plt.figure(figsize=(16, 13), dpi=100, facecolor=c["background"])
     glyphs = {}
-    for k, (label, (sans, heading, mono)) in enumerate(PAIRINGS.items()):
+    for k, (label, (sans, heading, _, mono)) in enumerate(PAIRINGS.items()):
         glyphs[label] = {family: missing(family) for family in (sans, mono)}
-        absent = "; ".join(
-            f"{f} lacks " + ", ".join(unicodedata.name(ch).lower() for ch in m)
-            for f, m in glyphs[label].items()
-            if m
-        )
-        y = 0.9 - 0.31 * k
+        absent = "; ".join(f"{f} lacks {', '.join(m)}" for f, m in glyphs[label].items() if m)
+        y = 0.95 - 0.19 * k
         fig.text(
             0.04,
             y,
@@ -473,10 +469,10 @@ def type_page(out):
             size=11,
             color=c["muted"],
         )
-        fig.text(0.04, y - 0.06, "Valid at every θ", family=heading, size=28, color=c["ink"])
+        fig.text(0.04, y - 0.045, "Valid at every θ", family=heading, size=26, color=c["ink"])
         fig.text(
             0.04,
-            y - 0.12,
+            y - 0.09,
             "A confidence set covers the true θ with probability at least 1 − α, at "
             "every θ, whatever the prior and the model.",
             family=sans,
@@ -485,25 +481,64 @@ def type_page(out):
         )
         fig.text(
             0.04,
-            y - 0.19,
+            y - 0.14,
             "sets = calibrator.confidence_sets(x, grid, level=0.9)  # 1 − α at every θ",
             family=mono,
             size=13,
             color=c["ink"],
-            bbox={"facecolor": "#EFECE4", "edgecolor": "none", "pad": 6},
+            bbox={"facecolor": c["code"], "edgecolor": "none", "pad": 6},
+        )
+    sans, heading, _, _ = next(iter(PAIRINGS.values()))
+    fig.text(0.04, 0.17, "Taglines (brand.md §1)", family=sans, size=11, color=c["muted"])
+    for k, tagline in enumerate(TAGLINES):
+        fig.text(
+            0.04, 0.13 - 0.035 * k, f"{k + 1}. {tagline}", family=heading, size=15, color=c["ink"]
         )
     fig.savefig(out / "type.png", facecolor=c["background"])
     plt.close(fig)
-    (out / "type.json").write_text(json.dumps(glyphs, indent=2, ensure_ascii=False))
+    return glyphs
+
+
+def write_measurements(out, measured, glyphs):
+    lines = [
+        "# Measurements of the identity board",
+        "",
+        "Written by `board.py`, whose docstring defines each column. Contrast is against "
+        "the theme's background; separation is the smallest CAM02-UCS distance between "
+        "drawn colors of different roles, with the pair that reaches it.",
+        "",
+        "| Palette | Theme | "
+        + " | ".join(f"Contrast, {n}" for n in DRAWN)
+        + " | "
+        + " | ".join(f"Separation, {v}" for v in VISION.values())
+        + " |",
+        "|---|---|" + "---|" * (len(DRAWN) + len(VISION)),
+    ]
+    for (palette, theme), m in measured.items():
+        separation = [f"{d} ({a} / {b})" for d, (a, b) in m["separation"].values()]
+        lines.append(
+            f"| {palette} | {theme} | "
+            + " | ".join(str(m["contrast"][n]) for n in DRAWN)
+            + " | "
+            + " | ".join(separation)
+            + " |"
+        )
+    lines += ["", "Glyphs of the notation (`NOTATION`) that each font lacks:", ""]
+    fonts = {family: absent for pair in glyphs.values() for family, absent in pair.items()}
+    lines += [
+        f"* {family}: {', '.join(absent) or 'none'}" for family, absent in sorted(fonts.items())
+    ]
+    (out / "measurements.md").write_text("\n".join(lines) + "\n")
 
 
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     fetch_fonts(out / "fonts")
-    text_font = PAIRINGS[next(iter(PAIRINGS))][1]
-    marks_page(out, text_font)
-    palettes_page(out, text_font)
-    type_page(out)
+    heading = next(iter(PAIRINGS.values()))[1]
+    marks_page(out, heading)
+    measured = palettes_page(out, heading)
+    glyphs = type_page(out)
+    write_measurements(out, measured, glyphs)
 
 
 if __name__ == "__main__":
