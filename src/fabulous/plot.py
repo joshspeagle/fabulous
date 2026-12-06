@@ -1,5 +1,6 @@
 """Plots of confidence sets, p-values and diagnostics on matplotlib axes (spec §12)."""
 
+import itertools
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 
@@ -46,18 +47,26 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
     >>> mask = (abs(grid.points[:, 0]) <= [[1.0], [2.0]])[None]
     >>> ax = fab.plot.sets(fab.ConfidenceSets(mask, grid, [0.68, 0.95]))
     """
-    grid, depth = sets.grid, sets.mask[i].sum(axis=0)
+    grid, k = sets.grid, len(sets.levels)
+    labels = [f"{level:g}" for level in sets.levels]
     if grid.dim == 1:
         ax = _axis(ax)
-        _rows(ax, grid.points[:, 0], sets.mask[i], [f"{level:g}" for level in sets.levels])
+        _levels(ax, grid, 0, sets.mask[i], labels)
         ax.set_ylabel("level")
-        _names(ax, grid, (0,))
         return ax
+    depth = sets.mask[i].sum(axis=0, dtype=np.uint8)
     if grid.dim == 2:
         ax = _axis(ax)
-        _shade(ax, grid, (0, 1), depth, len(sets.levels))
+        _shade(ax, grid, (0, 1), depth, k)
         return ax
-    return _corner(ax, grid, depth, len(sets.levels))
+    p = grid.dim
+    axes = _axis(ax, (p, p))
+    for low, high in itertools.combinations(range(p), 2):
+        axes[low, high].set_axis_off()
+        _shade(axes[high, low], grid, (low, high), depth, k)
+    for axis in range(p):
+        _levels(axes[axis, axis], grid, axis, sets.mask[i], labels)
+    return axes
 
 
 def pvalues(pvalues: "PValues", i: int = 0, *, ax: "Axes | None" = None) -> "Axes":
@@ -92,7 +101,7 @@ def pvalues(pvalues: "PValues", i: int = 0, *, ax: "Axes | None" = None) -> "Axe
         ax.plot(grid.points[order, 0], values[order])
         ax.set_ylim(0, 1)
         ax.set_ylabel("p-value")
-        _names(ax, grid, (0,))
+        _names(ax, grid.names, 1, (0,))
     else:
         image = _image(ax, grid, (0, 1), values, vmin=0, vmax=1)
         ax.figure.colorbar(image, ax=ax, label="p-value")
@@ -128,8 +137,7 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
         ax.axhline(report.level, color="k", linestyle="--", label="nominal")
         ax.legend()
     else:
-        under = report.upper < report.level
-        ring = report.theta[under]
+        ring = report.undercovered()
         ax.scatter(ring[:, 0], ring[:, 1], facecolors="none", edgecolors="r", s=80)
     return ax
 
@@ -197,31 +205,39 @@ def compare(
     """
     if not methods:
         raise ValueError("methods must name at least one method's sets")
-    chosen = {name: _level(each, level) for name, each in methods.items()}
+    chosen = {name: each._one_level(level) for name, each in methods.items()}
     dims = {each.grid.dim for each in chosen.values()}
     if len(dims) > 1:
         raise ValueError(f"methods must have grids of one dimension, got {sorted(dims)}")
     grid = next(iter(chosen.values())).grid
     _at_most_two(grid.dim, "compare")
     ax = _axis(ax)
+    for row, (name, each) in enumerate(chosen.items()):
+        if grid.dim == 1:
+            _row(ax, each.grid, 0, each.mask[i, 0], row, f"C{row}")
+        else:
+            _outline(ax, each.grid, each.mask[i, 0], f"C{row}", name)
     if grid.dim == 1:
-        for row, each in enumerate(chosen.values()):
-            _runs(ax, each.grid.points[:, 0], each.mask[i, 0], row, f"C{row}")
         ax.set_yticks(range(len(chosen)), list(chosen))
     else:
-        for row, (name, each) in enumerate(chosen.items()):
-            _outline(ax, each.grid, each.mask[i, 0], f"C{row}", name)
         ax.legend()
-    _names(ax, grid, tuple(range(grid.dim)))
+    _names(ax, grid.names, grid.dim, tuple(range(grid.dim)))
     return ax
 
 
-def _axis(ax: Any) -> "Axes":
+def _axis(ax: Any, shape: tuple[int, int] | None = None) -> Any:
+    # the given axis, or (p, p) array of axes, or a new one
     if ax is None:
         import matplotlib.pyplot as plt
 
-        ax = plt.subplots()[1]
-    return cast("Axes", ax)
+        if shape is None:
+            return plt.subplots()[1]
+        return plt.subplots(*shape, figsize=(2.5 * shape[1], 2.5 * shape[0]), squeeze=False)[1]
+    if shape is not None and np.shape(ax) != shape:
+        raise ValueError(
+            f"ax must be a {shape} array of axes for p = {shape[0]}, got {np.shape(ax)}"
+        )
+    return ax
 
 
 def _at_most_two(dim: int, name: str) -> None:
@@ -229,42 +245,31 @@ def _at_most_two(dim: int, name: str) -> None:
         raise ValueError(f"{name} draws one or two dimensions, got {dim}; plot projections")
 
 
-def _level(each: "ConfidenceSets", level: float | None) -> "ConfidenceSets":
-    if level is None:
-        if len(each.levels) > 1:
-            raise ValueError(
-                f"level is required for sets of several levels, one of {each.levels.tolist()}"
-            )
-        return each
-    return each.at(level)
-
-
-def _names(ax: Any, grid: "Grid", axes: tuple[int, ...]) -> None:
-    names = grid.names or tuple(f"θ{j + 1}" for j in range(grid.dim))
+def _names(ax: Any, names: tuple[str, ...] | None, p: int, axes: tuple[int, ...]) -> None:
+    names = names or tuple(f"θ{j + 1}" for j in range(p))
     ax.set_xlabel(names[axes[0]])
     if len(axes) > 1:
         ax.set_ylabel(names[axes[1]])
 
 
-def _rows(ax: Any, x: FloatArray, masks: Any, labels: list[str]) -> None:
-    # one row of intervals per mask
+def _levels(ax: Any, grid: "Grid", axis: int, masks: Any, labels: list[str]) -> None:
     for row, mask in enumerate(masks):
-        _runs(ax, x, mask, row, "C0")
+        _row(ax, grid, axis, mask, row, "C0")
     ax.set_yticks(range(len(masks)), labels)
+    _names(ax, grid.names, grid.dim, (axis,))
 
 
-def _runs(ax: Any, x: FloatArray, inside: Any, row: int, color: str) -> None:
-    # the accepted grid points of one axis as intervals of their cells, each cell
-    # reaching halfway to its neighbors
-    order = np.argsort(x)
-    x, inside = x[order], np.asarray(inside)[order]
-    if len(x) == 1:
-        edges = np.array([x[0] - 0.5, x[0] + 0.5])
-    else:
-        middle = (x[1:] + x[:-1]) / 2
-        edges = np.concatenate([[2 * x[0] - middle[0]], middle, [2 * x[-1] - middle[-1]]])
-    steps = np.diff(np.concatenate([[0], inside.astype(int), [0]]))
+def _row(ax: Any, grid: "Grid", axis: int, mask: Any, row: int, color: str) -> None:
+    # a set projected onto one axis, at height row: the runs of its cells on a regular
+    # grid, its points otherwise
+    if grid.shape is None or grid.spacing is None:
+        x = grid.points[mask, axis]
+        ax.scatter(x, np.full(len(x), row), color=color, s=4)
+        return
+    inside = _project(grid.shape, mask, (axis,)).astype(int)
+    steps = np.diff(np.concatenate([[0], inside, [0]]))
     starts, stops = np.flatnonzero(steps == 1), np.flatnonzero(steps == -1)
+    edges = _edges(grid, axis)
     bars = list(zip(edges[starts], edges[stops] - edges[starts], strict=True))
     ax.broken_barh(bars, (row - 0.4, 0.8), color=color)
 
@@ -272,84 +277,62 @@ def _runs(ax: Any, x: FloatArray, inside: Any, row: int, color: str) -> None:
 def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str) -> "Axes":
     p = report.theta.shape[1]
     _at_most_two(p, label)
-    ax = _axis(ax)
-    names = tuple(f"θ{j + 1}" for j in range(p))
+    ax = cast("Axes", _axis(ax))
+    _names(ax, None, p, tuple(range(p)))
     if p == 1:
         order = np.argsort(report.theta[:, 0])
         theta = report.theta[order, 0]
         ax.fill_between(theta, report.lower[order], report.upper[order], alpha=0.3, label="band")
         ax.plot(theta, report.estimate[order], label="estimate")
-        ax.set_xlabel(names[0])
         ax.set_ylabel(label)
     else:
         points = ax.scatter(report.theta[:, 0], report.theta[:, 1], c=report.estimate)
         ax.figure.colorbar(points, ax=ax, label=label)
-        ax.set_xlabel(names[0])
-        ax.set_ylabel(names[1])
     return ax
 
 
 def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> None:
-    # the cells of two axes shaded by depth, the number of levels holding them; cells of
-    # no set are left blank
-    _image(ax, grid, axes, np.ma.masked_equal(depth, 0), cmap="Blues", vmin=0, vmax=k)
+    # the cells shaded by depth, the number of levels whose set holds them; cells of no
+    # set are left blank
+    _image(ax, grid, axes, depth, blank=True, cmap="Blues", vmin=0, vmax=k)
 
 
-def _image(ax: Any, grid: "Grid", axes: tuple[int, int], values: Any, **kwargs: Any) -> Any:
-    # values on two axes of a grid: the cells of a regular grid, their maximum over the
-    # other axes; colored points otherwise
-    _names(ax, grid, axes)
+def _image(
+    ax: Any, grid: "Grid", axes: tuple[int, int], values: Any, blank: bool = False, **kwargs: Any
+) -> Any:
+    # values on two axes: the cells of a regular grid, at their maximum over the other
+    # axes; colored points otherwise; zeros left out when blank
+    _names(ax, grid.names, grid.dim, axes)
     if grid.shape is None or grid.spacing is None:
-        shown = ~np.ma.getmaskarray(values)
+        shown = values > 0 if blank else slice(None)
         x, y = grid.points[shown][:, list(axes)].T
-        return ax.scatter(x, y, c=np.ma.getdata(values)[shown], **kwargs)
-    edges = [_edges(grid.bounds[j], grid.shape[j], grid.spacing[j]) for j in axes]
-    return ax.pcolormesh(*edges, _project(grid.shape, values, axes).T, **kwargs)
+        return ax.scatter(x, y, c=values[shown], **kwargs)
+    image = _project(grid.shape, values, axes).T
+    if blank:
+        image = np.ma.masked_equal(image, 0)
+    return ax.pcolormesh(_edges(grid, axes[0]), _edges(grid, axes[1]), image, **kwargs)
 
 
 def _project(shape: tuple[int, ...], values: Any, axes: tuple[int, ...]) -> Any:
-    # the maximum over the other axes of a regular grid's values
+    # the maximum over the other axes, of a regular grid's values in its point order
     others = tuple(j for j in range(len(shape)) if j not in axes)
-    return np.ma.asarray(values).reshape(shape).max(axis=others)
+    array = np.asarray(values).reshape(shape)
+    return array.max(axis=others) if others else array
 
 
-def _edges(bounds: FloatArray, size: int, spacing: float) -> FloatArray:
-    # the cell edges of one axis of a regular grid, clipped to its bounds
-    low, high = bounds
+def _edges(grid: "Grid", axis: int) -> FloatArray:
+    # the cell edges of a regular grid along one axis, the outer half cells clipped to
+    # its bounds as in ConfidenceSets.intervals
+    low, high = grid.bounds[axis]
+    size, spacing = np.asarray(grid.shape)[axis], np.asarray(grid.spacing)[axis]
     return np.asarray(np.clip(low + (np.arange(size + 1) - 0.5) * spacing, low, high), np.float64)
 
 
 def _outline(ax: Any, grid: "Grid", inside: Any, color: str, label: str) -> None:
-    if grid.shape is None:
+    # a set's boundary on a regular grid, with a line for the legend; its points otherwise
+    if grid.shape is None or grid.spacing is None:
         ax.scatter(*grid.points[inside].T, color=color, s=4, label=label)
         return
-    centers = [np.unique(grid.points[:, j]) for j in range(2)]
+    centers = [grid.bounds[j, 0] + np.arange(grid.shape[j]) * grid.spacing[j] for j in range(2)]
     ax.contour(*centers, np.asarray(inside).reshape(grid.shape).T, levels=[0.5], colors=color)
     ax.plot([], [], color=color, label=label)
-
-
-def _corner(ax: Any, grid: "Grid", depth: Any, k: int) -> Any:
-    p = grid.dim
-    if ax is None:
-        import matplotlib.pyplot as plt
-
-        ax = plt.subplots(p, p, figsize=(2.5 * p, 2.5 * p), squeeze=False)[1]
-    if np.shape(ax) != (p, p):
-        raise ValueError(f"ax must be a ({p}, {p}) array of axes for p = {p}, got {np.shape(ax)}")
-    for row in range(p):
-        for column in range(p):
-            each = ax[row, column]
-            if column > row:
-                each.set_axis_off()
-            elif column == row:
-                if grid.shape is None:
-                    projected, x = depth, grid.points[:, row]
-                else:
-                    projected = _project(grid.shape, depth, (row,))
-                    x = np.unique(grid.points[:, row])
-                masks = [projected > level for level in range(k)]
-                _rows(each, x, masks, [""] * k)
-                _names(each, grid, (row,))
-            else:
-                _shade(each, grid, (column, row), depth, k)
-    return ax

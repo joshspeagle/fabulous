@@ -25,14 +25,13 @@ def _sets(grid, radii, levels):
         return fab.ConfidenceSets((distance <= np.array(radii)[:, None])[None], grid, levels)
 
 
-REGULAR = {
-    p: fab.Grid.regular([[-3, 3]] * p, 61 if p == 1 else 21 if p == 2 else 9) for p in (1, 2, 3)
-}
+REGULAR = {p: fab.Grid.regular([[-3, 3]] * p, n) for p, n in ((1, 61), (2, 21), (3, 9))}
 SAMPLED = {p: fab.Grid(np.random.default_rng(p).uniform(-3, 3, size=(200, p))) for p in (1, 2, 3)}
 
 
 def test_one_dimensional_sets_draw_each_level_as_the_cells_of_its_interval():
-    sets = _sets(REGULAR[1], [1.0, 2.0], [0.68, 0.95])
+    # the widest set holds the whole grid, whose end cells are clipped to its bounds
+    sets = _sets(REGULAR[1], [1.0, 2.0, 5.0], [0.68, 0.9, 0.99])
     ax = sets.plot()
     for collection, interval in zip(ax.collections, sets.intervals()[0], strict=True):
         (low, high), *_ = collection.get_paths()[0].get_extents().get_points().T
@@ -48,20 +47,29 @@ def test_sets_draw_in_any_dimension_on_any_grid(grids, p):
 
 @pytest.mark.parametrize("grids", [REGULAR, SAMPLED], ids=["regular", "sampled"])
 @pytest.mark.parametrize("p", [1, 2])
-def test_pvalues_and_compare_draw_one_and_two_dimensions(grids, p):
-    grid = grids[p]
+def test_pvalues_draw_one_and_two_dimensions_with_the_grids_names(grids, p):
+    grid = fab.Grid(grids[p].points, names=["a", "b"][:p])
     values = np.exp(-np.sum(grid.points**2, axis=1))[None]
-    assert fab.PValues(values, grid).plot().get_xlabel() == "θ1"
-    methods = {"narrow": _sets(grid, [1.0], 0.9), "wide": _sets(grid, [2.0], 0.9)}
-    fab.plot.compare(methods)
+    assert fab.PValues(values, grid).plot().get_xlabel() == "a"
 
 
+@pytest.mark.parametrize("grids", [REGULAR, SAMPLED], ids=["regular", "sampled"])
 @pytest.mark.parametrize("p", [1, 2])
-def test_reports_draw_their_estimate_and_band(p):
-    theta = np.random.default_rng(0).uniform(-1, 1, size=(20, p))
+def test_compare_draws_one_entry_per_method(grids, p):
+    methods = {"narrow": _sets(grids[p], [1.0], 0.9), "wide": _sets(grids[p], [2.0], 0.9)}
+    ax = fab.plot.compare(methods)
+    if p == 1:
+        assert [label.get_text() for label in ax.get_yticklabels()] == ["narrow", "wide"]
+    else:
+        assert [text.get_text() for text in ax.get_legend().get_texts()] == ["narrow", "wide"]
+
+
+def test_a_two_dimensional_coverage_report_rings_its_undercovered_theta():
+    theta = np.random.default_rng(0).uniform(-1, 1, size=(20, 2))
     estimate = np.linspace(0.7, 0.95, 20)
-    fab.CoverageReport(theta, estimate, estimate - 0.05, estimate + 0.05, 0.9).plot()
-    fab.PowerReport(theta, 2 + estimate, 1.9 + estimate, 2.1 + estimate, 0.9).plot()
+    report = fab.CoverageReport(theta, estimate, estimate - 0.05, estimate + 0.05, 0.9)
+    ring = report.plot().collections[-1]
+    np.testing.assert_array_equal(ring.get_offsets(), report.undercovered())
 
 
 @pytest.mark.parametrize(

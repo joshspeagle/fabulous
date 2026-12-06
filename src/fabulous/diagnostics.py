@@ -10,6 +10,7 @@ import numpy.typing as npt
 from scipy import special, stats
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
+from fabulous import plot as plotting
 from fabulous._arrays import (
     BoolArray,
     FloatArray,
@@ -173,9 +174,7 @@ class CoverageReport(_Report):
         >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
         >>> ax = report.plot()
         """
-        from fabulous import plot
-
-        return plot.coverage(self, ax=ax)
+        return plotting.coverage(self, ax=ax)
 
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of lowest estimated coverage and its estimate.
@@ -260,9 +259,7 @@ class PowerReport(_Report):
         >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
         >>> ax = report.plot()
         """
-        from fabulous import plot
-
-        return plot.power(self, ax=ax)
+        return plotting.power(self, ax=ax)
 
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of largest expected volume and its estimate.
@@ -716,13 +713,7 @@ def _single(sets: ConfidenceSets, theta: FloatArray, level: float | None) -> Con
     as_parameters("theta", theta, dim=sets.grid.dim)
     if len(sets) != len(theta):
         raise ValueError(f"theta must have one row per set, {len(sets)}, got {len(theta)}")
-    if level is None:
-        if len(sets.levels) > 1:
-            raise ValueError(
-                f"level is required for sets of several levels, one of {sets.levels.tolist()}"
-            )
-        return sets
-    return sets.at(level)
+    return sets._one_level(level)
 
 
 def _points(grid: Any, theta: FloatArray) -> FloatArray:
