@@ -126,6 +126,22 @@ def with_nuisance(theta: FloatArray, nuisance: FloatArray) -> FloatArray:
     return np.hstack([np.repeat(theta, g, axis=0), np.tile(nuisance, (len(theta), 1))])
 
 
+def row_hashes(array: FloatArray) -> npt.NDArray[np.uint64]:
+    # a 64-bit hash of each row's float64 bits (−0.0 as 0.0), vectorized: each column's
+    # bits times its own odd constant, summed modulo 2⁶⁴, then the splitmix64 finalizer
+    # to spread the bits; distinct rows collide with probability about n²/2⁶⁴
+    bits = np.ascontiguousarray(array + 0.0, np.float64).view(np.uint64)
+    odd = np.uint64(0x9E3779B97F4A7C15) * (2 * np.arange(bits.shape[1], dtype=np.uint64) + 1)
+    with np.errstate(over="ignore"):
+        h = (bits * odd).sum(axis=1, dtype=np.uint64)
+        h ^= h >> np.uint64(30)
+        h *= np.uint64(0xBF58476D1CE4E5B9)
+        h ^= h >> np.uint64(27)
+        h *= np.uint64(0x94D049BB133111EB)
+        h ^= h >> np.uint64(31)
+    return h
+
+
 def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array

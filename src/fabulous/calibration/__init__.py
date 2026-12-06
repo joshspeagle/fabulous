@@ -23,6 +23,7 @@ from fabulous._arrays import (
     miscoverage,
     positive_int,
     read_only,
+    row_hashes,
     take,
     user_stacklevel,
     with_nuisance,
@@ -638,6 +639,8 @@ class Calibrator:
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
         self._observations, self._dim, self.n_calibration = observations, p, len(t)
         self._nuisance = nuisance
+        # the calibration θ, by row, for the data-reuse check of the diagnostics (§11.3)
+        self._hashes = np.unique(row_hashes(theta[:, :p]))
         self._warn_budget(len(t), dim)
         return self
 
