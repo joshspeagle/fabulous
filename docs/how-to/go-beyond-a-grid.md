@@ -48,10 +48,10 @@ theta = np.array([[1.0, 0.0, 1.5]])
 statistic.paired(x_obs, theta) <= calibrator.critical_values(theta, 0.9)
 ```
 
-This is a test of the hypothesis that the parameters equal θ, at level α = 0.1. For a
-`"pvalue"` calibrator, `calibrator.pvalues(x, [theta])` gives its p-value. Sets already
-built answer the same question at any θ, on their grid or off it, with
-`sets.contains(theta)`.
+This is a test of the hypothesis that the parameters equal θ, at level α = 0.1. Any
+calibrator but a `"quantile"` one also gives its p-value,
+`calibrator.pvalues(x_obs, theta)`. Sets already built answer the same question at any
+θ, on their grid or off it, with `sets.contains(theta)`.
 
 ## Zoom in on the set
 
@@ -67,7 +67,9 @@ not reach it, so that warning is silenced for this grid.
 coarse = fab.Grid.regular([[-8, 8]] * 3, 21)
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
-    warnings.filterwarnings("ignore", message=".*gap of the calibration parameters")
+    warnings.filterwarnings(
+        "ignore", ".*gap of the calibration parameters", fab.CalibrationWarning
+    )
     coarse_sets = calibrator.confidence_sets(x_obs, coarse, 0.9)
 print(caught[0].message)
 box = coarse_sets.intervals()[0, 0] + coarse.spacing[:, None] * [-1, 1]
@@ -106,7 +108,9 @@ calibration parameters, so the extrapolation warning is silenced again:
 ```{code-cell} python
 sampled = fab.Grid.sample(model.prior, 50_000, rng=1)
 with warnings.catch_warnings():
-    warnings.filterwarnings("ignore", message=".*gap of the calibration parameters")
+    warnings.filterwarnings(
+        "ignore", ".*gap of the calibration parameters", fab.CalibrationWarning
+    )
     prior_sets = calibrator.confidence_sets(x_obs, sampled, 0.9)
 print(f"prior probability of the set: {prior_sets.volume[0, 0]:.3f}")
 ```
