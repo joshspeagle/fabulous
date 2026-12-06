@@ -134,18 +134,16 @@ class PValue(_Method):
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
         # the default learner is monotone by its constraint
-        self.monotone = self.estimator is None or self._check_monotone(features)
+        if self.estimator is not None:
+            self._check_monotone(features)
+            # the cutoffs at which critical_values checks Ĝ over the bisection's range,
+            # as many as the bisection's steps, so the check at most doubles its cost
+            self.checked = np.quantile(finite, np.linspace(0, 1, _BISECTIONS))
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        if not self.monotone:
-            # where Ĝ increases in τ, {t : Ĝ(t ∣ θ) > α} is not an interval of t, so no
-            # cutoff describes the sets that the p-values give
-            raise ValueError(
-                "the estimator's survival function increases in the cutoff, so the sets "
-                "are not threshold sets in the statistic and have no critical value; use "
-                "pvalues or confidence_sets, or a classifier monotone in its first feature"
-            )
+        if self.estimator is not None:
+            self._refuse_increasing(theta)
         # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
         # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
         alpha = np.tile(miscoverage(levels), len(theta))
@@ -171,7 +169,7 @@ class PValue(_Method):
         probability = self.model.predict_proba(np.column_stack([t, theta]))
         return np.asarray(probability[:, self.column], np.float64)
 
-    def _check_monotone(self, features: FloatArray) -> bool:
+    def _check_monotone(self, features: FloatArray) -> None:
         # Ĝ must be non-increasing in τ for nested sets that are threshold sets in λ
         # (spec §2.2); checked at the augmented (τ, θ) of each pair, in order of τ
         tau = features[:, 0].reshape(-1, _CUTOFFS)
@@ -186,7 +184,20 @@ class PValue(_Method):
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        return not increasing.any()
+
+    def _refuse_increasing(self, theta: FloatArray) -> None:
+        # where Ĝ increases in τ, {t : Ĝ(t ∣ θ) > α} is not an interval of t, so no
+        # cutoff describes the sets that the p-values give
+        n = len(self.checked)
+        survival = self._survival(np.tile(self.checked, len(theta)), np.repeat(theta, n, axis=0))
+        increasing = (np.diff(survival.reshape(len(theta), n), axis=1) > 0).any(axis=1)
+        if increasing.any():
+            raise ValueError(
+                f"the estimator's survival function increases in the cutoff at "
+                f"{increasing.sum()} of the {len(theta)} values of theta, where the sets are "
+                "not threshold sets in the statistic and have no critical value; use "
+                "pvalues or confidence_sets, or a classifier monotone in its first feature"
+            )
 
 
 class Conformal(_Method):

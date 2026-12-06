@@ -277,7 +277,8 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
   `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which should
   be monotone non-increasing in τ so that sets are nested across levels and each is a
   threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
-  (τ, θ) where it is not, checked at fit on the augmented (τ, θ) of §7.3; for `"quantile"`, a callable `level -> regressor`
+  (τ, θ) where it is not, checked at fit on the augmented (τ, θ) of §7.3, and `critical_values` raises
+  `ValueError` at θ where it is not (§7.3); for `"quantile"`, a callable `level -> regressor`
   that returns an unfitted scikit-learn-compatible quantile regressor for that level.
   `None` takes the default of §7.6.
 * `levels` is required for `"quantile"` (a float or a sequence). For the other methods
@@ -363,9 +364,13 @@ Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
 The critical value at level 1 − α is ĉ_α(θ) = inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection
 over the range of the finite calibration statistics, and +inf where Ĝ exceeds α at the
-top of that range. It describes the sets only where Ĝ is non-increasing in τ, so a
-calibrator whose estimator failed the monotonicity check of §7.1 at fit refuses critical
-values and keeps its p-values and sets (DECISIONS #48).
+top of that range. It describes the sets only where Ĝ is non-increasing in τ. For an
+estimator other than the default, which is monotone by its constraint, `critical_values`
+evaluates Ĝ at each requested θ on 60 quantiles of the finite calibration statistics,
+as many points as the bisection has steps, and raises `ValueError` if Ĝ increases
+between any two of them; the p-values and sets are unchanged. The check is necessary,
+not sufficient: an increase confined between two of the points goes unseen
+(DECISIONS #48).
 
 Ties: the label uses ≥, so for a discrete statistic Ĝ estimates P(Λ ≥ t), and the
 resulting test is conservative, as the Neyman construction requires.

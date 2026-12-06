@@ -201,4 +201,5 @@ For `"pvalue"`, `estimator=` takes an unfitted classifier with `predict_proba` w
 features are the cutoff τ followed by θ, and which should be non-increasing in τ, as
 `fab.calibration.backends.catboost_monotone()` or a scikit-learn classifier with
 `monotonic_cst=[-1, 0, ...]` is. fabulous warns when a fitted classifier is not, and
-its `critical_values` then raise, since its sets are not threshold sets in λ.
+the calibrator's `critical_values` raises at θ where it is not, since the sets there
+are not threshold sets in λ.
