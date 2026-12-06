@@ -67,8 +67,8 @@ def one(job):
     )
     method = "quantile" if variant == "quantile" else "pvalue"
     options = {"levels": ec.LEVELS} if method == "quantile" else {}
-    if variant == "mlp":
-        options["estimator"] = mlp()
+    if variant in ESTIMATORS:
+        options["estimator"] = ESTIMATORS[variant]()
     refused = False
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", fab.CalibrationWarning)
@@ -119,15 +119,15 @@ def one(job):
     }
 
 
-if __name__ == "__main__":
+def main(variants, out):
+    # appends the records of the jobs not yet in out
     jobs = [
         (name, variant, n, seed)
         for n in ec.SIZES
         for name in ec.EXAMPLES
-        for variant in ("quantile", "default", "mlp")
+        for variant in variants
         for seed in ec.SEEDS
     ]
-    out = HERE / "run.jsonl"
     done = set()
     if out.exists():
         done = {
@@ -139,3 +139,9 @@ if __name__ == "__main__":
         for record in pool.imap_unordered(one, jobs):
             f.write(json.dumps(record) + "\n")
             f.flush()
+
+
+ESTIMATORS = {"mlp": mlp}
+
+if __name__ == "__main__":
+    main(("quantile", "default", "mlp"), HERE / "run.jsonl")
