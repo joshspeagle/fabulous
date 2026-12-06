@@ -23,7 +23,8 @@ The package currently provides:
   `Waldo`, `ACORE`, `BFF`) or from any function (`Statistic`);
 - `Calibrator`, which calibrates them by quantile regression, an amortized monotone
   classifier or partition conformal (split conformal, which covers only on average,
-  serves as a baseline), and inverts them into `ConfidenceSets` on a `Grid`;
+  serves as a baseline), handles nuisance parameters by the maximum over a nuisance
+  grid, and inverts them into `ConfidenceSets` on a `Grid`;
 - `fab.examples`, models whose exact Neyman sets are known, used by the tests.
 
 The following example calibrates the Waldo statistic of a Gaussian mean's posterior on

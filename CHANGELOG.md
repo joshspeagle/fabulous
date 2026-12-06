@@ -44,6 +44,10 @@ semantic versioning.
 - `randomize=True` on `Calibrator.pvalues` and `confidence_sets` for `"conformal"` and
   `"partition"`: smoothed conformal p-values, exact where a discrete statistic or ties
   make the default sets conservative (#32).
+- Nuisance parameters: `Calibrator(nuisance="max", nuisance_grid=...)`, the supremum
+  p-value over a nuisance grid, valid at every (θ, ν), and `nuisance="average"`, valid on
+  average over ν; `fit(theta, x, theta_dim=p)` names the parameters of interest; and
+  `fab.examples.OnOff`, the on-off counting model with exact laws (#22).
 
 ### Changed
 

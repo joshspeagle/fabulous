@@ -514,9 +514,11 @@ taken over ν). The `Calibrator` takes `nuisance=` with one of:
   far below 1 − α (0.854 at nominal 0.95 in the review's probe on issue #3). Cheaper, and
   documented as such.
 
-The calibration data then pass `theta` of shape (n, p + q) with `theta_dim=p` naming the
-split: the first p columns are θ. The hybrid (profile) construction of LF2I is research
-track (§13, S10).
+The calibration data then pass `theta` of shape (n, p + q) to `fit` or `fit_statistics`
+with `theta_dim=p` naming the split: the first p columns are θ. The statistic is
+evaluated at θ alone, and inference (`critical_values`, `pvalues`, `confidence_sets`)
+takes θ of dimension p. A nuisance grid of g points multiplies the cost of each p-value
+or cutoff by g. The hybrid (profile) construction of LF2I is research track (§13, S10).
 
 ## 10. Diagnostics
 
