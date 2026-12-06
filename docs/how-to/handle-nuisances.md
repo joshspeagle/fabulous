@@ -6,29 +6,29 @@ kernelspec:
 
 # Handle nuisance parameters
 
-A nuisance parameter ν matters to the data but not to the question, and a confidence
-set for the parameters of interest θ must cover θ whatever ν is.
+This guide sets up a calibration whose simulator has a nuisance parameter ν, chooses the
+grid of ν, checks the coverage, and counts the cost.
 {doc}`../concepts/nuisances-power-priors` explains the two strategies of
-`fab.Calibrator`, and {doc}`../tutorials/on-off` compares them, with a statistic that
-profiles ν out. This guide sets up a calibration with a nuisance, chooses the nuisance
-grid, and checks the result.
+`fab.Calibrator` for a nuisance, and {doc}`../tutorials/on-off` compares them on a
+counting experiment.
 
 ## Lay out the parameters
 
 The calibration pairs draw θ and ν together, as the columns of one array with the
 parameters of interest first, and `fit(..., theta_dim=p)` says how many columns are of
-interest. With the default `nuisance="max"`, `nuisance_grid` holds the values of ν over
-which the calibrator takes, at each θ, the largest critical value. The grid of
-`confidence_sets` then spans θ alone.
+interest. With the default `nuisance="max"`, the calibrator takes at each θ the largest
+critical value over the values of ν in `nuisance_grid`, and the grid of
+`confidence_sets` spans θ alone. The statistic receives the parameters of interest
+alone, the first `theta_dim` columns.
 
 The model below observes θ with Gaussian noise whose scale depends on ν ∈ [−1, 1],
 σ(ν) = 1 + 0.5 cos(π(ν − 0.3)), largest at ν = 0.3 and smallest at ν = −0.7. The
-statistic λ(x; θ) = (x − θ)² ignores ν, so its law at θ depends on ν, and its critical
-value is largest where the noise is.
+statistic λ(x; θ) = (x − θ)² ignores ν, so its law at θ depends on ν, and its 90%
+critical value, 2.706 σ(ν)², is largest at ν = 0.3. The calibration conditions on both
+parameters, and the budget warning asks for 20,000 pairs for two parameters at level 0.9
+({doc}`size-the-budget`); these are 40,000.
 
 ```{code-cell} python
-import warnings
-
 import numpy as np
 
 import fabulous as fab
@@ -53,34 +53,39 @@ calibrator = fab.Calibrator(
 )
 calibrator.fit(parameters, x, theta_dim=1, rng=rng)
 grid = fab.Grid.regular([-5, 5], 201)
-calibrator.confidence_sets(np.array([[0.0]]), grid, 0.9).intervals()[0, 0, 0]
+calibrator.confidence_sets([[0.0]], grid, 0.9).intervals()[0, 0, 0]
 ```
 
-The statistic receives the parameters of interest alone, the first `theta_dim` columns.
-This one reads only the first column, so it also works on the (θ, ν) rows of the next
-section's calibration, which keeps every column. The calibration conditions on both parameters, so its budget is that of two
-({doc}`size-the-budget`): 40,000 pairs here.
+The output is the span of the 90% set for x = 0, built to cover θ whatever ν is, up
+to the calibration's error and the nuisance grid's resolution, which the next section
+checks.
 
-## Choose the nuisance grid
+## Choose and check the nuisance grid
 
-The maximum over the grid is the maximum over ν only if the grid holds the values of ν
-where the critical value is largest. To see where those are, calibrate on (θ, ν)
-without a nuisance, leaving `theta_dim` at every column, and read the critical value
-along ν at a fixed θ:
+The maximum over the grid is the maximum over ν only if a grid point lies near the
+largest critical value in ν at every θ. A grid on which the critical value changes
+little between neighboring points finds it wherever it lies; when the critical value is
+largest at an end of ν's range at every θ, the two ends suffice. To see where it lies,
+calibrate on (θ, ν) without a nuisance, leaving `theta_dim` at every column, and read the
+critical value along ν at a few values of θ. The statistic reads only the first column,
+so it also accepts the (θ, ν) rows of this calibration.
 
 ```{code-cell} python
 joint = fab.Calibrator(statistic, levels=0.9).fit(parameters, x, rng=rng)
 nu = np.linspace(-1, 1, 9)
-print("ν:              ", nu.round(2))
-at_zero = np.column_stack([np.zeros(9), nu])  # θ = 0 with each ν
-print("critical value: ", joint.critical_values(at_zero, 0.9).round(2))
+print("ν:          ", nu.round(2))
+for theta in [-3.0, 0.0, 3.0]:
+    rows = np.column_stack([np.full(9, theta), nu])
+    print(f"θ = {theta:4}:  ", joint.critical_values(rows, 0.9).round(2))
 ```
 
-The critical value peaks inside the range, so a grid of the range's ends alone misses
-the peak. The check below counts the coverage of the sets from grids of 2 to 17 points,
-with 1,000 simulations at each of nine values of θ, at ν = 0.3, where the noise peaks,
-and at ν = 1, an end of the range. A function that says whether each set contains its θ
-is enough for `fab.coverage_exact`, with no grid of θ ({doc}`choose-a-calibrator`).
+At every θ the critical value peaks inside the range, near ν = 0.25, where the exact
+value is 2.706 σ(0.25)² = 6.04, so a grid of the range's ends alone misses the peak. The
+check below fits grids of 2 to 17 points and estimates their coverage at ν = 0.3, the
+peak, and at ν = 1, an end of the range, with 1,000 simulations at each of nine values
+of θ. The mean over the nine then has a Monte Carlo standard error of about
+√(0.9 · 0.1 / 9000) ≈ 0.003. `fab.coverage_exact` takes a function that says whether a
+set contains θ, so no grid of θ is needed ({doc}`choose-a-calibrator`).
 
 ```{code-cell} python
 theta_check = np.linspace(-4, 4, 9)[:, None]
@@ -113,32 +118,34 @@ for points in [2, 3, 9, 17]:
 ```
 
 With the ends alone, the sets at ν = 0.3 cover far below 90%. The coverage there rises
-as the grid gets finer and comes within about a point of 90% once a grid point lies near
-the peak; what remains is the calibration's error, not the grid's. At ν = 1, where the
-noise is small, every grid over-covers: the price of the maximum, which accepts θ
-whenever some ν explains the data.
+as the grid gets finer and comes within about a percentage point of 90% once a grid
+point lies near the peak. What remains is the calibration's error, not the grid's: the
+learned critical value at the peak, printed above, is below the exact 6.04. At ν = 1,
+the grids with a point inside the range over-cover, because the maximum accepts θ
+whenever some ν explains the data. The grid of the ends alone over-covers there too,
+for another reason: its maximum is the critical value at ν = 1 itself, which would give
+90% exactly, but the learned one is too large at the edge of the proposal.
 
-A grid fine enough that the critical value changes little between neighboring points is
-safe wherever the peak lies; where the critical value is largest at an end of the range,
-as in {doc}`../tutorials/on-off`, the ends suffice. Check the coverage at the ν where
-the critical value peaks, and between grid points near it.
+Check the coverage at the ν where the critical value peaks, the ν where the sets are
+least likely to cover.
 
 ## Count the cost
 
-Each θ is evaluated at every point of the nuisance grid, so `critical_values`,
-`pvalues` and `confidence_sets` cost g times what they would without a nuisance, for a
-grid of g points. With q nuisances on a regular grid of g points per axis, that is gᵠ,
-and the calibration budget grows tenfold with each nuisance
-({doc}`size-the-budget`).
+`critical_values`, `pvalues` and `confidence_sets` evaluate the calibration's learner at
+every point of the nuisance grid for each θ, so that part of their cost grows g times
+for a grid of g points; the statistic is still evaluated once per pair of x and θ. With
+q nuisances on a regular grid of k points per axis, g is k to the power q. The
+calibration budget also grows tenfold with each nuisance ({doc}`size-the-budget`).
 
-Two choices lower the cost:
+Two alternatives change what the calibration has to do:
 
-- **A statistic that depends on ν less.** A profile likelihood ratio, which maximizes
-  over ν at each θ, has a law that changes little with ν, so a coarse grid finds its
-  maximum and its sets are smaller ({doc}`../tutorials/on-off`). For a ratio estimator
-  of r(x; θ, ν), `fab.ACORE(ratio, reference=..., nuisance_reference=...)` profiles the
-  ratio over a grid of ν, and `fab.BFF` averages it.
-- **`nuisance="average"`.** It calibrates on θ alone, takes no grid, and costs as a
-  model without a nuisance, but it covers only on average over the proposal's ν. That
-  suffices when ν is itself random in the data, drawn from the distribution the proposal
-  uses, and not otherwise ({doc}`../concepts/nuisances-power-priors`).
+- **A statistic that depends on ν less.** The profile likelihood ratio, which maximizes
+  over ν at each θ, has a law that changes little with ν, so the maximum over ν raises
+  its critical value little, and its sets are smaller ({doc}`../tutorials/on-off`). For
+  a ratio estimator r̂(x; θ, ν), `fab.ACORE(ratio, reference=..., nuisance_reference=...)`
+  profiles the ratio over a grid of ν, with a reference of (θ′, ν′) points, at the cost
+  of one ratio evaluation per point of that grid for each pair.
+- **`nuisance="average"`.** It calibrates on θ alone, takes no grid, and costs as much
+  as a model without a nuisance. Its sets cover at every ν when the statistic's law at
+  θ does not depend on ν, and otherwise only on average over the proposal's ν given θ
+  ({doc}`../concepts/nuisances-power-priors`).
