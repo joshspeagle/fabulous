@@ -1,0 +1,127 @@
+Worst deficit mean (sd over 5 seeds) at levels 0.68/0.90/0.95; bias@0.90 mean; 3*sqrt(a(1-a)/n); disc@0.90; cost/default; n_iter
+
+gaussian n=2000  (bias band ±0.0201)
+  quantile    worst 0.124(0.033) 0.092(0.036) 0.068(0.037)  bias90 -0.0088(0.0104)  disc90 0.47  disc68/95 0.30/0.49  cost 0.89  iter 58
+  pv_default  worst 0.277(0.080) 0.206(0.043) 0.151(0.036)  bias90 -0.0280(0.0121)  disc90 0.89  disc68/95 0.89/0.79  cost 1.00  iter 259
+  pv_pairval  worst 0.161(0.086) 0.097(0.047) 0.053(0.033)  bias90 -0.0093(0.0077)  disc90 0.40  disc68/95 0.34/0.54  cost 0.66  iter 117
+  pv_leaf250  worst 0.155(0.089) 0.122(0.045) 0.081(0.028)  bias90 -0.0223(0.0209)  disc90 0.55  disc68/95 0.51/0.64  cost 1.32  iter 261
+  pv_noES     worst 0.349(0.061) 0.311(0.091) 0.230(0.035)  bias90 -0.0412(0.0074)  disc90 0.98  disc68/95 0.98/0.96  cost 1.92  iter 500
+  pv_mlp      worst 0.053(0.013) 0.028(0.025) 0.025(0.019)  bias90 -0.0013(0.0141)  disc90 0.00  disc68/95 0.00/0.00  cost 1.28  iter nan
+    pv_pairval - pv_default worst@0.90: -0.109 (se 0.028)
+    pv_leaf250 - pv_default worst@0.90: -0.084 (se 0.037)
+    quantile - pv_default worst@0.90: -0.114 (se 0.033)
+    pv_mlp - pv_default worst@0.90: -0.178 (se 0.023)
+    pv_pairval - quantile worst@0.90: +0.005 (se 0.030)
+    pv_mlp - quantile worst@0.90: -0.064 (se 0.023)
+
+gaussian n=10000  (bias band ±0.0090)
+  quantile    worst 0.094(0.023) 0.069(0.013) 0.051(0.016)  bias90 -0.0033(0.0016)  disc90 0.51  disc68/95 0.40/0.56  cost 0.39  iter 55
+  pv_default  worst 0.144(0.047) 0.113(0.065) 0.083(0.043)  bias90 -0.0109(0.0075)  disc90 0.58  disc68/95 0.71/0.68  cost 1.00  iter 289
+  pv_pairval  worst 0.100(0.018) 0.064(0.017) 0.042(0.019)  bias90 -0.0030(0.0057)  disc90 0.30  disc68/95 0.33/0.37  cost 0.89  iter 142
+  pv_leaf250  worst 0.126(0.044) 0.092(0.042) 0.074(0.030)  bias90 -0.0071(0.0035)  disc90 0.48  disc68/95 0.57/0.58  cost 1.68  iter 284
+  pv_noES     worst 0.204(0.048) 0.164(0.069) 0.121(0.041)  bias90 -0.0204(0.0036)  disc90 0.88  disc68/95 0.88/0.90  cost 2.04  iter 500
+  pv_mlp      worst 0.040(0.012) 0.015(0.007) 0.017(0.003)  bias90 +0.0004(0.0067)  disc90 0.00  disc68/95 0.00/0.00  cost 2.43  iter nan
+    pv_pairval - pv_default worst@0.90: -0.049 (se 0.026)
+    pv_leaf250 - pv_default worst@0.90: -0.021 (se 0.014)
+    quantile - pv_default worst@0.90: -0.044 (se 0.027)
+    pv_mlp - pv_default worst@0.90: -0.098 (se 0.030)
+    pv_pairval - quantile worst@0.90: -0.005 (se 0.007)
+    pv_mlp - quantile worst@0.90: -0.054 (se 0.007)
+
+gaussian n=50000  (bias band ±0.0040)
+  quantile    worst 0.057(0.015) 0.034(0.007) 0.021(0.010)  bias90 -0.0010(0.0012)  disc90 0.35  disc68/95 0.29/0.44  cost 0.21  iter 61
+  pv_default  worst 0.067(0.005) 0.067(0.015) 0.043(0.008)  bias90 -0.0068(0.0033)  disc90 0.50  disc68/95 0.45/0.56  cost 1.00  iter 358
+  pv_pairval  worst 0.045(0.011) 0.035(0.007) 0.034(0.011)  bias90 -0.0041(0.0043)  disc90 0.21  disc68/95 0.14/0.27  cost 0.86  iter 154
+  pv_leaf250  worst 0.077(0.012) 0.058(0.006) 0.039(0.017)  bias90 -0.0065(0.0036)  disc90 0.47  disc68/95 0.45/0.49  cost 1.57  iter 332
+  pv_noES     worst 0.071(0.008) 0.070(0.003) 0.052(0.010)  bias90 -0.0090(0.0030)  disc90 0.64  disc68/95 0.59/0.71  cost 1.66  iter 500
+  pv_mlp      worst 0.025(0.025) 0.012(0.013) 0.007(0.012)  bias90 +0.0012(0.0074)  disc90 0.00  disc68/95 0.00/0.00  cost 2.54  iter nan
+    pv_pairval - pv_default worst@0.90: -0.032 (se 0.009)
+    pv_leaf250 - pv_default worst@0.90: -0.009 (se 0.007)
+    quantile - pv_default worst@0.90: -0.034 (se 0.007)
+    pv_mlp - pv_default worst@0.90: -0.056 (se 0.002)
+    pv_pairval - quantile worst@0.90: +0.001 (se 0.003)
+    pv_mlp - quantile worst@0.90: -0.022 (se 0.006)
+
+heteroscedastic n=2000  (bias band ±0.0201)
+  quantile    worst 0.170(0.034) 0.159(0.035) 0.130(0.046)  bias90 -0.0129(0.0092)  disc90 0.45  disc68/95 0.33/0.51  cost 1.11  iter 80
+  pv_default  worst 0.319(0.059) 0.254(0.052) 0.209(0.059)  bias90 -0.0204(0.0162)  disc90 0.87  disc68/95 0.80/0.92  cost 1.00  iter 331
+  pv_pairval  worst 0.149(0.021) 0.098(0.029) 0.060(0.019)  bias90 +0.0157(0.0155)  disc90 0.50  disc68/95 0.21/0.86  cost 0.39  iter 82
+  pv_leaf250  worst 0.272(0.037) 0.185(0.042) 0.130(0.027)  bias90 -0.0269(0.0102)  disc90 0.74  disc68/95 0.72/0.96  cost 2.07  iter 499
+  pv_noES     worst 0.359(0.060) 0.345(0.036) 0.259(0.064)  bias90 -0.0351(0.0116)  disc90 0.92  disc68/95 0.86/0.97  cost 1.60  iter 500
+  pv_mlp      worst 0.069(0.018) 0.064(0.022) 0.034(0.029)  bias90 +0.0131(0.0235)  disc90 0.00  disc68/95 0.00/0.01  cost 1.10  iter nan
+    pv_pairval - pv_default worst@0.90: -0.156 (se 0.017)
+    pv_leaf250 - pv_default worst@0.90: -0.069 (se 0.025)
+    quantile - pv_default worst@0.90: -0.096 (se 0.029)
+    pv_mlp - pv_default worst@0.90: -0.191 (se 0.019)
+    pv_pairval - quantile worst@0.90: -0.060 (se 0.023)
+    pv_mlp - quantile worst@0.90: -0.095 (se 0.018)
+
+heteroscedastic n=10000  (bias band ±0.0090)
+  quantile    worst 0.100(0.019) 0.083(0.015) 0.063(0.014)  bias90 -0.0038(0.0031)  disc90 0.50  disc68/95 0.28/0.52  cost 0.53  iter 116
+  pv_default  worst 0.184(0.037) 0.137(0.025) 0.083(0.032)  bias90 -0.0139(0.0022)  disc90 0.70  disc68/95 0.64/0.67  cost 1.00  iter 392
+  pv_pairval  worst 0.114(0.032) 0.095(0.033) 0.049(0.013)  bias90 +0.0045(0.0076)  disc90 0.35  disc68/95 0.31/0.34  cost 0.66  iter 155
+  pv_leaf250  worst 0.142(0.016) 0.100(0.014) 0.058(0.011)  bias90 -0.0098(0.0019)  disc90 0.60  disc68/95 0.53/0.55  cost 1.44  iter 370
+  pv_noES     worst 0.214(0.027) 0.146(0.020) 0.140(0.021)  bias90 -0.0176(0.0021)  disc90 0.77  disc68/95 0.75/0.79  cost 1.31  iter 500
+  pv_mlp      worst 0.045(0.013) 0.031(0.009) 0.031(0.018)  bias90 -0.0011(0.0100)  disc90 0.00  disc68/95 0.00/0.00  cost 1.75  iter nan
+    pv_pairval - pv_default worst@0.90: -0.041 (se 0.014)
+    pv_leaf250 - pv_default worst@0.90: -0.036 (se 0.011)
+    quantile - pv_default worst@0.90: -0.054 (se 0.006)
+    pv_mlp - pv_default worst@0.90: -0.106 (se 0.013)
+    pv_pairval - quantile worst@0.90: +0.013 (se 0.015)
+    pv_mlp - quantile worst@0.90: -0.052 (se 0.008)
+
+heteroscedastic n=50000  (bias band ±0.0040)
+  quantile    worst 0.052(0.012) 0.035(0.002) 0.030(0.007)  bias90 -0.0012(0.0010)  disc90 0.37  disc68/95 0.21/0.36  cost 0.26  iter 122
+  pv_default  worst 0.096(0.005) 0.065(0.010) 0.058(0.015)  bias90 -0.0052(0.0012)  disc90 0.48  disc68/95 0.38/0.51  cost 1.00  iter 455
+  pv_pairval  worst 0.074(0.012) 0.056(0.017) 0.053(0.007)  bias90 +0.0002(0.0031)  disc90 0.29  disc68/95 0.21/0.34  cost 0.85  iter 222
+  pv_leaf250  worst 0.091(0.012) 0.062(0.006) 0.046(0.010)  bias90 -0.0045(0.0022)  disc90 0.40  disc68/95 0.35/0.43  cost 1.32  iter 376
+  pv_noES     worst 0.090(0.011) 0.071(0.013) 0.065(0.017)  bias90 -0.0062(0.0005)  disc90 0.46  disc68/95 0.39/0.53  cost 1.25  iter 500
+  pv_mlp      worst 0.027(0.012) 0.025(0.011) 0.025(0.005)  bias90 -0.0053(0.0068)  disc90 0.00  disc68/95 0.00/0.00  cost 1.92  iter nan
+    pv_pairval - pv_default worst@0.90: -0.009 (se 0.006)
+    pv_leaf250 - pv_default worst@0.90: -0.004 (se 0.002)
+    quantile - pv_default worst@0.90: -0.030 (se 0.005)
+    pv_mlp - pv_default worst@0.90: -0.041 (se 0.008)
+    pv_pairval - quantile worst@0.90: +0.021 (se 0.008)
+    pv_mlp - quantile worst@0.90: -0.010 (se 0.005)
+
+counting n=2000  (bias band ±0.0201)
+  quantile    worst 0.066(0.040) 0.044(0.015) 0.042(0.012)  bias90 +0.0239(0.0043)  disc90 0.84  disc68/95 0.93/0.81  cost 0.37  iter 23
+  pv_default  worst 0.355(0.057) 0.257(0.058) 0.242(0.071)  bias90 -0.0354(0.0143)  disc90 0.87  disc68/95 0.90/0.89  cost 1.00  iter 356
+  pv_pairval  worst 0.244(0.092) 0.099(0.051) 0.068(0.025)  bias90 -0.0078(0.0128)  disc90 0.31  disc68/95 0.39/0.33  cost 0.45  iter 115
+  pv_leaf250  worst 0.298(0.028) 0.212(0.056) 0.129(0.035)  bias90 -0.0264(0.0161)  disc90 0.80  disc68/95 0.83/0.89  cost 1.71  iter 479
+  pv_noES     worst 0.350(0.066) 0.360(0.063) 0.315(0.059)  bias90 -0.0430(0.0145)  disc90 0.92  disc68/95 0.97/0.97  cost 1.53  iter 500
+  pv_mlp      worst 0.158(0.054) 0.065(0.036) 0.035(0.020)  bias90 +0.0001(0.0165)  disc90 0.00  disc68/95 0.00/0.00  cost 0.99  iter nan
+    pv_pairval - pv_default worst@0.90: -0.158 (se 0.037)
+    pv_leaf250 - pv_default worst@0.90: -0.045 (se 0.036)
+    quantile - pv_default worst@0.90: -0.213 (se 0.024)
+    pv_mlp - pv_default worst@0.90: -0.192 (se 0.033)
+    pv_pairval - quantile worst@0.90: +0.055 (se 0.029)
+    pv_mlp - quantile worst@0.90: +0.021 (se 0.015)
+
+counting n=10000  (bias band ±0.0090)
+  quantile    worst 0.033(0.023) 0.025(0.013) 0.022(0.015)  bias90 +0.0286(0.0018)  disc90 0.85  disc68/95 0.95/0.85  cost 0.28  iter 52
+  pv_default  worst 0.248(0.065) 0.152(0.017) 0.131(0.051)  bias90 -0.0185(0.0080)  disc90 0.90  disc68/95 0.81/0.76  cost 1.00  iter 391
+  pv_pairval  worst 0.152(0.034) 0.083(0.047) 0.051(0.020)  bias90 -0.0070(0.0040)  disc90 0.20  disc68/95 0.12/0.11  cost 0.58  iter 116
+  pv_leaf250  worst 0.201(0.074) 0.123(0.032) 0.074(0.023)  bias90 -0.0131(0.0055)  disc90 0.72  disc68/95 0.61/0.54  cost 1.25  iter 286
+  pv_noES     worst 0.228(0.057) 0.154(0.033) 0.157(0.053)  bias90 -0.0233(0.0035)  disc90 0.92  disc68/95 0.89/0.86  cost 1.51  iter 500
+  pv_mlp      worst 0.161(0.072) 0.073(0.027) 0.046(0.025)  bias90 -0.0004(0.0109)  disc90 0.00  disc68/95 0.00/0.00  cost 1.81  iter nan
+    pv_pairval - pv_default worst@0.90: -0.069 (se 0.018)
+    pv_leaf250 - pv_default worst@0.90: -0.029 (se 0.019)
+    quantile - pv_default worst@0.90: -0.127 (se 0.013)
+    pv_mlp - pv_default worst@0.90: -0.079 (se 0.008)
+    pv_pairval - quantile worst@0.90: +0.058 (se 0.025)
+    pv_mlp - quantile worst@0.90: +0.048 (se 0.018)
+
+counting n=50000  (bias band ±0.0040)
+  quantile    worst 0.014(0.001) 0.014(0.004) 0.009(0.002)  bias90 +0.0303(0.0008)  disc90 0.89  disc68/95 0.93/0.81  cost 0.25  iter 116
+  pv_default  worst 0.137(0.044) 0.075(0.016) 0.069(0.009)  bias90 -0.0024(0.0038)  disc90 0.68  disc68/95 0.48/0.65  cost 1.00  iter 446
+  pv_pairval  worst 0.135(0.046) 0.063(0.021) 0.039(0.009)  bias90 +0.0028(0.0026)  disc90 0.26  disc68/95 0.18/0.16  cost 0.84  iter 197
+  pv_leaf250  worst 0.145(0.041) 0.081(0.012) 0.062(0.012)  bias90 -0.0032(0.0032)  disc90 0.70  disc68/95 0.65/0.61  cost 1.64  iter 443
+  pv_noES     worst 0.143(0.041) 0.085(0.011) 0.072(0.003)  bias90 -0.0031(0.0022)  disc90 0.70  disc68/95 0.61/0.72  cost 1.38  iter 500
+  pv_mlp      worst 0.103(0.006) 0.054(0.017) 0.035(0.002)  bias90 +0.0078(0.0045)  disc90 0.00  disc68/95 0.00/0.00  cost 2.08  iter nan
+    pv_pairval - pv_default worst@0.90: -0.012 (se 0.007)
+    pv_leaf250 - pv_default worst@0.90: +0.006 (se 0.009)
+    quantile - pv_default worst@0.90: -0.060 (se 0.007)
+    pv_mlp - pv_default worst@0.90: -0.021 (se 0.009)
+    pv_pairval - quantile worst@0.90: +0.049 (se 0.009)
+    pv_mlp - quantile worst@0.90: +0.039 (se 0.008)

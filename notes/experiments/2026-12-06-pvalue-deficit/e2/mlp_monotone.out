@@ -1,0 +1,12 @@
+gaussian 2000 fraction of grid θ with any increase 0.0 largest increase -0.0
+  critical_values ok
+gaussian 50000 fraction of grid θ with any increase 0.0 largest increase -0.0002
+  critical_values ok
+heteroscedastic 2000 fraction of grid θ with any increase 0.0 largest increase -0.0
+  critical_values ok
+heteroscedastic 50000 fraction of grid θ with any increase 0.0 largest increase -0.0
+  critical_values ok
+counting 2000 fraction of grid θ with any increase 0.0 largest increase -0.0
+  critical_values ok
+counting 50000 fraction of grid θ with any increase 0.0 largest increase -0.0001
+  critical_values ok
