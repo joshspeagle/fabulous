@@ -117,8 +117,11 @@ class Quantile(_Method):
 
 class PValue(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
-        if estimator is not None and not hasattr(estimator, "fit"):
-            raise TypeError('estimator for "pvalue" must be an unfitted classifier with fit')
+        if estimator is not None and (isinstance(estimator, type) or not hasattr(estimator, "fit")):
+            raise TypeError(
+                'estimator for "pvalue" must be an unfitted classifier instance with fit, '
+                f"got {estimator!r}"
+            )
         self.estimator = estimator
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.estimator_checks import (
     check_get_params_invariance,
@@ -314,6 +315,17 @@ def test_fit_and_inputs_are_validated():
         _fit("conformal").critical_values([[0.0, 1.0]], 0.9)
     with pytest.raises(ValueError, match="at least two distinct parameter values, got 1"):
         fab.Calibrator(method="conformal").fit_statistics([[0.5], [0.5]], [1.0, 2.0])
+
+
+def test_a_classifier_class_given_as_estimator_is_refused_naming_the_argument():
+    calibrator = fab.Calibrator(STATISTIC, estimator=HistGradientBoostingClassifier)
+    with pytest.raises(TypeError, match=r"estimator .* classifier instance"):
+        calibrator.fit(THETA, X)
+
+
+def test_the_budget_warning_says_its_level_is_assumed_when_no_levels_were_given():
+    with pytest.warns(fab.CalibrationWarning, match=r"level 0\.95 \(assumed"):
+        fab.Calibrator(STATISTIC).fit(THETA[:1000], X[:1000], rng=0)
 
 
 def _failing(level):

@@ -759,8 +759,10 @@ def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, di
     level = _DEFAULT_LEVEL if levels is None else float(levels.max())
     needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
     if n < needed:
+        assumed = " (assumed, as no levels were given; name levels to check others)"
         warnings.warn(
-            f"{n} calibration pairs are few for level {level:g} with {m} "
+            f"{n} calibration pairs are few for level {level:g}"
+            f"{assumed if levels is None else ''} with {m} "
             f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
             "beyond the cutoff in each, and the local coverage error grows as the "
             "number shrinks",
