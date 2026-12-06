@@ -337,6 +337,9 @@ class Calibrator(BaseEstimator):
         """
         self._check_fitted()
         levels = as_levels("level", level)
+        if self.method_ != "quantile":
+            # "quantile" accepts only its fitted levels, checked at fit
+            self._warn_budget(np.atleast_1d(levels))
         theta_array, inverse = _distinct_rows(as_parameters("theta", theta, dim=self._dim))
         pairs = self._with_nuisance(theta_array)
         values = self._method.critical_values(pairs, np.atleast_1d(levels))
@@ -495,6 +498,10 @@ class Calibrator(BaseEstimator):
         statistic = parameters.pop("statistic")
         cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
         return type(self)(statistic=statistic, **cloned)
+
+    def _warn_budget(self, levels: FloatArray) -> None:
+        # the calibration's dimension, p + q under nuisance="max", is the scaler's
+        _warn_budget(self._method, levels, self.n_calibration_, self._scaler.n_features_in_)
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
@@ -794,6 +801,9 @@ class _Membership:
 
     def shared(self, theta: FloatArray) -> int:
         return int(np.isin(row_keys(theta), self.calibrator._rows).sum())
+
+    def warn_budget(self, levels: FloatArray) -> None:
+        self.calibrator._warn_budget(levels)
 
     def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray:
         statistic = cast(Statistic, self.calibrator.statistic_)

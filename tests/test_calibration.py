@@ -405,6 +405,21 @@ def test_inference_uses_the_fitted_statistic_and_method_until_the_next_fit():
     np.testing.assert_array_equal(calibrator.pvalues(X[:5], grid).values, before)
 
 
+def test_a_level_requested_after_fitting_is_checked_against_the_budget():
+    # 4,000 pairs suffice for the default 0.95 at fit, not for 0.999 (about 200,000)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(STATISTIC).fit(THETA, X, rng=2)
+    grid = fab.Grid.regular([-5, 5], 201)
+    for request in (
+        lambda: calibrator.critical_values(INSIDE, 0.999),
+        lambda: calibrator.confidence_sets(X[:2], grid, 0.999),
+        lambda: calibrator.pvalues(X[:2], grid).sets(0.999),
+    ):
+        with pytest.warns(fab.CalibrationWarning, match="few for level 0.999"):
+            request()
+
+
 def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_was():
     calibrator = _fit("quantile")
     before = calibrator.critical_values(INSIDE, [0.68, 0.9])

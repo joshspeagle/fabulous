@@ -19,8 +19,8 @@ a neighborhood of m_loc pairs holds about m_loc · α of them, and the coverage 
 a standard deviation of about √(α(1 − α) / m_loc). Relative to α, that is about
 1/√(m_loc · α), so 20 pairs beyond the cutoff give an error of about 0.22 α.
 
-`fab.Calibrator` warns at `fit` when n · α / m < 20, at the highest level it was given,
-or at 0.95 without levels. Here m is the number of neighborhoods: 10ᵖ for p parameters
+`fab.Calibrator` warns when n · α / m < 20: at `fit`, for the highest level it was
+given or for 0.95 without levels, and again for a level asked for later. Here m is the number of neighborhoods: 10ᵖ for p parameters
 under `"quantile"` and `"pvalue"`, the number of cells of the tree under `"partition"`,
 and 1 under `"conformal"`. Under the first two, the budget the warning asks for grows
 tenfold with each parameter and with each tenfold drop in α:
