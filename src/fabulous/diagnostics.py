@@ -1,7 +1,6 @@
 """Coverage and power diagnostics of any region method (spec §10)."""
 
 import abc
-import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -20,13 +19,12 @@ from fabulous._arrays import (
     as_rng,
     check_paired,
     positive_int,
-    user_stacklevel,
+    warn_reuse,
 )
 from fabulous.calibration.backends import _BOOSTING
 from fabulous.grid import _as_grid
 from fabulous.results import ConfidenceSets
 from fabulous.statistics import LogPosterior
-from fabulous.warnings import DataReuseWarning
 
 __all__ = [
     "CoverageBins",
@@ -752,17 +750,8 @@ def _indicators(value: Any, n: int) -> BoolArray:
 
 
 def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
-    if sets._membership is None:
-        return
-    shared = sets._membership.shared(theta)
-    if shared:
-        warnings.warn(
-            f"{shared} of {len(theta)} diagnostic parameter values are among the "
-            "calibration parameters, so the diagnostics are optimistic there; diagnose on "
-            "pairs simulated apart from the calibration set",
-            DataReuseWarning,
-            stacklevel=user_stacklevel(),
-        )
+    if sets._membership is not None:
+        warn_reuse(sets._membership.shared(theta), len(theta))
 
 
 def _bands(

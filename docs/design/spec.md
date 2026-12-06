@@ -267,7 +267,12 @@ cal.fit_statistics(theta, t, *, rng=None)                # when λ was computed 
 cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
 cal.pvalues(x, grid, *, rng=None, batch_size=None) -> fab.PValues
 cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
+cal.contains(x, theta, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) or (n, k)
 ```
+
+* `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
+  `confidence_sets` decides at a grid point, with n evaluations of the statistic and no
+  grid: the indicators that `fab.coverage` takes for held-out pairs (§10.1, #77).
 
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
   `"quantile"` (critical values at the levels given in `levels`), `"conformal"`
@@ -626,8 +631,8 @@ passed, through `tqdm` if installed.
 
 ### 11.3 Data reuse
 
-A calibrator stores the distinct rows of its calibration θ. `coverage` and `power` given
-`ConfidenceSets` from a calibrator match each diagnostic θ against them exactly
+A calibrator stores the distinct rows of its calibration θ. `Calibrator.contains`, and
+`coverage` and `power` given `ConfidenceSets` from a calibrator, match each diagnostic θ against them exactly
 (DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
 the calibration set is caught as well as reuse of all of it; they cannot detect reuse
 of training data, which the documentation warns about instead.

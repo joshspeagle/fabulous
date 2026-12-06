@@ -7,6 +7,12 @@ semantic versioning.
 
 ### Added
 
+- `Calibrator.contains(x, theta, level)` decides whether each held-out θᵢ is in the set
+  of its xᵢ, with no grid and n evaluations of the statistic: the indicators
+  `fab.coverage` takes. It warns when θ shares rows with the calibration set (#77).
+- The README's quickstart splits its simulations into calibration and test pairs with
+  scikit-learn's `train_test_split`, and checks the sets' coverage on the test pairs
+  (#108).
 - `fab.calibration.backends.boosting_quantile(level, **options)` and
   `boosting_monotone(dim, **options)`, the default learners of `"quantile"` and
   `"pvalue"`, whose options replace their setting (#92).

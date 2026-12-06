@@ -665,3 +665,31 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
             targets.append(calibrator._method.models[0].target)
     for other in targets[1:]:
         np.testing.assert_allclose(other, targets[0], rtol=1e-9, atol=1e-9)
+
+
+@pytest.mark.parametrize("method", ["quantile", "pvalue", "partition"])
+def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
+    calibrator = fab.Calibrator(STATISTIC, method=method, levels=[0.68, 0.9])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        # a coarse grid: membership at θᵢ does not depend on it
+        warnings.simplefilter("ignore", fab.GridWarning)
+        calibrator.fit(THETA[:3000], X[:3000], rng=2)
+        theta, x = THETA[3000:3200], X[3000:3200]
+        sets = calibrator.confidence_sets(x, fab.Grid.regular([-6, 6], 11), [0.68, 0.9])
+        expected = sets.contains(theta, rng=3)
+        inside = calibrator.contains(x, theta, [0.68, 0.9], rng=3)
+        np.testing.assert_array_equal(inside, expected)
+        np.testing.assert_array_equal(calibrator.contains(x, theta, 0.9, rng=3), expected[:, 1])
+
+
+def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_or_unfitted_input():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:2000], X[:2000], rng=2)
+    with pytest.raises(ValueError, match=r"level 0\.68 was not fitted"):
+        calibrator.contains(X[:5], THETA[:5], 0.68)
+    with pytest.raises(ValueError, match="same number of rows"):
+        calibrator.contains(X[:5], THETA[:4], 0.9)
+    with pytest.warns(fab.DataReuseWarning, match="5 of 5 diagnostic"):
+        calibrator.contains(X[:5], THETA[:5], 0.9)

@@ -1,5 +1,6 @@
 import importlib
 import sys
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from types import FrameType
@@ -7,6 +8,8 @@ from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
+
+from fabulous.warnings import DataReuseWarning
 
 FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
@@ -118,6 +121,18 @@ def user_stacklevel() -> int:
     while frame is not None and frame.f_globals.get("__name__", "").split(".")[0] == "fabulous":
         frame, level = frame.f_back, level + 1
     return level
+
+
+def warn_reuse(shared: int, n: int) -> None:
+    # the diagnostics' data-reuse check (spec §11.3), shared by the calibrator and fab.coverage
+    if shared:
+        warnings.warn(
+            f"{shared} of {n} diagnostic parameter values are among the calibration "
+            "parameters, so the diagnostics are optimistic there; diagnose on pairs "
+            "simulated apart from the calibration set",
+            DataReuseWarning,
+            stacklevel=user_stacklevel(),
+        )
 
 
 def with_nuisance(theta: FloatArray, nuisance: FloatArray) -> FloatArray:

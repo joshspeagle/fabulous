@@ -30,6 +30,7 @@ from fabulous._arrays import (
     row_keys,
     take,
     user_stacklevel,
+    warn_reuse,
     with_nuisance,
 )
 from fabulous.calibration import _methods
@@ -365,6 +366,80 @@ class Calibrator(BaseEstimator):
                 stacklevel=user_stacklevel(),
             )
         return values[:, 0] if levels.ndim == 0 else values
+
+    def contains(
+        self,
+        x: Any,
+        theta: Any,
+        level: Any,
+        *,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> BoolArray:
+        """Whether θᵢ is in the confidence set of xᵢ, for paired held-out (θᵢ, xᵢ).
+
+        Zᵢ = 1{θᵢ ∈ R_α(xᵢ)}, decided at θᵢ itself as `confidence_sets` decides at a
+        grid point, so it needs no grid. These are the indicators `fabulous.coverage`
+        takes. Costs n evaluations of the statistic, against n · m for sets on a grid of
+        m points.
+
+        Parameters
+        ----------
+        x : array_like or tensor, shape (n, *event_shape)
+        theta : array_like, shape (n, p)
+            The parameters the observations were simulated at.
+        level : float or sequence of float
+            Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic and of U.
+        batch_size : int, optional
+            Passed to `Statistic.paired`.
+
+        Returns
+        -------
+        ndarray of bool, shape (n,) for one level or (n, k) for k levels
+
+        Warns
+        -----
+        DataReuseWarning
+            When rows of ``theta`` are among the calibration parameters, with their
+            count: coverage on calibration data is optimistic.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(3000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
+        >>> calibrator = calibrator.fit(theta[:2000], x[:2000], rng=2)
+        >>> inside = calibrator.contains(x[2000:], theta[2000:], 0.9)
+        >>> inside.shape
+        (1000,)
+        >>> report = fab.coverage(inside, theta[2000:], level=0.9, rng=3)
+        >>> round(float(inside.mean()), 2)
+        0.9
+        """
+        levels = as_levels("level", level)
+        requested = np.atleast_1d(levels)
+        self._check_fitted()
+        _check_randomize(randomize, self.method_)
+        if self.method_ == "quantile":
+            cast(_methods.Quantile, self._method).check_levels(requested)
+        else:
+            self._warn_budget(requested)
+        theta_array = as_parameters("theta", theta, dim=self._dim)
+        membership = self._membership(x, batch_size)
+        check_paired(theta_array, membership.x)
+        warn_reuse(membership.shared(theta_array), len(theta_array))
+        generator = as_rng(rng)
+        if randomize:
+            membership.u = generator.random(len(theta_array))
+        inside = membership(theta_array, requested, generator)
+        return inside[:, 0] if levels.ndim == 0 else inside
 
     def pvalues(
         self,
