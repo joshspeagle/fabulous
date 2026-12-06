@@ -17,6 +17,9 @@ semantic versioning.
   package's exact examples at each build, and a Theory page (#54).
 - The site's first tutorial, a Gaussian mean, which calibrates a posterior, builds
   confidence sets and diagnoses their coverage against the exact answer (#55).
+- A tutorial on a nuisance parameter, the on-off counting experiment, which compares
+  the two nuisance strategies and two statistics by their coverage at each background
+  (#55).
 
 ### Changed
 
