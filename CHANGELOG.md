@@ -7,6 +7,10 @@ semantic versioning.
 
 ### Added
 
+- The site's header shows the mark beside the word mark, and the mark alone on narrow
+  screens; the landing page opens with the mark and the tagline; the README opens with
+  the mark, the tagline and badges for CI, the docs, test coverage, Python and the
+  license (#115).
 - `Calibrator.contains(x, theta, level)` decides whether each held-out θᵢ is in the set
   of its xᵢ, with no grid and n evaluations of the statistic: the indicators
   `fab.coverage` takes. It warns when θ shares rows with the calibration set (#77).
