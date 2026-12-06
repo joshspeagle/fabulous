@@ -3,11 +3,13 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
-## Q-14 (2026-12-06, #51): which identity?
+## Q-14 (2026-12-06, #51, #62): which identity?
 
-The board is in `notes/experiments/2026-12-06-identity-board/results/` (`marks.png`, `palettes.png`, `type.png`), with its measurements in the README beside it. Pick a mark (A to D), a palette, a type pairing and a tagline, or ask for other options.
+Josh adopted mark B, Source Sans 3 with JetBrains Mono and tagline 1 (round 1, #51), and asked for a second round on the palette (rose and slate, no brown) and the word mark. Round 2 is in `notes/experiments/2026-12-06-identity-board-2/results/` (`palettes.png`, `wordmarks.png`), with its measurements in the README beside it. Pick a palette and a word mark, or ask for other options.
 
-**Default:** mark B (f + b), indigo and amber, Source Sans 3 with JetBrains Mono, tagline 1. The reasons are in the board's README. Milestone 5.2 proceeds on the default; an answer that differs changes only the data of `src/fabulous/_brand.py` and the mark that `docs/_scripts/brand.py` draws (DECISIONS #37).
+Every rose palette reaches a worst color-vision separation of ΔE 6.0 to 6.5, below the bound of 8.0 that `tests/test_brand.py` holds (and that indigo and amber meets at 8.9), and its alert reaches 3:1, a graphic's contrast, not 4.5:1.
+
+**Default:** rose and slate (Bayes rose, frequentist slate), with the separation bound lowered from 8.0 to 6.0 and the alert's contrast floor from 4.5 to 3.0, for the reasons in the README; W3 with mark B (L2) for the site's header and W1 where the word mark is small. Since Josh is choosing now, `src/fabulous/_brand.py` keeps indigo and amber until he answers.
 
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI, and who the software's authors are
 
