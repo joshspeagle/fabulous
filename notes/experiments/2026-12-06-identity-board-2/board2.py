@@ -5,20 +5,17 @@ slate family, and which word mark, should fabulous use? Josh adopted tagline 1, 
 Sans 3 with JetBrains Mono and mark B; he asked for rose and slate, perhaps rotated, with
 no brown in the light theme, and for a word mark in the palette rather than plain text.
 
-Design. Two pages and one table, written to OUT_DIR, by the functions of round 1's
-board.py (imported, not copied), whose docstring defines the measurements:
+Design. Two pages and one table, written to OUT_DIR with round 1's board.py, whose
+docstring defines the measurements. Round 1 stays as it was rendered, its record, so
+where it lacks a parameter (the font weight, the colors in the table) this script has its
+own function:
 
 * palettes.png: four palettes, each in both themes, with round 1's sample figure;
 * wordmarks.png: four word marks and two lockups with mark B, in both themes, in the
   first palette;
 * measurements.md: contrast and separation, as in round 1.
 
-The palettes keep fixed CIECAM02 hues (rose 6°, slate 238°, indigo 273°, the alert's
-from 35°, 55° and 80°) and were tuned in lightness and chroma by tune.py, which keeps the
-largest worst-case separation under round 1's measurements with each solid Bayes and
-frequentist color at 4.5:1 or more against its background, as text, and the alert at
-3:1, as a graphic (WCAG 2.1 SC 1.4.11), pending Josh's answer; chroma is at least 45 so
-that no color turns brown or gray.
+The palettes are tune.py's, whose docstring states how they were chosen.
 
 Run: python board2.py OUT_DIR. Needs matplotlib and colorspacious, and fetches Source
 Sans 3 from Google Fonts into OUT_DIR/fonts on the first run.
@@ -34,7 +31,6 @@ import urllib.request
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import font_manager
-from matplotlib.font_manager import FontProperties
 from matplotlib.patches import PathPatch, Rectangle
 from matplotlib.textpath import TextPath, text_to_path
 
@@ -47,15 +43,6 @@ WORD = "fabulous"
 # the word marks' face: Source Sans 3, the text face Josh adopted, at its bold weight
 FACE = "Source Sans 3"
 WEIGHT = 700
-
-
-def palettes():
-    # palette -> theme -> role -> color, from tune.py's results
-    found = {}
-    for line in (HERE / "tuned.jsonl").read_text().splitlines():
-        record = json.loads(line)
-        found.setdefault(record["name"], {})[record["theme"]] = record["colors"]
-    return found
 
 
 def fetch_face(folder):
@@ -71,42 +58,33 @@ def fetch_face(folder):
         url = re.search(r"https://[^)]*\.ttf", css).group(0)
         path.write_bytes(urllib.request.urlopen(url).read())
     font_manager.fontManager.addfont(str(path))
-    return FontProperties(fname=str(path))
-
-
-# the word, as letter outlines in units of the font size; x of each letter's origin
+    return font_manager.FontProperties(fname=str(path))
 
 
 def letters(face):
-    # each letter's outline in units of the font size, placed at the advance of the text
-    # before it, so that kerning is kept; and the word's width
+    # each letter's outline in units of the font size, and the word's width; a letter
+    # starts where the word up to and including it ends, less its own width, so that the
+    # kerning of each pair is kept
     big = face.copy()
     big.set_size(100)
 
     def advance(text):
         return text_to_path.get_text_width_height_descent(text, big, ismath=False)[0] / 100
 
-    paths = [TextPath((advance(WORD[:k]), 0), ch, size=1, prop=face) for k, ch in enumerate(WORD)]
+    paths = [
+        TextPath((advance(WORD[: k + 1]) - advance(ch), 0), ch, size=1, prop=face)
+        for k, ch in enumerate(WORD)
+    ]
     return paths, advance(WORD)
 
 
-def ink(c, role):
-    # the color of each letter: f frequentist, b Bayes, the rest ink
-    return {"f": c["frequentist"], "b": c["bayes"]}.get(role, c["ink"])
-
-
-def lettering(ax, c, face, colored=True):
+def lettering(ax, c, face):
+    # f frequentist, b Bayes, the rest ink
     paths, width = letters(face)
     for path, ch in zip(paths, WORD, strict=True):
-        color = ink(c, ch) if colored else c["ink"]
+        color = {"f": c["frequentist"], "b": c["bayes"]}.get(ch, c["ink"])
         ax.add_patch(PathPatch(path, facecolor=color, edgecolor="none"))
     return paths, width
-
-
-def capped(ax, x0, x1, y, cap, color, width):
-    ax.plot([x0, x1], [y, y], color=color, lw=width, solid_capstyle="butt")
-    for x in (x0, x1):
-        ax.plot([x, x], [y - cap, y + cap], color=color, lw=width, solid_capstyle="butt")
 
 
 def two_inks(ax, c, face):
@@ -119,7 +97,9 @@ def error_bar_f(ax, c, face):
     box = paths[0].get_extents()
     # the crossbar's top is at the x-height, the top of the a
     crossbar = paths[1].get_extents().y1 - 0.04
-    capped(ax, box.x0 - 0.08, box.x1 + 0.08, crossbar, 0.08, c["frequentist"], 4)
+    board.capped(
+        ax, (box.x0 - 0.08, crossbar), (box.x1 + 0.08, crossbar), 0.08, c["frequentist"], 4
+    )
     return width
 
 
@@ -134,7 +114,8 @@ def posterior_and_set(ax, c, face):
     ax.fill_between(x, base, density, color=c["bayes"], alpha=FILL, lw=0)
     ax.plot(x, density, color=c["bayes"], lw=2)
     half = 0.22 * width
-    capped(ax, center - half, center + half, base - 0.08, 0.05, c["frequentist"], 3)
+    y = base - 0.08
+    board.capped(ax, (center - half, y), (center + half, y), 0.05, c["frequentist"], 3)
     return width
 
 
@@ -145,51 +126,58 @@ def set_holds_fab(ax, c, face):
     ax.add_patch(
         Rectangle((left, -0.08), right - left, 0.92, facecolor=c["frequentist"], alpha=FILL, lw=0)
     )
-    capped(ax, left, right, -0.08, 0.05, c["frequentist"], 2)
-    capped(ax, left, right, 0.84, 0.05, c["frequentist"], 2)
+    for y in (-0.08, 0.84):
+        board.capped(ax, (left, y), (right, y), 0.05, c["frequentist"], 2)
     return width
 
 
-WORDMARKS = {
-    "W1. Two inks": two_inks,
-    "W2. The f's crossbar as an error bar": error_bar_f,
-    "W3. A posterior and its calibrated set": posterior_and_set,
-    "W4. The set holds fab": set_holds_fab,
-}
-
-
-def mark(fig, rect, c):
-    ax = fig.add_axes(rect, xlim=(0, 1), ylim=(0, 1))
+def mark(panel, rect, c):
+    ax = panel.add_axes(rect, xlim=(0, 1), ylim=(0, 1))
     ax.set_axis_off()
     board.monogram(ax, c)
 
 
+def word(draw, rect=(0.1, 0.08, 0.8, 0.72), ylim=(-0.6, 1.0)):
+    # a word mark on its own axes of a panel, in units of the font size
+    def place(panel, c, face):
+        ax = panel.add_axes(rect)
+        width = draw(ax, c, face)
+        ax.set(xlim=(-0.15, width + 0.15), ylim=ylim, aspect="equal")
+        ax.set_axis_off()
+
+    return place
+
+
+def beside(panel, c, face):
+    mark(panel, (0.06, 0.18, 0.2, 0.62), c)
+    word(two_inks, (0.3, 0.2, 0.62, 0.6), (-0.3, 1.0))(panel, c, face)
+
+
+def above(panel, c, face):
+    mark(panel, (0.42, 0.52, 0.16, 0.4), c)
+    word(posterior_and_set, (0.25, 0.04, 0.5, 0.48), (-0.6, 0.95))(panel, c, face)
+
+
+ROWS = {
+    "W1. Two inks": word(two_inks),
+    "W2. The f's crossbar as an error bar": word(error_bar_f),
+    "W3. A posterior and its calibrated set": word(posterior_and_set),
+    "W4. The set holds fab": word(set_holds_fab),
+    "L1. Mark beside W1": beside,
+    "L2. Mark above W3": above,
+}
+
+
 def wordmarks_page(out, face, palette):
-    rows = [*WORDMARKS, "L1. Mark beside W1", "L2. Mark above W3"]
-    fig = plt.figure(figsize=(16, 3.2 * len(rows) + 0.6), dpi=100)
-    title, *bands = fig.subfigures(len(rows) + 1, 1, height_ratios=[0.25] + [1] * len(rows))
+    fig = plt.figure(figsize=(16, 3.2 * len(ROWS) + 0.6), dpi=100)
+    title, *bands = fig.subfigures(len(ROWS) + 1, 1, height_ratios=[0.25] + [1] * len(ROWS))
     title.suptitle(f"Word marks and lockups in “{palette}”, Source Sans 3 Bold", size=18)
-    for band, name in zip(bands, rows, strict=True):
+    for band, (name, draw) in zip(bands, ROWS.items(), strict=True):
         for panel, theme in zip(band.subfigures(1, 2, wspace=0.02), board.THEMES, strict=True):
-            c = board.THEMES[theme] | PALETTES[palette][theme]
+            c = board.colors(palette, theme)
             panel.set_facecolor(c["background"])
             panel.text(0.03, 0.9, f"{name} · {theme}", size=11, color=c["muted"], va="top")
-            if name.startswith("L1"):
-                mark(panel, (0.06, 0.18, 0.2, 0.62), c)
-                ax = panel.add_axes((0.3, 0.2, 0.62, 0.6))
-                width = two_inks(ax, c, face)
-                ax.set(xlim=(0, width), ylim=(-0.3, 1.0))
-            elif name.startswith("L2"):
-                mark(panel, (0.42, 0.52, 0.16, 0.4), c)
-                ax = panel.add_axes((0.25, 0.04, 0.5, 0.48))
-                width = posterior_and_set(ax, c, face)
-                ax.set(xlim=(-0.05, width + 0.05), ylim=(-0.6, 0.95))
-            else:
-                ax = panel.add_axes((0.1, 0.08, 0.8, 0.72))
-                width = WORDMARKS[name](ax, c, face)
-                ax.set(xlim=(-0.15, width + 0.15), ylim=(-0.6, 1.0))
-            ax.set_aspect("equal")
-            ax.set_axis_off()
+            draw(panel, c, face)
     fig.savefig(out / "wordmarks.png", facecolor="white")
     plt.close(fig)
 
@@ -211,7 +199,7 @@ def write_measurements(out, measured):
         "|---|---|---|---|---|" + "---|" * (len(board.DRAWN) + len(board.VISION)),
     ]
     for (palette, theme), m in measured.items():
-        colors = PALETTES[palette][theme]
+        colors = board.PALETTES[palette][theme]
         separation = [f"{d} ({a} / {b})" for d, (a, b) in m["separation"].values()]
         lines.append(
             f"| {palette} | {theme} | {colors['bayes']} | {colors['frequentist']} | "
@@ -224,18 +212,19 @@ def write_measurements(out, measured):
     (out / "measurements.md").write_text("\n".join(lines) + "\n")
 
 
-PALETTES = palettes()
-
-
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     board.fetch_fonts(out / "fonts")
     face = fetch_face(out / "fonts")
     text, heading, _, _ = next(iter(board.PAIRINGS.values()))
-    # round 1's palettes page, drawn with these palettes
-    board.PALETTES = PALETTES
+    # round 1's pages and measurements read its module's PALETTES, which round 1 keeps
+    # as its record: palette -> theme -> role -> color, here tune.py's
+    board.PALETTES = {}
+    for line in (HERE / "tuned.jsonl").read_text().splitlines():
+        record = json.loads(line)
+        board.PALETTES.setdefault(record["name"], {})[record["theme"]] = record["colors"]
     measured = board.palettes_page(out, text, heading)
-    wordmarks_page(out, face, next(iter(PALETTES)))
+    wordmarks_page(out, face, next(iter(board.PALETTES)))
     write_measurements(out, measured)
 
 
