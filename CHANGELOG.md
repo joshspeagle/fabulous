@@ -103,6 +103,11 @@ semantic versioning.
 
 ### Fixed
 
+- `"pvalue"` with a discrete statistic reads its learned survival function halfway
+  below each value of the statistic, where the step function is flat, rather than at
+  its jump, where the learner averaged the two sides into about the mid-p-value. On
+  `Counting` at 50,000 pairs its worst coverage deficit at levels 0.68 / 0.90 / 0.95
+  falls from 0.148 / 0.096 / 0.066 to 0.078 / 0.045 / 0.042 (#124).
 - `"quantile"` gives the same cutoffs, mapped, for a statistic of any scale or offset:
   it fits its learners to the standardized statistics. Before, the default learner left
   7.7% of the statistics above its level-0.9 cutoff on t · 10⁻⁸, where 10% is expected, and CatBoost and

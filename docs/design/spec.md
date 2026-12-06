@@ -336,6 +336,20 @@ evaluation of the statistic per distinct calibration observation and θ. `fit_st
 has no observations to project onto, so with a discrete statistic it warns that the
 cutoffs are not projected.
 
+`"pvalue"` meets the same atoms in another form. G(· ∣ θ) is a step function that jumps
+at each value of λ(x; θ), and a cutoff τ drawn from a neighbor's statistic, at another θ,
+almost never lands on a value at θᵢ, so the training labels never identify G at a jump
+and a learner averages across it; read at t itself, it gives about the mid-p-value
+P(Λ > t) + ½P(Λ = t), which under-covers by up to half an atom at every budget. With a
+discrete statistic, `"pvalue"` therefore reads Ĝ halfway between t and the largest value
+of λ(xᵢ; θ) below t over the distinct calibration observations, where G is constant and
+equal to P(Λ ≥ t), and gives p = 1 where no value is below t. Its critical value is the
+largest t whose point lies below the bisection's cutoff, so that critical values and
+p-values accept the same values, those the calibration observations take and those they
+do not. Like the projection, it costs one evaluation of the statistic per distinct
+calibration observation and distinct θ, and a sorted search, O(N log N) in the number of
+values compared (issue #124, DECISIONS #57).
+
 Exact coverage needs a randomized test, which accepts the boundary atom with the
 probability that brings the size to α; for p-values this is p = P(Λ > t) + U · P(Λ = t)
 with U uniform, the same device as smoothed conformal p-values with ties. It is exact
