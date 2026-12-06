@@ -169,7 +169,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
             )
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
-        targets = torch.from_numpy(t)
+        targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
         widths = [theta.shape[1], *self.hidden]
         with torch_seeded(as_rng(self.random_state)):
             layers: list[Any] = []

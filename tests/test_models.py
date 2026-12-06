@@ -193,6 +193,19 @@ def test_theta_takes_a_floating_dtype_when_x_holds_integer_counts():
     np.testing.assert_allclose(values, stats.norm.logpdf([0.4, 0.9]), rtol=1e-6)
 
 
+def test_a_pytorch_posterior_takes_read_only_arrays_without_warning():
+    torch = pytest.importorskip("torch")
+    theta, x = np.array([[0.0], [1.0]]), np.array([[0.0], [0.5]])
+    theta.flags.writeable = x.flags.writeable = False
+    posterior = fab.as_posterior(_gaussian(torch))
+    with warnings.catch_warnings():
+        # regression: PyTorch warned that the array is not writable; it warns once per
+        # process, so this test catches the bug only while no earlier test triggers it
+        warnings.simplefilter("error")
+        values = posterior.log_prob(theta, x)
+    np.testing.assert_allclose(values, stats.norm(x[:, 0], 0.5).logpdf(theta[:, 0]), rtol=1e-6)
+
+
 @pytest.fixture(scope="module")
 def sbi_models():
     pytest.importorskip("sbi")
