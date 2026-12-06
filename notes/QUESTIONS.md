@@ -3,6 +3,39 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
+## Q-22 (2026-12-06, #30): a monotone network as `"pvalue"`'s default learner?
+
+The PyTorch network of #30 removes the default's largest local deficits, but its fits
+vary more. The evidence is in `notes/experiments/2026-12-06-monotone-net/README.md`.
+
+e1's network had an approximation bias of about 0.01 in Ĝ, from a basis that forces the
+log-odds to be concave in τ. A sigmoid basis removes it. At n = 10,000, five seeds, the
+worst deficit at 0.90 is:
+
+| Example | Sigmoid net | Ensemble of five | Default (boosting) |
+|---|---|---|---|
+| `GaussianMean` | 0.017 | 0.012 | 0.055 |
+| `Heteroscedastic(1)` | 0.035 | 0.044 | 0.066 |
+| `Heteroscedastic(2)` | 0.089 | 0.095 | 0.126 |
+| `Counting` | 0.026 | 0.031 | 0.049 |
+
+The cost is in mean coverage, which falls below nominal by more than 3√(α(1 − α)/n)
+in some fits:
+- one network: 11 of 60 fit-levels at n = 10,000 (five-seed mean −0.017 at 0.68 on the
+  Gaussian, outside the band);
+- the ensemble: 7 of 60 (−0.011, inside);
+- the default: 3 of 60.
+
+A fit takes 3.3 s for one network, 14.2 s for the ensemble and 1.2 s for the default.
+
+- (a) Keep boosting as the default, and document the ensemble as the accurate option.
+- (b) Make the five-member ensemble the default.
+- (c) First try to reduce the fit-to-fit shift: a smoother θ-network, or more members.
+
+Recommended default: (c) then (b). The ensemble already passes #30's test on the
+five-seed mean, but its per-fit excess over the default deserves one more round. Work
+continues on (a), the code unchanged, until you answer.
+
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI
 
 `release.yml` publishes a tag `v0.5.0` to TestPyPI, but two account settings that only you can change must come first:

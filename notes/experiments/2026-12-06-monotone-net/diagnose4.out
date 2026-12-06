@@ -1,0 +1,180 @@
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/sklearn/neural_network/_multilayer_perceptron.py:785: ConvergenceWarning: Stochastic Optimizer: Maximum iterations (20) reached and the optimization hasn't converged yet.
+  warnings.warn(
+gaussian standardized
+  u=0.025  G=0.975  bias=-0.2201  error=0.2201
+  u=0.050  G=0.950  bias=-0.1960  error=0.1960
+  u=0.075  G=0.925  bias=-0.1724  error=0.1724
+  u=0.100  G=0.900  bias=-0.1494  error=0.1494
+  u=0.125  G=0.875  bias=-0.1271  error=0.1271
+  u=0.150  G=0.850  bias=-0.1053  error=0.1053
+  u=0.175  G=0.825  bias=-0.0843  error=0.0843
+  u=0.200  G=0.800  bias=-0.0639  error=0.0639
+  u=0.225  G=0.775  bias=-0.0443  error=0.0443
+  u=0.250  G=0.750  bias=-0.0254  error=0.0255
+  u=0.275  G=0.725  bias=-0.0074  error=0.0111
+  u=0.300  G=0.700  bias=+0.0097  error=0.0140
+  u=0.325  G=0.675  bias=+0.0257  error=0.0257
+  u=0.350  G=0.650  bias=+0.0407  error=0.0407
+  u=0.375  G=0.625  bias=+0.0545  error=0.0545
+  u=0.400  G=0.600  bias=+0.0671  error=0.0671
+  u=0.425  G=0.575  bias=+0.0782  error=0.0782
+  u=0.450  G=0.550  bias=+0.0877  error=0.0877
+  u=0.475  G=0.525  bias=+0.0955  error=0.0955
+  u=0.500  G=0.500  bias=+0.1014  error=0.1014
+  u=0.525  G=0.475  bias=+0.1053  error=0.1053
+  u=0.550  G=0.450  bias=+0.1069  error=0.1069
+  u=0.575  G=0.425  bias=+0.1062  error=0.1062
+  u=0.600  G=0.400  bias=+0.1028  error=0.1028
+  u=0.625  G=0.375  bias=+0.0968  error=0.0968
+  u=0.650  G=0.350  bias=+0.0880  error=0.0880
+  u=0.675  G=0.325  bias=+0.0764  error=0.0764
+  u=0.700  G=0.300  bias=+0.0622  error=0.0622
+  u=0.725  G=0.275  bias=+0.0457  error=0.0457
+  u=0.750  G=0.250  bias=+0.0274  error=0.0283
+  u=0.775  G=0.225  bias=+0.0081  error=0.0169
+  u=0.800  G=0.200  bias=-0.0110  error=0.0170
+  u=0.825  G=0.175  bias=-0.0287  error=0.0289
+  u=0.850  G=0.150  bias=-0.0433  error=0.0433
+  u=0.875  G=0.125  bias=-0.0532  error=0.0532
+  u=0.900  G=0.100  bias=-0.0569  error=0.0569
+  u=0.925  G=0.075  bias=-0.0533  error=0.0533
+  u=0.950  G=0.050  bias=-0.0420  error=0.0420
+  u=0.975  G=0.025  bias=-0.0236  error=0.0236
+gaussian mlp
+  u=0.025  G=0.975  bias=-0.0627  error=0.0627
+  u=0.050  G=0.950  bias=-0.0405  error=0.0405
+  u=0.075  G=0.925  bias=-0.0204  error=0.0211
+  u=0.100  G=0.900  bias=-0.0026  error=0.0090
+  u=0.125  G=0.875  bias=+0.0123  error=0.0146
+  u=0.150  G=0.850  bias=+0.0237  error=0.0243
+  u=0.175  G=0.825  bias=+0.0308  error=0.0314
+  u=0.200  G=0.800  bias=+0.0329  error=0.0345
+  u=0.225  G=0.775  bias=+0.0297  error=0.0333
+  u=0.250  G=0.750  bias=+0.0222  error=0.0282
+  u=0.275  G=0.725  bias=+0.0121  error=0.0203
+  u=0.300  G=0.700  bias=+0.0038  error=0.0144
+  u=0.325  G=0.675  bias=-0.0005  error=0.0134
+  u=0.350  G=0.650  bias=-0.0026  error=0.0140
+  u=0.375  G=0.625  bias=-0.0036  error=0.0144
+  u=0.400  G=0.600  bias=-0.0037  error=0.0154
+  u=0.425  G=0.575  bias=-0.0032  error=0.0167
+  u=0.450  G=0.550  bias=-0.0017  error=0.0171
+  u=0.475  G=0.525  bias=-0.0008  error=0.0172
+  u=0.500  G=0.500  bias=-0.0006  error=0.0168
+  u=0.525  G=0.475  bias=-0.0013  error=0.0162
+  u=0.550  G=0.450  bias=-0.0024  error=0.0159
+  u=0.575  G=0.425  bias=-0.0038  error=0.0155
+  u=0.600  G=0.400  bias=-0.0049  error=0.0150
+  u=0.625  G=0.375  bias=-0.0062  error=0.0143
+  u=0.650  G=0.350  bias=-0.0075  error=0.0140
+  u=0.675  G=0.325  bias=-0.0085  error=0.0135
+  u=0.700  G=0.300  bias=-0.0089  error=0.0125
+  u=0.725  G=0.275  bias=-0.0089  error=0.0118
+  u=0.750  G=0.250  bias=-0.0082  error=0.0115
+  u=0.775  G=0.225  bias=-0.0068  error=0.0109
+  u=0.800  G=0.200  bias=-0.0052  error=0.0103
+  u=0.825  G=0.175  bias=-0.0037  error=0.0097
+  u=0.850  G=0.150  bias=-0.0024  error=0.0094
+  u=0.875  G=0.125  bias=-0.0017  error=0.0094
+  u=0.900  G=0.100  bias=-0.0013  error=0.0092
+  u=0.925  G=0.075  bias=-0.0008  error=0.0083
+  u=0.950  G=0.050  bias=-0.0005  error=0.0065
+  u=0.975  G=0.025  bias=+0.0005  error=0.0043
+heteroscedastic standardized
+  u=0.025  G=0.975  bias=-0.2205  error=0.2205
+  u=0.050  G=0.950  bias=-0.1963  error=0.1963
+  u=0.075  G=0.925  bias=-0.1726  error=0.1726
+  u=0.100  G=0.900  bias=-0.1495  error=0.1495
+  u=0.125  G=0.875  bias=-0.1269  error=0.1269
+  u=0.150  G=0.850  bias=-0.1050  error=0.1050
+  u=0.175  G=0.825  bias=-0.0836  error=0.0836
+  u=0.200  G=0.800  bias=-0.0629  error=0.0629
+  u=0.225  G=0.775  bias=-0.0429  error=0.0429
+  u=0.250  G=0.750  bias=-0.0237  error=0.0255
+  u=0.275  G=0.725  bias=-0.0052  error=0.0141
+  u=0.300  G=0.700  bias=+0.0123  error=0.0183
+  u=0.325  G=0.675  bias=+0.0290  error=0.0302
+  u=0.350  G=0.650  bias=+0.0445  error=0.0447
+  u=0.375  G=0.625  bias=+0.0590  error=0.0590
+  u=0.400  G=0.600  bias=+0.0722  error=0.0722
+  u=0.425  G=0.575  bias=+0.0840  error=0.0840
+  u=0.450  G=0.550  bias=+0.0943  error=0.0943
+  u=0.475  G=0.525  bias=+0.1029  error=0.1029
+  u=0.500  G=0.500  bias=+0.1097  error=0.1097
+  u=0.525  G=0.475  bias=+0.1145  error=0.1145
+  u=0.550  G=0.450  bias=+0.1171  error=0.1171
+  u=0.575  G=0.425  bias=+0.1172  error=0.1172
+  u=0.600  G=0.400  bias=+0.1148  error=0.1148
+  u=0.625  G=0.375  bias=+0.1097  error=0.1097
+  u=0.650  G=0.350  bias=+0.1017  error=0.1017
+  u=0.675  G=0.325  bias=+0.0909  error=0.0910
+  u=0.700  G=0.300  bias=+0.0774  error=0.0777
+  u=0.725  G=0.275  bias=+0.0613  error=0.0625
+  u=0.750  G=0.250  bias=+0.0431  error=0.0470
+  u=0.775  G=0.225  bias=+0.0237  error=0.0357
+  u=0.800  G=0.200  bias=+0.0039  error=0.0319
+  u=0.825  G=0.175  bias=-0.0148  error=0.0358
+  u=0.850  G=0.150  bias=-0.0309  error=0.0445
+  u=0.875  G=0.125  bias=-0.0428  error=0.0520
+  u=0.900  G=0.100  bias=-0.0487  error=0.0549
+  u=0.925  G=0.075  bias=-0.0476  error=0.0512
+  u=0.950  G=0.050  bias=-0.0388  error=0.0404
+  u=0.975  G=0.025  bias=-0.0225  error=0.0228
+heteroscedastic mlp
+  u=0.025  G=0.975  bias=-0.0719  error=0.0719
+  u=0.050  G=0.950  bias=-0.0498  error=0.0508
+  u=0.075  G=0.925  bias=-0.0299  error=0.0370
+  u=0.100  G=0.900  bias=-0.0128  error=0.0316
+  u=0.125  G=0.875  bias=+0.0009  error=0.0305
+  u=0.150  G=0.850  bias=+0.0105  error=0.0306
+  u=0.175  G=0.825  bias=+0.0162  error=0.0305
+  u=0.200  G=0.800  bias=+0.0186  error=0.0313
+  u=0.225  G=0.775  bias=+0.0190  error=0.0328
+  u=0.250  G=0.750  bias=+0.0184  error=0.0340
+  u=0.275  G=0.725  bias=+0.0169  error=0.0349
+  u=0.300  G=0.700  bias=+0.0150  error=0.0355
+  u=0.325  G=0.675  bias=+0.0129  error=0.0356
+  u=0.350  G=0.650  bias=+0.0108  error=0.0353
+  u=0.375  G=0.625  bias=+0.0088  error=0.0344
+  u=0.400  G=0.600  bias=+0.0067  error=0.0332
+  u=0.425  G=0.575  bias=+0.0046  error=0.0320
+  u=0.450  G=0.550  bias=+0.0025  error=0.0307
+  u=0.475  G=0.525  bias=+0.0007  error=0.0296
+  u=0.500  G=0.500  bias=-0.0008  error=0.0283
+  u=0.525  G=0.475  bias=-0.0021  error=0.0269
+  u=0.550  G=0.450  bias=-0.0032  error=0.0258
+  u=0.575  G=0.425  bias=-0.0041  error=0.0249
+  u=0.600  G=0.400  bias=-0.0046  error=0.0241
+  u=0.625  G=0.375  bias=-0.0049  error=0.0233
+  u=0.650  G=0.350  bias=-0.0049  error=0.0227
+  u=0.675  G=0.325  bias=-0.0050  error=0.0221
+  u=0.700  G=0.300  bias=-0.0053  error=0.0220
+  u=0.725  G=0.275  bias=-0.0055  error=0.0221
+  u=0.750  G=0.250  bias=-0.0057  error=0.0222
+  u=0.775  G=0.225  bias=-0.0063  error=0.0220
+  u=0.800  G=0.200  bias=-0.0075  error=0.0210
+  u=0.825  G=0.175  bias=-0.0088  error=0.0199
+  u=0.850  G=0.150  bias=-0.0094  error=0.0191
+  u=0.875  G=0.125  bias=-0.0089  error=0.0176
+  u=0.900  G=0.100  bias=-0.0074  error=0.0155
+  u=0.925  G=0.075  bias=-0.0046  error=0.0130
+  u=0.950  G=0.050  bias=+0.0001  error=0.0122
+  u=0.975  G=0.025  bias=+0.0066  error=0.0128
