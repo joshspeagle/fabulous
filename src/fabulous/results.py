@@ -36,6 +36,9 @@ class _MembershipRule(Protocol):
     # how many rows of θ (n, p) were among the calibration's (the data-reuse check, §11.3)
     def shared(self, theta: FloatArray) -> int: ...
 
+    # the calibration budget's warning at levels requested after fitting (spec §7.7)
+    def warn_budget(self, levels: FloatArray) -> None: ...
+
 
 def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
     # p̂ > α, the acceptance rule (spec §1), with α rounded so that p̂ = α is rejected at
@@ -107,6 +110,8 @@ class PValues:
                [ 2.5, 27.5]])
         """
         levels = np.atleast_1d(as_levels("level", level)).copy()
+        if self._membership is not None:
+            self._membership.warn_budget(levels)
         return ConfidenceSets._trusted(
             _above(self.values, levels), self.grid, levels, self, self._membership
         )
