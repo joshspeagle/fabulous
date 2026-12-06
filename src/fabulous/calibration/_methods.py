@@ -249,16 +249,14 @@ class PValue(_Method):
         else:
             model = clone(self.estimator)
         held = _held_pairs(model, len(t), rng)
-        if held is None:
-            self.model = _seeded(model, rng).fit(features, labels)
-        else:
-            rows = np.repeat(held, _CUTOFFS)
+        train = ~held
+        validation = {}
+        if held.any():
             # stopping was decided on all rows; scikit-learn would decide "auto" again on
             # the training rows alone, and ignore X_val just above 10,000 of them
             model.set_params(early_stopping=True)
-            self.model = _seeded(model, rng).fit(
-                features[~rows], labels[~rows], X_val=features[rows], y_val=labels[rows]
-            )
+            validation = {"X_val": features[held], "y_val": labels[held]}
+        self.model = _seeded(model, rng).fit(features[train], labels[train], **validation)
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
@@ -425,25 +423,26 @@ METHODS: dict[str, type[_Method]] = {
 }
 
 
-def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray | None:
+def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray:
     # gradient boosting early-stops on a random share of its rows, but a pair's rows
     # share its statistic, so a held-out row's siblings are in training and the stopping
     # rewards memorizing pairs; the same share of whole pairs is held out instead
     # (DECISIONS #58, notes/experiments/2026-12-06-pvalue-deficit)
+    # the mask is over the rows, each pair's five together
+    held = np.zeros(n, dtype=bool)
     if not isinstance(model, HistGradientBoostingClassifier):
-        return None
+        return np.repeat(held, _CUTOFFS)
     share = model.validation_fraction
     stopping = model.early_stopping
     if stopping == "auto":
         # scikit-learn's rule, on all the rows
         stopping = n * _CUTOFFS > 10_000
     if not stopping or share is None:
-        return None
+        return np.repeat(held, _CUTOFFS)
     # a float is a share of the rows, so of the pairs; an integer a number of rows
     count = int(np.ceil(share * n)) if isinstance(share, float) else -(-share // _CUTOFFS)
-    held = np.zeros(n, dtype=bool)
     held[rng.permutation(n)[: min(max(count, 1), n - 1)]] = True
-    return held
+    return np.repeat(held, _CUTOFFS)
 
 
 def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.ndarray:

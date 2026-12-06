@@ -326,7 +326,7 @@ class _Recorded(HistGradientBoostingClassifier):
         return super().fit(X, y, X_val=X_val, y_val=y_val)
 
 
-@pytest.mark.parametrize(("early_stopping", "n"), [(True, 4000), ("auto", 2100), (False, 4000)])
+@pytest.mark.parametrize(("early_stopping", "n"), [(True, 4000), ("auto", 2100)])
 def test_pvalue_boosting_early_stops_on_whole_held_out_pairs(early_stopping, n):
     # a pair's five rows share its statistic, so a held-out row whose siblings are in
     # training rewards memorizing pairs (notes/experiments/2026-12-06-pvalue-deficit);
@@ -337,14 +337,21 @@ def test_pvalue_boosting_early_stops_on_whole_held_out_pairs(early_stopping, n):
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(STATISTIC, estimator=estimator).fit(THETA[:n], X[:n], rng=0)
     ((train, held),) = _FITS
-    if early_stopping is False:
-        assert held is None
-        return
     assert calibrator._method.model.do_early_stopping_
     # θ, the features after the cutoff, is distinct for each pair
     held_theta, counts = np.unique(held[:, 1], return_counts=True)
     assert len(held_theta) == n // 10 and (counts == 5).all()
     assert len(train) == 5 * (n - n // 10) and not np.isin(train[:, 1], held_theta).any()
+
+
+def test_pvalue_boosting_without_early_stopping_is_given_no_validation_rows():
+    # scikit-learn refuses X_val when early stopping is off
+    estimator = HistGradientBoostingClassifier(
+        max_iter=5, early_stopping=False, monotonic_cst=[-1, 0]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        fab.Calibrator(STATISTIC, estimator=estimator).fit(THETA[:4000], X[:4000], rng=0)
 
 
 class _IncreasingAbove(_Increasing):
