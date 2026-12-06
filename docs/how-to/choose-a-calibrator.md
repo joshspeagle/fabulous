@@ -119,8 +119,7 @@ calibration pairs grows ({doc}`../concepts/calibration`).
 
 A model of your own has no exact law, but its simulator can be run at chosen θ, and
 `fab.coverage_exact` counts the coverage there. A function that says whether each set
-contains its θ, from the statistic and the learned critical value, is enough: no grid
-is needed. Using the same seed for every calibrator makes the comparison paired, with
+contains its θ, `calibrator.contains`, is enough: no grid is needed. Using the same seed for every calibrator makes the comparison paired, with
 the same simulations for each.
 
 The model below has a step in its law, as a simulator with thresholds or regimes can:
@@ -149,9 +148,7 @@ for name, calibrator in {
     calibrator.fit(theta_calibration, x_calibration, rng=rng)
 
     def contains(x, calibrator=calibrator):
-        return lambda theta: statistic.paired(x, theta) <= calibrator.critical_values(
-            theta, 0.9
-        )
+        return lambda theta: calibrator.contains(x, theta, 0.9)
 
     check = fab.coverage_exact(
         contains, simulate, theta_near_step, n_rep=2_000, level=0.9, rng=1

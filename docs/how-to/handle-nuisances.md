@@ -96,9 +96,7 @@ def coverage_at(calibrator, nu):
         return simulate(np.hstack([theta, np.full_like(theta, nu)]), rng)
 
     def contains(x):
-        return lambda theta: statistic.paired(x, theta) <= calibrator.critical_values(
-            theta, 0.9
-        )
+        return lambda theta: calibrator.contains(x, theta, 0.9)
 
     check = fab.coverage_exact(
         contains, simulate_at, theta_check, n_rep=1_000, level=0.9, rng=1

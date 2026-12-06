@@ -28,22 +28,34 @@ The package currently provides:
 
 ## Quickstart
 
-The following example calibrates a Gaussian mean's posterior on 5,000 simulated pairs
-and prints the 90% confidence interval for one observation. Naming the level selects the
-more accurate calibrator for it. With your own simulator, pass a trained `sbi`
-posterior, or any model with `log_prob(theta, x)`, in place of `model.posterior`.
+The following example calibrates a Gaussian mean's posterior and checks its 90%
+confidence sets. Simulations play three parts, each on its own pairs: training the
+inference model (here the posterior is exact, so none are needed), calibrating its
+statistic, and testing the calibrated sets. Calibrating and testing on the same pairs
+would make the coverage look better than it is. Naming the level selects the more
+accurate calibrator for it. With your own simulator, pass a trained `sbi` posterior, or
+any model with `log_prob(theta, x)`, in place of `model.posterior`.
 
 ```python
+from sklearn.model_selection import train_test_split
+
 import fabulous as fab
 
 model = fab.examples.GaussianMean()  # a simulator whose exact answers are known
-theta = model.prior.sample(5000, rng=0)
+theta = model.prior.sample(6000, rng=0)
 x = model.simulate(theta, rng=1)
+theta_cal, theta_test, x_cal, x_test = train_test_split(
+    theta, x, test_size=1000, random_state=0
+)
 
 # calibrates λ(x; θ) = −log π̂(θ | x); pass fab.Waldo(model.posterior) for another statistic
-calibrator = fab.Calibrator(model.posterior, levels=0.9).fit(theta, x, rng=2)
+calibrator = fab.Calibrator(model.posterior, levels=0.9).fit(theta_cal, x_cal, rng=2)
 sets = calibrator.confidence_sets([[0.5]], fab.Grid.regular([-4, 4], 161), 0.9)
 print(sets.intervals()[0, 0, 0])  # lower and upper end
+
+# whether each held-out θ is in its set, and the local coverage those indicators show
+inside = calibrator.contains(x_test, theta_test, 0.9)
+print(fab.coverage(inside, theta_test, level=0.9, rng=3).summary())
 ```
 
 ## Install
