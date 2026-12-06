@@ -31,6 +31,8 @@ calibration budget grows. fabulous warns when the budget is small for the level,
 
 (calibration-levels)=
 When the levels are known, name them: `"auto"` then picks `"quantile"`, whose local
-error is about half that of `"pvalue"` or less. On four exact examples at level 0.90 with
-10,000 pairs, the worst local deficit averaged over five seeds was 0.028 to 0.126 for
-`"quantile"` against 0.100 to 0.285 for `"pvalue"`.
+error is no larger than that of `"pvalue"`, and smaller on a discrete statistic. On four
+exact examples at level 0.90 with 10,000 pairs, the worst local deficit averaged over
+five seeds was 0.061, 0.076 and 0.126 for `"quantile"` against 0.055, 0.066 and 0.126
+for `"pvalue"` on the three continuous ones, and 0.028 against 0.099 on the discrete
+one.
