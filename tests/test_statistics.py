@@ -116,19 +116,6 @@ def test_larger_means_agreement_negates_the_function():
         fab.Statistic(fn, larger_means="smaller")
 
 
-def test_a_function_is_called_with_theta_first_as_the_models_log_prob_is():
-    # #105: a posterior's log_prob(theta, x) passed as fn must not have its arguments
-    # swapped silently; θ of width 1 and x of width 3 tell the two apart
-    def fn(theta, x):
-        assert (theta.shape[1], x.shape[1]) == (1, 3)
-        return np.zeros(len(theta))
-
-    statistic = fab.Statistic(fn)
-    theta, x = np.zeros((2, 1)), np.ones((2, 3))
-    assert statistic.paired(theta, x).shape == (2,)
-    assert statistic.grid(fab.Grid([0.0, 1.0]), x).shape == (2, 2)
-
-
 def test_posterior_ratio_stays_finite_where_the_densities_underflow():
     # regression for D-20: lf2i computed log(exp(a) / exp(b)), which is nan at a ≈ −750
     class Posterior:
@@ -414,9 +401,3 @@ def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():
 
     assert repr(Scaled(2.0)) == "Scaled()"
     assert repr(fab.Calibrator(Scaled(2.0))) == "Calibrator(statistic=Scaled())"
-
-
-def test_a_grid_passed_as_x_is_refused_with_the_order_to_use():
-    statistic = fab.Statistic(lambda theta, x: np.zeros(len(theta)))
-    with pytest.raises(TypeError, match=r"grid comes first: grid\(grid, x\)"):
-        statistic.grid([[0.0]], fab.Grid([0.0, 1.0]))

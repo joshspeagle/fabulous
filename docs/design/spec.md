@@ -216,7 +216,7 @@ class Statistic:
 * A statistic is stateless apart from the model it wraps and its options, and is
   picklable when its model is.
 * `fab.Statistic(fn, *, larger_means="disagreement", discrete=False)` wraps a user
-  callable `fn(theta, x) -> (n,)` evaluated paired (θ first, as everywhere in the API: DECISIONS #62); `larger_means="agreement"` negates
+  callable `fn(theta, x) -> (n,)` evaluated paired (DECISIONS #62); `larger_means="agreement"` negates
   it, and `discrete=True` declares a discrete law (§7.2).
 * Every statistic has the attributes `discrete`, whether it takes values in a discrete
   set (False for every built-in; read by §7.2), and `randomized`, whether it draws
