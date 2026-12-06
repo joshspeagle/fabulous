@@ -387,10 +387,21 @@ def test_a_posterior_stands_for_its_log_posterior_statistic():
     np.testing.assert_array_equal(
         direct.pvalues(x[:5], grid).values, wrapped.fit(theta, x).pvalues(x[:5], grid).values
     )
-    assert clone(direct).statistic is model.posterior
 
 
 def test_a_plain_function_is_refused_naming_the_wrappers():
     calibrator = fab.Calibrator(_squared_distance)
     with pytest.raises(TypeError, match=r"fab\.Statistic\(fn\).*fab\.LogPosterior\(model\)"):
         calibrator.fit(THETA, X)
+
+
+def test_a_clone_shares_a_posterior_without_copying_it():
+    class Uncopyable:
+        # a posterior that cannot be deep-copied, as a model holding a resource
+        log_prob = staticmethod(fab.examples.GaussianMean().posterior.log_prob)
+
+        def __deepcopy__(self, memo):
+            raise AssertionError("the posterior was copied")
+
+    posterior = Uncopyable()
+    assert clone(fab.Calibrator(posterior, levels=0.9)).statistic is posterior

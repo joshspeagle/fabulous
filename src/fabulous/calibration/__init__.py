@@ -479,11 +479,10 @@ class Calibrator(BaseEstimator):
     def __sklearn_clone__(self) -> "Calibrator":
         # the statistic or posterior is shared, as Statistic.__sklearn_clone__ shares a
         # statistic: a model may be large, and a randomized statistic must be one object
-        parameters = {
-            name: clone(value, safe=False) for name, value in self.get_params(deep=False).items()
-        }
-        parameters["statistic"] = self.statistic
-        return type(self)(**parameters)
+        parameters = self.get_params(deep=False)
+        statistic = parameters.pop("statistic")
+        cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
+        return type(self)(statistic, **cloned)
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
