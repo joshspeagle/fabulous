@@ -29,7 +29,7 @@ jobs:
           activate-environment: true
           enable-cache: true
       # mypy checks the code of these extras
-      - run: uv pip install -e ".[torch,sbi]" --group dev
+      - run: uv pip install -e ".[torch,sbi,catboost]" --group dev
       - run: ruff check
       - run: ruff format --check
       - run: codespell
