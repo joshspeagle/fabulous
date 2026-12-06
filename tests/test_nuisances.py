@@ -202,3 +202,34 @@ def test_max_worst_local_deficit_does_not_regress_from_its_recorded_value():
     mean, sd = (np.array(values) for values in RECORDED_MAX)
     deficit = np.array([LEVELS - _coverage(seed)["max"].min(axis=0) for seed in SEEDS])
     assert (deficit.mean(axis=0) <= mean + 3 * sd).all()
+
+
+class _OnOffRatio:
+    # the exact log likelihood of OnOff at (θ, ν), a ratio estimator up to a function of
+    # x alone, which cancels in ACORE
+    def log_ratio(self, parameters, x):
+        means = MODEL._means(np.asarray(parameters))
+        x = np.asarray(x)
+        return fab.examples._on_off_log_likelihood(x[:, 0], x[:, 1], means[:, 0], means[:, 1])
+
+
+@pytest.mark.slow
+def test_acore_with_a_nuisance_reference_covers_on_average_over_the_proposal_with_max():
+    # ACORE profiled over the nuisance grid, calibrated with "max" on 10,000 pairs: on
+    # average over the proposal a quantile calibration covers at least 1 − α up to the
+    # sampling error √(α(1 − α)/n) of its fitted fraction (see the test above), here
+    # estimated on 4,000 fresh pairs, whose binomial error √(α(1 − α)/m) adds to it
+    statistic = fab.ACORE(
+        _OnOffRatio(),
+        reference=fab.Grid.regular([[0, MODEL.theta_max], MODEL.nuisance_range], [41, 17]),
+        nuisance_reference=NUISANCE_GRID,
+    )
+    statistic.discrete = True  # a function of the counts
+    parameters, x = _pairs(N, 0)
+    calibrator = fab.Calibrator(statistic, levels=LEVELS, nuisance_grid=NUISANCE_GRID)
+    calibrator.fit(parameters, x, theta_dim=1, rng=0)
+    fresh, observed = _pairs(4_000, 1)
+    t = statistic.paired(observed, fresh[:, :1])
+    covered = (t[:, None] <= calibrator.critical_values(fresh[:, :1], LEVELS)).mean(axis=0)
+    sd = np.sqrt(LEVELS * (1 - LEVELS) * (1 / N + 1 / 4_000))
+    assert (covered >= LEVELS - 3 * sd).all()

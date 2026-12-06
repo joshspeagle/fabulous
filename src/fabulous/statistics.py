@@ -19,7 +19,7 @@ from fabulous._arrays import (
     squared_norm,
     take,
 )
-from fabulous.grid import _as_grid
+from fabulous.grid import Grid, _as_grid
 from fabulous.models import _Prior, as_posterior, as_ratio
 
 __all__ = ["ACORE", "BFF", "LogPosterior", "PosteriorRatio", "Statistic", "Waldo"]
@@ -407,16 +407,39 @@ class Waldo(Statistic):
 
 
 class _ReferenceStatistic(Statistic, ABC):
-    # λ = h(x) − log r̂(x; θ), with h a reduction of log r̂ over the reference points
-    def __init__(self, ratio: Any, *, reference: Any):
+    # λ = h(x) − log r̂(x; θ), with h a reduction of log r̂ over the reference points;
+    # with nuisances, log r̂(x; θ) is itself the same reduction of log r̂(x; θ, ν) over
+    # the nuisance reference
+    def __init__(self, ratio: Any, *, reference: Any, nuisance_reference: Any = None):
         self.ratio = as_ratio(ratio)
         self.reference = _as_grid("reference", reference)
+        self.nuisance_reference = (
+            None
+            if nuisance_reference is None
+            else _as_grid("nuisance_reference", nuisance_reference)
+        )
+        if (
+            self.nuisance_reference is not None
+            and self.nuisance_reference.dim >= self.reference.dim
+        ):
+            raise ValueError(
+                f"reference has dimension {self.reference.dim}, which must exceed the "
+                f"nuisance_reference's {self.nuisance_reference.dim}: its points are (θ′, ν′)"
+            )
 
     @abstractmethod
-    def _reduce(self, log_ratio: FloatArray) -> FloatArray: ...
+    def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray: ...
 
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
-        return -_values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
+        nuisance = self.nuisance_reference
+        if nuisance is None:
+            return -_values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
+        # each θ paired with every ν of the nuisance reference, θ-major
+        n, g = len(theta), len(nuisance)
+        pairs = np.hstack([np.repeat(theta, g, axis=0), np.tile(nuisance.points, (n, 1))])
+        repeated = take(x, np.repeat(np.arange(n), g))
+        log_ratio = _values("log_ratio", self.ratio.log_ratio(pairs, repeated), n * g)
+        return -self._reduce(log_ratio.reshape(n, g), nuisance)
 
     def _paired(
         self, x: Any, theta: FloatArray, batch: int, rng: np.random.Generator
@@ -429,7 +452,9 @@ class _ReferenceStatistic(Statistic, ABC):
         points = self.reference.points
         offset = np.empty(len(x))
         for rows in gen_batches(len(x), max(1, batch // len(points))):
-            offset[rows] = self._reduce(-_cross(self._evaluate, x[rows], points, batch))
+            offset[rows] = self._reduce(
+                _cross(self._log_ratio, x[rows], points, batch), self.reference
+            )
         return offset
 
     def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
@@ -438,13 +463,19 @@ class _ReferenceStatistic(Statistic, ABC):
             return super()._grid(x, points, batch, rng)
         # the grid is the reference: its log ratios serve both terms
         log_ratio = -_cross(self._evaluate, x, points, batch)
-        return self._reduce(log_ratio)[:, None] - log_ratio
+        return self._reduce(log_ratio, self.reference)[:, None] - log_ratio
+
+    def _log_ratio(self, x: Any, theta: FloatArray) -> FloatArray:
+        # log r̂(x; θ′, ν′) at the reference's points, which carry the nuisances
+        return _values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
 
     def _check_dim(self, theta: FloatArray) -> None:
-        if theta.shape[1] != self.reference.dim:
+        q = 0 if self.nuisance_reference is None else self.nuisance_reference.dim
+        if theta.shape[1] != self.reference.dim - q:
+            less = f", less {q} for the nuisance_reference," if q else ""
             raise ValueError(
-                f"reference has dimension {self.reference.dim} but the parameters have "
-                f"dimension {theta.shape[1]}"
+                f"reference has dimension {self.reference.dim}{less} so the parameters "
+                f"must have dimension {self.reference.dim - q}, got {theta.shape[1]}"
             )
 
 
@@ -455,12 +486,22 @@ class ACORE(_ReferenceStatistic):
     fixed set of reference points (exact at the reference's resolution). The maximum
     costs one ratio evaluation per observation and reference point.
 
+    With nuisance parameters ν, the ratio estimator takes (θ, ν), the reference holds
+    points (θ′, ν′), and the second term is profiled over the nuisance reference:
+
+        λ(x; θ) = max over (θ′, ν′) in the reference of log r̂(x; θ′, ν′)
+                  − max over ν in the nuisance reference of log r̂(x; θ, ν),
+
+    which costs g ratio evaluations per pair for a nuisance reference of g points.
+
     Parameters
     ----------
     ratio : RatioModel or adaptable model
         Anything `fab.as_ratio` accepts.
-    reference : Grid or array_like, shape (k, p)
-        The points over which the maximum is taken.
+    reference : Grid or array_like, shape (k, p) or (k, p + q)
+        The points over which the maximum is taken, with their nuisances if any.
+    nuisance_reference : Grid or array_like, shape (g, q), optional
+        The values of ν over which the second term is maximized.
 
     Examples
     --------
@@ -474,7 +515,7 @@ class ACORE(_ReferenceStatistic):
     array([0.5])
     """
 
-    def _reduce(self, log_ratio: FloatArray) -> FloatArray:
+    def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray:
         return np.asarray(log_ratio.max(axis=1), np.float64)
 
 
@@ -485,13 +526,21 @@ class BFF(_ReferenceStatistic):
     prior that defines it or a weighted grid (`Grid.weights`); the mean is taken in
     log space with ``logsumexp``.
 
+    With nuisance parameters ν, the ratio estimator takes (θ, ν), the reference holds
+    points (θ′, ν′), and the second term is averaged over the nuisance reference in the
+    same way: λ(x; θ) = log mean over (θ′, ν′) of r̂(x; θ′, ν′) − log mean over ν of
+    r̂(x; θ, ν), at g ratio evaluations per pair for a nuisance reference of g points.
+
     Parameters
     ----------
     ratio : RatioModel or adaptable model
         Anything `fab.as_ratio` accepts.
-    reference : Grid or array_like, shape (k, p)
+    reference : Grid or array_like, shape (k, p) or (k, p + q)
         The points over which the mean is taken, weighted by the grid's weights if it has
-        any, and equally otherwise.
+        any, and equally otherwise, with their nuisances if any.
+    nuisance_reference : Grid or array_like, shape (g, q), optional
+        The values of ν over which the second term is averaged, weighted as the
+        reference is.
 
     Examples
     --------
@@ -505,10 +554,10 @@ class BFF(_ReferenceStatistic):
     array([-0.0662])
     """
 
-    def _reduce(self, log_ratio: FloatArray) -> FloatArray:
-        weights = self.reference.weights
+    def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray:
+        weights = grid.weights
         if weights is None:
-            weights = np.full(len(self.reference), 1 / len(self.reference))
+            weights = np.full(len(grid), 1 / len(grid))
         return np.asarray(special.logsumexp(log_ratio, axis=1, b=weights), np.float64)
 
 
