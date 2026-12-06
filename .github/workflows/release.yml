@@ -1,0 +1,60 @@
+name: Release
+
+# A tag vX.Y.Z publishes that version to TestPyPI, after a maintainer approves the
+# testpypi environment, and then installs it from there.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      # the tag must name the version the package declares
+      - run: test -f "dist/fabulous_sbi-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+      - run: uvx twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/fabulous-sbi/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  install:
+    needs: testpypi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # only the package comes from TestPyPI, whose copies of its dependencies are
+      # untrusted; the index can take a minute to list a new upload
+      - run: |
+          for attempt in 1 2 3 4 5; do
+            pip download --no-deps --dest wheel --index-url https://test.pypi.org/simple/ \
+              "fabulous-sbi==${GITHUB_REF_NAME#v}" && break
+            sleep 60
+          done
+          pip install wheel/*.whl
+          test "$(python -c 'import fabulous; print(fabulous.__version__)')" = "${GITHUB_REF_NAME#v}"
