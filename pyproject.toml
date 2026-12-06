@@ -63,7 +63,11 @@ include = ["/src", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
 line-length = 100
 # not linted or formatted: the frozen scripts of finished experiments, and Markdown, whose
 # code blocks ruff would rewrite
-extend-exclude = ["notes/experiments/2026-12-05-calibrators", "*.md"]
+extend-exclude = [
+  "notes/experiments/2026-12-05-calibrators",
+  "notes/experiments/2026-12-06-pvalue-deficit",
+  "*.md",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
@@ -108,4 +112,6 @@ markers = ["slow: statistical tests with many replicates or longer than 5 s"]
 
 [tool.codespell]
 skip = "*.ipynb,*.npz,*.json"
-ignore-words-list = "nd,whis"  # "F**r**equentist a**nd**" in prose; matplotlib's `whis` in DECISIONS
+# "F**r**equentist a**nd**" in prose; matplotlib's `whis` in DECISIONS; the variant names
+# groupES and noES of the #104 experiment
+ignore-words-list = "nd,whis,groupes,noes"
