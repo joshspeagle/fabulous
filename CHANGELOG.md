@@ -7,6 +7,9 @@ semantic versioning.
 
 ### Added
 
+- A `"quantile"` calibrator given a level callable warns when a level's learner leaves
+  a fraction of the calibration statistics above its fit that is far from α, such as a
+  learner of the mean (#92).
 - `Calibrator` accepts a trained posterior, an `sbi` posterior or any object with
   `log_prob(theta, x)`, in place of a statistic, and calibrates its log-posterior
   statistic: `fab.Calibrator(posterior).fit(theta, x)`. A clone shares the posterior

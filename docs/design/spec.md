@@ -421,6 +421,12 @@ regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier f
   parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
   statistics and under-covers (D-28), so a neural monotone CDF with a nonparametric
   form is an experiment first and enters only with its evidence (DECISIONS #24).
+* A level callable's learner is checked after its fit: when its in-sample miscoverage,
+  the fraction of calibration statistics above its fitted values, lies outside
+  [α/2, 2α] widened by four binomial standard deviations √(α(1 − α)/n), a
+  `CalibrationWarning` says that it may not fit the level's quantile (DECISIONS #49).
+  The check costs one prediction over the calibration θ per level; the reference
+  learner is not checked.
 * Every `random_state` a learner leaves None, a back end's or a user's, nested ones
   included, is seeded from the calibrator's `rng`, so that one `rng` reproduces the
   fit.
@@ -588,7 +594,7 @@ and `summary()`; it has no `undercovered` or bins, which belong to coverage
 ### 11.1 Classes
 
 `FabulousWarning` (base, a `UserWarning`); `CalibrationWarning` (budget, extrapolation,
-crossing, clipping); `GridWarning` (boundary, full, coarse); `DataReuseWarning`.
+crossing, clipping, a learner that misses its quantile); `GridWarning` (boundary, full, coarse); `DataReuseWarning`.
 
 ### 11.2 Emission
 

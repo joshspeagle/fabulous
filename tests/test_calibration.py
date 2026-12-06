@@ -91,10 +91,25 @@ def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
             return np.where(theta[:, 0] > 0, 1 - self.level, self.level)
 
     calibrator = fab.Calibrator(method="quantile", levels=[0.5, 0.9], estimator=Reversed)
-    calibrator.fit_statistics(_uniform(400) * 2 - 1, np.zeros(400))
+    with pytest.warns(fab.CalibrationWarning, match="level 0.5 leaves 0.0%"):
+        calibrator.fit_statistics(_uniform(400) * 2 - 1, np.zeros(400))
     with pytest.warns(fab.CalibrationWarning, match="crossed at 50.0%"):
         values = calibrator.critical_values([[-0.5], [0.5]], [0.5, 0.9])
     np.testing.assert_allclose(values, [[0.5, 0.9], [0.1, 0.5]])
+
+
+def test_a_level_learner_that_does_not_fit_quantiles_warns_and_one_that_does_not():
+    # squared loss fits the mean, which leaves about a third of these statistics above
+    # it at every level; the pinball loss leaves about α
+    for loss, warns in (("squared_error", True), ("quantile", False)):
+
+        def estimator(level, loss=loss):
+            return GradientBoostingRegressor(loss=loss, alpha=level, max_depth=2)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fab.Calibrator(STATISTIC, levels=0.9, estimator=estimator).fit(THETA, X, rng=2)
+        assert any("estimator for level 0.9 leaves" in str(w.message) for w in caught) == warns
 
 
 def test_warnings_name_the_line_of_the_users_call():

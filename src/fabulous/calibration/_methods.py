@@ -36,6 +36,14 @@ _BISECTIONS = 60
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
 _CHECKS = 60
+# a given quantile learner warns when its in-sample miscoverage m̂ falls outside
+# [α/2, 2α], widened by 4 binomial standard deviations √(α(1 − α)/n): a learner of the
+# α-quantile leaves m̂ = α up to that binomial error and its own smoothing or
+# overfitting, and the band is wide enough for both (DECISIONS #49: 0.095 to 0.121 at α = 0.1
+# for quantile learners, 0.31 for a squared-loss one) while catching a learner of the
+# mean or of the wrong quantile
+_MISCOVERAGE_FACTOR = 2.0
+_MISCOVERAGE_DEVIATIONS = 4.0
 
 
 QUANTILE_PVALUES = (
@@ -68,7 +76,7 @@ class _Method(ABC):
 
 class Quantile(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
-        self.levels = levels
+        self.levels, self.given = levels, estimator is not None
         # the learners are built here, so that an estimator that cannot build them
         # fails before the statistic is evaluated
         self.models = [_quantile_learner(estimator, float(level)) for level in levels]
@@ -76,6 +84,9 @@ class Quantile(_Method):
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
         target = _finite_target(t)
         self.models = [_seeded(model, rng).fit(theta, target) for model in self.models]
+        if self.given:
+            for model, level in zip(self.models, self.levels, strict=True):
+                _check_quantile(model, theta, target, float(level))
         return self
 
     def check_levels(self, levels: FloatArray) -> None:
@@ -105,6 +116,20 @@ class Quantile(_Method):
 
     def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
         raise TypeError(QUANTILE_PVALUES)
+
+
+def _check_quantile(model: Any, theta: FloatArray, target: FloatArray, level: float) -> None:
+    alpha = float(miscoverage(level))
+    missed = float(np.mean(target > model.predict(theta)))
+    slack = _MISCOVERAGE_DEVIATIONS * np.sqrt(alpha * (1 - alpha) / len(target))
+    if not alpha / _MISCOVERAGE_FACTOR - slack <= missed <= alpha * _MISCOVERAGE_FACTOR + slack:
+        warnings.warn(
+            f"the estimator for level {level:g} leaves {missed:.1%} of the calibration "
+            f"statistics above its fit, against {alpha:.1%} for a quantile at that level; "
+            "check that it minimizes the pinball loss at the level it is given",
+            CalibrationWarning,
+            stacklevel=user_stacklevel(),
+        )
 
 
 def _quantile_learner(estimator: Any, level: float) -> Any:
