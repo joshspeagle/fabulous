@@ -4,7 +4,8 @@ import warnings
 
 import numpy as np
 import pytest
-from sklearn.base import clone
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
 
@@ -17,16 +18,16 @@ INSIDE = np.array([[-3.0], [0.0], [2.5]])
 
 # small learners: the contract, not the accuracy, is under test
 QUANTILE = {
-    "catboost": functools.partial(backends.CatBoostQuantile, iterations=50),
+    "catboost": functools.partial(backends.catboost_quantile, iterations=50),
     "torch": functools.partial(backends.NeuralQuantile, epochs=3),
 }
 
 
-@pytest.fixture(params=["catboost", "torch", "monotone"])
+@pytest.fixture(scope="module", params=["catboost", "torch", "monotone"])
 def fitted(request):
     pytest.importorskip("catboost" if request.param == "monotone" else request.param)
     calibrator = (
-        fab.Calibrator(method="pvalue", estimator=backends.CatBoostMonotone(iterations=50))
+        fab.Calibrator(method="pvalue", estimator=backends.catboost_monotone(iterations=50))
         if request.param == "monotone"
         else fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param])
     )
@@ -56,25 +57,33 @@ def test_a_back_end_fit_is_reproduced_by_its_rng_and_survives_pickle(fitted):
 
 def test_the_catboost_classifier_is_monotone_in_the_cutoff():
     pytest.importorskip("catboost")
-    model = backends.CatBoostMonotone(iterations=50, random_state=0)
+    model = backends.catboost_monotone(iterations=50, random_state=0)
     features = np.column_stack([np.tile(np.linspace(0, 10, 50), 40), np.repeat(THETA[:40], 50)])
     labels = (np.repeat(T[:40], 50) >= features[:, 0]).astype(int)
     survival = model.fit(features, labels).predict_proba(features)[:, 1].reshape(40, 50)
     assert (np.diff(survival, axis=1) <= 0).all()
 
 
-def test_an_unseeded_learner_is_seeded_from_the_rng_and_a_seeded_one_is_kept():
-    pytest.importorskip("catboost")
-    estimator = backends.CatBoostMonotone(iterations=5)
+def _seeds(estimator, rng):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(method="pvalue", estimator=estimator)
-        seed = calibrator.fit_statistics(THETA, T, rng=2)._method.model.random_state
-        kept = clone(estimator).set_params(random_state=7)
-        calibrator = fab.Calibrator(method="pvalue", estimator=kept).fit_statistics(THETA, T)
-    assert isinstance(seed, int)
-    assert calibrator._method.model.random_state == 7
-    assert estimator.random_state is None  # the user's estimator is not modified
+        model = calibrator.fit_statistics(THETA, T, rng=rng)._method.model
+    return {key: value for key, value in model.get_params().items() if "random_state" in key}
+
+
+def test_an_unseeded_learner_is_seeded_from_the_rng_and_a_seeded_one_is_kept():
+    pytest.importorskip("catboost")
+    # CatBoost leaves an unset random_state out of get_params; a pipeline nests it
+    estimator = backends.catboost_monotone(iterations=5)
+    assert isinstance(_seeds(estimator, 2)["random_state"], int)
+    assert _seeds(estimator, 2) == _seeds(estimator, 2)
+    assert "random_state" not in estimator.get_params()  # the user's estimator is unchanged
+    assert _seeds(backends.catboost_monotone(iterations=5, random_state=7), 2) == {
+        "random_state": 7
+    }
+    pipeline = make_pipeline(StandardScaler(), backends.catboost_monotone(iterations=5))
+    assert isinstance(_seeds(pipeline, 2)["catboostclassifier__random_state"], int)
 
 
 def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():

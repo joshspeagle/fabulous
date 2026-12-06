@@ -31,7 +31,7 @@ semantic versioning.
   conformal or partition conformal, with pluggable learners, warnings for small budgets
   and extrapolation, and the projection of cutoffs onto a discrete statistic's values;
   `Statistic(fn, discrete=True)` (#19).
-- `fab.calibration.backends`: `CatBoostQuantile` and `CatBoostMonotone` (extra
+- `fab.calibration.backends`: `catboost_quantile` and `catboost_monotone` (extra
   `catboost`) and `NeuralQuantile` (extra `torch`), calibration learners for
   `Calibrator(estimator=...)`; an unseeded learner is seeded from the calibrator's `rng`
   (#20).

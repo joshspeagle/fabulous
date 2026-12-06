@@ -1,7 +1,7 @@
 """Compare calibration learners by their exact local coverage (spec §7.6).
 
 Each candidate is fitted on the calibration sets of the slow coverage tests
-(`tests/test_calibration_coverage.py`): four examples whose statistic has a closed-form
+(`tests/exact_coverage.py`): four examples whose statistic has a closed-form
 law, five seeds per calibration size, levels 0.68, 0.90 and 0.95. Its coverage at each
 point of an evaluation grid is then exact, so the worst deficit over the grid and the
 mean coverage over the proposal carry only the calibration set's randomness. A case's
@@ -27,15 +27,15 @@ from multiprocessing import Pool
 from pathlib import Path
 
 from fabulous.calibration import backends
-from tests import test_calibration_coverage as cases
+from tests import exact_coverage as cases
 
 CANDIDATES = {
     "hgb_quantile": ("quantile", None),
     "hgb_pvalue": ("pvalue", None),
     "conformal": ("conformal", None),
     "partition": ("partition", None),
-    "catboost_quantile": ("quantile", backends.CatBoostQuantile),
-    "catboost_pvalue": ("pvalue", backends.CatBoostMonotone()),
+    "catboost_quantile": ("quantile", backends.catboost_quantile),
+    "catboost_pvalue": ("pvalue", backends.catboost_monotone()),
     "neural_quantile": ("quantile", backends.NeuralQuantile),
 }
 EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")

@@ -1,3 +1,4 @@
+import importlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -14,14 +15,17 @@ def from_package(value: object, package: str) -> bool:
     return any(cls.__module__.split(".")[0] == package for cls in type(value).__mro__)
 
 
-def import_torch() -> Any:
+def import_extra(module: str, name: str, extra: str) -> Any:
     try:
-        import torch
+        return importlib.import_module(module)
     except ImportError as error:
         raise ImportError(
-            "this needs PyTorch; install it with pip install 'fabulous-sbi[torch]'"
+            f"this needs {name}; install it with pip install 'fabulous-sbi[{extra}]'"
         ) from error
-    return torch
+
+
+def import_torch() -> Any:
+    return import_extra("torch", "PyTorch", "torch")
 
 
 def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:

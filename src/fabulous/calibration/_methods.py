@@ -1,3 +1,4 @@
+import inspect
 import warnings
 from abc import ABC, abstractmethod
 from typing import Any
@@ -70,13 +71,12 @@ class Quantile(_Method):
         target = _finite_target(t)
         self.models = []
         for level in self.levels:
-            if self.estimator is None:
-                model = HistGradientBoostingRegressor(
-                    loss="quantile", quantile=level, random_state=_seed(rng), **_BOOSTING
-                )
-            else:
-                model = _seeded(self.estimator(float(level)), rng)
-            self.models.append(model.fit(theta, target))
+            model = (
+                HistGradientBoostingRegressor(loss="quantile", quantile=level, **_BOOSTING)
+                if self.estimator is None
+                else self.estimator(float(level))
+            )
+            self.models.append(_seeded(model, rng).fit(theta, target))
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
@@ -121,11 +121,11 @@ class PValue(_Method):
         if self.estimator is None:
             # Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) is non-increasing in τ, the first feature
             model = HistGradientBoostingClassifier(
-                monotonic_cst=[-1] + [0] * theta.shape[1], random_state=_seed(rng), **_BOOSTING
+                monotonic_cst=[-1] + [0] * theta.shape[1], **_BOOSTING
             )
         else:
-            model = _seeded(clone(self.estimator), rng)
-        self.model = model.fit(features, labels)
+            model = clone(self.estimator)
+        self.model = _seeded(model, rng).fit(features, labels)
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
@@ -307,11 +307,23 @@ def _finite_target(t: FloatArray) -> FloatArray:
 
 
 def _seeded(model: Any, rng: np.random.Generator) -> Any:
-    # a user's learner left unseeded draws its seed from the calibrator's rng, so that
-    # one rng reproduces the fit (spec §7.6)
-    if hasattr(model, "get_params") and model.get_params().get("random_state", 0) is None:
-        model.set_params(random_state=_seed(rng))
-    return model
+    # every random_state a learner leaves None, its nested learners' included, draws a
+    # seed from the calibrator's rng, so that one rng reproduces the fit (spec §7.6);
+    # CatBoost leaves an unset random_state out of get_params, so a constructor argument
+    # missing from them counts as None
+    if not hasattr(model, "get_params"):
+        return model
+    params = model.get_params(deep=True)
+    nested = {f"{key}__": value for key, value in params.items() if hasattr(value, "get_params")}
+    for prefix, estimator in {"": model, **nested}.items():
+        if "random_state" in inspect.signature(type(estimator)).parameters:
+            params.setdefault(f"{prefix}random_state", None)
+    unseeded = [
+        key
+        for key, value in params.items()
+        if value is None and (key == "random_state" or key.endswith("__random_state"))
+    ]
+    return model.set_params(**{key: _seed(rng) for key in unseeded}) if unseeded else model
 
 
 def _seed(rng: np.random.Generator) -> int:

@@ -90,7 +90,7 @@ module = ["sklearn.*", "catboost.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# the learners of the extras are scikit-learn estimators, whose untyped bases are Any
+# the neural learner is a scikit-learn estimator, whose untyped bases are Any
 module = ["fabulous.calibration.backends"]
 disallow_subclassing_any = false
 
