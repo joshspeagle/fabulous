@@ -66,6 +66,7 @@ def mlp_rearranged():
 
 if __name__ == "__main__":
     # "mlp_rearranged" was stopped by Josh's ruling on Q-20 (README); its partial
-    # records were discarded; its code is kept as it was run
+    # records were discarded; the class is kept as it was run, and this block
+    # no longer runs it
     run.ESTIMATORS.update(monotone_net=smooth.MonotoneNet)
     run.main(("monotone_net",), run.HERE / "monotone.jsonl")
