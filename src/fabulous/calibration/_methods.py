@@ -131,6 +131,15 @@ class Quantile(_Method):
             values = np.sort(values, axis=1)
         return values[:, np.searchsorted(self.levels, levels)]
 
+    def discrete_cutoffs(
+        self, cutoffs: FloatArray, below: FloatArray, above: FloatArray
+    ) -> FloatArray:
+        # a cutoff c of a discrete statistic, given a, the largest of its values λ(xᵢ; θ)
+        # over the distinct calibration observations below c (−inf if none), and b, the
+        # smallest at least c (inf if none), moves up to b: the cutoffs a non-randomized
+        # test can use (spec §7.2)
+        return above
+
     def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
         raise TypeError(QUANTILE_PVALUES)
 
@@ -275,6 +284,23 @@ class PValue(_Method):
         values = np.where(self._survival(above, repeated) > alpha, np.inf, below)
         return values.reshape(len(theta), len(levels))
 
+    def discrete_cutoffs(
+        self, cutoffs: FloatArray, below: FloatArray, above: FloatArray
+    ) -> FloatArray:
+        # the largest t whose read point (discrete_points) is below c, so that λ ≤ ĉ
+        # accepts what p̂ > α accepts: b if b < 2c − a, else just below 2c − a; with
+        # nothing below c, only the smallest value, whose p̂ is 1
+        bound = 2 * cutoffs - below
+        moved = np.where(above < bound, above, np.nextafter(bound, -np.inf))
+        return np.where(np.isneginf(below), above, moved)
+
+    def discrete_points(self, t: FloatArray, below: FloatArray) -> FloatArray:
+        # G(· ∣ θ) jumps at each value of a discrete statistic, where a cutoff drawn at
+        # another θ never lands, so the learner averages across the jump (issue #124);
+        # G(t ∣ θ) = P(Λ ≥ t) is read halfway down to a, the next lower value, where G
+        # is flat, farthest from both jumps; −inf where nothing is below, read as p = 1
+        return np.where(np.isneginf(below), -np.inf, (t + below) / 2)
+
     def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
         # an infinite statistic rules θ out (spec §4): its p-value is 0
         infinite = np.isposinf(t)
@@ -400,7 +426,7 @@ def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray | Non
     # gradient boosting early-stops on a random share of its rows, but a pair's rows
     # share its statistic, so a held-out row's siblings are in training and the stopping
     # rewards memorizing pairs; the same share of whole pairs is held out instead
-    # (DECISIONS #57, notes/experiments/2026-12-06-pvalue-deficit)
+    # (DECISIONS #58, notes/experiments/2026-12-06-pvalue-deficit)
     if not isinstance(model, HistGradientBoostingClassifier):
         return None
     share = model.validation_fraction

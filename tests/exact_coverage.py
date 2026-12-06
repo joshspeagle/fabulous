@@ -24,10 +24,9 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # deviation over the five seeds, as measured for this implementation in
 # notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
 # "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
-# standard deviations. Lower these when a change lowers the measured deficits; those
-# those of "pvalue" on the continuous models were lowered to the values measured when it
-# began to early-stop on held-out pairs (#120); on "counting" the seeds' spread grew,
-# so the lowered mean would give a looser bound and the earlier values stay.
+# standard deviations. Lower these when a change lowers the measured deficits; those of
+# "pvalue" were lowered when it began to early-stop on held-out pairs (#120) and, on
+# "counting", to read Ĝ below each value (#124).
 RECORDED = {
     ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
     ("gaussian", "pvalue"): ([0.079, 0.055, 0.038], [0.032, 0.019, 0.016]),
@@ -36,7 +35,7 @@ RECORDED = {
     ("heteroscedastic_2d", "quantile"): ([0.153, 0.126, 0.094], [0.021, 0.014, 0.024]),
     ("heteroscedastic_2d", "pvalue"): ([0.167, 0.126, 0.100], [0.038, 0.028, 0.022]),
     ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
-    ("counting", "pvalue"): ([0.244, 0.149, 0.092], [0.071, 0.031, 0.017]),
+    ("counting", "pvalue"): ([0.057, 0.049, 0.030], [0.041, 0.030, 0.016]),
 }
 
 
@@ -85,10 +84,10 @@ def coverage(name, method, n, seed, estimator=None):
         )
         law = model.law(grid, statistic=statistic_name)
         if method == "pvalue" and name == "counting":
-            # the accepted atoms are those with p̂ > α; p-values become public in 3.6
-            k = law.support.shape[1]
-            pvalues = calibrator._method.pvalues(law.support.ravel(), np.repeat(grid, k, axis=0))
-            accepted = pvalues.reshape(-1, 1, k) > 1 - LEVELS[:, None]
+            # the accepted atoms are those with p̂ > α, as the calibrator computes p̂ at a
+            # value t of the statistic at θ
+            pvalues = calibrator._pvalues_at(law.support.T, grid).T
+            accepted = pvalues[:, None, :] > 1 - LEVELS[:, None]
             covered = (law.pmf[:, None] * accepted).sum(axis=2)
         else:
             covered = law_coverage(law, calibrator.critical_values(grid, LEVELS))

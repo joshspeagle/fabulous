@@ -94,7 +94,7 @@ fabulous makes, and its documentation states, exactly these claims:
 * Distribution `fabulous-sbi`, import `fabulous`, conventionally `import fabulous as fab`
   (DECISIONS #6). Python 3.10 to 3.14 (DECISIONS #28).
 * Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.7, matplotlib ≥ 3.8
-  (DECISIONS #7, #57). Extras: `torch` (PyTorch models and tensors, neural calibrators),
+  (DECISIONS #7, #58). Extras: `torch` (PyTorch models and tensors, neural calibrators),
   `sbi` (adapters for `sbi` objects), `catboost` (the CatBoost calibration learner,
   §7.6), `docs` (Phase 5), and dependency groups `dev`, `docs` (Phase 5).
   Importing `fabulous` imports none of the extras; an adapter that needs one raises
@@ -336,6 +336,20 @@ evaluation of the statistic per distinct calibration observation and θ. `fit_st
 has no observations to project onto, so with a discrete statistic it warns that the
 cutoffs are not projected.
 
+`"pvalue"` meets the same atoms in another form. G(· ∣ θ) is a step function that jumps
+at each value of λ(x; θ), and a cutoff τ drawn from a neighbor's statistic, at another θ,
+almost never lands on a value at θᵢ, so the training labels never identify G at a jump
+and a learner averages across it; read at t itself, it gives about the mid-p-value
+P(Λ > t) + ½P(Λ = t), which under-covers by up to half an atom at every budget. With a
+discrete statistic, `"pvalue"` therefore reads Ĝ halfway between t and the largest value
+of λ(xᵢ; θ) below t over the distinct calibration observations, where G is constant and
+equal to P(Λ ≥ t), and gives p = 1 where no value is below t. Its critical value is the
+largest t whose point lies below the bisection's cutoff, so that critical values and
+p-values accept the same values, those the calibration observations take and those they
+do not. Like the projection, it costs one evaluation of the statistic per distinct
+calibration observation and distinct θ, and a sorted search, O(N log N) in the number of
+values compared (issue #124, DECISIONS #57).
+
 Exact coverage needs a randomized test, which accepts the boundary atom with the
 probability that brings the size to α; for p-values this is p = P(Λ > t) + U · P(Λ = t)
 with U uniform, the same device as smoothed conformal p-values with ties. It is exact
@@ -428,7 +442,7 @@ learners:
   setting, its 10% validation drawn as whole pairs: a pair's five rows share its
   statistic, so for any `HistGradientBoostingClassifier` that early-stops, including a user's,
   the calibrator holds out that share of pairs and passes their rows as `X_val`
-  (DECISIONS #57). The minimum leaf
+  (DECISIONS #58). The minimum leaf
   size is the smoothing that §2.2 says controls the variance of the local error. Neither
   is searched at fit time. Both are public in `fab.calibration.backends`, as
   `boosting_quantile(level, **options)` and `boosting_monotone(dim, **options)`,

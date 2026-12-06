@@ -103,6 +103,11 @@ semantic versioning.
 
 ### Fixed
 
+- `"pvalue"` with a discrete statistic reads its learned survival function halfway
+  below each value of the statistic, where the step function is flat, rather than at
+  its jump, where the learner averaged the two sides into about the mid-p-value. On
+  `Counting` at 50,000 pairs its worst coverage deficit at levels 0.68 / 0.90 / 0.95
+  falls from 0.148 / 0.096 / 0.066 to 0.078 / 0.045 / 0.042 (#124).
 - `"pvalue"` early-stops its boosting classifier on held-out calibration pairs, not
   on held-out rows of the augmented data, whose siblings sharing the pair's statistic
   were in training; the held-out loss then kept falling, and the classifier overfit.
