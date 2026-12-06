@@ -397,11 +397,17 @@ regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier f
   `HistGradientBoostingClassifier` with a monotonic constraint in τ. The minimum leaf
   size is the smoothing that §2.2 says controls the variance of the local error. Neither
   is searched at fit time.
-* Extensions, in `fab.calibration.backends`, each behind its extra: CatBoost quantile
-  regression (`catboost`), and neural quantile regression and a neural monotone CDF
-  (`torch`), ported from `lf2i`. The inherited parametric CDF estimator (a logistic
-  function of T) is misspecified for χ²-like statistics and under-covers (D-28), so the
-  neural CDF is ported with a nonparametric monotone form, as an experiment first.
+* Extensions, in `fab.calibration.backends`, each a scikit-learn estimator behind its
+  extra: `CatBoostQuantile` and `CatBoostMonotone`, CatBoost quantile regression and a
+  CatBoost classifier with a monotone constraint in τ (`catboost`), with `lf2i`'s
+  setting without a search; and `NeuralQuantile`, `lf2i`'s neural quantile regression
+  in float64 (`torch`). The quantile classes take the level as their first argument, so
+  the class itself is the callable `estimator=` takes for `"quantile"`. The inherited
+  parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
+  statistics and under-covers (D-28), so a neural monotone CDF with a nonparametric
+  form is an experiment first and enters only with its evidence (DECISIONS #24).
+* A learner whose `random_state` is None, a back end's or a user's, is seeded from the
+  calibrator's `rng`, so that one `rng` reproduces the fit.
 * `benchmarks/calibrators/` compares learners under stated conditions (budget n,
   dimension p, heteroscedasticity, discreteness, proposal), from the harness of issue
   #4, so a user or a later release can choose by evidence.
