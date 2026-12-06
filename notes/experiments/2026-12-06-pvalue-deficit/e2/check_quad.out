@@ -1,0 +1,2 @@
+gaussian max |quad - exact| = 0.0002482258652659608 worst exact [0.15870574 0.08603493 0.05099908] worst quad [0.1585 0.086  0.051 ]
+heteroscedastic max |quad - exact| = 0.00024946058202113264 worst exact [0.16921078 0.1623647  0.08805088] worst quad [0.169  0.1625 0.088 ]
