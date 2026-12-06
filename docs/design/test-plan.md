@@ -111,9 +111,6 @@ derived, not tuned.
     not asserted (DECISIONS #23);
   * the worst deficit over the grid, in the five seeds' mean, is smaller at n = 50,000
     than at 2,000 (consistency: the local error's standard deviation falls fivefold);
-    for `Counting`, the deficit averaged over r(θ) instead, since an unrandomized set
-    of a discrete statistic loses an atom's mass of coverage at the θ where the fitted
-    survival of an atom crosses α, so its worst deficit need not shrink (DECISIONS #58);
   * the worst deficit at n = 10,000 does not exceed this implementation's recorded value
     by more than three seed standard deviations: a regression guard, not a property of
     the method, recorded in `notes/experiments/2026-12-05-calibrators/e3`, which agrees

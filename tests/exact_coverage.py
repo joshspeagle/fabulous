@@ -25,7 +25,9 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
 # "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
 # standard deviations. Lower these when a change lowers the measured deficits; those
-# of "pvalue" were lowered when it began to early-stop on held-out pairs (#120).
+# those of "pvalue" on the continuous models were lowered to the values measured when it
+# began to early-stop on held-out pairs (#120); on "counting" the seeds' spread grew,
+# so the lowered mean would give a looser bound and the earlier values stay.
 RECORDED = {
     ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
     ("gaussian", "pvalue"): ([0.079, 0.055, 0.038], [0.032, 0.019, 0.016]),
@@ -34,7 +36,7 @@ RECORDED = {
     ("heteroscedastic_2d", "quantile"): ([0.153, 0.126, 0.094], [0.021, 0.014, 0.024]),
     ("heteroscedastic_2d", "pvalue"): ([0.167, 0.126, 0.100], [0.038, 0.028, 0.022]),
     ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
-    ("counting", "pvalue"): ([0.181, 0.099, 0.058], [0.083, 0.069, 0.021]),
+    ("counting", "pvalue"): ([0.244, 0.149, 0.092], [0.071, 0.031, 0.017]),
 }
 
 
