@@ -4,6 +4,6 @@
 
 .. autosummary::
    :toctree:
-{% for item in classes + functions %}
+{% for item in classes + functions + exceptions %}
    {{ item }}
 {%- endfor %}
