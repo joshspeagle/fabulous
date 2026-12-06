@@ -114,7 +114,8 @@ def one(job):
         "disconnected": disconnected,
         "seconds": seconds,
         "refused": refused,
-        "warnings": sorted({str(w.message)[:80] for w in caught}),
+        # each message to its last whole word within 80 characters
+        "warnings": sorted({str(w.message)[:80].rsplit(" ", 1)[0] for w in caught}),
     }
 
 

@@ -1,0 +1,101 @@
+# A smooth default learner for `"pvalue"` (issues #117, #104)
+
+Josh asked whether the default learners should be smooth: boosted trees are piecewise
+constant in θ, and their jumps show as speckle and disconnected pieces in sets (#117).
+e1 and e2 of `2026-12-06-pvalue-deficit` found that scikit-learn's `MLPClassifier` gave
+`"pvalue"` connected sets and a smaller worst deficit. But they compared it with the
+default as it was then, before #120 (early stopping on held-out pairs) and #124 (reading
+Ĝ below each value of a discrete statistic). This experiment repeats the comparison
+against the fixed default, through the public API.
+
+## Setup
+
+- `run.py`, commit 93d101d.
+- Python 3.13, scikit-learn 1.9.1, NumPy 2.5.3, SciPy 1.18.1; one thread per fit on a
+  shared 4-core machine.
+- The four exact examples of `tests/exact_coverage.py`, with its seeding: n = 2,000,
+  10,000 and 50,000 pairs, seeds 0 to 4. "quantile" and the default at 10,000 reproduce
+  its `RECORDED` values.
+- Three calibrators:
+  - "default": `"pvalue"` with its default learner;
+  - "mlp": `"pvalue"` with e2's `MLPClassifier`, passed as `estimator=`. The setting was
+    fixed in e2 before any run and is not tuned here: standardized (τ, θ), two ReLU
+    layers of 64, Adam at 10⁻³, batches of 512, 20 epochs, no early stopping;
+  - "quantile" at the three levels.
+- Coverage is exact at each θ of the grid (200 points; 900 in 2-D). Where the package
+  refuses critical values, coverage is P(p̂(Λ; θ) > α), by the midpoint quadrature of e2
+  over 1,000 quantiles of the law.
+- "Disconnected" is the share of 300 fixed test observations whose 1-D set has more than
+  one run of accepted grid points. The exact sets are connected.
+
+Every figure below is in `analyze.out`, which `analyze.py` writes from `run.jsonl`.
+
+## Results
+
+Worst deficit at 0.68 / 0.90 / 0.95, mean over five seeds. A smaller deficit is better.
+
+| example, n | default | mlp | quantile |
+|---|---|---|---|
+| Gaussian 2k | .170 / .108 / .066 | .070 / .054 / .044 | .150 / .106 / .070 |
+| Gaussian 10k | .079 / .055 / .038 | .041 / .024 / .023 | .100 / .061 / .049 |
+| Gaussian 50k | .042 / .037 / .035 | .017 / .013 / .013 | .056 / .036 / .027 |
+| Heteroscedastic 2k | .144 / .111 / .080 | .071 / .066 / .053 | .161 / .131 / .131 |
+| Heteroscedastic 10k | .095 / .066 / .053 | .043 / .043 / .035 | .104 / .076 / .049 |
+| Heteroscedastic 50k | .062 / .046 / .033 | .041 / .034 / .022 | .050 / .037 / .038 |
+| Heteroscedastic 2-D 2k | .247 / .148 / .106 | .128 / .122 / .083 | .214 / .223 / .185 |
+| Heteroscedastic 2-D 10k | .167 / .126 / .100 | .080 / .059 / .050 | .153 / .126 / .094 |
+| Heteroscedastic 2-D 50k | .112 / .084 / .064 | .050 / .027 / .024 | .110 / .065 / .059 |
+| Counting 2k | .142 / .067 / .027 | .084 / .023 / .008 | .060 / .063 / .040 |
+| Counting 10k | .057 / .049 / .030 | .063 / .035 / .019 | .026 / .028 / .038 |
+| Counting 50k | .047 / .033 / .020 | .040 / .023 / .018 | .017 / .023 / .017 |
+
+Disconnected share at 0.90 in 1-D: the MLP's is 0 on the continuous models and 0 to 0.04
+on Counting; the default's is 0.10 to 0.47; that of "quantile" is 0.13 to 0.42 on the
+continuous models and 0.72 to 0.75 on Counting.
+
+Cost, median CPU seconds per fit at 2k / 10k / 50k: default 0.2 / 0.5 / 2.8, mlp 0.5 /
+2.3 / 11.5, quantile (three levels) 0.3 / 0.5 / 1.4. The MLP costs 2.9 to 5.1 times the
+default.
+
+The package refused the MLP's critical values in 3 of its 60 fits: two on
+Heteroscedastic at 2k and one on Heteroscedastic 2-D at 50k. In these fits its Ĝ rose
+in τ at some θ of the grid. A user calling `critical_values` or the sets' threshold form
+there gets an error. `pvalues` still works.
+
+Mean coverage minus the level. The Monte Carlo band of one fit is ±3√(α(1 − α)/n); a mean
+over five seeds is tighter.
+
+- **Below the band**, the direction that matters for validity:
+  - the MLP on Heteroscedastic at 10k (−0.009 at 0.90) and at 50k (−0.009 at 0.68,
+    −0.008 at 0.90);
+  - the default on Heteroscedastic 2-D at 50k (−0.008 at 0.68).
+- **Above the band**: every calibrator on Counting at 10k and 50k, the projection onto
+  the support being conservative, and the default at 0.95 on the continuous models.
+
+## What the evidence supports
+
+- **Shown, on the three continuous models: a smooth learner roughly halves the worst
+  local deficit of the fixed default** (0.32 to 0.74 of it at 10k and 50k), errs less
+  than "quantile" in every case, and gives connected sets. The speckle Josh saw comes
+  from the trees, not from `"pvalue"`.
+- **Shown: on Counting the MLP is level with the default** at 10k and 50k (within one
+  seed standard deviation), and "quantile" is best at 0.68 and 0.90.
+- **Shown: e2's MLP cannot be the default as it stands.**
+  - It is not monotone in τ: 3 of 60 fits had critical values refused.
+  - Its mean coverage on Heteroscedastic at 50k is below the band at two levels, so its
+    small worst deficit hides a small average under-coverage that the default does not
+    have there.
+  - It costs about four times as much.
+- **Not tested:** a network monotone in τ by construction (e1's `MonotoneNet`, which
+  needs PyTorch; #30), rearrangement of the MLP's Ĝ in τ, tuning of any learner, or the
+  smooth learners at steps in the law (#117's question 3).
+
+## Recommendation (to Josh, Q-20)
+
+Keep the boosting default for now. The next step is a smooth learner that is monotone in
+τ by construction, measured on these same runs before any default changes. Either:
+
+- e1's `MonotoneNet`, with PyTorch as an optional dependency that `"auto"` uses when it
+  is installed; or
+- a scikit-learn-only form, the MLP with its Ĝ rearranged in τ, as `"quantile"`
+  rearranges across levels.
