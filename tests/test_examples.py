@@ -125,6 +125,18 @@ def test_priors_draw_through_grid_sample_and_have_the_right_log_density():
 @pytest.mark.parametrize(
     "model", [GaussianMean(2), Heteroscedastic(1), Heteroscedastic(2), Counting()]
 )
+def test_an_infinite_cutoff_has_probability_one_below_and_zero_above(model):
+    # a calibrator's cutoff is +inf where it accepts every value (regression: the 2-D
+    # quadrature gave NaN)
+    law = model.law(model.prior.sample(3, rng=0))
+    # Counting truncates its law where the Poisson tail is below 1e-15 (its docstring)
+    np.testing.assert_allclose(law.cdf(np.full(3, np.inf)), np.ones(3), rtol=0, atol=1e-14)
+    np.testing.assert_array_equal(law.sf(np.full(3, np.inf)), np.zeros(3))
+
+
+@pytest.mark.parametrize(
+    "model", [GaussianMean(2), Heteroscedastic(1), Heteroscedastic(2), Counting()]
+)
 def test_several_levels_give_the_columns_of_single_levels(model):
     theta = model.prior.sample(5, rng=0)
     together = model.critical_value(theta, [0.68, 0.95])

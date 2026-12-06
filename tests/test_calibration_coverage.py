@@ -1,0 +1,214 @@
+"""The exact local coverage of fitted calibrators (test-plan §4).
+
+At each θ of an evaluation grid the coverage of a fitted calibrator, C(θ) = P(λ(X; θ) ≤
+ĉ_α(θ)), is computed from the example's exact law of the statistic, so no Monte Carlo
+error enters the evaluation; the randomness is that of the calibration set alone, over
+five seeds at each size.
+"""
+
+import functools
+import warnings
+
+import numpy as np
+import pytest
+
+import fabulous as fab
+
+LEVELS = np.array([0.68, 0.9, 0.95])
+SIZES = (2_000, 10_000, 50_000)
+SEEDS = range(5)
+
+
+def _example(name):
+    # the example, its statistic's name and the evaluation grid on the proposal's support
+    if name == "gaussian":
+        return fab.examples.GaussianMean(1), "waldo", np.linspace(-4, 4, 200)[:, None]
+    if name == "heteroscedastic":
+        return fab.examples.Heteroscedastic(1), None, np.linspace(-5, 5, 200)[:, None]
+    if name == "heteroscedastic_2d":
+        axis = np.linspace(-5, 5, 30)
+        grid = np.stack(np.meshgrid(axis, axis), axis=-1).reshape(-1, 2)
+        return fab.examples.Heteroscedastic(2), None, grid
+    return fab.examples.Counting(), None, np.linspace(0, 5, 200)[:, None]
+
+
+@functools.cache
+def coverage(name, method, n, seed):
+    # the exact coverage at each grid point and level, (m, 3), and the grid's weights
+    # under the proposal, (m,); notes/experiments/2026-12-05-calibrators/e3 records them
+    model, statistic_name, grid = _example(name)
+    rng = np.random.default_rng([seed, n])
+    theta = model.prior.sample(n, rng=rng)
+    x = model.simulate(theta, rng=rng)
+
+    def evaluate(x, theta):
+        return model.evaluate(x, theta, statistic=statistic_name)
+
+    statistic = fab.Statistic(evaluate, discrete=name == "counting")
+    levels = LEVELS if method == "quantile" else None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)  # budget, at 2,000 pairs
+        calibrator = fab.Calibrator(statistic, method=method, levels=levels).fit(theta, x, rng=rng)
+        law = model.law(grid, statistic=statistic_name)
+        if method == "pvalue" and name == "counting":
+            # the accepted atoms are those with p̂ > α; p-values become public in 3.6
+            k = law.support.shape[1]
+            pvalues = calibrator._method.pvalues(law.support.ravel(), np.repeat(grid, k, axis=0))
+            accepted = pvalues.reshape(-1, 1, k) > 1 - LEVELS[:, None]
+            covered = (law.pmf[:, None] * accepted).sum(axis=2)
+        else:
+            cutoffs = calibrator.critical_values(grid, LEVELS)
+            covered = np.column_stack([law.cdf(cutoffs[:, j]) for j in range(len(LEVELS))])
+    weights = np.exp(model.prior.log_prob(grid))
+    return covered, weights / weights.sum()
+
+
+def worst_deficit(name, method, n):
+    # the nominal level minus the minimum coverage over the grid, per seed: (5, 3)
+    return np.array([LEVELS - coverage(name, method, n, seed)[0].min(axis=0) for seed in SEEDS])
+
+
+def mean_bias(name, method, n):
+    # coverage averaged over the proposal r(θ), minus the nominal level, per seed: (5, 3)
+    runs = (coverage(name, method, n, seed) for seed in SEEDS)
+    return np.array([weights @ covered - LEVELS for covered, weights in runs])
+
+
+CASES = [
+    (name, method)
+    for name in ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
+    for method in ("quantile", "pvalue")
+]
+
+# The worst deficit at n = 10,000 per level (0.68, 0.90, 0.95), mean and standard
+# deviation over the five seeds, as measured for this implementation in
+# notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
+# "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
+# standard deviations. Lower these when a change lowers the measured deficits.
+RECORDED = {
+    ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
+    ("gaussian", "pvalue"): ([0.152, 0.100, 0.073], [0.018, 0.012, 0.013]),
+    ("heteroscedastic", "quantile"): ([0.104, 0.076, 0.049], [0.016, 0.013, 0.003]),
+    ("heteroscedastic", "pvalue"): ([0.191, 0.149, 0.090], [0.034, 0.058, 0.033]),
+    ("heteroscedastic_2d", "quantile"): ([0.153, 0.126, 0.094], [0.021, 0.014, 0.024]),
+    ("heteroscedastic_2d", "pvalue"): ([0.347, 0.285, 0.226], [0.085, 0.074, 0.060]),
+    ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
+    ("counting", "pvalue"): ([0.244, 0.149, 0.092], [0.071, 0.031, 0.017]),
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "method"), CASES)
+def test_the_worst_local_deficit_shrinks_as_the_calibration_set_grows(name, method):
+    # consistency (spec §2.2): the local error's standard deviation falls as 1/√n, here
+    # by a factor 5 from 2,000 to 50,000 pairs, well beyond the seeds' spread
+    smallest, largest = (
+        worst_deficit(name, method, SIZES[0]),
+        worst_deficit(name, method, SIZES[-1]),
+    )
+    assert (largest.mean(axis=0) < smallest.mean(axis=0)).all()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "method"), CASES)
+def test_the_worst_local_deficit_does_not_regress_from_its_recorded_value(name, method):
+    mean, sd = (np.array(values) for values in RECORDED[name, method])
+    assert (worst_deficit(name, method, 10_000).mean(axis=0) <= mean + 3 * sd).all()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["gaussian", "heteroscedastic", "heteroscedastic_2d"])
+def test_quantile_coverage_averaged_over_the_proposal_is_nominal(name):
+    # The pinball loss's first-order condition puts a fraction 1 − α of the calibration
+    # statistics below a fitted quantile, so averaged over r(θ) the coverage differs
+    # from 1 − α by the sampling error of that fraction, standard deviation
+    # √(α(1 − α)/n), plus an overfitting bias of lower order in n, smallest at n = 50,000.
+    # A classifier's calibration holds on average over cutoffs, not at a fixed level, so
+    # "pvalue" has no such property and is recorded in e3 instead (DECISIONS #23).
+    n = SIZES[-1]
+    tolerance = 3 * np.sqrt(LEVELS * (1 - LEVELS) / n)
+    assert (np.abs(mean_bias(name, "quantile", n)) <= tolerance).all()
+
+
+@pytest.mark.slow
+def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nominal():
+    # with a discrete statistic a non-randomized test covers at least 1 − α (spec §7.2)
+    n = SIZES[-1]
+    tolerance = 3 * np.sqrt(LEVELS * (1 - LEVELS) / n)
+    assert (mean_bias("counting", "quantile", n) >= -tolerance).all()
+
+
+# Spec §2.3 on Heteroscedastic(1), whose proposal is uniform on [−5, 5]: coverage over a
+# region of θ is the mean of the exact law's cdf over 20,000 midpoints of that region,
+# whose quadrature error is far below the Monte Carlo error of 200 calibration draws
+DRAWS = 200
+MIDPOINTS = (np.arange(20_000)[:, None] + 0.5) / 20_000 * 10 - 5
+
+
+def _conformal_draws(method, n):
+    # per draw: each cell's coverage, its expectation k/(n_c + 1) given the cell's n_c
+    # pairs, and its standard deviation, that of the k-th of n_c uniform order statistics
+    model = fab.examples.Heteroscedastic(1)
+    law = model.law(MIDPOINTS)
+    rows = []
+    for seed in range(DRAWS):
+        rng = np.random.default_rng([seed, n])
+        theta = model.prior.sample(n, rng=rng)
+        t = model.evaluate(model.simulate(theta, rng=rng), theta)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            calibrator = fab.Calibrator(method=method, levels=LEVELS).fit_statistics(
+                theta, t, rng=rng
+            )
+            cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
+        covered = np.column_stack([law.cdf(cutoffs[:, j]) for j in range(len(LEVELS))])
+        if method == "conformal":
+            cells, sizes = np.zeros(len(MIDPOINTS), np.intp), np.array([n])
+        else:
+            fitted = calibrator._method
+            cells = fitted.cell_of[fitted.tree.apply(MIDPOINTS)]
+            sizes = np.array([len(values) for values in fitted.sorted])
+        coverage = np.stack([covered[cells == cell].mean(axis=0) for cell in range(len(sizes))])
+        ranks = np.ceil(np.round((sizes[:, None] + 1) * LEVELS, 9))
+        expected = ranks / (sizes[:, None] + 1)
+        sd = np.sqrt(expected * (1 - expected) / (sizes[:, None] + 2))
+        rows.append((coverage, expected, sd))
+    return rows
+
+
+@pytest.mark.slow
+def test_split_conformal_covers_marginally_between_its_two_bounds():
+    # 1 − α ≤ E[C] ≤ 1 − α + 1/(n + 1) over calibration draws (spec §2.3), each bound
+    # within three Monte Carlo standard errors of the mean over 200 draws
+    n = 200
+    coverage = np.array([cells[0][0] for cells in _conformal_draws("conformal", n)])
+    margin = 3 * coverage.std(axis=0, ddof=1) / np.sqrt(DRAWS)
+    assert (coverage.mean(axis=0) >= LEVELS - margin).all()
+    assert (coverage.mean(axis=0) <= LEVELS + 1 / (n + 1) + margin).all()
+
+
+@pytest.mark.slow
+def test_partition_conformal_covers_within_every_cell():
+    # given the tree, a cell's coverage is the k-th of n_c uniform order statistics, so
+    # its standardized error has mean 0 and variance 1: pooled over the draws, in the
+    # leftmost cell, the rightmost and all cells, the mean is within 3/√(count) of 0
+    rows = _conformal_draws("partition", 4_000)
+    z = [(coverage - expected) / sd for coverage, expected, sd in rows]
+    assert min(len(cells) for cells in z) > 1  # the tree splits the proposal
+    for errors in (np.stack([c[0] for c in z]), np.stack([c[-1] for c in z]), np.concatenate(z)):
+        assert (np.abs(errors.mean(axis=0)) <= 3 / np.sqrt(len(errors))).all()
+
+
+@pytest.mark.slow
+def test_split_conformal_under_covers_locally_on_heteroscedastic():
+    # one cutoff for all θ covers less than 1 − α where the statistic's spread is widest,
+    # by far more than ten standard deviations √(α(1 − α)/n) of a fitted level's coverage
+    n = 50_000
+    model = fab.examples.Heteroscedastic(1)
+    theta = model.prior.sample(n, rng=0)
+    t = model.evaluate(model.simulate(theta, rng=1), theta)
+    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, t)
+    cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
+    law = model.law(MIDPOINTS)
+    worst = np.array([law.cdf(cutoffs[:, j]).min() for j in range(len(LEVELS))])
+    assert (worst < LEVELS - 10 * np.sqrt(LEVELS * (1 - LEVELS) / n)).all()

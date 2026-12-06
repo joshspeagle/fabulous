@@ -1,0 +1,311 @@
+import warnings
+from abc import ABC, abstractmethod
+from typing import Any
+
+import numpy as np
+from scipy import stats
+from sklearn.base import clone
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeRegressor
+
+from fabulous._arrays import FloatArray
+from fabulous.warnings import CalibrationWarning
+
+# The reference learners' setting (spec §7.6): the regularized setting of the benchmarks of
+# issue #4, whose minimum leaf size is the smoothing that controls the local error (§2.2)
+_BOOSTING = {
+    "learning_rate": 0.05,
+    "max_iter": 500,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 50,
+    "early_stopping": True,
+    "n_iter_no_change": 20,
+    "validation_fraction": 0.1,
+}
+# "pvalue" draws each pair's cutoffs among its 50 nearest neighbors in θ (spec S13), five
+# per pair (S7)
+_NEIGHBORS = 50
+_CUTOFFS = 5
+# bisection steps for a critical value of "pvalue": 2⁻⁶⁰ of the range of the statistic,
+# below float64 resolution
+_BISECTIONS = 60
+# Warnings name the user's call: a method's prediction is two frames below it (through
+# Calibrator.critical_values), its fit four (through fit or fit_statistics and _fit)
+_PREDICTING, _FITTING = 3, 4
+
+
+class _Method(ABC):
+    # one method's calibration; the constructor validates the method's own options
+    def __init__(self, levels: FloatArray, estimator: Any):
+        if estimator is not None:
+            raise ValueError(
+                f'estimator applies to "quantile" and "pvalue", not {type(self).__name__.lower()!r}'
+            )
+
+    @abstractmethod
+    def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "_Method": ...
+
+    @abstractmethod
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray: ...
+
+    @abstractmethod
+    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray: ...
+
+    # the number of neighborhoods the budget warning divides n by (spec §7.7)
+    def neighborhoods(self, p: int) -> int:
+        return int(10**p)
+
+
+class Quantile(_Method):
+    def __init__(self, levels: FloatArray, estimator: Any):
+        if estimator is not None and not callable(estimator):
+            raise TypeError(
+                'estimator for "quantile" must be a callable level -> unfitted regressor'
+            )
+        self.levels, self.estimator = levels, estimator
+
+    def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
+        target = _finite_target(t)
+        self.models = []
+        for level in self.levels:
+            if self.estimator is None:
+                model = HistGradientBoostingRegressor(
+                    loss="quantile", quantile=level, random_state=_seed(rng), **_BOOSTING
+                )
+            else:
+                model = self.estimator(float(level))
+            self.models.append(model.fit(theta, target))
+        return self
+
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        missing = levels[~np.isin(levels, self.levels)]
+        if missing.size:
+            fitted = ", ".join(f"{value:g}" for value in self.levels)
+            raise ValueError(
+                f"level {missing[0]:g} was not fitted; this calibrator has levels {fitted}"
+            )
+        values = np.column_stack([model.predict(theta) for model in self.models])
+        values = np.asarray(values, np.float64)
+        # rearrangement (Chernozhukov, Fernández-Val & Galichon 2010): sorting across the
+        # fitted levels makes the cutoffs monotone in the level at each θ (fixes D-25)
+        crossed = (np.diff(values, axis=1) < 0).any(axis=1)
+        if crossed.any():
+            warnings.warn(
+                f"the quantile estimates crossed at {crossed.mean():.1%} of the parameter "
+                "values and were rearranged; a larger calibration set reduces crossing",
+                CalibrationWarning,
+                stacklevel=_PREDICTING,
+            )
+            values = np.sort(values, axis=1)
+        return values[:, np.searchsorted(self.levels, levels)]
+
+    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+        raise TypeError(
+            'a "quantile" calibrator gives critical values at its fitted levels, not '
+            'p-values; use method="pvalue", "conformal" or "partition" for p-values'
+        )
+
+
+class PValue(_Method):
+    def __init__(self, levels: FloatArray, estimator: Any):
+        if estimator is not None and not hasattr(estimator, "fit"):
+            raise TypeError('estimator for "pvalue" must be an unfitted classifier with fit')
+        self.estimator = estimator
+
+    def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
+        cutoffs = augment(theta, t, rng)
+        features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])
+        labels = (t[:, None] >= t[cutoffs]).ravel().astype(np.int64)
+        if self.estimator is None:
+            # Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) is non-increasing in τ, the first feature
+            model = HistGradientBoostingClassifier(
+                monotonic_cst=[-1] + [0] * theta.shape[1], random_state=_seed(rng), **_BOOSTING
+            )
+        else:
+            model = clone(self.estimator)
+        self.model = model.fit(features, labels)
+        self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
+        finite = t[np.isfinite(t)]
+        self.range = (float(finite.min()), float(finite.max()))
+        if self.estimator is not None:
+            self._check_monotone(features)
+        return self
+
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
+        # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
+        alpha = np.tile(1 - levels, len(theta))
+        repeated = np.repeat(theta, len(levels), axis=0)
+        below, above = np.full(len(alpha), self.range[0]), np.full(len(alpha), self.range[1])
+        for _ in range(_BISECTIONS):
+            middle = (below + above) / 2
+            accepted = self._survival(middle, repeated) > alpha
+            below = np.where(accepted, middle, below)
+            above = np.where(accepted, above, middle)
+        # beyond the range Ĝ is extrapolated; where even the largest value is accepted, so
+        # is every value
+        values = np.where(self._survival(above, repeated) > alpha, np.inf, below)
+        return values.reshape(len(theta), len(levels))
+
+    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+        # an infinite statistic rules θ out (spec §4): its p-value is 0
+        infinite = np.isposinf(t)
+        values = self._survival(np.where(infinite, self.range[1], t), theta)
+        return np.where(infinite, 0.0, values)
+
+    def _survival(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+        probability = self.model.predict_proba(np.column_stack([t, theta]))
+        return np.asarray(probability[:, self.column], np.float64)
+
+    def _check_monotone(self, features: FloatArray) -> None:
+        # Ĝ must be non-increasing in τ for nested sets that are threshold sets in λ
+        # (spec §2.2); checked at the augmented (τ, θ) of each pair, in order of τ
+        tau = features[:, 0].reshape(-1, _CUTOFFS)
+        order = np.argsort(tau, axis=1)
+        survival = self.model.predict_proba(features)[:, self.column].reshape(tau.shape)
+        increasing = (np.diff(np.take_along_axis(survival, order, axis=1), axis=1) > 0).any(axis=1)
+        if increasing.any():
+            warnings.warn(
+                f"the estimator's survival function increases in the cutoff at "
+                f"{increasing.mean():.1%} of the calibration parameters; a classifier "
+                "monotone in its first feature gives nested threshold sets",
+                CalibrationWarning,
+                stacklevel=_FITTING + 1,
+            )
+
+
+class Conformal(_Method):
+    def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Conformal":
+        self.sorted = np.sort(t)
+        return self
+
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        return np.tile(_conformal_cutoffs(self.sorted, levels), (len(theta), 1))
+
+    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+        return _conformal_pvalues(self.sorted, t)
+
+    def neighborhoods(self, p: int) -> int:
+        return 1
+
+
+class Partition(_Method):
+    def __init__(self, levels: FloatArray, estimator: Any):
+        super().__init__(levels, estimator)
+        # S8: each cell's conformal half holds max(100, ⌈20/α_min⌉) pairs, α_min the
+        # smallest α of the levels
+        self.min_cell_size = max(100, int(np.ceil(20 / miscoverage(levels.max()))))
+
+    def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Partition":
+        # the tree and the conformal quantiles use disjoint halves (spec §7.5)
+        order = rng.permutation(len(t))
+        tree_half, conformal_half = order[: len(t) // 2], order[len(t) // 2 :]
+        # ranks are finite where t is not, and the tree's splits depend only on them
+        self.tree = DecisionTreeRegressor(
+            min_samples_leaf=self.min_cell_size, random_state=_seed(rng)
+        ).fit(theta[tree_half], stats.rankdata(t[tree_half]))
+        counts = np.asarray(self.tree.decision_path(theta[conformal_half]).sum(axis=0)).ravel()
+        self.cell_of = self._cells(counts)
+        cells = self.cell_of[self.tree.apply(theta[conformal_half])]
+        values = t[conformal_half]
+        by_cell = values[np.lexsort((values, cells))]
+        self.sorted = np.split(by_cell, np.cumsum(np.bincount(cells))[:-1])
+        return self
+
+    def _cells(self, counts: np.ndarray) -> np.ndarray:
+        # a node is split into its children only when both hold at least min_cell_size
+        # pairs of the conformal half, so small leaves merge with their siblings
+        tree = self.tree.tree_
+        cell_of = np.zeros(tree.node_count, dtype=np.intp)
+        n_cells = 1
+        for node in range(tree.node_count):  # children follow their parent
+            left, right = tree.children_left[node], tree.children_right[node]
+            if left < 0:
+                continue
+            if min(counts[left], counts[right]) >= self.min_cell_size:
+                cell_of[left], cell_of[right] = cell_of[node], n_cells
+                n_cells += 1
+            else:
+                cell_of[left] = cell_of[right] = cell_of[node]
+        return cell_of
+
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        cells = self.cell_of[self.tree.apply(theta)]
+        table = np.stack([_conformal_cutoffs(values, levels) for values in self.sorted])
+        return np.asarray(table[cells], np.float64)
+
+    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+        cells = self.cell_of[self.tree.apply(theta)]
+        values = np.empty(len(t))
+        for cell in np.unique(cells):
+            rows = cells == cell
+            values[rows] = _conformal_pvalues(self.sorted[cell], t[rows])
+        return values
+
+    def neighborhoods(self, p: int) -> int:
+        return len(self.sorted)
+
+
+METHODS: dict[str, type[_Method]] = {
+    "quantile": Quantile,
+    "pvalue": PValue,
+    "conformal": Conformal,
+    "partition": Partition,
+}
+
+
+def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.ndarray:
+    # the index of each pair's five cutoffs, (n, 5): the statistics of pairs among the 50
+    # nearest neighbors of θᵢ, standardized per coordinate, never pair i itself and never
+    # an infinite statistic (spec §7.3, S13)
+    candidates = np.flatnonzero(np.isfinite(t))
+    if len(candidates) < 2:
+        raise ValueError("calibration needs at least two finite statistics for p-values")
+    z = StandardScaler().fit_transform(theta)
+    k = min(_NEIGHBORS + 1, len(candidates))
+    index = NearestNeighbors(n_neighbors=k).fit(z[candidates])
+    neighbors = candidates[index.kneighbors(z, return_distance=False)]
+    # drop pair i where it is among its own neighbors, else the farthest neighbor
+    own = neighbors == np.arange(len(t))[:, None]
+    own[~own.any(axis=1), -1] = True
+    neighbors = neighbors[~own].reshape(len(t), k - 1)
+    picks = rng.integers(0, k - 1, size=(len(t), _CUTOFFS))
+    return np.take_along_axis(neighbors, picks, axis=1)
+
+
+def miscoverage(level: float) -> float:
+    # α = 1 − level, rounded to 12 decimals: the subtraction's representation error
+    # (1 − 0.9 < 0.1) would otherwise make counts such as 20/α at 0.9 round up to 201
+    return round(1 - float(level), 12)
+
+
+def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
+    # the ⌈(n + 1)(1 − α)⌉-th smallest statistic, +inf past n (spec §7.4); rounding the
+    # product removes its representation error (75 · 0.68 = 51.00000000000001)
+    n = len(sorted_t)
+    ranks = np.ceil(np.round((n + 1) * levels, 9)).astype(np.intp)
+    padded = np.append(sorted_t, np.inf)
+    return np.asarray(padded[np.minimum(ranks, n + 1) - 1], np.float64)
+
+
+def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray) -> FloatArray:
+    # (1 + #{tᵢ ≥ t}) / (n + 1)
+    n = len(sorted_t)
+    at_least = n - np.searchsorted(sorted_t, t, side="left")
+    return np.asarray((1 + at_least) / (n + 1), np.float64)
+
+
+def _finite_target(t: FloatArray) -> FloatArray:
+    # an infinite tᵢ becomes the largest finite statistic plus one: it still exceeds every
+    # cutoff the regression could place among the finite values (spec §4)
+    finite = np.isfinite(t)
+    if not finite.any():
+        raise ValueError("calibration needs at least one finite statistic")
+    return np.where(finite, t, t[finite].max() + 1)
+
+
+def _seed(rng: np.random.Generator) -> int:
+    # scikit-learn takes an integer seed; drawing it from rng keeps one source of randomness
+    return int(rng.integers(2**31 - 1))

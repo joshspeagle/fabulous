@@ -89,13 +89,13 @@ outputs alone.
 * **3.4 Statistics.** `statistics.py` (spec §6), fixing D-20, D-30, D-31; golden
   comparison of Waldo and the posterior statistics.
 * **3.5 Calibration.** `calibration/` (spec §7) with the reference learners of spec
-  §7.6, the discrete projection and `randomize`; the exact-coverage tests of test-plan
-  §4.
+  §7.6 and the discrete projection; the exact-coverage tests of test-plan §4.
 * **3.5b Calibration back ends.** `calibration/backends.py` (CatBoost and neural
   learners behind their extras, spec §7.6) and `benchmarks/calibrators/` from the
   harness of issue #4.
 * **3.6 Inversion and results.** `results.py` for `ConfidenceSets` and `PValues`, and the
-  `Calibrator` methods that build them (spec §8); golden comparison of inversion.
+  `Calibrator` methods that build them (spec §8), with `randomize` (spec §7.2), an option
+  of those methods; golden comparison of inversion.
 * **3.7 Nuisances.** spec §9, the `OnOff` example and its tests.
 * **3.8 End to end and removal.** The vision's quickstart as a test; the end-to-end and
   "statistic does not matter" coverage tests; delete `src/lf2i/` and the `legacy` extra;
@@ -106,7 +106,8 @@ outputs alone.
 ### Phase 4: diagnostics and plots
 
 * **4.1 Coverage and power.** `diagnostics.py`, `CoverageReport`, `PowerReport` (spec
-  §10); "diagnostics find failure".
+  §10), with the calibrator's row hashes and the data-reuse check (§11.3); "diagnostics
+  find failure".
 * **4.2 Plots.** `plot.py` (spec §12) with matplotlib defaults, restyled in Phase 5.
 * **4.3 Release 0.5 to TestPyPI.** CHANGELOG, `CITATION.cff` crediting the `lf2i` authors
   and papers, `release.yml` with trusted publishing behind an approval environment.

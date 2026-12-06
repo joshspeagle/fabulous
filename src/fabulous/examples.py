@@ -10,6 +10,7 @@ from sklearn.utils import gen_batches
 
 from fabulous._arrays import (
     FloatArray,
+    as_levels,
     as_parameters,
     as_rng,
     check_paired,
@@ -484,15 +485,6 @@ class Counting(_Example):
         return _DiscreteLaw(values, stats.poisson(mean).pmf(counts[None, :]))
 
 
-def _levels(level: Any) -> FloatArray:
-    levels = np.asarray(level, dtype=np.float64)
-    if levels.ndim > 1 or levels.size == 0 or not ((levels > 0) & (levels < 1)).all():
-        raise ValueError(
-            f"level must be a number or a sequence of numbers in (0, 1), got {level!r}"
-        )
-    return levels
-
-
 class _ContinuousLaw:
     # a SciPy distribution frozen with parameters of shape (n,)
     def __init__(self, distribution: Any):
@@ -505,7 +497,7 @@ class _ContinuousLaw:
         return np.asarray(self.distribution.sf(t), dtype=np.float64)
 
     def ppf(self, level: Any) -> FloatArray:
-        levels = _levels(level)
+        levels = as_levels("level", level)
         quantiles = self.distribution.ppf(levels if levels.ndim == 0 else levels[:, None])
         return np.asarray(quantiles if levels.ndim == 0 else quantiles.T, dtype=np.float64)
 
@@ -525,7 +517,7 @@ class _DiscreteLaw:
         return np.asarray((self.pmf * (self.support >= np.asarray(t)[:, None])).sum(axis=1))
 
     def ppf(self, level: Any) -> FloatArray:
-        levels = _levels(level)
+        levels = as_levels("level", level)
         quantiles = np.column_stack([self._ppf(q) for q in np.atleast_1d(levels)])
         return quantiles[:, 0] if levels.ndim == 0 else quantiles
 
@@ -555,15 +547,18 @@ class _WeightedChiSquare2:
         return np.asarray(special.erfc(a / np.sqrt(2)) + self._integral(t, special.erfc))
 
     def _integral(self, t: Any, inner: Any) -> FloatArray:
-        # ∫ φ(z) inner(√((t − w₁z²)/(2w₂))) dz over |z| < a, with z = a sin u
-        t = np.maximum(np.asarray(t, dtype=np.float64), 0.0)[:, None]
+        # ∫ φ(z) inner(√((t − w₁z²)/(2w₂))) dz over |z| < a, with z = a sin u; at t = +inf
+        # the quadrature is undefined and the integral is ∫ φ(z) inner(∞) dz = inner(∞)
+        t = np.maximum(np.asarray(t, dtype=np.float64), 0.0)
+        infinite = np.isposinf(t)
+        t = np.where(infinite, 0.0, t)[:, None]
         a = np.sqrt(t / self.w_large[:, None])
         b = np.sqrt(t / (2 * self.w_small[:, None]))
         integrand = np.exp(-0.5 * (a * self._sin) ** 2) * inner(b * self._cos) * a * self._cos
-        return np.asarray(integrand @ self._weights, dtype=np.float64)
+        return np.asarray(np.where(infinite, inner(np.inf), integrand @ self._weights), np.float64)
 
     def ppf(self, level: Any) -> FloatArray:
-        levels = _levels(level)
+        levels = as_levels("level", level)
         quantiles = np.column_stack([self._ppf(q) for q in np.atleast_1d(levels)])
         return quantiles[:, 0] if levels.ndim == 0 else quantiles
 

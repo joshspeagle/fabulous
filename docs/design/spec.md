@@ -217,8 +217,9 @@ class Statistic:
   that its draws are made once per observation whatever the chunking.
 * A statistic is stateless apart from the model it wraps and its options, and is
   picklable when its model is.
-* `fab.Statistic(fn, *, larger_means="disagreement")` wraps a user callable
-  `fn(x, theta) -> (n,)` evaluated paired; `larger_means="agreement"` negates it.
+* `fab.Statistic(fn, *, larger_means="disagreement", discrete=False)` wraps a user
+  callable `fn(x, theta) -> (n,)` evaluated paired; `larger_means="agreement"` negates
+  it, and `discrete=True` declares a discrete law (§7.2).
 * Every statistic has the attributes `discrete`, whether it takes values in a discrete
   set (False for every built-in; read by §7.2), and `randomized`, whether it draws
   random numbers (True for `Waldo` from a posterior) (DECISIONS #22).
@@ -262,7 +263,7 @@ keyword-only.
 ### 7.1 The `Calibrator`
 
 ```python
-cal = fab.Calibrator(statistic, *, method="auto", levels=None, estimator=None)
+cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=None)
 cal.fit(theta, x, *, rng=None, batch_size=None)          # evaluates λ(xᵢ; θᵢ), then fits
 cal.fit_statistics(theta, t, *, rng=None)                # when λ was computed elsewhere
 cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
@@ -278,26 +279,32 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
   `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which should
   be monotone non-increasing in τ so that sets are nested across levels and each is a
   threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
-  (τ, θ) where it is not; for `"quantile"`, a callable `level -> regressor`
+  (τ, θ) where it is not, checked at fit on the augmented (τ, θ) of §7.3; for `"quantile"`, a callable `level -> regressor`
   that returns an unfitted scikit-learn-compatible quantile regressor for that level.
   `None` takes the default of §7.6.
-* `levels` is required for `"quantile"` (a float or a sequence), ignored with a warning
-  otherwise. Asking `critical_values` or `confidence_sets` for a level a `"quantile"`
+* `levels` is required for `"quantile"` (a float or a sequence). For the other methods
+  it is optional and sets the level of the budget warning (§7.7) and, for
+  `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"`
   calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
   D-11, D-12).
 * `pvalues` is available for `"pvalue"`, `"conformal"` and `"partition"`; on a
   `"quantile"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
-  calibration pairs, the statistic it was fitted with (`fit_statistics` takes it as
-  `statistic=` when the calibrator was built without one), and per-row hashes of the
-  calibration θ (§11.3). `pvalues` and `confidence_sets` evaluate the recorded statistic,
+  calibration pairs and the statistic it was fitted with (`fit_statistics` takes it as
+  `statistic=` when the calibrator was built without one); from milestone 4.1 it also
+  records per-row hashes of the calibration θ (§11.3). Fitting needs at least two
+  distinct calibration θ, and a fit that raises leaves a fitted calibrator unchanged. `pvalues` and `confidence_sets` evaluate the recorded statistic,
   so calibration and inference cannot use different ones.
 * Predictions at parameters far from the calibration θ emit a `CalibrationWarning`
   (extrapolation) once per call: farther from their nearest calibration θ, in units
-  standardized per coordinate, than the 99th percentile of nearest-neighbor distances
-  within the calibration set. This catches holes in r(θ) inside the bounding box
-  (§2.5), not only points outside it.
+  standardized per coordinate, than 2 · d₉₉ · (ln 10⁹ / ln 100)^(1/p), with d₉₉ the 99th
+  percentile of nearest-neighbor distances among the distinct calibration θ. Where the
+  calibration θ are locally uniform, a point's nearest-neighbor distance has the same
+  law as a calibration point's, so d₉₉ alone would flag 1% of points inside r(θ); the
+  stretch makes that probability 10⁻⁹, and the factor 2 keeps it at a vertex of a
+  box-shaped r(θ), where only 2⁻ᵖ of a ball around θ lies inside (DECISIONS #23). This catches holes in r(θ)
+  inside the bounding box (§2.5), not only points outside it.
 * A fitted calibrator is picklable. There is no other persistence format in v1.
 
 ### 7.2 Quantile calibration (`"quantile"`)
@@ -319,7 +326,9 @@ probability. When the statistic declares a discrete law (`Statistic.discrete`), 
 distinct calibration observations xᵢ: the projection of the estimate onto the cutoffs a
 non-randomized test can use. Any estimate between two consecutive atoms maps to the
 upper one, so only errors larger than an atom's gap remain (S15). It costs one
-evaluation of the statistic per distinct calibration observation and θ.
+evaluation of the statistic per distinct calibration observation and θ. `fit_statistics`
+has no observations to project onto, so with a discrete statistic it warns that the
+cutoffs are not projected.
 
 Exact coverage needs a randomized test, which accepts the boundary atom with the
 probability that brings the size to α; for p-values this is p = P(Λ > t) + U · P(Λ = t)
@@ -343,7 +352,11 @@ Estimates the survival function Ĝ(t ∣ θ) for all t at once.
    drawn as cutoffs (§4).
 2. Fit a probabilistic classifier of the label on (τ, θ) that is monotone
    non-increasing in τ.
-3. p̂(x; θ) = Ĝ(λ(x; θ) ∣ θ).
+3. p̂(x; θ) = Ĝ(λ(x; θ) ∣ θ), and 0 where λ = +inf.
+
+The critical value at level 1 − α is ĉ_α(θ) = inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection
+over the range of the finite calibration statistics, and +inf where Ĝ exceeds α at the
+top of that range.
 
 Ties: the label uses ≥, so for a discrete statistic Ĝ estimates P(Λ ≥ t), and the
 resulting test is conservative, as the Neyman construction requires.
@@ -360,10 +373,11 @@ over r(θ) under the conditions of §2.3, not locally.
 
 Partition Θ into cells, then apply split conformal within each cell (Mondrian conformal,
 in the spirit of TRUST, Cabezas et al. 2024). The partition is the leaves of a
-regression tree of tᵢ on θᵢ (or of the ranks of tᵢ), fitted on one half of the
-calibration set; the conformal quantiles use the other half. After the split, cells whose
-conformal-half count is below `min_cell_size` (S8) are merged with their sibling leaf
-until none is. Valid marginally over r restricted to each cell, under §2.3. For S8, α_min
+regression tree of the ranks of tᵢ on θᵢ (finite where tᵢ is infinite) with at least
+`min_cell_size` pairs per leaf, fitted on one half of the calibration set; the conformal
+quantiles use the other half. A node of the tree is split into its two children only
+when both hold at least `min_cell_size` (S8) pairs of the conformal half, so a small
+leaf merges with its sibling. Valid marginally over r restricted to each cell, under §2.3. For S8, α_min
 is the smallest level requested, or 0.05 when only p-values are requested.
 
 ### 7.6 Calibration learners
@@ -407,7 +421,8 @@ to α, the miscoverage rate the user asked for, and it reaches about α/4.5 when
 neighborhood holds 20 points beyond the cutoff (m_loc · α = 20). The warning fires when
 n · α / m < 20, where m is the number of effective
 neighborhoods (for `"quantile"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
-cells), for the smallest α requested or, for `"pvalue"`, α = 0.05. The warning names the
+cells; for `"conformal"`, m = 1), for the smallest α requested or, without levels,
+α = 0.05. The warning names the
 level, n, and the n that would remove it. `confidence_sets` and `PValues.sets` repeat
 the check for each level they are asked for, so a level requested after fitting is
 checked too. (S9 records the threshold and its source.)

@@ -26,6 +26,11 @@ semantic versioning.
   or from given moments), `ACORE` and `BFF`, evaluated on pairs or over a grid in batches,
   with larger values meaning less agreement; `PosteriorRatio` is a difference of log
   densities, finite where the inherited quotient underflowed (#18).
+- `fab.Calibrator`, which calibrates a statistic's critical values or p-values as
+  functions of θ by quantile regression, an amortized monotone classifier, split
+  conformal or partition conformal, with pluggable learners, warnings for small budgets
+  and extrapolation, and the projection of cutoffs onto a discrete statistic's values;
+  `Statistic(fn, discrete=True)` (#19).
 
 ### Changed
 

@@ -48,6 +48,16 @@ def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArra
     return array
 
 
+def as_levels(name: str, value: Any) -> FloatArray:
+    # confidence levels 1 − α: a number, shape (), or a sequence, shape (k,)
+    levels = np.asarray(value, dtype=np.float64)
+    if levels.ndim > 1 or levels.size == 0 or not ((levels > 0) & (levels < 1)).all():
+        raise ValueError(
+            f"{name} must be a number or a sequence of numbers in (0, 1), got {value!r}"
+        )
+    return levels
+
+
 def as_observations(name: str, value: Any) -> Any:
     # a tensor is kept as it is, for a PyTorch model on its own device (spec §4); an array
     # is not copied, since callers only read it

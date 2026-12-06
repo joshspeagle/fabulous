@@ -1,6 +1,7 @@
 """Confidence sets with local frequentist coverage from any simulation-based inference model."""
 
 from fabulous import adapters, examples
+from fabulous.calibration import Calibrator
 from fabulous.grid import Grid
 from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
 from fabulous.statistics import ACORE, BFF, LogPosterior, PosteriorRatio, Statistic, Waldo
@@ -10,6 +11,7 @@ __all__ = [
     "ACORE",
     "BFF",
     "CalibrationWarning",
+    "Calibrator",
     "DataReuseWarning",
     "FabulousWarning",
     "Grid",
