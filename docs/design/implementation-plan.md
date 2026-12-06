@@ -118,7 +118,7 @@ outputs alone.
 
 * **5.1 Identity board.** The options of `brand.md` rendered, with contrast and
   color-vision measurements, in `notes/experiments/`; Josh picks.
-* **5.2 Identity.** `src/fabulous/_brand.py` holds the chosen colors and fonts;
+* **5.2 Identity.** `src/fabulous/_brand.py` holds the chosen colors, and `docs/_scripts/brand.py` the fonts;
   `fab.plot.style` gives the matplotlib style, which `plot.py` draws by; and
   `docs/_scripts/brand.py` writes the marks and CSS tokens (DECISIONS #37). The tests
   check contrast and color-vision separation; `brand.md` records the choice.

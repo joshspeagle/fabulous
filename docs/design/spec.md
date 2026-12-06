@@ -599,8 +599,10 @@ of training data, which the documentation warns about instead.
 Functions that draw on a given or new matplotlib axis and return it: `sets` (1-D
 intervals, 2-D filled regions, corner plots for p > 2, several levels nested),
 `pvalues` (a p-value map), `coverage` (estimate, bands, nominal level), `power`, and
-`compare` (several region methods for one observation). Styling comes from the identity
-(Phase 5); until then, matplotlib defaults. `seaborn`, `alphashape` and `descartes` are
+`compare` (several region methods for one observation). `style(theme)` returns the
+identity's matplotlib settings for `matplotlib.rc_context`; each plot draws its roles in
+the colors of the style in force when it is called, and keeps matplotlib's defaults
+without it (DECISIONS #37). `seaborn`, `alphashape` and `descartes` are
 not used (D-03). `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have
 `plot` methods that call these. Two-dimensional maps draw the cells of a regular grid
 and colored points otherwise; p-value maps, reports and `compare` draw p ≤ 2, and

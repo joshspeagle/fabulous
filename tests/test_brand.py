@@ -1,5 +1,6 @@
 """The identity's colors (brand.md): contrast and separation, measured as drawn."""
 
+import io
 import pathlib
 import runpy
 from itertools import combinations
@@ -70,9 +71,10 @@ def test_roles_stay_apart_with_each_color_vision_deficiency(theme, deficiency):
     assert distances[closest] >= SEPARATION, (closest, distances[closest])
 
 
-def test_the_brand_script_writes_every_color_and_a_mark_per_theme(tmp_path):
-    path = pathlib.Path(__file__).parents[1] / "docs" / "_scripts" / "brand.py"
-    runpy.run_path(str(path))["main"](tmp_path)
-    css = (tmp_path / "tokens.css").read_text()
+def test_the_brand_script_writes_every_color_and_draws_a_mark():
+    brand = runpy.run_path(str(pathlib.Path(__file__).parents[1] / "docs/_scripts/brand.py"))
+    css = brand["tokens"]()
     assert all(color in css for colors in THEMES.values() for color in colors.values())
-    assert {path.name for path in tmp_path.glob("*.svg")} == {"mark-dark.svg", "mark-light.svg"}
+    svg = io.BytesIO()
+    brand["mark"](THEMES["dark"], svg)
+    assert THEMES["dark"]["bayes"].lower() in svg.getvalue().decode().lower()
