@@ -38,8 +38,7 @@ def run(case):
 
 
 if __name__ == "__main__":
-    examples = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
-    cases_ = [(name, method) for name in examples for method in ("quantile", "pvalue")]
+    cases_ = [(name, method) for name in cases.EXAMPLES for method in ("quantile", "pvalue")]
     grid = [(*case, n, seed) for case in cases_ for n in cases.SIZES for seed in cases.SEEDS]
     with Pool(4) as pool:
         records = pool.map(run, grid)

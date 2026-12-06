@@ -91,3 +91,31 @@ def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
     model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
     edge = model.predict(np.array([[THETA.max()], [THETA.max() + 3.0]]))
     assert edge[0] == edge[1]
+
+
+def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
+    pytest.importorskip("catboost")
+    # CatBoost refuses two synonyms of one option, so the defaults must not add one
+    options = {"n_estimators": 5, "max_depth": 2, "logging_level": "Silent", "random_seed": 7}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(
+            levels=0.9, estimator=functools.partial(backends.catboost_quantile, **options)
+        ).fit_statistics(THETA, T, rng=2)
+    assert calibrator._method.models[0].get_params()["random_seed"] == 7
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"quantile": 1.5}, "quantile must be"),
+        ({"batch_size": 0}, "batch_size must be a positive integer"),
+        ({"hidden": (64, 0)}, r"hidden\[1\] must be a positive integer"),
+    ],
+)
+def test_neural_quantile_validates_its_options(options, message):
+    pytest.importorskip("torch")
+    with pytest.raises(ValueError, match=message):
+        backends.NeuralQuantile(**options).fit(THETA, T)
+    with pytest.raises(ValueError, match=r"y must have shape \(2000,\)"):
+        backends.NeuralQuantile().fit(THETA, T[:10])

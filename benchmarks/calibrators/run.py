@@ -12,11 +12,12 @@ Run from the repository root, with one thread per fit:
 
     OMP_NUM_THREADS=1 PYTHONPATH=. python benchmarks/calibrators/run.py --sizes 10000 --workers 3
 
-It appends one JSON line per (example, candidate, n, seed) to the output file, after a
+It writes one JSON line per (example, candidate, n, seed) to a new output file, after a
 first line that records the commit, machine, thread setting and library versions.
 """
 
 import argparse
+import functools
 import importlib.metadata
 import json
 import os
@@ -29,16 +30,20 @@ from pathlib import Path
 from fabulous.calibration import backends
 from tests import exact_coverage as cases
 
+# CatBoost ignores OMP_NUM_THREADS, so its thread count is set; a "pvalue" estimator is
+# an instance, built in the worker so that only the selected candidates need their extras
 CANDIDATES = {
     "hgb_quantile": ("quantile", None),
     "hgb_pvalue": ("pvalue", None),
     "conformal": ("conformal", None),
     "partition": ("partition", None),
-    "catboost_quantile": ("quantile", backends.catboost_quantile),
-    "catboost_pvalue": ("pvalue", backends.catboost_monotone()),
+    "catboost_quantile": (
+        "quantile",
+        functools.partial(backends.catboost_quantile, thread_count=1),
+    ),
+    "catboost_pvalue": ("pvalue", functools.partial(backends.catboost_monotone, thread_count=1)),
     "neural_quantile": ("quantile", backends.NeuralQuantile),
 }
-EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 PACKAGES = ("numpy", "scipy", "scikit-learn", "catboost", "torch", "fabulous-sbi")
 
 
@@ -61,13 +66,22 @@ def setup() -> dict[str, object]:
         "python": platform.python_version(),
         "machine": f"{processor()}, {os.cpu_count()} logical CPUs",
         "threads": os.environ.get("OMP_NUM_THREADS", "unset"),
-        "versions": {name: importlib.metadata.version(name) for name in PACKAGES},
+        "versions": {name: version(name) for name in PACKAGES},
     }
+
+
+def version(package: str) -> str:
+    try:
+        return importlib.metadata.version(package)
+    except importlib.metadata.PackageNotFoundError:
+        return "not installed"
 
 
 def run(case: tuple[str, str, int, int]) -> dict[str, object]:
     name, candidate, n, seed = case
     method, estimator = CANDIDATES[candidate]
+    if method == "pvalue" and estimator is not None:
+        estimator = estimator()
     start = time.perf_counter()
     covered, weights = cases.coverage(name, method, n, seed, estimator)
     seconds = time.perf_counter() - start
@@ -85,7 +99,7 @@ def run(case: tuple[str, str, int, int]) -> dict[str, object]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--candidates", nargs="+", default=list(CANDIDATES))
-    parser.add_argument("--examples", nargs="+", default=list(EXAMPLES))
+    parser.add_argument("--examples", nargs="+", default=list(cases.EXAMPLES))
     parser.add_argument("--sizes", nargs="+", type=int, default=list(cases.SIZES))
     parser.add_argument("--seeds", type=int, default=len(cases.SEEDS))
     parser.add_argument("--workers", type=int, default=1)
@@ -98,7 +112,8 @@ def main() -> None:
         for n in arguments.sizes
         for seed in range(arguments.seeds)
     ]
-    with open(arguments.output, "a") as file:
+    # a new file per run, so that runs from different setups are never pooled
+    with open(arguments.output, "x") as file:
         file.write(json.dumps({"setup": setup()}) + "\n")
         with Pool(arguments.workers) as pool:
             for record in pool.imap_unordered(run, grid):

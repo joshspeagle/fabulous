@@ -11,6 +11,8 @@ from sklearn.preprocessing import MinMaxScaler
 from fabulous._arrays import (
     FloatArray,
     as_float64,
+    as_levels,
+    as_parameters,
     as_rng,
     import_extra,
     import_torch,
@@ -19,8 +21,15 @@ from fabulous._arrays import (
 
 __all__ = ["NeuralQuantile", "catboost_monotone", "catboost_quantile"]
 
-# lf2i's CatBoost setting without its search (issue #4): CatBoost's defaults, silent
-_CATBOOST = {"iterations": 1000, "depth": 6, "verbose": False, "allow_writing_files": False}
+# CatBoost's names for its logging option, of which it accepts only one
+_LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
+
+
+def _catboost_options(options: dict[str, Any]) -> dict[str, Any]:
+    # lf2i's setting without its search (issue #4): CatBoost's defaults, silent and
+    # writing no files, unless the options say otherwise
+    quiet = {} if any(name in options for name in _LOGGING) else {"verbose": False}
+    return {"allow_writing_files": False, **quiet, **options}
 
 
 def catboost_quantile(level: float, **options: Any) -> Any:
@@ -37,8 +46,9 @@ def catboost_quantile(level: float, **options: Any) -> Any:
     level : float
         The level q in (0, 1).
     **options
-        CatBoost's options, replacing the defaults of 1,000 iterations and depth 6. A
-        calibrator seeds the learner from its ``rng`` unless ``random_state`` is given.
+        CatBoost's options, which replace its defaults (1,000 iterations, depth 6) and
+        the silent logging and the loss or constraint set here. A calibrator seeds the
+        learner from its ``rng`` unless ``random_state`` or ``random_seed`` is given.
 
     Returns
     -------
@@ -51,9 +61,8 @@ def catboost_quantile(level: float, **options: Any) -> Any:
     >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=catboost_quantile)
     """
     catboost = import_extra("catboost", "CatBoost", "catboost")
-    return catboost.CatBoostRegressor(
-        loss_function=f"Quantile:alpha={level}", **(_CATBOOST | options)
-    )
+    options = {"loss_function": f"Quantile:alpha={level}", **options}
+    return catboost.CatBoostRegressor(**_catboost_options(options))
 
 
 def catboost_monotone(**options: Any) -> Any:
@@ -66,8 +75,9 @@ def catboost_monotone(**options: Any) -> Any:
     Parameters
     ----------
     **options
-        CatBoost's options, replacing the defaults of 1,000 iterations and depth 6. A
-        calibrator seeds the learner from its ``rng`` unless ``random_state`` is given.
+        CatBoost's options, which replace its defaults (1,000 iterations, depth 6) and
+        the silent logging and the loss or constraint set here. A calibrator seeds the
+        learner from its ``rng`` unless ``random_state`` or ``random_seed`` is given.
 
     Returns
     -------
@@ -77,10 +87,12 @@ def catboost_monotone(**options: Any) -> Any:
     --------
     >>> import fabulous as fab
     >>> from fabulous.calibration.backends import catboost_monotone
-    >>> calibrator = fab.Calibrator(method="pvalue", estimator=catboost_monotone())
+    >>> estimator = catboost_monotone()  # doctest: +SKIP
+    >>> calibrator = fab.Calibrator(method="pvalue", estimator=estimator)  # doctest: +SKIP
     """
     catboost = import_extra("catboost", "CatBoost", "catboost")
-    return catboost.CatBoostClassifier(monotone_constraints="0:-1", **(_CATBOOST | options))
+    options = {"monotone_constraints": "0:-1", **options}
+    return catboost.CatBoostClassifier(**_catboost_options(options))
 
 
 class NeuralQuantile(RegressorMixin, BaseEstimator):
@@ -144,7 +156,17 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     def fit(self, X: Any, y: Any) -> "NeuralQuantile":
         """Fit to θ of shape (n, p) and statistics of shape (n,)."""
         torch = import_torch()
-        theta, t = as_float64("X", X, copy=False), as_float64("y", y, copy=False)
+        as_levels("quantile", self.quantile)
+        sizes = {"epochs": self.epochs, "batch_size": self.batch_size}
+        sizes |= {f"hidden[{i}]": width for i, width in enumerate(self.hidden)}
+        for name, size in sizes.items():
+            if not isinstance(size, int | np.integer) or size < 1:
+                raise ValueError(f"{name} must be a positive integer, got {size!r}")
+        theta, t = as_parameters("X", X), as_float64("y", y, copy=False)
+        if t.shape != (len(theta),):
+            raise ValueError(
+                f"y must have shape ({len(theta)},), one value per row of X, got {t.shape}"
+            )
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(t)

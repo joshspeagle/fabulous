@@ -310,13 +310,16 @@ def _seeded(model: Any, rng: np.random.Generator) -> Any:
     # every random_state a learner leaves None, its nested learners' included, draws a
     # seed from the calibrator's rng, so that one rng reproduces the fit (spec §7.6);
     # CatBoost leaves an unset random_state out of get_params, so a constructor argument
-    # missing from them counts as None
+    # missing from them counts as None, unless its synonym random_seed is set
     if not hasattr(model, "get_params"):
         return model
     params = model.get_params(deep=True)
     nested = {f"{key}__": value for key, value in params.items() if hasattr(value, "get_params")}
     for prefix, estimator in {"": model, **nested}.items():
-        if "random_state" in inspect.signature(type(estimator)).parameters:
+        if (
+            "random_state" in inspect.signature(type(estimator)).parameters
+            and f"{prefix}random_seed" not in params
+        ):
             params.setdefault(f"{prefix}random_state", None)
     unseeded = [
         key

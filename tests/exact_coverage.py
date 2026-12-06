@@ -17,6 +17,7 @@ import fabulous as fab
 LEVELS = np.array([0.68, 0.9, 0.95])
 SIZES = (2_000, 10_000, 50_000)
 SEEDS = range(5)
+EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 
 
 def example(name):
@@ -29,7 +30,9 @@ def example(name):
         axis = np.linspace(-5, 5, 30)
         grid = np.stack(np.meshgrid(axis, axis), axis=-1).reshape(-1, 2)
         return fab.examples.Heteroscedastic(2), None, grid
-    return fab.examples.Counting(), None, np.linspace(0, 5, 200)[:, None]
+    if name == "counting":
+        return fab.examples.Counting(), None, np.linspace(0, 5, 200)[:, None]
+    raise ValueError(f"name must be one of {', '.join(EXAMPLES)}, got {name!r}")
 
 
 @functools.cache
