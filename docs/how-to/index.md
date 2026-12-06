@@ -10,4 +10,5 @@ wrap-your-model
 choose-a-calibrator
 size-the-budget
 handle-nuisances
+go-beyond-a-grid
 ```

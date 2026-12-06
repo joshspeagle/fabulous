@@ -43,6 +43,9 @@ semantic versioning.
 - A how-to guide on nuisance parameters: laying out the parameters, choosing the
   nuisance grid by where the critical value peaks over ν, checking coverage at fixed ν,
   and the cost of each nuisance (#55).
+- A how-to guide on going beyond a grid: testing one value of θ without a grid, zooming
+  from a coarse grid to a fine one around the set, and sampling a grid from a prior
+  (#55).
 
 ### Changed
 
