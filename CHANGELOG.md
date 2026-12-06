@@ -12,6 +12,9 @@ semantic versioning.
 - The documentation site: Sphinx with MyST-NB and numpydoc, in a theme of fabulous's
   own with word mark W3, light and dark, a start page and the API reference, built
   strictly on every pull request and deployed to GitHub Pages from `main` (#68).
+- The site's Concepts pages (the Neyman construction, statistics, calibration, local and
+  average coverage, nuisances, power and priors) with five figures drawn from the
+  package's exact examples at each build, and a Theory page (#54).
 
 ### Changed
 

@@ -4,10 +4,15 @@ import pathlib
 import re
 import runpy
 from importlib.metadata import metadata
+from typing import ClassVar
 
+from docutils import nodes
+from docutils.parsers.rst import directives
 from pygments.formatters import HtmlFormatter
+from sphinx.util.docutils import SphinxDirective
 
 import fabulous
+from fabulous._brand import THEMES
 
 HERE = pathlib.Path(__file__).parent
 STATIC = HERE / "_static/brand"
@@ -15,6 +20,9 @@ STATIC = HERE / "_static/brand"
 # the identity's tokens and marks, written from fabulous._brand at every build
 BRAND = runpy.run_path(str(HERE / "_scripts/brand.py"))
 BRAND["main"](STATIC)
+# the Concepts pages' figures, drawn from the package as it is at every build
+FIGURES = runpy.run_path(str(HERE / "_scripts/figures.py"))
+FIGURES["main"](HERE / "_figures")
 # code colors for the dark theme, scoped to it; the light theme's are the theme's style
 (STATIC / "pygments-dark.css").write_text(
     HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')
@@ -102,7 +110,37 @@ def skip_sklearn(app, what, name, obj, skip, options):
     return skip or (getattr(obj, "__module__", None) or "").startswith("sklearn")
 
 
+# ```{fab-figure} name, with :alt: and a one-paragraph caption: a figure of figures.py
+# in each theme, the hidden theme's image never loaded
+class Figure(SphinxDirective):
+    required_arguments = 1
+    option_spec: ClassVar = {"alt": directives.unchanged_required}
+    has_content = True
+
+    def run(self):
+        name = self.arguments[0]
+        if name not in FIGURES["FIGURES"]:
+            raise self.error(f"no figure {name!r} in docs/_scripts/figures.py")
+        if "alt" not in self.options:
+            raise self.error(f"fab-figure {name!r} needs an :alt: text")
+        caption = self.parse_content_to_nodes()
+        if len(caption) != 1 or not isinstance(caption[0], nodes.paragraph):
+            raise self.error(f"fab-figure {name!r} needs a caption of one paragraph")
+        figure = nodes.figure()
+        self.set_source_info(figure)
+        for theme in THEMES:
+            figure += nodes.image(
+                uri=f"/_figures/{name}-{theme}.svg",
+                alt=self.options["alt"],
+                classes=[f"only-{theme}"],
+                loading="lazy",
+            )
+        figure += nodes.caption(caption[0].rawsource, "", *caption[0].children)
+        return [figure]
+
+
 def setup(app):
+    app.add_directive("fab-figure", Figure)
     # before numpydoc, which writes markup of its own
     app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)

@@ -26,5 +26,7 @@ fabulous builds on `lf2i` and the articles of Lee's group at Carnegie Mellon; se
 ```{toctree}
 :hidden:
 
+concepts/index
+theory
 reference/index
 ```

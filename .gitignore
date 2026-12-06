@@ -40,3 +40,4 @@ CLAUDE.local.md
 # written by docs/_scripts/brand.py at build
 /docs/_static/brand/
 /docs/reference/generated/
+/docs/_figures/
