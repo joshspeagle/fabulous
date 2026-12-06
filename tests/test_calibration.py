@@ -317,6 +317,34 @@ def test_a_non_monotone_pvalue_calibrator_refuses_critical_values_but_gives_pval
     np.testing.assert_allclose(calibrator.pvalues(X[:3], grid).values, special.expit(statistics))
 
 
+_FITS = []
+
+
+class _Recorded(HistGradientBoostingClassifier):
+    def fit(self, X, y, sample_weight=None, *, X_val=None, y_val=None, sample_weight_val=None):
+        _FITS.append((X, X_val))
+        return super().fit(X, y, X_val=X_val, y_val=y_val)
+
+
+@pytest.mark.parametrize("early_stopping", [True, "auto", False])
+def test_pvalue_boosting_early_stops_on_whole_held_out_pairs(early_stopping):
+    # a pair's five rows share its statistic, so a held-out row whose siblings are in
+    # training rewards memorizing pairs (notes/experiments/2026-12-06-pvalue-deficit)
+    _FITS.clear()
+    estimator = _Recorded(max_iter=5, early_stopping=early_stopping, monotonic_cst=[-1, 0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        fab.Calibrator(STATISTIC, estimator=estimator).fit(THETA, X, rng=0)
+    ((train, held),) = _FITS
+    if early_stopping is False:  # 4000 pairs give 20,000 rows, above "auto"'s 10,000
+        assert held is None
+        return
+    # θ, the features after the cutoff, is distinct for each pair
+    held_theta, counts = np.unique(held[:, 1], return_counts=True)
+    assert len(held_theta) == 400 and (counts == 5).all()
+    assert len(train) == 5 * 3600 and not np.isin(train[:, 1], held_theta).any()
+
+
 class _IncreasingAbove(_Increasing):
     # monotone where θ < 1, increasing in the cutoff where θ ≥ 1
     def predict_proba(self, features):

@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 from scipy import stats
 from sklearn.base import clone
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
@@ -238,7 +239,14 @@ class PValue(_Method):
             model = boosting_monotone(theta.shape[1])
         else:
             model = clone(self.estimator)
-        self.model = _seeded(model, rng).fit(features, labels)
+        held = _held_pairs(model, len(t), rng)
+        if held is None:
+            self.model = _seeded(model, rng).fit(features, labels)
+        else:
+            rows = np.repeat(held, _CUTOFFS)
+            self.model = _seeded(model, rng).fit(
+                features[~rows], labels[~rows], X_val=features[rows], y_val=labels[rows]
+            )
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
@@ -386,6 +394,27 @@ METHODS: dict[str, type[_Method]] = {
     "conformal": Conformal,
     "partition": Partition,
 }
+
+
+def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray | None:
+    # gradient boosting early-stops on a random share of its rows, but a pair's rows
+    # share its statistic, so a held-out row's siblings are in training and the stopping
+    # rewards memorizing pairs; the same share of whole pairs is held out instead
+    # (DECISIONS #57, notes/experiments/2026-12-06-pvalue-deficit)
+    if not isinstance(model, HistGradientBoostingClassifier):
+        return None
+    share = model.validation_fraction
+    stopping = model.early_stopping
+    if stopping == "auto":
+        # scikit-learn's rule, on the rows it would see
+        stopping = n * _CUTOFFS > 10_000
+    if not stopping or share is None:
+        return None
+    # a float is a share of the rows, so of the pairs; an integer a number of rows
+    count = int(np.ceil(share * n)) if isinstance(share, float) else -(-share // _CUTOFFS)
+    held = np.zeros(n, dtype=bool)
+    held[rng.permutation(n)[: min(max(count, 1), n - 1)]] = True
+    return held
 
 
 def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.ndarray:

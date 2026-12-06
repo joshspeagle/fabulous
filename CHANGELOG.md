@@ -99,6 +99,10 @@ semantic versioning.
 
 ### Fixed
 
+- `"pvalue"` early-stops its boosting classifier on held-out calibration pairs, not
+  on held-out rows of the augmented data, whose siblings sharing the pair's statistic
+  were in training; the held-out loss then kept falling, and the classifier overfit.
+  scikit-learn ≥ 1.7 is now required, for `X_val` (#120).
 - `"quantile"` gives the same cutoffs, mapped, for a statistic of any scale or offset:
   it fits its learners to the standardized statistics. Before, the default learner left
   7.7% of the statistics above its level-0.9 cutoff on t · 10⁻⁸, where 10% is expected, and CatBoost and

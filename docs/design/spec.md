@@ -93,8 +93,8 @@ fabulous makes, and its documentation states, exactly these claims:
 
 * Distribution `fabulous-sbi`, import `fabulous`, conventionally `import fabulous as fab`
   (DECISIONS #6). Python 3.10 to 3.14 (DECISIONS #28).
-* Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.5, matplotlib ≥ 3.8
-  (DECISIONS #7). Extras: `torch` (PyTorch models and tensors, neural calibrators),
+* Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.7, matplotlib ≥ 3.8
+  (DECISIONS #7, #57). Extras: `torch` (PyTorch models and tensors, neural calibrators),
   `sbi` (adapters for `sbi` objects), `catboost` (the CatBoost calibration learner,
   §7.6), `docs` (Phase 5), and dependency groups `dev`, `docs` (Phase 5).
   Importing `fabulous` imports none of the extras; an adapter that needs one raises
@@ -424,7 +424,11 @@ learners:
   for `"quantile"`, `HistGradientBoostingRegressor(loss="quantile")` per level with
   learning rate 0.05, at most 500 iterations with early stopping (20 rounds, 10%
   validation), at most 15 leaves and at least 50 samples per leaf; for `"pvalue"`,
-  `HistGradientBoostingClassifier` with a monotonic constraint in τ. The minimum leaf
+  `HistGradientBoostingClassifier` with a monotonic constraint in τ and the same
+  setting, its 10% validation drawn as whole pairs: a pair's five rows share its
+  statistic, so for any `HistGradientBoostingClassifier` that early-stops, including a user's,
+  the calibrator holds out that share of pairs and passes their rows as `X_val`
+  (DECISIONS #57). The minimum leaf
   size is the smoothing that §2.2 says controls the variance of the local error. Neither
   is searched at fit time. Both are public in `fab.calibration.backends`, as
   `boosting_quantile(level, **options)` and `boosting_monotone(dim, **options)`,

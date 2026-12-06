@@ -29,15 +29,25 @@ CASES = [
 ]
 
 
+def mean_deficit(name, method, n):
+    # the deficit max(0, 1 − α − C(θ)) averaged over the proposal r(θ), per seed: (5, 3)
+    runs = (coverage(name, method, n, seed) for seed in SEEDS)
+    return np.array([weights @ np.maximum(LEVELS - covered, 0) for covered, weights in runs])
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(("name", "method"), CASES)
-def test_the_worst_local_deficit_shrinks_as_the_calibration_set_grows(name, method):
+def test_the_local_deficit_shrinks_as_the_calibration_set_grows(name, method):
     # consistency (spec §2.2): the local error's standard deviation falls as 1/√n, here
-    # by a factor 5 from 2,000 to 50,000 pairs, well beyond the seeds' spread
-    smallest, largest = (
-        worst_deficit(name, method, SIZES[0]),
-        worst_deficit(name, method, SIZES[-1]),
-    )
+    # by a factor 5 from 2,000 to 50,000 pairs, well beyond the seeds' spread, and so
+    # does the worst deficit over the grid of a continuous statistic. A discrete one's
+    # unrandomized coverage drops by an atom's mass where the fitted survival of the
+    # atom crosses α, and a grid of continuous θ always has such points near the θ
+    # where the exact survival equals α, so its worst deficit need not shrink; the
+    # share of r(θ) where the fit lands on the wrong side does, and with it the mean
+    # deficit (DECISIONS #58)
+    deficit = mean_deficit if name == "counting" else worst_deficit
+    smallest, largest = deficit(name, method, SIZES[0]), deficit(name, method, SIZES[-1])
     assert (largest.mean(axis=0) < smallest.mean(axis=0)).all()
 
 
