@@ -35,6 +35,9 @@ semantic versioning.
 - The site's how-to guides, starting with one that wraps each kind of model (a
   posterior, a posterior that can be sampled, a point predictor, a classifier or ratio
   estimator, and a function) as a statistic and calibrates it (#55).
+- A how-to guide on choosing a calibrator, which compares the methods and learners by
+  their coverage on a model whose exact coverage is known and on one with a step in its
+  law, and uses a learner of one's own (#55).
 
 ### Changed
 

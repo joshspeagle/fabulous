@@ -1,0 +1,203 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+---
+
+# Choose a calibrator
+
+Two arguments configure `fab.Calibrator`: the method, which decides what it learns from
+the calibration pairs, and the learner that fits it. The defaults suit most uses:
+
+| You want | Use |
+|---|---|
+| sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
+| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, with a larger local error at a given level |
+| split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
+| a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` (the `torch` extra) |
+| a learner of your own | `estimator=` a callable from a level to an unfitted quantile regressor |
+
+{doc}`../concepts/calibration` describes the four methods, including `"conformal"`, a
+baseline that covers only on average over the proposal. This guide measures how closely
+each choice reaches the nominal level on two models, and shows how to use another
+learner. Every comparison is at the level 0.9, the level used throughout these guides.
+
+## Measure on a model with an exact law
+
+`fab.examples.Heteroscedastic` is a Gaussian whose noise grows with |θ|,
+σ(θ) = 0.3 + 0.2|θ|, with λ(x; θ) = (x − θ)² as the statistic, so the law of the
+statistic changes smoothly but strongly with θ. The model gives that law exactly, so
+the coverage of a calibrated set at θ is the probability that the statistic stays below
+the learned critical value there, with no Monte Carlo error. Each calibrator is fitted
+on the same 10,000 pairs, the budget of the comparison in
+{doc}`../concepts/calibration`, with θ drawn uniformly on [−5, 5], and its coverage is
+computed at 201 values of θ, a spacing of 0.05.
+
+```{code-cell} python
+import numpy as np
+
+import fabulous as fab
+from fabulous.calibration.backends import NeuralQuantile
+
+model = fab.examples.Heteroscedastic()
+statistic = fab.Statistic(model.evaluate)
+rng = np.random.default_rng(0)
+theta_calibration = model.prior.sample(10_000, rng=rng)
+x_calibration = model.simulate(theta_calibration, rng=rng)
+
+theta_check = np.linspace(-5, 5, 201)[:, None]
+law = model.law(theta_check)
+
+
+def report(name, calibrator):
+    coverage = law.cdf(calibrator.critical_values(theta_check, 0.9))
+    error = np.abs(coverage - 0.9).mean()
+    print(
+        f"{name:26} lowest {coverage.min():.3f}, mean {coverage.mean():.3f}, "
+        f"mean error {error:.3f}"
+    )
+    return coverage
+
+
+choices = {
+    "quantile": fab.Calibrator(statistic, levels=0.9),
+    "pvalue": fab.Calibrator(statistic),
+    "conformal": fab.Calibrator(statistic, method="conformal", levels=0.9),
+    "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
+    "quantile, NeuralQuantile": fab.Calibrator(
+        statistic, levels=0.9, estimator=NeuralQuantile
+    ),
+}
+coverage = {}
+for name, calibrator in choices.items():
+    calibrator.fit(theta_calibration, x_calibration, rng=rng)
+    coverage[name] = report(name, calibrator)
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+import matplotlib.pyplot as plt
+
+plt.rcParams.update(fab.plot.style("light"))
+```
+
+The lowest coverage over θ, the mean, and the mean distance from 90% summarize each
+curve. The curves show where the errors sit:
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
+  image:
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve jumps further, down to about 0.76 near the left edge; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
+---
+fig, ax = plt.subplots()
+for name in ["quantile", "pvalue", "quantile, NeuralQuantile"]:
+    ax.plot(theta_check[:, 0], coverage[name], label=name)
+ax.axhline(0.9, color=plt.rcParams["axes.edgecolor"], linestyle="--", label="nominal")
+ax.set(xlabel="θ", ylabel="exact coverage")
+ax.legend();
+```
+
+The default `"quantile"` learner, histogram gradient boosting, fits a critical value
+that is a step function of θ, so its coverage moves a few points either side of 90%
+from one θ to the next, with its lowest values at isolated θ. `"pvalue"` errs more at
+this one level, as the five-seed comparison of
+{ref}`the calibration page <calibration-levels>` also finds, and its mean coverage is
+below 90% here. `"partition"` errs about as much as `"quantile"` on this model, and
+`"conformal"`, with one cutoff for every θ, is far from 90% wherever the statistic's
+law differs from its average. `NeuralQuantile` fits a smooth function of θ, and its
+lowest coverage is the highest here. Its cost is `epochs · n / batch_size` gradient
+steps per level, about 15,600 at its defaults on these 10,000 pairs, against seconds
+or less for the default.
+
+The other lever is the budget: every learner's local error shrinks as the number of
+calibration pairs grows ({doc}`../concepts/calibration`).
+
+## Measure on your own model
+
+A model of your own has no exact law, but its simulator can be run at chosen θ, and
+`fab.coverage_exact` counts the coverage there. A function that says whether each set
+contains its θ, from the statistic and the learned critical value, is enough: no grid
+is needed. Using the same seed for every calibrator makes the comparison paired, with
+the same simulations for each.
+
+The model below has a step in its law, as a simulator with thresholds or regimes can:
+the noise is 0.5 for θ < 0 and 3 for θ ≥ 0. The check concentrates its θ near the step,
+with 2,000 simulations at each, so each fraction has a Monte Carlo standard error of
+√(0.9 · 0.1 / 2000) ≈ 0.007.
+
+```{code-cell} python
+def simulate(theta, rng):
+    sigma = np.where(theta < 0, 0.5, 3.0)
+    return theta + sigma * rng.standard_normal(theta.shape)
+
+
+statistic = fab.Statistic(lambda x, theta: ((x - theta) ** 2)[:, 0])
+theta_calibration = rng.uniform(-5, 5, size=(10_000, 1))
+x_calibration = simulate(theta_calibration, rng)
+theta_near_step = np.array([[-2.0], [-0.2], [0.05], [0.15], [0.3], [2.0]])
+
+for name, calibrator in {
+    "quantile": fab.Calibrator(statistic, levels=0.9),
+    "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
+    "quantile, NeuralQuantile": fab.Calibrator(
+        statistic, levels=0.9, estimator=NeuralQuantile
+    ),
+}.items():
+    calibrator.fit(theta_calibration, x_calibration, rng=rng)
+
+    def contains(x, calibrator=calibrator):
+        return lambda theta: statistic.paired(x, theta) <= calibrator.critical_values(
+            theta, 0.9
+        )
+
+    check = fab.coverage_exact(
+        contains, simulate, theta_near_step, n_rep=2_000, level=0.9, rng=1
+    )
+    print(f"{name:26}", check.estimate.round(3))
+```
+
+Here the ranking reverses. The neural network smooths over the step, so it over-covers
+just below θ = 0 and under-covers just above it, and it misses by several points
+elsewhere too, while the trees and the partition's cells follow the step. The θ to check are where the statistic's law changes fastest:
+at thresholds, regime changes and the ends of the proposal. When the simulator cannot
+be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
+with a smoothing error of its own.
+
+## Use another learner
+
+For `"quantile"`, `estimator=` takes a callable from a level to an unfitted quantile
+regressor fitted at that level, with scikit-learn's `fit(X, y)` and `predict(X)`; the
+calibrator fits one per level on θ and the statistic. A learner of your own starts from
+its own defaults, not from those of the default learner (spec §7.6), so measure it the
+same way. Here, scikit-learn's gradient boosting with depth-two trees, on the
+heteroscedastic model:
+
+```{code-cell} python
+from sklearn.ensemble import GradientBoostingRegressor
+
+
+def gradient_boosting(level):
+    return GradientBoostingRegressor(loss="quantile", alpha=level, max_depth=2)
+
+
+statistic = fab.Statistic(model.evaluate)
+theta_calibration = model.prior.sample(10_000, rng=rng)
+x_calibration = model.simulate(theta_calibration, rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, estimator=gradient_boosting)
+calibrator.fit(theta_calibration, x_calibration, rng=rng)
+report("gradient boosting, depth 2", calibrator);
+```
+
+Its mean error is smaller than the default learner's in the first section, but its
+lowest coverage is lower too, so compare learners by both.
+
+A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
+unless the callable sets it. `functools.partial` sets the options of the level
+callables in `fab.calibration.backends`, such as `partial(NeuralQuantile, epochs=50)`.
+For `"pvalue"`, `estimator=` takes an unfitted classifier with `predict_proba` whose
+features are the cutoff τ followed by θ, and which should be non-increasing in τ, as
+`fab.calibration.backends.catboost_monotone()` or a scikit-learn classifier with
+`monotonic_cst=[-1, 0, ...]` is. fabulous warns when a fitted classifier is not.

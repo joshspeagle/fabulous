@@ -7,4 +7,5 @@ guide when it is built, so the outputs shown are those of the current code.
 :maxdepth: 1
 
 wrap-your-model
+choose-a-calibrator
 ```
