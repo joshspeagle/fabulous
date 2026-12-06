@@ -133,11 +133,19 @@ class PValue(_Method):
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
-        if self.estimator is not None:
-            self._check_monotone(features)
+        # the default learner is monotone by its constraint
+        self.monotone = self.estimator is None or self._check_monotone(features)
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        if not self.monotone:
+            # where Ĝ increases in τ, {t : Ĝ(t ∣ θ) > α} is not an interval of t, so no
+            # cutoff describes the sets that the p-values give
+            raise ValueError(
+                "the estimator's survival function increases in the cutoff, so the sets "
+                "are not threshold sets in the statistic and have no critical value; use "
+                "pvalues or confidence_sets, or a classifier monotone in its first feature"
+            )
         # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
         # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
         alpha = np.tile(miscoverage(levels), len(theta))
@@ -163,7 +171,7 @@ class PValue(_Method):
         probability = self.model.predict_proba(np.column_stack([t, theta]))
         return np.asarray(probability[:, self.column], np.float64)
 
-    def _check_monotone(self, features: FloatArray) -> None:
+    def _check_monotone(self, features: FloatArray) -> bool:
         # Ĝ must be non-increasing in τ for nested sets that are threshold sets in λ
         # (spec §2.2); checked at the augmented (τ, θ) of each pair, in order of τ
         tau = features[:, 0].reshape(-1, _CUTOFFS)
@@ -178,6 +186,7 @@ class PValue(_Method):
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
+        return not increasing.any()
 
 
 class Conformal(_Method):

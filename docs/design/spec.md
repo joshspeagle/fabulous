@@ -363,7 +363,9 @@ Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
 The critical value at level 1 − α is ĉ_α(θ) = inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection
 over the range of the finite calibration statistics, and +inf where Ĝ exceeds α at the
-top of that range.
+top of that range. It describes the sets only where Ĝ is non-increasing in τ, so a
+calibrator whose estimator failed the monotonicity check of §7.1 at fit refuses critical
+values and keeps its p-values and sets (DECISIONS #48).
 
 Ties: the label uses ≥, so for a discrete statistic Ĝ estimates P(Λ ≥ t), and the
 resulting test is conservative, as the Neyman construction requires.

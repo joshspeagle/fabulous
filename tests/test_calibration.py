@@ -188,6 +188,16 @@ def test_a_pvalue_estimator_that_is_not_monotone_warns_with_the_fraction():
         fab.Calibrator(STATISTIC, estimator=_Increasing()).fit(THETA, X)
 
 
+def test_a_non_monotone_pvalue_calibrator_refuses_critical_values_but_gives_pvalues():
+    # its sets {t : Ĝ(t ∣ θ) > α} are not intervals in t, so a bisection cutoff would
+    # describe a set other than the one confidence_sets returns
+    with pytest.warns(fab.CalibrationWarning, match="increases in the cutoff"):
+        calibrator = fab.Calibrator(STATISTIC, estimator=_Increasing()).fit(THETA, X)
+    with pytest.raises(ValueError, match="no critical value; use pvalues or confidence_sets"):
+        calibrator.critical_values(INSIDE, 0.9)
+    assert calibrator.pvalues(X[:3], fab.Grid.regular([-5, 5], 11)).values.shape == (3, 11)
+
+
 def test_partition_conformal_uses_disjoint_halves_and_cells_of_the_minimum_size():
     rng = np.random.default_rng(5)
     method = _methods.Partition(np.array([0.9]), None)

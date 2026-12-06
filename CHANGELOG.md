@@ -70,6 +70,8 @@ semantic versioning.
 
 ### Fixed
 
+- `critical_values` of a `"pvalue"` calibrator whose estimator is not monotone in the
+  cutoff raises instead of returning cutoffs that disagree with its sets (#92).
 - A PyTorch or `sbi` posterior or ratio model, and `NeuralQuantile.fit`, no longer make
   PyTorch warn that a NumPy array is not writable when given a read-only array (#85).
 

@@ -295,7 +295,8 @@ class Calibrator(BaseEstimator):
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
 
         For ``"pvalue"`` it is inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection, so that
-        λ ≤ ĉ_α(θ) agrees with p̂ > α up to a tie at the cutoff.
+        λ ≤ ĉ_α(θ) agrees with p̂ > α up to a tie at the cutoff wherever Ĝ is
+        non-increasing in t.
 
         Each distinct θ is evaluated once, so repeating a θ, as the exact diagnostics
         do for each replicate, costs only the indexing; the extrapolation warning
@@ -317,7 +318,9 @@ class Calibrator(BaseEstimator):
         ------
         ValueError
             For a level a ``"quantile"`` calibrator was not fitted at, listing the
-            fitted levels.
+            fitted levels; for a ``"pvalue"`` calibrator whose estimator's survival
+            function increased in the cutoff at fit, whose sets are then not threshold
+            sets in λ.
 
         Examples
         --------
