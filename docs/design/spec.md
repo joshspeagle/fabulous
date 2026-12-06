@@ -460,7 +460,8 @@ sequence; sets at several levels share the one evaluation.
 Holds `mask` (n_obs, n_levels, m) bool, `grid`, `levels`, and, when available,
 `pvalues` (a `PValues`).
 
-* Indexing: `sets[i]` is the sets of observation i (keeps the levels axis);
+* Indexing: `sets[i]` is the sets of observation i, a `ConfidenceSets` of length 1 (it
+  keeps the observation and levels axes, and its `contains` takes one θ);
   `sets.at(level)` keeps one level. Length is n_obs.
 * `points(i, level)`: the grid points in the set.
 * `contains(theta, *, rng=None)`: membership of arbitrary parameter values, decided by
@@ -474,7 +475,7 @@ Holds `mask` (n_obs, n_levels, m) bool, `grid`, `levels`, and, when available,
   spacing on that axis (regular grids), clipped to the grid's bounds. On irregular grids
   it is the inner projection, and the method says so in a `GridWarning`.
 * `empty`, `full`: bool (n_obs, n_levels).
-* `plot(i=0, **kwargs)`: `fab.plot.sets` for one observation.
+* `plot(i=0, **kwargs)`: `fab.plot.sets` for one observation (with `fab.plot`, Phase 4).
 
 Construction emits a `GridWarning` when a set touches the grid's boundary (it may be
 truncated) or covers the whole grid, and when a set spans fewer than 10 grid spacings
@@ -484,7 +485,7 @@ counts.
 ### 8.4 `PValues`
 
 Holds `values` (n_obs, m) float64 in [0, 1] and `grid`; `.sets(level)` returns
-`ConfidenceSets`; `.plot(i=0)`.
+`ConfidenceSets`; `.plot(i=0)` (with `fab.plot`, Phase 4).
 
 ## 9. Nuisance parameters
 

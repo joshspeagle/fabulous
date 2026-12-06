@@ -34,6 +34,12 @@ _CUTOFFS = 5
 _BISECTIONS = 60
 
 
+QUANTILE_PVALUES = (
+    'a "quantile" calibrator gives critical values at its fitted levels, not p-values; '
+    'use method="pvalue", "conformal" or "partition" for p-values'
+)
+
+
 class _Method(ABC):
     # one method's calibration; the constructor validates the method's own options
     def __init__(self, levels: FloatArray, estimator: Any):
@@ -99,10 +105,7 @@ class Quantile(_Method):
         return values[:, np.searchsorted(self.levels, levels)]
 
     def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        raise TypeError(
-            'a "quantile" calibrator gives critical values at its fitted levels, not '
-            'p-values; use method="pvalue", "conformal" or "partition" for p-values'
-        )
+        raise TypeError(QUANTILE_PVALUES)
 
 
 class PValue(_Method):

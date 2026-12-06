@@ -3,12 +3,13 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from types import FrameType
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
 FloatArray = npt.NDArray[np.float64]
+ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 
 
 def from_package(value: object, package: str) -> bool:
@@ -111,7 +112,7 @@ def user_stacklevel() -> int:
     return level
 
 
-def read_only(array: FloatArray) -> FloatArray:
+def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array
 

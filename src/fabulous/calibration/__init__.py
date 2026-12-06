@@ -18,9 +18,12 @@ from fabulous._arrays import (
     check_paired,
     from_package,
     import_torch,
+    take,
     user_stacklevel,
 )
 from fabulous.calibration import _methods
+from fabulous.grid import Grid, _as_grid
+from fabulous.results import ConfidenceSets, PValues
 from fabulous.statistics import Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
 
@@ -289,9 +292,134 @@ class Calibrator:
             )
         return values[:, 0] if levels.ndim == 0 else values
 
+    def pvalues(
+        self,
+        x: Any,
+        grid: Any,
+        *,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> PValues:
+        """The calibrated p-values p̂(xᵢ; θⱼ) = Ĝ(λ(xᵢ; θⱼ) ∣ θⱼ) on a grid.
+
+        The statistic is evaluated once for every observation and grid point.
+
+        Parameters
+        ----------
+        x : array_like or tensor, shape (n, *event_shape)
+        grid : Grid or array_like, shape (m, p)
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic.
+        batch_size : int, optional
+            Passed to `Statistic.grid`.
+
+        Returns
+        -------
+        PValues
+            Values of shape (n, m).
+
+        Raises
+        ------
+        TypeError
+            For ``"quantile"``, which gives critical values at its fitted levels only.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(2000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
+        >>> calibrator = calibrator.fit(theta, x, rng=2)
+        >>> calibrator.pvalues(x[:3], fab.Grid.regular([-4, 4], 81)).values.shape
+        (3, 81)
+        """
+        grid_object, t = self._statistic_on(x, grid, rng, batch_size, "pvalues")
+        points = grid_object.points
+        values = self._method.pvalues(t.ravel(), np.tile(points, (len(t), 1)))
+        self._warn_extrapolation(points)
+        pvalues = PValues(values.reshape(t.shape), grid_object)
+        pvalues._membership = _Membership(self, as_observations("x", x), batch_size)
+        return pvalues
+
+    def confidence_sets(
+        self,
+        x: Any,
+        grid: Any,
+        level: Any,
+        *,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> ConfidenceSets:
+        """The confidence sets R_α(xᵢ) on a grid, at one or several levels 1 − α.
+
+        A grid point θⱼ is in the set when λ(xᵢ; θⱼ) ≤ ĉ_α(θⱼ) for ``"quantile"``, and
+        when p̂(xᵢ; θⱼ) > α for the other methods, whose sets keep their `PValues`. The
+        statistic is evaluated once for all levels, so the sets of several levels are
+        nested.
+
+        Parameters
+        ----------
+        x : array_like or tensor, shape (n, *event_shape)
+        grid : Grid or array_like, shape (m, p)
+        level : float or sequence of float
+            Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic.
+        batch_size : int, optional
+            Passed to `Statistic.grid`.
+
+        Returns
+        -------
+        ConfidenceSets
+            With ``mask`` of shape (n, k, m), k the number of levels.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(2000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
+        >>> calibrator = calibrator.fit(theta, x, rng=2)
+        >>> sets = calibrator.confidence_sets([[0.0]], fab.Grid.regular([-4, 4], 161), 0.9)
+        >>> sets.mask.shape
+        (1, 1, 161)
+        """
+        levels = np.atleast_1d(as_levels("level", level))
+        if self.method != "quantile":
+            return self.pvalues(x, grid, rng=rng, batch_size=batch_size).sets(levels)
+        grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
+        cutoffs = self.critical_values(grid_object.points, levels)
+        return ConfidenceSets._built(
+            t[:, None, :] <= cutoffs.T[None],
+            grid_object,
+            levels,
+            None,
+            _Membership(self, as_observations("x", x), batch_size),
+        )
+
     def __repr__(self) -> str:
         fitted = "unfitted" if self.n_calibration is None else f"n={self.n_calibration}"
         return f"Calibrator(method={self.method!r}, {fitted})"
+
+    def _statistic_on(
+        self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
+    ) -> tuple[Grid, FloatArray]:
+        # λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
+        if self.n_calibration is None:
+            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
+        if self.statistic is None:
+            raise TypeError(
+                f"{name} evaluates the statistic, and this calibrator has none; pass it to "
+                "fit_statistics(theta, t, statistic=...)"
+            )
+        if name == "pvalues" and self.method == "quantile":
+            raise TypeError(_methods.QUANTILE_PVALUES)
+        grid_object = _as_grid("grid", grid)
+        as_parameters("grid", grid_object.points, dim=self._dim)
+        t = self.statistic.grid(x, grid_object, batch_size=batch_size, rng=rng)
+        return grid_object, t
 
     def _projects(self) -> bool:
         return self.method == "quantile" and self.statistic is not None and self.statistic.discrete
@@ -374,3 +502,19 @@ def _distinct(x: Any) -> Any:
     if from_package(x, "torch"):
         return import_torch().unique(x, dim=0)
     return np.unique(x, axis=0)
+
+
+class _Membership:
+    # whether θᵢ is in the set of observation i, decided at θᵢ itself (spec §2.6), for
+    # ConfidenceSets.contains; a class, so that sets pickle with their calibrator
+    def __init__(self, calibrator: Calibrator, x: Any, batch_size: int | None):
+        self.calibrator, self.x, self.batch_size = calibrator, x, batch_size
+
+    def __call__(self, rows: Any, theta: FloatArray, levels: FloatArray, rng: Any) -> Any:
+        calibrator = self.calibrator
+        statistic = cast(Statistic, calibrator.statistic)
+        t = statistic.paired(take(self.x, rows), theta, batch_size=self.batch_size, rng=rng)
+        if calibrator.method == "quantile":
+            return t[:, None] <= calibrator.critical_values(theta, levels)
+        calibrator._warn_extrapolation(theta)
+        return calibrator._method.pvalues(t, theta)[:, None] > 1 - levels[None, :]
