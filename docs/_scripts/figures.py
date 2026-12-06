@@ -52,7 +52,7 @@ def belt(c):
         grid.points[:, 0], x, accepted, levels=[0.5, 1], colors=[c["frequentist"]], alpha=FILL
     )
     ax.contour(grid.points[:, 0], x, accepted, levels=[0.5], colors=[c["frequentist"]])
-    ax.axhline(x_obs, color=c["bayes"], lw=1.5)
+    ax.axhline(x_obs, color=c["ink"], lw=1.5)
     ax.vlines([lo, hi], bottom, x_obs, color=c["muted"], lw=1, ls=":")
     ax.plot(
         [lo, hi],
@@ -69,7 +69,7 @@ def belt(c):
         textcoords="offset points",
         ha="left",
         va="bottom",
-        color=c["bayes"],
+        color=c["ink"],
     )
     ax.annotate(
         "confidence set",
@@ -159,8 +159,8 @@ def critical_value(c):
     # calibration pairs and the critical value learned from them, beside the exact one
     theta, values, grid, exact, learned, top = calibration()
     fig, ax = figure(3.2)
-    ax.scatter(theta, values, s=3, color=c["muted"], alpha=0.5, lw=0, rasterized=True)
-    ax.plot(grid, exact, color=c["ink"], ls="--", label=r"exact $c_\alpha(\theta)$")
+    ax.scatter(theta, values, s=3, color=c["bayes"], alpha=0.5, lw=0, rasterized=True)
+    ax.plot(grid, exact, color=c["frequentist"], ls="--", label=r"exact $c_\alpha(\theta)$")
     ax.plot(grid, learned, color=c["frequentist"], lw=2, label=r"learned $\hat c_\alpha(\theta)$")
     ax.set(xlim=(-5, 5), ylim=(0, top), xlabel="θ", ylabel="λ(xᵢ; θᵢ)")
     ax.legend(loc="upper center", frameon=False)
@@ -180,15 +180,19 @@ def coverage(c):
     prior = np.exp(model.prior.log_prob(theta))
 
     fig, ax = figure(3.0)
-    ax.fill_between(theta[:, 0], 0, prior / prior.max() * 0.35, color=c["muted"], alpha=FILL, lw=0)
+    # the prior, scaled to a third of the axes, under the curves
+    height = prior / prior.max() * 0.35
+    ax.fill_between(theta[:, 0], 0, height, color=c["muted"], alpha=FILL, lw=0)
+    ax.plot(theta[:, 0], height, color=c["muted"], lw=1)
     ax.annotate("prior", (0, 0.36), ha="center", va="bottom", color=c["muted"])
     ax.plot(theta[:, 0], credible, color=c["bayes"], lw=2, label="credible interval")
     ax.plot(
         theta[:, 0], neyman, color=c["frequentist"], lw=2, label="fabulous set (exact calibration)"
     )
-    ax.axhline(LEVEL, color=c["nominal"], ls="--", lw=1)
+    # the nominal level above the fabulous curve, which lies on it
+    ax.axhline(LEVEL, color=c["nominal"], ls="--", lw=1, zorder=3, label="nominal level")
     ax.set(xlim=(-4, 4), ylim=(0, 1.02), xlabel="θ", ylabel="coverage C(θ)")
-    ax.legend(loc="lower center", frameon=False)
+    ax.legend(loc="center", bbox_to_anchor=(0.5, 0.62), frameon=False)
     return fig
 
 

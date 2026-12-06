@@ -19,8 +19,8 @@ The 90% belt of the Waldo statistic for the mean of a Gaussian
 ```
 
 Coverage follows in one line. Whatever the true θ, the set contains it exactly when the
-test at θ accepts the data, which happens with probability 1 − α by the choice of
-$c_\alpha(\theta)$. The guarantee holds at every θ, for any statistic: a statistic that describes
+test at θ accepts the data, which happens with probability at least 1 − α by the choice
+of $c_\alpha(\theta)$, and exactly 1 − α for a continuous statistic. The guarantee holds at every θ, for any statistic: a statistic that describes
 the data badly gives larger sets, not wrong ones.
 
 ## What fabulous adds

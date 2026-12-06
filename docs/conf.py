@@ -110,13 +110,9 @@ def skip_sklearn(app, what, name, obj, skip, options):
     return skip or (getattr(obj, "__module__", None) or "").startswith("sklearn")
 
 
+# ```{fab-figure} name, with :alt: and a one-paragraph caption: a figure of figures.py
+# in each theme, the hidden theme's image never loaded
 class Figure(SphinxDirective):
-    """A figure of docs/_scripts/figures.py in each theme, the hidden theme's never loaded.
-
-    The argument is the figure's name, ``:alt:`` its text alternative, and the content its
-    caption.
-    """
-
     required_arguments = 1
     option_spec: ClassVar = {"alt": directives.unchanged_required}
     has_content = True
@@ -125,7 +121,13 @@ class Figure(SphinxDirective):
         name = self.arguments[0]
         if name not in FIGURES["FIGURES"]:
             raise self.error(f"no figure {name!r} in docs/_scripts/figures.py")
+        if "alt" not in self.options:
+            raise self.error(f"fab-figure {name!r} needs an :alt: text")
+        caption = self.parse_content_to_nodes()
+        if len(caption) != 1 or not isinstance(caption[0], nodes.paragraph):
+            raise self.error(f"fab-figure {name!r} needs a caption of one paragraph")
         figure = nodes.figure()
+        self.set_source_info(figure)
         for theme in THEMES:
             figure += nodes.image(
                 uri=f"/_figures/{name}-{theme}.svg",
@@ -133,8 +135,7 @@ class Figure(SphinxDirective):
                 classes=[f"only-{theme}"],
                 loading="lazy",
             )
-        (paragraph,) = self.parse_content_to_nodes()
-        figure += nodes.caption(paragraph.rawsource, "", *paragraph.children)
+        figure += nodes.caption(caption[0].rawsource, "", *caption[0].children)
         return [figure]
 
 

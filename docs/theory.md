@@ -39,11 +39,12 @@ $\int C(\theta)\, \pi(\theta)\, d\theta \ge 1 - \alpha$. fabulous targets local 
 **Neyman.** If the calibrator returned the true $c_\alpha$ or $G$, then $R_\alpha$ would
 cover with probability exactly $1 - \alpha$ at every $\theta$ for a continuous statistic,
 and at least $1 - \alpha$ for a discrete one, under any prior and for any observation
-size, since
+size. The true p-value is super-uniform, $P(G(\Lambda_\theta \mid \theta) \le \alpha)
+\le \alpha$, with equality for a continuous statistic, so
 
 $$
 P_{X \sim F_\theta}\bigl(\theta \in R_\alpha(X)\bigr)
-= P\bigl(\Lambda_\theta \le c_\alpha(\theta)\bigr) \ge 1 - \alpha .
+= P\bigl(G(\Lambda_\theta \mid \theta) > \alpha\bigr) \ge 1 - \alpha .
 $$
 
 This holds for any statistic, including a randomized one such as Waldo from posterior
@@ -52,8 +53,8 @@ at inference. A poor model lowers power, not validity.
 
 **Estimated calibration.** Conditionally on the calibration set, and provided the
 calibration pairs are independent of the data that trained the model and of the
-observation, the coverage at $\theta$ is $F_\theta(\hat c_\alpha(\theta)) =
-P(\Lambda_\theta \le \hat c_\alpha(\theta))$ for `"quantile"`, and
+observation, the coverage at $\theta$ is
+$P(\Lambda_\theta \le \hat c_\alpha(\theta))$ for `"quantile"`, and
 $P(\hat G(\Lambda_\theta \mid \theta) > \alpha)$ for `"pvalue"`. fabulous does not
 claim exact validity for a learned calibrator. To first order, the coverage error at
 $\theta$ is
@@ -68,8 +69,8 @@ $\theta$ (roughly $n\, r(\theta)$ times the volume of its neighborhood) has an e
 with standard deviation about $\sqrt{\alpha(1 - \alpha)/m(\theta)}$, plus a bias that
 grows with the neighborhood's size and with how fast $c_\alpha(\theta)$ changes inside
 it. The error is largest where $r(\theta)$ is thin and where the law of $\Lambda_\theta$
-changes quickly, and it shrinks as $n$ grows. The worst point of a grid of $G$ roughly
-independent neighborhoods sits about $\sqrt{2 \log G}$ standard deviations below the
+changes quickly, and it shrinks as $n$ grows. The worst point of a grid of $K$ roughly
+independent neighborhoods sits about $\sqrt{2 \log K}$ standard deviations below the
 typical one. Averaged over $r(\theta)$ the errors nearly
 cancel. The package estimates the local error with its diagnostics and warns when the
 budget makes it large. Calibration pairs reused from training make $\hat c_\alpha$ too

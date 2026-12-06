@@ -19,7 +19,8 @@ the API reference.
 A posterior-based statistic turns a Bayesian model into a frequentist procedure. The
 model's beliefs shape the sets, and so their power, while the calibration makes them
 cover at every θ. A posterior that is miscalibrated, too narrow or shifted, still gives
-valid sets after calibration; they are only larger than a correct posterior's would be.
+valid sets after calibration; they are usually larger, on average, than a correct
+posterior's would be.
 
 Two conditions do matter for validity:
 

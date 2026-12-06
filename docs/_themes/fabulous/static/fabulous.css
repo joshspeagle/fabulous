@@ -236,7 +236,8 @@ aside.sidebar {
   height: auto;
 }
 [data-theme="dark"] img.only-light,
-[data-theme="light"] img.only-dark {
+[data-theme="light"] img.only-dark,
+:root:not([data-theme]) img.only-dark {
   display: none;
 }
 .fab-body figure {

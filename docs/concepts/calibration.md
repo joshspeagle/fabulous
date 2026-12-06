@@ -7,11 +7,12 @@ simulated at θᵢ, so that each pair gives one value λ(xᵢ; θᵢ) of the sta
 enough.
 
 ```{fab-figure} critical-value
-:alt: A cloud of calibration statistics against θ, rising toward both ends. The exact 90% critical value is a dashed curve through the cloud, and the learned critical value follows it closely, with small wiggles that grow at the ends of the range.
+:alt: A cloud of calibration statistics against θ, rising toward both ends. The exact 90% critical value is a dashed curve through the cloud, and the learned critical value follows it closely in the middle, with errors that grow toward the ends of the range and a dip well below the exact curve at the right edge.
 
 Calibration statistics of a Gaussian whose noise grows away from θ = 0
 (`fab.examples.Heteroscedastic`), the exact 90% critical value and the one learned by
-`fab.Calibrator` from 20,000 pairs.
+`fab.Calibrator` from 20,000 pairs, of which 2,000 are drawn. The learned curve errs
+most at the edges, where the calibrator pools the fewest pairs.
 ```
 
 `fab.Calibrator` offers four methods:

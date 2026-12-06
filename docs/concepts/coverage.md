@@ -12,7 +12,7 @@ than 90% of the time near zero and far less in the tails. Averaged over the prio
 coverage is exactly 90%.
 
 ```{fab-figure} coverage
-:alt: Coverage against θ. The credible interval's coverage is a hump, near 1 at θ = 0 and falling to about 0.05 at θ = ±4; the fabulous set's coverage is flat at 0.9. The prior is drawn faintly underneath.
+:alt: Coverage against θ. The credible interval's coverage is a hump, near 1 at θ = 0 and falling to about 0.05 at θ = ±4; the fabulous set's coverage is flat at 0.9, on the dashed nominal level. The prior is drawn faintly underneath.
 
 Exact coverage of the 90% credible interval and of the 90% Neyman set for a Gaussian
 mean with noise σ = 1 and prior N(0, 1).
@@ -23,10 +23,11 @@ interval is pulled toward the prior's center; the confidence set is built from t
 posterior but placed so that it covers whatever the true θ is.
 
 ```{fab-figure} credible-and-set
-:alt: A posterior density for one observation x = 2.5, with the 90% credible interval beneath it, and below that a 90% confidence set that is wider and reaches further toward the observation.
+:alt: A posterior density for one observation x = 2.5, with the 90% credible interval beneath it, and below that a 90% confidence set that is wider and extends past the observation, which is marked by a dotted vertical line.
 
-The posterior of the same model for x = 2.5 (dotted), its 90% credible interval, and
-the 90% confidence set calibrated from the log-posterior statistic.
+The posterior of the same model for x = 2.5 (marked by the dotted line), its 90%
+credible interval, and the 90% confidence set calibrated from the log-posterior
+statistic.
 ```
 
 ## Diagnosing coverage
