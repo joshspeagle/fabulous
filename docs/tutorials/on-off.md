@@ -8,9 +8,9 @@ kernelspec:
 
 This tutorial builds confidence sets for a parameter when the simulator has another
 parameter that matters to the data but not to the question: a nuisance. It compares the
-two nuisance strategies of `fab.Calibrator` and two statistics, and checks each
-combination's coverage at several values of the nuisance
-({doc}`../concepts/nuisances-power-priors` explains the strategies).
+two nuisance strategies of `fab.Calibrator`, explained in
+{doc}`../concepts/nuisances-power-priors`, and two statistics, and checks each
+combination's coverage at several values of the nuisance.
 
 The model is an on-off counting experiment, `fab.examples.OnOff`. A count in a signal
 region has mean νb + θs, and a count in a control region has mean νb, with signal scale
@@ -46,8 +46,11 @@ parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
 x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
 ```
 
-The grid covers θ's whole range. Many sets reach θ = 0, the lower end of the range, so
-the grid's warning that sets touch its boundary does not apply here and is silenced:
+The grid spans θ's whole range, [0, 5], so a set that reaches either end of the grid, or
+fills it, is not truncated: no value of θ lies beyond. The coverage checks below decide
+whether a set contains θ at θ itself, not on the grid, so a set narrower than a few grid
+spacings does not affect them either. The grid's warnings about these cases are
+therefore silenced:
 
 ```{code-cell} python
 grid = fab.Grid.regular([0, model.theta_max], 201)
@@ -67,16 +70,15 @@ fixed = fab.Statistic(
 )
 ```
 
-With `nuisance="average"`, the calibrator learns the critical value at each θ averaged
-over the proposal's ν. With `nuisance="max"`, it learns the critical value at each
-(θ, ν) and takes the largest over a grid of ν, so the test accepts θ if some ν makes the
-data plausible.
+One calibrator averages the statistic's law over the proposal's ν. The other takes, at
+each θ, the largest critical value over a grid of ν, whose ends are the ends of ν's
+range, where this statistic's largest critical values lie.
 
 ```{code-cell} python
 nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
 average = fab.Calibrator(fixed, levels=0.9, nuisance="average")
 average.fit(parameters, x, theta_dim=1, rng=rng)
-maximum = fab.Calibrator(fixed, levels=0.9, nuisance_grid=nuisance_grid)
+maximum = fab.Calibrator(fixed, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid)
 maximum.fit(parameters, x, theta_dim=1, rng=rng);
 ```
 
@@ -84,18 +86,20 @@ maximum.fit(parameters, x, theta_dim=1, rng=rng);
 
 A confidence set for θ must cover θ whatever ν is. The check below fixes ν at the ends
 and the middle of its range, simulates 500 observations at each of ten values of θ, and
-counts how often the set contains θ, with `fab.coverage_exact`:
+counts how often the set contains θ, with `fab.coverage_exact`. In each line, the count
+of under-covering θ is of those whose whole Clopper–Pearson interval lies below 90%; a
+single estimate a point or two below 90% is within the Monte Carlo error of 500
+replicates, about 0.013.
 
 ```{code-cell} python
 theta_check = np.linspace(0.25, 4.75, 10)[:, None]
 
 
 def check(calibrator):
-    lines = []
     for nu in (0.6, 1.0, 1.4):
 
         def simulate(theta, rng, nu=nu):  # data at θ, with the background scale ν
-            return model.simulate(np.column_stack([theta, np.full(len(theta), nu)]), rng=rng)
+            return model.simulate(np.hstack([theta, np.full_like(theta, nu)]), rng=rng)
 
         report = fab.coverage_exact(
             lambda x: calibrator.confidence_sets(x, grid, 0.9),
@@ -104,42 +108,46 @@ def check(calibrator):
             n_rep=500,
             rng=rng,
         )
-        below = len(report.undercovered())  # θ whose whole interval lies below 90%
-        lines.append(
-            f"ν = {nu}: mean {report.estimate.mean():.3f}, "
-            f"lowest {report.estimate.min():.3f}, below 90% at {below} of 10 θ"
-        )
-    print("\n".join(lines))
+        print(f"ν = {nu}:", report.summary())
 
 
 check(average)
 ```
 
-Averaging over ν gives sets that over-cover at the nominal background and under-cover
-badly when the background is lower or higher than nominal. The average over ν hides
-both. Taking the maximum over the nuisance grid raises coverage to the nominal level or
-above at each ν checked, except at a few θ at ν = 1.4:
+Averaging over ν gives sets that over-cover at the nominal background and under-cover at
+nearly every θ when the background is lower or higher than nominal. Taking the maximum
+over the nuisance grid leaves far fewer under-covering θ:
 
 ```{code-cell} python
 check(maximum)
 ```
 
-The deficit left at ν = 1.4 is the calibration's error. The largest critical value over
-ν lies at the upper end of ν's range, where the calibration pools the fewest pairs, and
-there the learned critical value falls below the exact one at small θ; it shrinks as the
-number of calibration pairs grows. The price of the maximum is size: at the nominal
-background its sets over-cover, because they also accept every θ that some other
-background would explain.
+What remains is the calibration's error, not the strategy's. At small θ the largest
+critical value over ν lies at ν = 1.4, the upper end of the proposal, and there the
+learned critical value falls below the exact one:
+
+```{code-cell} python
+theta_small = np.array([[0.25], [1.25]])
+at_edge = np.hstack([theta_small, np.full_like(theta_small, 1.4)])
+print("learned:", maximum.critical_values(theta_small, 0.9))
+print("exact:  ", model.law(at_edge, statistic="fixed_background").ppf(0.9))
+```
+
+A learned critical value is least accurate at the edges of the proposal
+({doc}`../concepts/calibration`), and the maximum over ν picks exactly those values. The
+price of the maximum is also visible: at the nominal background its sets over-cover,
+because they also accept every θ that some other background would explain.
 
 ## A statistic that profiles the nuisance out
 
 The profile likelihood ratio maximizes the likelihood over ν at each θ, using the
 control count to estimate the background. Its distribution depends on ν only weakly, so
-the maximum over ν costs little, and its sets cover near 90% at every ν checked:
+the maximum over ν changes its critical value little, and its sets cover near 90% at
+every ν checked:
 
 ```{code-cell} python
 profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
-profiled = fab.Calibrator(profile, levels=0.9, nuisance_grid=nuisance_grid)
+profiled = fab.Calibrator(profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid)
 profiled.fit(parameters, x, theta_dim=1, rng=rng)
 check(profiled)
 ```
@@ -151,21 +159,20 @@ The sets of the two statistics for one observation, 100 counts in the signal reg
 ---
 mystnb:
   figure:
-    caption: The 90% confidence sets for θ from (N_on, N_off) = (100, 70), with the fixed-background statistic and the maximum over ν, and with the profile likelihood ratio.
+    caption: The 90% confidence sets for θ from (N_on, N_off) = (100, 70), both with the maximum over ν, from the fixed-background likelihood ratio and from the profile likelihood ratio.
   image:
-    alt: Two horizontal bars over θ from 0 to 5. The fixed-background set is much longer than the profile likelihood set, which spans a narrower interval of θ.
+    alt: Two horizontal bars over θ from 0 to 5. The fixed-background set spans θ from 0 to about 4.9; the profile likelihood set spans about 0.65 to 3.5.
 ---
 x_obs = np.array([[100.0, 70.0]])
 fab.plot.compare(
     {
-        "fixed background, max": maximum.confidence_sets(x_obs, grid, 0.9),
+        "fixed background": maximum.confidence_sets(x_obs, grid, 0.9),
         "profile likelihood": profiled.confidence_sets(x_obs, grid, 0.9),
     },
     0,
 );
 ```
 
-The nuisance strategy decides whether the sets cover at every ν, and the statistic
-decides how small they are. A statistic that uses the data to estimate the nuisance, as
-the profile likelihood ratio does, gives small sets, and the maximum over ν, which keeps
-them valid, then costs little.
+With the maximum over ν, both statistics give sets that cover at each background up to
+the calibration's error. The profile likelihood ratio, which estimates the background
+from the control count, gives much smaller sets.
