@@ -517,7 +517,7 @@ class Calibrator:
         # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; with uniform
         # draws u of t's shape, the smoothed conformal p = P̂(Λ > t) + u · P̂(Λ = t); the
         # maximum over the nuisance grid, of size g, at each θ. In blocks of rows, so
-        # that the tiled θ stays bounded as the statistic's evaluation
+        # that the tiled parameters stay bounded, as in the statistic's evaluation
         rows = t.reshape(-1, len(theta))
         draws = None if u is None else u.reshape(rows.shape)
         points = self._with_nuisance(theta)
@@ -593,10 +593,9 @@ class Calibrator:
         return p
 
     def _with_nuisance(self, theta: FloatArray) -> FloatArray:
-        # the calibration's parameters at θ (N, p): θ itself, or for "max" each θ paired
-        # with every point of the nuisance grid, θ-major, (N · g, p + q)
-        if self._nuisance is None:
-            return theta
+        # the calibration's parameters at θ (N, p): each θ paired with every point of
+        # the nuisance grid, θ-major, (N · g, p + q); without nuisances the grid is one
+        # point of dimension 0, and the pairs are θ itself
         g = len(self._nuisance)
         return np.hstack([np.repeat(theta, g, axis=0), np.tile(self._nuisance, (len(theta), 1))])
 
@@ -608,10 +607,11 @@ class Calibrator:
         rng: np.random.Generator,
         observations: Any,
     ) -> "Calibrator":
-        # "max" calibrates on (θ, ν), "average" on θ alone
-        nuisance = self.nuisance_grid.points if self.nuisance_grid is not None else None
-        if nuisance is None:
-            theta = theta[:, :p]
+        # "max" calibrates on (θ, ν), "average" on θ alone; the nuisance grid is a
+        # snapshot, so that a later change of nuisance_grid leaves the fit as it was
+        grid = self.nuisance_grid
+        nuisance = np.empty((1, 0)) if grid is None else grid.points.copy()
+        theta = theta[:, : p + nuisance.shape[1]]
         scaler = StandardScaler().fit(theta)
         distinct = np.unique(scaler.transform(theta), axis=0)
         if len(distinct) < 2:

@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 import numpy as np
 from scipy import special, stats
@@ -29,7 +29,26 @@ _StatisticAndLaw = tuple[
 ]
 
 
-class _Example(ABC):
+_T = TypeVar("_T")
+
+
+class _Named(Generic[_T]):
+    # a model with statistics chosen by name, the first being the default
+    _statistics: dict[str, _T]
+
+    @property
+    def statistic_names(self) -> tuple[str, ...]:
+        """The statistics the example computes; the first is the default."""
+        return tuple(self._statistics)
+
+    def _statistic(self, statistic: str | None) -> _T:
+        name = self.statistic_names[0] if statistic is None else statistic
+        if name not in self._statistics:
+            raise ValueError(f"statistic must be one of {self.statistic_names}, got {name!r}")
+        return self._statistics[name]
+
+
+class _Example(_Named[_StatisticAndLaw], ABC):
     # A subclass sets theta_dim, prior and _statistics, which maps each statistic's name
     # to a pair (the statistic, its law at θ of shape (n, p)). A statistic takes x and θ
     # of broadcastable shapes (..., *event_shape) and (..., p) and returns shape (...).
@@ -42,11 +61,6 @@ class _Example(ABC):
     def simulate(
         self, theta: Any, *, rng: np.random.Generator | int | None = None
     ) -> FloatArray: ...
-
-    @property
-    def statistic_names(self) -> tuple[str, ...]:
-        """The statistics whose exact law the example knows; the first is the default."""
-        return tuple(self._statistics)
 
     def evaluate(self, x: Any, theta: Any, *, statistic: str | None = None) -> FloatArray:
         """The statistic λ(xᵢ; θᵢ), paired, computed exactly.
@@ -181,12 +195,6 @@ class _Example(ABC):
             else:
                 sets[rows] = values[:, None, :] <= cutoffs.T[None]
         return sets
-
-    def _statistic(self, statistic: str | None) -> _StatisticAndLaw:
-        name = self.statistic_names[0] if statistic is None else statistic
-        if name not in self._statistics:
-            raise ValueError(f"statistic must be one of {self.statistic_names}, got {name!r}")
-        return self._statistics[name]
 
     def _parameters(self, theta: Any) -> FloatArray:
         return as_parameters("theta", theta, dim=self.theta_dim)
@@ -459,13 +467,7 @@ class Counting(_Example):
         return as_rng(rng).poisson(mean).astype(np.float64)
 
     def _observations(self, x: Any) -> FloatArray:
-        array = super()._observations(x)
-        if (array < 0).any() or (array != np.round(array)).any():
-            rows = np.flatnonzero(((array < 0) | (array != np.round(array))).any(axis=1))
-            raise ValueError(
-                f"x must hold nonnegative integer counts; rows {rows[:10].tolist()} do not"
-            )
-        return array
+        return _counts(super()._observations(x))
 
     def _mean(self, theta: FloatArray) -> FloatArray:
         if (theta < 0).any():
@@ -473,10 +475,7 @@ class Counting(_Example):
         return self.background + self.signal * theta
 
     def _likelihood_ratio(self, x: FloatArray, theta: FloatArray) -> FloatArray:
-        mean = self._mean(theta)
-        best = np.maximum(self.background, x)
-        value = special.xlogy(x, best) - best - special.xlogy(x, mean) + mean
-        return np.asarray(2 * value[..., 0], dtype=np.float64)
+        return _poisson_ratio(x[..., 0], self._mean(theta)[..., 0], self.background)
 
     def _law(self, theta: FloatArray) -> "_DiscreteLaw":
         mean = self._mean(theta)
@@ -485,7 +484,7 @@ class Counting(_Example):
         return _DiscreteLaw(values, stats.poisson(mean).pmf(counts[None, :]))
 
 
-class OnOff:
+class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
     """The on-off counting experiment: a signal θ measured over a background of unknown rate ν.
 
     The model of Dalmasso et al. (2024), after Li and Ma (1983): a count in the signal
@@ -561,11 +560,6 @@ class OnOff:
             "profile_likelihood_ratio": self._profile,
             "fixed_background": self._fixed_background,
         }
-
-    @property
-    def statistic_names(self) -> tuple[str, ...]:
-        """The statistics the example computes; the first is the default."""
-        return tuple(self._statistics)
 
     def simulate(
         self, parameters: Any, *, rng: np.random.Generator | int | None = None
@@ -659,15 +653,9 @@ class OnOff:
         ]
         counts = np.stack(np.meshgrid(*ranges, indexing="ij"), axis=-1).reshape(-1, 2)
         values = function(counts[None], parameters_array[:, None, :1])  # (n, k)
-        pmf = stats.poisson(means[:, None, 0]).pmf(counts[None, :, 0])
-        pmf = pmf * stats.poisson(means[:, None, 1]).pmf(counts[None, :, 1])
-        return _DiscreteLaw(values, pmf)
-
-    def _statistic(self, statistic: str | None) -> Callable[[FloatArray, FloatArray], FloatArray]:
-        name = self.statistic_names[0] if statistic is None else statistic
-        if name not in self._statistics:
-            raise ValueError(f"statistic must be one of {self.statistic_names}, got {name!r}")
-        return self._statistics[name]
+        # the joint pmf as the outer product of the two counts' pmfs, (n, k)
+        on, off = (stats.poisson(means[:, j, None]).pmf(ranges[j][None]) for j in range(2))
+        return _DiscreteLaw(values, (on[:, :, None] * off[:, None, :]).reshape(len(on), -1))
 
     def _parameters(self, parameters: Any) -> FloatArray:
         array = as_parameters("parameters", parameters, dim=2)
@@ -676,21 +664,12 @@ class OnOff:
         return array
 
     def _observations(self, x: Any) -> FloatArray:
-        array = as_parameters("x", x, dim=2)
-        if (array < 0).any() or (array != np.round(array)).any():
-            rows = np.flatnonzero(((array < 0) | (array != np.round(array))).any(axis=1))
-            raise ValueError(
-                f"x must hold nonnegative integer counts; rows {rows[:10].tolist()} do not"
-            )
-        return array
+        return _counts(as_parameters("x", x, dim=2))
 
     def _means(self, parameters: FloatArray) -> FloatArray:
         theta, nu = parameters[:, 0], parameters[:, 1]
         b = self.background
         return np.column_stack([nu * b + theta * self.signal, nu * self.tau * b])
-
-    def _log_likelihood(self, n: Any, m: Any, on: Any, off: Any) -> Any:
-        return special.xlogy(n, on) - on + special.xlogy(m, off) - off
 
     def _profile(self, x: FloatArray, theta: FloatArray) -> FloatArray:
         # x (..., 2) and θ (..., 1) broadcastable
@@ -701,8 +680,8 @@ class OnOff:
         saturated = n >= m / tau
         best = np.where(
             saturated,
-            self._log_likelihood(n, m, n, m),
-            self._log_likelihood(n, m, nu_zero * b, nu_zero * tau * b),
+            _on_off_log_likelihood(n, m, n, m),
+            _on_off_log_likelihood(n, m, nu_zero * b, nu_zero * tau * b),
         )
         # ν̂(θ) is the positive root of (1 + τ)b²ν² + [(1 + τ)bθs − (n + m)b]ν − mθs = 0;
         # for B > 0 the form 2C/(B + √D) avoids the cancellation of −B + √D
@@ -715,15 +694,12 @@ class OnOff:
             (root - b1) / (2 * a2),
             np.divide(2 * c0, b1 + root, out=np.zeros_like(root), where=b1 > 0),
         )
-        profiled = self._log_likelihood(n, m, nu * b + signal, nu * tau * b)
+        profiled = _on_off_log_likelihood(n, m, nu * b + signal, nu * tau * b)
         return np.asarray(2 * (best - profiled), np.float64)
 
     def _fixed_background(self, x: FloatArray, theta: FloatArray) -> FloatArray:
-        n, b = x[..., 0], self.background
-        mean = b + self.signal * theta[..., 0]
-        best = np.maximum(b, n)
-        value = special.xlogy(n, best) - best - special.xlogy(n, mean) + mean
-        return np.asarray(2 * value, np.float64)
+        mean = self.background + self.signal * theta[..., 0]
+        return _poisson_ratio(x[..., 0], mean, self.background)
 
 
 class _ContinuousLaw:
@@ -893,6 +869,28 @@ def _finite(name: str, value: Any) -> float:
     if not np.isfinite(number):
         raise ValueError(f"{name} must be finite, got {value!r}")
     return number
+
+
+def _counts(array: FloatArray) -> FloatArray:
+    bad = (array < 0) | (array != np.round(array))
+    if bad.any():
+        rows = np.flatnonzero(bad.any(axis=1))
+        raise ValueError(
+            f"x must hold nonnegative integer counts; rows {rows[:10].tolist()} do not"
+        )
+    return array
+
+
+def _poisson_ratio(n: FloatArray, mean: FloatArray, background: float) -> FloatArray:
+    # 2[ℓ(max(b, n)) − ℓ(mean)], ℓ(μ) = n log μ − μ: the likelihood ratio of a count whose
+    # mean is bounded below by the background b
+    best = np.maximum(background, n)
+    value = special.xlogy(n, best) - best - special.xlogy(n, mean) + mean
+    return np.asarray(2 * value, np.float64)
+
+
+def _on_off_log_likelihood(n: Any, m: Any, on: Any, off: Any) -> Any:
+    return special.xlogy(n, on) - on + special.xlogy(m, off) - off
 
 
 def _positive(name: str, value: Any, *, allow_zero: bool = False) -> float:

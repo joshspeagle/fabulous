@@ -1,7 +1,6 @@
 """The nuisance strategies of the calibrator (spec §9) on the on-off counting model."""
 
 import functools
-import warnings
 
 import numpy as np
 import pytest
@@ -9,17 +8,26 @@ import pytest
 import fabulous as fab
 from tests.exact_coverage import LEVELS, SEEDS
 
+# the budget warning, at 2,000 pairs, and the extrapolation warning at the grids' edges
+pytestmark = pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")
+
 MODEL = fab.examples.OnOff()
 NUISANCE_GRID = fab.Grid.regular(MODEL.nuisance_range, 9)
-
-
-def _statistic(name):
+STATISTIC = fab.Statistic(
     # λ(x; θ) from the first column of the parameters, so that the same statistic serves
     # a calibrator fitted on (θ, ν) without nuisance strategy
-    def evaluate(x, theta):
-        return MODEL.evaluate(x, theta[:, :1], statistic=name)
+    lambda x, theta: MODEL.evaluate(x, theta[:, :1], statistic="fixed_background"),
+    discrete=True,
+)
+THETA = np.linspace(0, MODEL.theta_max, 6)[:, None]
 
-    return fab.Statistic(evaluate, discrete=True)
+
+def _joint(theta):
+    # each θ paired with every point of the nuisance grid, θ-major
+    g = len(NUISANCE_GRID)
+    return np.column_stack(
+        [np.repeat(theta, g, axis=0), np.tile(NUISANCE_GRID.points, (len(theta), 1))]
+    )
 
 
 def _pairs(n, seed):
@@ -28,71 +36,57 @@ def _pairs(n, seed):
     return parameters, MODEL.simulate(parameters, rng=rng)
 
 
-def _fit(n, seed, method="partition", levels=None, **nuisance):
-    # the calibrator of the strategy, and the joint one fitted on (θ, ν) with the same
-    # statistic, data and seed, so that both learn the same calibration
+@functools.cache
+def _fit(n, seed, method="partition", levels=None, nuisance="max"):
+    # the calibrator of a strategy; with nuisance None, the joint one fitted on (θ, ν),
+    # which learns the same calibration as "max" from the same data and seed
     parameters, x = _pairs(n, seed)
-    statistic = _statistic("fixed_background")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(statistic, method=method, levels=levels, **nuisance)
-        calibrator.fit(parameters, x, theta_dim=1, rng=seed)
-        joint = fab.Calibrator(statistic, method=method, levels=levels)
-        joint.fit(parameters, x, rng=seed)
-    return calibrator, joint, parameters, x
-
-
-THETA = np.linspace(0, MODEL.theta_max, 6)[:, None]
-POINTS = np.column_stack(
-    [np.repeat(THETA[:, 0], len(NUISANCE_GRID)), np.tile(NUISANCE_GRID.points[:, 0], len(THETA))]
-)
+    if nuisance is None:
+        return fab.Calibrator(STATISTIC, method=method, levels=levels).fit(parameters, x, rng=seed)
+    grid = NUISANCE_GRID if nuisance == "max" else None
+    calibrator = fab.Calibrator(
+        STATISTIC, method=method, levels=levels, nuisance=nuisance, nuisance_grid=grid
+    )
+    return calibrator.fit(parameters, x, theta_dim=1, rng=seed)
 
 
 def test_max_cutoffs_are_the_maximum_over_the_nuisance_grid_of_the_joint_cutoffs():
     # the supremum over the composite null θ = θ₀, not the minimum, which under-covers
-    calibrator, joint, _, _ = _fit(2_000, 0, nuisance_grid=NUISANCE_GRID)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        expected = joint.critical_values(POINTS, LEVELS).reshape(len(THETA), -1, len(LEVELS))
-        np.testing.assert_array_equal(
-            calibrator.critical_values(THETA, LEVELS), expected.max(axis=1)
-        )
+    expected = _fit(2_000, 0, nuisance=None).critical_values(_joint(THETA), LEVELS)
+    np.testing.assert_array_equal(
+        _fit(2_000, 0).critical_values(THETA, LEVELS),
+        expected.reshape(len(THETA), -1, len(LEVELS)).max(axis=1),
+    )
 
 
 @pytest.mark.parametrize("randomize", [False, True])
 def test_max_pvalues_are_the_maximum_over_the_nuisance_grid_of_the_joint_pvalues(randomize):
-    calibrator, joint, _, x = _fit(2_000, 0, nuisance_grid=NUISANCE_GRID)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        values = calibrator.pvalues(x[:5], THETA, randomize=randomize, rng=1).values
-        expected = joint.pvalues(x[:5], POINTS, randomize=randomize, rng=1).values
+    x = _pairs(2_000, 0)[1][:5]
+    values = _fit(2_000, 0).pvalues(x, THETA, randomize=randomize, rng=1).values
+    joint = _fit(2_000, 0, nuisance=None)
+    expected = joint.pvalues(x, _joint(THETA), randomize=randomize, rng=1).values
     np.testing.assert_array_equal(values, expected.reshape(5, len(THETA), -1).max(axis=2))
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # six points of θ, by design
 def test_max_sets_agree_with_their_cutoffs_and_with_contains():
-    calibrator, _, _, x = _fit(2_000, 0, method="quantile", levels=0.9, nuisance_grid=NUISANCE_GRID)
+    calibrator = _fit(2_000, 0, "quantile", 0.9)
+    x = _pairs(2_000, 0)[1][:20]
     grid = fab.Grid(THETA)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        warnings.simplefilter("ignore", fab.GridWarning)  # six points of θ, by design
-        sets = calibrator.confidence_sets(x[:20], grid, 0.9)
-        t = _statistic("fixed_background").grid(x[:20], grid)
-        np.testing.assert_array_equal(sets.mask[:, 0], t <= calibrator.critical_values(THETA, 0.9))
-        inside = sets.contains(np.repeat(THETA[2:3], 20, axis=0))
+    sets = calibrator.confidence_sets(x, grid, 0.9)
+    t = STATISTIC.grid(x, grid)
+    np.testing.assert_array_equal(sets.mask[:, 0], t <= calibrator.critical_values(THETA, 0.9))
+    inside = sets.contains(np.repeat(THETA[2:3], 20, axis=0))
     np.testing.assert_array_equal(inside[:, 0], sets.mask[:, 0, 2])
 
 
 def test_average_calibrates_on_the_parameters_of_interest_alone():
     parameters, x = _pairs(2_000, 0)
-    statistic = _statistic("fixed_background")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        average = fab.Calibrator(statistic, method="partition", nuisance="average")
-        average.fit(parameters, x, theta_dim=1, rng=0)
-        alone = fab.Calibrator(statistic, method="partition").fit(parameters[:, :1], x, rng=0)
-        np.testing.assert_array_equal(
-            average.critical_values(THETA, LEVELS), alone.critical_values(THETA, LEVELS)
-        )
+    alone = fab.Calibrator(STATISTIC, method="partition").fit(parameters[:, :1], x, rng=0)
+    np.testing.assert_array_equal(
+        _fit(2_000, 0, nuisance="average").critical_values(THETA, LEVELS),
+        alone.critical_values(THETA, LEVELS),
+    )
 
 
 @pytest.mark.parametrize(
@@ -149,29 +143,20 @@ MIDPOINTS = np.stack(
 def _coverage(seed):
     # the coverage at each midpoint and level, (640, 3), of "max", of "average", and of
     # the minimum over the nuisance grid of the joint cutoffs
-    calibrator, joint, parameters, x = _fit(
-        N, seed, "quantile", LEVELS, nuisance_grid=NUISANCE_GRID
-    )
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        average = fab.Calibrator(
-            _statistic("fixed_background"), levels=LEVELS, nuisance="average"
-        ).fit(parameters, x, theta_dim=1, rng=seed)
-        theta = MIDPOINTS[:, :1]
-        g = len(NUISANCE_GRID)
-        joint_points = np.column_stack(
-            [np.repeat(theta, g, axis=0), np.tile(NUISANCE_GRID.points, (len(theta), 1))]
-        )
-        cutoffs = {
-            "max": calibrator.critical_values(theta, LEVELS),
-            "average": average.critical_values(theta, LEVELS),
-            "min": joint.critical_values(joint_points, LEVELS).reshape(len(theta), g, -1).min(1),
-        }
+    theta, levels = MIDPOINTS[:, :1], tuple(LEVELS)
+    joint = _fit(N, seed, "quantile", levels, nuisance=None).critical_values(_joint(theta), LEVELS)
+    cutoffs = {
+        "max": _fit(N, seed, "quantile", levels).critical_values(theta, LEVELS),
+        "average": _fit(N, seed, "quantile", levels, "average").critical_values(theta, LEVELS),
+        "min": joint.reshape(len(theta), len(NUISANCE_GRID), -1).min(axis=1),
+    }
     covered = {name: np.empty((len(MIDPOINTS), len(LEVELS))) for name in cutoffs}
     for rows in np.array_split(np.arange(len(MIDPOINTS)), 16):
         law = MODEL.law(MIDPOINTS[rows], statistic="fixed_background")
         for name, values in cutoffs.items():
-            covered[name][rows] = np.column_stack([law.cdf(values[rows, j]) for j in range(3)])
+            covered[name][rows] = np.column_stack(
+                [law.cdf(values[rows, j]) for j in range(len(LEVELS))]
+            )
     return covered
 
 

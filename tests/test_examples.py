@@ -283,8 +283,8 @@ def test_exact_laws_agree_with_simulation():
                 repeated[:, : model.theta_dim],
                 statistic=statistic,
             )
+            law = model.law(theta[None], statistic=statistic)
             for level in _LEVELS:
-                law = model.law(theta[None], statistic=statistic)
                 cutoff = law.ppf(level)
                 probability = law.cdf(cutoff)[0]
                 hits = int((values <= cutoff[0]).sum())
