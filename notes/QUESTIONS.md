@@ -3,10 +3,6 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
-## Q-15 (2026-12-06, #68): the copyright notice
-
-`LICENSE.txt` reads "Copyright (c) 2022 Luca Masserano", from `lf2i`, and the site's footer now shows that notice as it stands, so that the two cannot disagree. MIT requires the notice to be kept; a second line for the redevelopment, such as "Copyright (c) 2026 Joshua S. Speagle", may be added beside it. **Default:** leave `LICENSE.txt` as it is until you decide; the footer follows whatever it says.
-
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI, and who the software's authors are
 
 `release.yml` publishes a tag `v0.5.0` to TestPyPI, but two account settings that only you can change must come first:
