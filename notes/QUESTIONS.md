@@ -15,7 +15,7 @@ substantially lower for `NeuralQuantile` than for the reference `HistGradientBoo
 | `Heteroscedastic(2)` | 0.050 | 0.126 |
 | `Counting` | 0.027 | 0.028 |
 
-The cost is a median of 32 to 92 s per case against under 1 s (`benchmarks/calibrators/results/10000.jsonl`, PR #31). A case is simulation, the statistic, three fits (one per level) and the exact evaluation; the fits are nearly all of the neural learner's time, so about 11 to 31 s per fit.
+The cost is a median of 28 to 30 s per case against under 1 s (`benchmarks/calibrators/results/10000.jsonl`, PR #31, one thread). A case is simulation, the statistic, three fits (one per level) and the exact evaluation. The fits take nearly all of the neural learner's time, so a fit takes about 28/3 ≈ 9 to 30/3 = 10 s.
 
 The core has no PyTorch (DECISIONS #7), so it cannot be the core default. The options are:
 - (a) keep the reference default, and have the docs recommend `NeuralQuantile` when accuracy matters more than time;
