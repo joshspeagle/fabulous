@@ -29,11 +29,18 @@ def _replicates(dim):
 
 
 def _pipeline(calibrator, dim):
-    # the sets of the replicates on the grid, and how many of them contain their θ, (m, k)
+    # how many of the replicates at each grid point have a set that contains it, (m, k):
+    # each point's sets are built on that point alone, since the full grid's other points
+    # would cost m times as much for nothing, and must agree with contains
     theta, x = _replicates(dim)
-    sets = calibrator.confidence_sets(x, GRIDS[dim], LEVELS, rng=2)
-    hits = sets.contains(theta, rng=3).reshape(-1, REPLICATES, len(LEVELS)).sum(axis=1)
-    return sets, hits
+    hits = []
+    for j, point in enumerate(GRIDS[dim].points):
+        rows = slice(j * REPLICATES, (j + 1) * REPLICATES)
+        sets = calibrator.confidence_sets(x[rows], fab.Grid(point[None]), LEVELS)
+        inside = sets.contains(theta[rows])
+        np.testing.assert_array_equal(inside, sets.mask[:, :, 0])
+        hits.append(inside.sum(axis=0))
+    return np.array(hits)
 
 
 def _agrees(hits, exact):
@@ -65,7 +72,7 @@ EXACT = {
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # 20 or 25 points, by design
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # coarse grids, by design
 # in 2-D, 10,000 pairs are few for 0.95; the local error is what the test measures
 @pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")
 @pytest.mark.parametrize("dim", [1, 2])
@@ -80,7 +87,7 @@ def test_the_pipeline_covers_as_its_fitted_calibrator_implies(name, dim):
     shift = model.prior.log_prob(theta) if ratio else 0.0
     law = model.law(theta, statistic=law_name)
     exact = law_coverage(law, calibrator.critical_values(theta, LEVELS), shift)
-    assert _agrees(_pipeline(calibrator, dim)[1], exact).all()
+    assert _agrees(_pipeline(calibrator, dim), exact).all()
 
 
 @pytest.mark.slow
@@ -96,8 +103,7 @@ def test_a_bad_posterior_gives_larger_sets_that_still_cover_and_credible_regions
     cutoffs = calibrator.critical_values(theta, LEVELS)
     chi2 = stats.ncx2(1, ((k - 1) * theta + SHIFT * np.sqrt(v)) ** 2 / (k * v))
     exact = chi2.cdf((cutoffs - 0.5 * np.log(2 * np.pi * WIDEN**2 * v)) * 2 * WIDEN**2 / k)
-    sets, hits = _pipeline(calibrator, 1)
-    assert _agrees(hits, exact).all()
+    assert _agrees(_pipeline(calibrator, 1), exact).all()
 
     # its worst local deficit is within that recorded for the exact posterior's Waldo
     # statistic with the same calibrator and budget, mean plus three standard deviations
@@ -109,6 +115,7 @@ def test_a_bad_posterior_gives_larger_sets_that_still_cover_and_credible_regions
     # longer than those of the exact posterior, which a calibrated set's error of a few
     # hundredths in coverage does not undo
     theta_rep, x = _replicates(1)
+    sets = calibrator.confidence_sets(x, GRIDS[1], LEVELS)
     reference = model.confidence_sets(x, GRIDS[1], LEVELS, statistic="log_posterior")
     assert (sets.mask.mean(axis=(0, 2)) > reference.mean(axis=(0, 2))).all()
 
