@@ -3,15 +3,6 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
-## Q-21 (2026-12-06, #117): PyTorch in the core?
-
-You ruled that the smooth learners are built on PyTorch (DECISIONS #59). For a smooth learner to be the default, PyTorch must become a core dependency, which reverses DECISIONS #7 ("yes, for now").
-
-- (a) PyTorch in the core, with the network the default of `"pvalue"` and `"quantile"`, once it passes the experiments.
-- (b) PyTorch stays an extra; `"auto"` picks the network when PyTorch is installed and boosting otherwise.
-
-**Default:** (b) until the network is ready, because nothing yet needs the core change. Then ask again with the evidence.
-
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI
 
 `release.yml` publishes a tag `v0.5.0` to TestPyPI, but two account settings that only you can change must come first:

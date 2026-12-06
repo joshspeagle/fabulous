@@ -142,6 +142,8 @@ Worst deficit at 0.68 / 0.90 / 0.95, mean over five seeds, for the network:
   3.6 s), which suggests load or start-up overhead. Its ratio to the default at 2k
   (19 times on Gaussian, in `analyze.out`) should not be read as its cost.
 
+Josh then ruled on Q-21: PyTorch becomes a core dependency (DECISIONS #60).
+
 The network is the right family, but not yet a default. Its bias at 0.68 must be found
 and removed first (#30). Untested hypotheses for its cause: the fixed knot width; the
 knots at the 2% to 98% quantiles of z only; the clip of the empirical CDF of τ at
