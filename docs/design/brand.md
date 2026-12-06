@@ -78,11 +78,12 @@ one parameter axis; a credible region beside the calibrated set from the same po
 
 Mark B as the square icon (the favicon), the rose and indigo palette (Bayes rose,
 frequentist indigo), Source Sans 3 for text with JetBrains Mono for code, tagline 1,
-*Bayesian power, frequentist guarantees*, and word mark W3 for the site's title: the
-name in two inks over a Bayes posterior with a capped frequentist interval beneath it,
-with W1, the name in two inks alone, where space is short. The colors of each theme and the fill opacity are in
-`src/fabulous/_brand.py`, by role: background, ink (text), muted (ticks and secondary
-text), code background, nominal level, Bayes, frequentist and alert (under-coverage).
+*Bayesian power, frequentist guarantees*, and word mark W3 for the site's title, with W1
+where space is short (`notes/experiments/2026-12-06-identity-board-2/`). The colors of
+each theme and the fill opacity are in `src/fabulous/_brand.py`, by role: background,
+ink (text), muted (ticks and secondary text), code background, nominal level, Bayes,
+frequentist, alert (under-coverage) and other (a third series, such as a third method in
+`compare`).
 `fab.plot.style` builds the matplotlib style from them, and `docs/_scripts/brand.py`
 writes the CSS tokens, with the fonts, and the mark of each theme (DECISIONS #37).
 
@@ -94,7 +95,7 @@ Drawing rules:
   Monte Carlo uncertainty as solid lines of the same color, never as a fill.
 * A region or band is a translucent fill of its color (`FILL`), outlined by a solid line
   of the same color, which carries its contrast. The alert is always solid.
-* Every solid color is legible against its background, as text (4.5:1) or, for the
-  alert, which is never text, as a graphic (3:1), and the roles as drawn stay apart with
-  each common color-vision deficiency; `tests/test_brand.py` checks both against the
-  bounds of DECISIONS #37 and #40.
+* Every solid color is legible against its background, as text or, for the alert and
+  the other color, which are never text, as a graphic; the roles as drawn, every color
+  of the style's cycle among them, stay apart with each common color-vision deficiency;
+  `tests/test_brand.py` checks both against the bounds of DECISIONS #37 and #40.

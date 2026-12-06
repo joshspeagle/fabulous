@@ -11,6 +11,7 @@ THEMES = {
         "bayes": "#D80F65",
         "frequentist": "#583BF5",
         "alert": "#E27316",
+        "other": "#519F4E",
     },
     "dark": {
         "background": "#15171C",
@@ -21,6 +22,7 @@ THEMES = {
         "bayes": "#FA8EA8",
         "frequentist": "#AAAEFD",
         "alert": "#FE613E",
+        "other": "#3CA340",
     },
 }
 # the opacity of a region over the background; a solid line of its color outlines it

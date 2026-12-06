@@ -12,8 +12,9 @@ semantic versioning.
 
 ### Changed
 
-- The identity's palette is rose and indigo: Bayes rose, frequentist indigo, and an orange
-  alert held to the contrast of a graphic (#66).
+- The identity's palette is rose and indigo: Bayes rose, frequentist indigo, an orange
+  alert, and a green third color of the cycle in place of the gray, so that a third
+  method in `compare` stays apart from the others with each color-vision deficiency (#66).
 - The plots draw each role in a color of the current style: sets, calibration and
   coverage in the first color of the cycle, under-coverage in the fourth, the nominal
   level in the axes' edge color, and maps of values from a tint of the first color to
