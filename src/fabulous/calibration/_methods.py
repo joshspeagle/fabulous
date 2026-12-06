@@ -68,22 +68,14 @@ class _Method(ABC):
 
 class Quantile(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
-        if estimator is not None and not callable(estimator):
-            raise TypeError(
-                'estimator for "quantile" must be a callable level -> unfitted regressor'
-            )
-        self.levels, self.estimator = levels, estimator
+        self.levels = levels
+        # the learners are built here, so that an estimator that cannot build them
+        # fails before the statistic is evaluated
+        self.models = [_quantile_learner(estimator, float(level)) for level in levels]
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
         target = _finite_target(t)
-        self.models = []
-        for level in self.levels:
-            model = (
-                HistGradientBoostingRegressor(loss="quantile", quantile=level, **_BOOSTING)
-                if self.estimator is None
-                else self.estimator(float(level))
-            )
-            self.models.append(_seeded(model, rng).fit(theta, target))
+        self.models = [_seeded(model, rng).fit(theta, target) for model in self.models]
         return self
 
     def check_levels(self, levels: FloatArray) -> None:
@@ -115,11 +107,37 @@ class Quantile(_Method):
         raise TypeError(QUANTILE_PVALUES)
 
 
+def _quantile_learner(estimator: Any, level: float) -> Any:
+    if estimator is None:
+        return HistGradientBoostingRegressor(loss="quantile", quantile=level, **_BOOSTING)
+    expected = 'estimator for "quantile" must be a callable level -> unfitted regressor'
+    if not callable(estimator):
+        raise TypeError(f"{expected}, got {type(estimator).__name__}")
+    try:
+        model = estimator(level)
+    except Exception as error:
+        raise TypeError(f"{expected}; calling it with level {level:g} failed") from error
+    if not hasattr(model, "fit"):
+        raise TypeError(f"{expected}; it returned {type(model).__name__}, which has no fit")
+    return model
+
+
+def _cloned(estimator: Any) -> Any:
+    # scikit-learn's clone refuses a class and an object without get_params, which
+    # would otherwise fail only in fit, after the statistic is evaluated
+    try:
+        return clone(estimator)
+    except TypeError as error:
+        name = estimator.__name__ if isinstance(estimator, type) else type(estimator).__name__
+        raise TypeError(
+            'estimator for "pvalue" must be an unfitted scikit-learn-compatible classifier '
+            f"instance, got {name}"
+        ) from error
+
+
 class PValue(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
-        if estimator is not None and not hasattr(estimator, "fit"):
-            raise TypeError('estimator for "pvalue" must be an unfitted classifier with fit')
-        self.estimator = estimator
+        self.estimator = None if estimator is None else _cloned(estimator)
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
         cutoffs = augment(theta, t, rng)

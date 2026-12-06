@@ -197,7 +197,7 @@ lowest coverage is lower too, so compare learners by both.
 A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
 unless the callable sets it. `functools.partial` sets the options of the level
 callables in `fab.calibration.backends`, such as `partial(NeuralQuantile, epochs=50)`.
-For `"pvalue"`, `estimator=` takes an unfitted classifier with `predict_proba` whose
+For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
 features are the cutoff τ followed by θ, and which should be non-increasing in τ, as
 `fab.calibration.backends.catboost_monotone()` or a scikit-learn classifier with
 `monotonic_cst=[-1, 0, ...]` is. fabulous warns when a fitted classifier is not, and
