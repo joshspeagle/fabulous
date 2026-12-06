@@ -75,7 +75,7 @@ class Quantile(_Method):
                     loss="quantile", quantile=level, random_state=_seed(rng), **_BOOSTING
                 )
             else:
-                model = self.estimator(float(level))
+                model = _seeded(self.estimator(float(level)), rng)
             self.models.append(model.fit(theta, target))
         return self
 
@@ -124,7 +124,7 @@ class PValue(_Method):
                 monotonic_cst=[-1] + [0] * theta.shape[1], random_state=_seed(rng), **_BOOSTING
             )
         else:
-            model = clone(self.estimator)
+            model = _seeded(clone(self.estimator), rng)
         self.model = model.fit(features, labels)
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
@@ -304,6 +304,14 @@ def _finite_target(t: FloatArray) -> FloatArray:
     if not finite.any():
         raise ValueError("calibration needs at least one finite statistic")
     return np.where(finite, t, t[finite].max() + 1)
+
+
+def _seeded(model: Any, rng: np.random.Generator) -> Any:
+    # a user's learner left unseeded draws its seed from the calibrator's rng, so that
+    # one rng reproduces the fit (spec §7.6)
+    if hasattr(model, "get_params") and model.get_params().get("random_state", 0) is None:
+        model.set_params(random_state=_seed(rng))
+    return model
 
 
 def _seed(rng: np.random.Generator) -> int:
