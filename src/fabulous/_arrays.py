@@ -1,6 +1,8 @@
 import importlib
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from types import FrameType
 from typing import Any
 
 import numpy as np
@@ -97,6 +99,16 @@ def positive_int(name: str, value: Any) -> int:
     if value < 1:
         raise ValueError(f"{name} must be a positive integer, got {value}")
     return int(value)
+
+
+def user_stacklevel() -> int:
+    # the stacklevel that names the first frame outside fabulous, for warnings.warn called
+    # in the caller of this function: the user's line, however deep the call chain
+    frame: FrameType | None = sys._getframe(1)
+    level = 1
+    while frame is not None and frame.f_globals.get("__name__", "").split(".")[0] == "fabulous":
+        frame, level = frame.f_back, level + 1
+    return level
 
 
 def read_only(array: FloatArray) -> FloatArray:

@@ -18,6 +18,7 @@ from fabulous._arrays import (
     check_paired,
     from_package,
     import_torch,
+    user_stacklevel,
 )
 from fabulous.calibration import _methods
 from fabulous.statistics import Statistic, _no_nan
@@ -231,7 +232,7 @@ class Calibrator:
                 "cutoffs cannot be projected onto its values and may lose an atom's "
                 "probability; use fit(theta, x) instead",
                 CalibrationWarning,
-                stacklevel=2,
+                stacklevel=user_stacklevel(),
             )
         return self._fit(theta_array, t_array, as_rng(rng), None)
 
@@ -284,7 +285,7 @@ class Calibrator:
                 "parameter values and levels, so every value of the statistic is accepted "
                 "there; a larger calibration set, or a lower level, gives a finite one",
                 CalibrationWarning,
-                stacklevel=2,
+                stacklevel=user_stacklevel(),
             )
         return values[:, 0] if levels.ndim == 0 else values
 
@@ -331,7 +332,7 @@ class Calibrator:
                 "beyond the cutoff in each, and the local coverage error grows as the "
                 "number shrinks",
                 CalibrationWarning,
-                stacklevel=4,  # through _fit and fit or fit_statistics
+                stacklevel=user_stacklevel(),
             )
 
     def _warn_extrapolation(self, theta: FloatArray) -> None:
@@ -343,7 +344,7 @@ class Calibrator:
                 "calibration parameters or outside them, so the calibration extrapolates "
                 "there; simulate calibration pairs that cover them",
                 CalibrationWarning,
-                stacklevel=3,
+                stacklevel=user_stacklevel(),
             )
 
     def _project(self, values: FloatArray, theta: FloatArray, observations: Any) -> FloatArray:

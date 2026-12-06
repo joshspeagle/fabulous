@@ -11,7 +11,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from fabulous._arrays import FloatArray
+from fabulous._arrays import FloatArray, user_stacklevel
 from fabulous.warnings import CalibrationWarning
 
 # The reference learners' setting (spec §7.6): the regularized setting of the benchmarks of
@@ -32,9 +32,6 @@ _CUTOFFS = 5
 # bisection steps for a critical value of "pvalue": 2⁻⁶⁰ of the range of the statistic,
 # below float64 resolution
 _BISECTIONS = 60
-# Warnings name the user's call: a method's prediction is two frames below it (through
-# Calibrator.critical_values), its fit four (through fit or fit_statistics and _fit)
-_PREDICTING, _FITTING = 3, 4
 
 
 class _Method(ABC):
@@ -96,7 +93,7 @@ class Quantile(_Method):
                 f"the quantile estimates crossed at {crossed.mean():.1%} of the parameter "
                 "values and were rearranged; a larger calibration set reduces crossing",
                 CalibrationWarning,
-                stacklevel=_PREDICTING,
+                stacklevel=user_stacklevel(),
             )
             values = np.sort(values, axis=1)
         return values[:, np.searchsorted(self.levels, levels)]
@@ -172,7 +169,7 @@ class PValue(_Method):
                 f"{increasing.mean():.1%} of the calibration parameters; a classifier "
                 "monotone in its first feature gives nested threshold sets",
                 CalibrationWarning,
-                stacklevel=_FITTING + 1,
+                stacklevel=user_stacklevel(),
             )
 
 
