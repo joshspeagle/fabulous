@@ -63,7 +63,7 @@ left the roles that do not set the worst case wherever a tie fell.
   against a palette that separates worse than the adopted one, it is still useful.
 * `compare` draws its fourth method in the alert color, as a translucent region in two
   dimensions, against the rule that the alert is always solid; no measurement covers an
-  alert region. This is a defect of `fab.plot` (#52), recorded as its own issue.
+  alert region. This is a defect of `fab.plot` (#52), recorded as #64.
 
 ## The word marks
 
