@@ -1,4 +1,4 @@
-"""Coverage diagnostics of any region method (spec §10)."""
+"""Coverage and power diagnostics of any region method (spec §10)."""
 
 import abc
 import warnings
@@ -206,8 +206,10 @@ class CoverageReport(_Report):
 class PowerReport(_Report):
     """The expected volume V(θ) = E[|R(X)| ∣ θ] of a region method's sets, with bands.
 
-    Of two methods that cover at the nominal level, the one of smaller expected volume
-    has the more powerful tests.
+    By Pratt's identity, V(θ) = ∫ P(θ′ ∈ R(X) ∣ θ) dθ′, the probability of covering each
+    value θ′ integrated over them: of two methods that cover at the nominal level, the one
+    of smaller expected volume covers false values less often on average over them, which
+    is more power on average, not against every alternative.
 
     Parameters
     ----------
@@ -416,6 +418,8 @@ def coverage_exact(
                 f"contains(theta), got {type(regions).__name__}"
             )
         regions = regions(repeated)
+    else:
+        _check_count(regions, len(repeated))
     inside, level = _inside(regions, repeated, level, generator)
     hits = inside.reshape(len(points), n_rep).sum(axis=1)
     lower, upper = _clopper_pearson(hits, np.full(len(points), n_rep))
@@ -484,13 +488,19 @@ def power(
     level, n_boot = _as_level(level), positive_int("n_boot", n_boot)
     points = _points(grid, theta_array)
     if isinstance(sets_or_volumes, ConfidenceSets):
-        sets = _single(sets_or_volumes, len(theta_array), level)
+        sets = _single(sets_or_volumes, theta_array, level)
         volumes, level = sets.volume[:, 0], float(sets.levels[0])
         _warn_reuse(sets_or_volumes, theta_array)
     else:
         if level is None:
             raise ValueError("level is required with volumes: the regions' nominal level")
         volumes = _per_point("volumes", sets_or_volumes, len(theta_array))
+        bad = np.flatnonzero(~(volumes >= 0) | ~np.isfinite(volumes))
+        if bad.size:
+            raise ValueError(
+                f"volumes must be finite and nonnegative, got {volumes[bad[:5]].tolist()} at "
+                f"rows {bad[:5].tolist()}"
+            )
     estimate, lower, upper = _bands(theta_array, volumes, points, n_boot, generator, _mean)
     return PowerReport(points, estimate, lower, upper, level)
 
@@ -558,10 +568,17 @@ def power_exact(
     sets = method(simulator(np.repeat(points, n_rep, axis=0), rng=generator))
     if not isinstance(sets, ConfidenceSets):
         raise TypeError(f"method(x) must return ConfidenceSets, got {type(sets).__name__}")
-    sets = _single(sets, len(points) * n_rep, level)
+    repeated = np.repeat(points, n_rep, axis=0)
+    _check_count(sets, len(repeated))
+    sets = _single(sets, repeated, level)
     volumes = sets.volume[:, 0].reshape(len(points), n_rep)
-    mean = volumes.mean(axis=1)
-    lower, upper = stats.t.interval(_BAND, n_rep - 1, loc=mean, scale=stats.sem(volumes, axis=1))
+    mean, error = volumes.mean(axis=1), stats.sem(volumes, axis=1)
+    # volumes equal over the replicates have no Monte Carlo error: the interval is the mean
+    spread = error > 0
+    lower, upper = mean.copy(), mean.copy()
+    lower[spread], upper[spread] = stats.t.interval(
+        _BAND, n_rep - 1, loc=mean[spread], scale=error[spread]
+    )
     return PowerReport(points, mean, lower, upper, float(sets.levels[0]))
 
 
@@ -654,14 +671,21 @@ def _inside(
         if level is None:
             raise ValueError("level is required with indicators: the regions' nominal level")
         return _indicators(regions, len(theta)), level
-    sets = _single(regions, len(theta), level)
+    sets = _single(regions, theta, level)
     return sets.contains(theta, rng=rng)[:, 0], float(sets.levels[0])
 
 
-def _single(sets: ConfidenceSets, n: int, level: float | None) -> ConfidenceSets:
-    # n sets at the level of that value, or at their only one
+def _check_count(sets: ConfidenceSets, n: int) -> None:
     if len(sets) != n:
-        raise ValueError(f"theta must have one row per set, {len(sets)}, got {n}")
+        raise ValueError(f"method(x) must return one set per observation, {n}, got {len(sets)}")
+
+
+def _single(sets: ConfidenceSets, theta: FloatArray, level: float | None) -> ConfidenceSets:
+    # the sets at the level of that value, or at their only one, after checking that θ
+    # has one row per set and the sets' dimension
+    as_parameters("theta", theta, dim=sets.grid.dim)
+    if len(sets) != len(theta):
+        raise ValueError(f"theta must have one row per set, {len(sets)}, got {len(theta)}")
     if level is None:
         if len(sets.levels) > 1:
             raise ValueError(

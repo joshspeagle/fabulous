@@ -179,6 +179,26 @@ def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
     assert report.level == 0.68
 
 
+def test_power_exact_gives_a_point_interval_where_the_volume_never_varies():
+    grid = fab.Grid.regular([-1, 1], 21)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        report = fab.power_exact(
+            lambda x: _interval_sets(x, 10.0, grid), MODEL.simulate, [[0.0]], n_rep=8, rng=0
+        )
+    # eight equal volumes: their mean is exact, so the standard error is exactly zero
+    np.testing.assert_array_equal([report.lower, report.upper], [report.estimate] * 2)
+    np.testing.assert_allclose(report.estimate, [2.0])
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check():
+    calibrator, _ = _calibrator()
+    sets = calibrator.confidence_sets(_fresh(5, 80)[1], fab.Grid.regular([-5, 5], 101), 0.9)
+    with pytest.raises(ValueError, match="theta must have shape \\(n, 1\\)"):
+        fab.power(sets, np.zeros((5, 3)), n_boot=2, rng=0)
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [
@@ -208,6 +228,19 @@ def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
         (
             lambda: fab.power_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
             "must return ConfidenceSets",
+        ),
+        (
+            lambda: fab.power(np.r_[np.nan, np.ones(4)], np.zeros((5, 1)), level=0.9),
+            "finite and nonnegative, got \\[nan\\] at rows \\[0\\]",
+        ),
+        (
+            lambda: fab.power_exact(
+                lambda x: _interval_sets(x[:1], 1.0, fab.Grid([[0.0]])),
+                MODEL.simulate,
+                [[0.0]],
+                n_rep=3,
+            ),
+            "one set per observation, 3, got 1",
         ),
         (
             lambda: fab.power_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=1),
