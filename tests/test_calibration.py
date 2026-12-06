@@ -121,13 +121,16 @@ def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(loss,
 
 
 class _Leaves:
-    # leaves `above` of the statistics 0, 1, ..., n − 1 strictly above its fit, and
-    # predicts, as a column, just below the largest statistic where θ > 0
+    # leaves `above` of distinct statistics strictly above its fit, and predicts, as a
+    # column, between the two largest where θ > 0; midpoints, as the calibrator fits
+    # standardized statistics
     def __init__(self, above):
         self.above = above
 
     def fit(self, theta, t):
-        self.cut, self.top = np.sort(t)[-self.above - 1] + 0.5, t.max() - 1e-3
+        ordered = np.sort(t)
+        self.cut = ordered[-self.above - 1 : -self.above + 1 or None].mean()
+        self.top = ordered[-2:].mean()
         return self
 
     def predict(self, theta):

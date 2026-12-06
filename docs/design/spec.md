@@ -149,7 +149,7 @@ notice.
   allowed (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels every
   cutoff as exceeded (§7.3) but is never itself a cutoff, it counts as larger than every
   finite value in conformal ranks (§7.4), and for quantile regression it is replaced by
-  the largest finite calibration statistic plus one. Dropping infinite values would be
+  the largest finite standardized statistic plus one (§7.6). Dropping infinite values would be
   anti-conservative and is not done.
 * **Batching**: every function that evaluates a model over many pairs takes
   `batch_size` (keyword-only, default chosen per model, §5) so memory stays bounded;
@@ -400,7 +400,13 @@ Two learned objects meet in fabulous, and only one of them is fabulous's to fit.
 inference model behind the statistic (a posterior, a ratio, a regressor) is trained
 elsewhere and wrapped (§5); fabulous never trains it. The calibration learner, a
 regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier for
-`"pvalue"`), *is* the calibration step, so fabulous fits it, and it is pluggable:
+`"pvalue"`), *is* the calibration step, so fabulous fits it, and it is pluggable.
+`"quantile"` fits its learners to the standardized statistics (tᵢ − m)/s, with m their
+median and s their interquartile range (the range, then |m|, then 1 where that is 0),
+and maps the fitted cutoffs back by c = m + s·ĉ, which is exact because quantiles are
+equivariant under increasing affine maps; a learner's absolute tolerances and float32
+labels then do not depend on the statistic's scale (DECISIONS #51). `"pvalue"` needs
+no such step: its classifiers split τ by rank. The learners:
 
 * `estimator=` takes any scikit-learn-compatible estimator of the kind §7.1 describes,
   so a user can bring any learner.

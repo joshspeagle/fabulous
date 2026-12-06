@@ -85,6 +85,10 @@ semantic versioning.
 
 ### Fixed
 
+- `"quantile"` gives the same cutoffs, mapped, for a statistic of any scale or offset:
+  it fits its learners to the standardized statistics. Before, the default learner left
+  7.7% of the statistics above its level-0.9 cutoff on t · 10⁻⁸, and CatBoost and
+  `NeuralQuantile` were further off (#101).
 - The budget warning of a calibrator fitted without levels says that its level, 0.95,
   is assumed (#92).
 - An `estimator` that cannot build a learner is refused at `fit` before the statistic

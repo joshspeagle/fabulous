@@ -167,3 +167,21 @@ def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statist
     )
     with pytest.raises(ValueError, match=r"boosting_monotone\(2\) builds the default"):
         calibrator.fit(theta, model.simulate(theta, rng=1), theta_dim=1)
+
+
+@pytest.mark.parametrize("learner", ["default", "catboost", "torch"])
+def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner):
+    # q_α(a + bT) = a + b q_α(T): regression for learners whose tolerances are absolute
+    # (#101), on maps far from unit scale; the tolerance allows CatBoost's float32
+    # labels, whose relative rounding is 6e-8
+    if learner != "default":
+        pytest.importorskip(learner)
+    estimator = None if learner == "default" else QUANTILE[learner]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        expected = fab.Calibrator(levels=0.9, estimator=estimator).fit_statistics(THETA, T, rng=2)
+        expected = expected.critical_values(INSIDE, 0.9)
+        for a, b in [(0.0, 1e-8), (1e8, 1.0), (-3.0, 1e8)]:
+            calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
+            values = calibrator.fit_statistics(THETA, a + b * T, rng=2).critical_values(INSIDE, 0.9)
+            np.testing.assert_allclose((values - a) / b, expected, rtol=1e-6)

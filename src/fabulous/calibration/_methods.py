@@ -74,10 +74,24 @@ class Quantile(_Method):
         self.models = [_quantile_learner(estimator, float(level)) for level in levels]
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
-        target = _finite_target(t)
+        # quantiles are equivariant under increasing affine maps, q_α(m + sT) = m + s q_α(T),
+        # so the learners fit standardized statistics and the cutoffs are mapped back; a
+        # learner's tolerances and float32 labels then do not depend on the scale (#101)
+        finite = t[np.isfinite(t)]
+        if not finite.size:
+            raise ValueError("calibration needs at least one finite statistic")
+        self.center = float(np.median(finite))
+        spread = np.subtract(*np.quantile(finite, [0.75, 0.25]))
+        if spread <= 0:
+            spread = np.ptp(finite) or abs(self.center) or 1.0
+        self.spread = float(spread)
+        z = (t - self.center) / self.spread
+        # an infinite zᵢ becomes the largest finite one plus one: it still exceeds every
+        # cutoff the regression could place among the finite values (spec §4)
+        target = np.where(np.isfinite(z), z, z[np.isfinite(z)].max() + 1)
         self.models = [_seeded(model, rng).fit(theta, target) for model in self.models]
         if self.given:
-            _check_quantiles(self.models, self.levels, theta, t, target)
+            _check_quantiles(self.models, self.levels, theta, z, target)
         return self
 
     def check_levels(self, levels: FloatArray) -> None:
@@ -91,7 +105,7 @@ class Quantile(_Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         self.check_levels(levels)
         values = np.column_stack([model.predict(theta) for model in self.models])
-        values = np.asarray(values, np.float64)
+        values = self.center + self.spread * np.asarray(values, np.float64)
         # rearrangement (Chernozhukov, Fernández-Val & Galichon 2010): sorting across the
         # fitted levels makes the cutoffs monotone in the level at each θ (fixes D-25)
         crossed = (np.diff(values, axis=1) < 0).any(axis=1)
@@ -395,15 +409,6 @@ def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, strict: bool) -> Flo
         return np.asarray((n - np.searchsorted(sorted_t, t, side="right")) / (n + 1), np.float64)
     at_least = n - np.searchsorted(sorted_t, t, side="left")
     return np.asarray((1 + at_least) / (n + 1), np.float64)
-
-
-def _finite_target(t: FloatArray) -> FloatArray:
-    # an infinite tᵢ becomes the largest finite statistic plus one: it still exceeds every
-    # cutoff the regression could place among the finite values (spec §4)
-    finite = np.isfinite(t)
-    if not finite.any():
-        raise ValueError("calibration needs at least one finite statistic")
-    return np.where(finite, t, t[finite].max() + 1)
 
 
 def _seeded(model: Any, rng: np.random.Generator) -> Any:
