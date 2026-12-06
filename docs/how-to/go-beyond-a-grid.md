@@ -50,8 +50,10 @@ statistic.paired(x_obs, theta) <= calibrator.critical_values(theta, 0.9)
 
 This is a test of the hypothesis that the parameters equal θ, at level α = 0.1. Any
 calibrator but a `"quantile"` one also gives its p-value,
-`calibrator.pvalues(x_obs, theta)`. Sets already built answer the same question at any
-θ, on their grid or off it, with `sets.contains(theta)`.
+`calibrator.pvalues(x_obs, theta).values`. The comparison reproduces the sets that
+`confidence_sets` builds without `randomize=True`. Sets already built, randomized or
+not, answer the same question at any θ, on their grid or off it, with
+`sets.contains(theta)`.
 
 ## Zoom in on the set
 
@@ -92,10 +94,13 @@ print(f"volume {sets.volume[0, 0]:.1f}, exact {exact.sum() * np.prod(fine.spacin
 ```
 
 The disagreements lie at the set's boundary, where the statistic is close to the
-critical value and the calibration's error decides which side a point falls on. A part
-of the set narrower than the coarse spacing can be missed by the coarse grid, so the zoom
-suits sets that are one region; for a set of several pieces, such as that of a
-posterior with several modes, zoom on each piece or use a finer coarse grid.
+critical value and the calibration's error decides which side a point falls on.
+
+The coarse grid can miss any part of the set narrower than its spacing: a thin tip of
+an elongated set, or a whole piece of a set of several pieces, such as that of a
+posterior with several modes. The fine grid then cuts the set off at its edge, and
+`confidence_sets` warns that a set touches the grid's boundary. When it does, widen the
+box, or use a finer coarse grid.
 
 ## Sample the grid from a prior
 
