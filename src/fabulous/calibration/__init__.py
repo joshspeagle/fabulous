@@ -296,6 +296,9 @@ class Calibrator(BaseEstimator):
         For ``"pvalue"`` it is inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection, so that
         λ ≤ ĉ_α(θ) agrees with p̂ > α up to a tie at the cutoff.
 
+        Each distinct θ is evaluated once, so repeating a θ, as the exact diagnostics
+        do for each replicate, costs only the indexing.
+
         Parameters
         ----------
         theta : array_like, shape (n, p)
@@ -326,14 +329,18 @@ class Calibrator(BaseEstimator):
                [499., 899.]])
         """
         self._check_fitted()
-        theta_array = as_parameters("theta", theta, dim=self._dim)
         levels = as_levels("level", level)
+        # once per distinct θ: the exact diagnostics repeat each θ for every replicate
+        theta_array, inverse = np.unique(
+            as_parameters("theta", theta, dim=self._dim), axis=0, return_inverse=True
+        )
         pairs = self._with_nuisance(theta_array)
         values = self._method.critical_values(pairs, np.atleast_1d(levels))
         values = values.reshape(len(theta_array), -1, values.shape[1]).max(axis=1)
         self._warn_extrapolation(pairs)
         if self._observations is not None:
             values = self._project(values, theta_array, self._observations)
+        values = values[inverse.reshape(-1)]
         if np.isposinf(values).any():
             warnings.warn(
                 f"the critical value is infinite at {np.isposinf(values).mean():.1%} of the "

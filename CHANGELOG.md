@@ -27,6 +27,9 @@ semantic versioning.
 
 ### Changed
 
+- `Calibrator.critical_values` evaluates each distinct θ once, so `fab.coverage_exact`,
+  which repeats each θ for every replicate, runs about 15 times faster on the on-off
+  model, with identical results (#79).
 - `Calibrator` is a scikit-learn estimator: `get_params`, `set_params` and `clone` work,
   its parameters are checked and `"auto"` resolved at `fit`, the fitted results are
   `statistic_`, `method_`, `levels_` and `n_calibration_` (was `n_calibration`), and an
