@@ -118,3 +118,13 @@ def test_neural_quantile_validates_its_options(options, message):
         backends.NeuralQuantile(**options).fit(THETA, T)
     with pytest.raises(ValueError, match=r"y must have shape \(2000,\)"):
         backends.NeuralQuantile().fit(THETA, T[:10])
+
+
+def test_neural_quantile_fits_a_read_only_target_without_warning():
+    pytest.importorskip("torch")
+    target = T.copy()
+    target.flags.writeable = False
+    with warnings.catch_warnings():
+        # regression: PyTorch warned that the array is not writable (once per process)
+        warnings.simplefilter("error")
+        backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, target)

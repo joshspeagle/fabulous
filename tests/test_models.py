@@ -199,7 +199,8 @@ def test_a_pytorch_posterior_takes_read_only_arrays_without_warning():
     theta.flags.writeable = x.flags.writeable = False
     posterior = fab.as_posterior(_gaussian(torch))
     with warnings.catch_warnings():
-        # regression: PyTorch warned that the array is not writable
+        # regression: PyTorch warned that the array is not writable; it warns once per
+        # process, so this test catches the bug only while no earlier test triggers it
         warnings.simplefilter("error")
         values = posterior.log_prob(theta, x)
     np.testing.assert_allclose(values, stats.norm(x[:, 0], 0.5).logpdf(theta[:, 0]), rtol=1e-6)

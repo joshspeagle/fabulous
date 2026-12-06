@@ -59,8 +59,8 @@ semantic versioning.
 
 ### Fixed
 
-- A PyTorch or `sbi` posterior no longer makes PyTorch warn that a NumPy array is not
-  writable when it is given a read-only array (#85).
+- A PyTorch or `sbi` posterior or ratio model, and `NeuralQuantile.fit`, no longer make
+  PyTorch warn that a NumPy array is not writable when given a read-only array (#85).
 
 ## 0.5.0 - 2026-12-06
 
