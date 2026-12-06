@@ -1,0 +1,121 @@
+import functools
+import pickle
+import warnings
+
+import numpy as np
+import pytest
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+import fabulous as fab
+
+backends = pytest.importorskip("fabulous.calibration.backends")
+
+MODEL = fab.examples.Heteroscedastic(1)
+THETA = MODEL.prior.sample(2000, rng=0)
+T = MODEL.evaluate(MODEL.simulate(THETA, rng=1), THETA)
+INSIDE = np.array([[-3.0], [0.0], [2.5]])
+
+# small learners: the contract, not the accuracy, is under test
+QUANTILE = {
+    "catboost": functools.partial(backends.catboost_quantile, iterations=50),
+    "torch": functools.partial(backends.NeuralQuantile, epochs=3),
+}
+
+
+@pytest.fixture(scope="module", params=["catboost", "torch", "monotone"])
+def fitted(request):
+    pytest.importorskip("catboost" if request.param == "monotone" else request.param)
+    calibrator = (
+        fab.Calibrator(method="pvalue", estimator=backends.catboost_monotone(iterations=50))
+        if request.param == "monotone"
+        else fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param])
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
+        return calibrator.fit_statistics(THETA, T, rng=2)
+
+
+def test_a_back_end_gives_critical_values_increasing_in_the_level(fitted):
+    values = fitted.critical_values(INSIDE, [0.68, 0.9])
+    assert values.shape == (3, 2)
+    assert np.isfinite(values).all()
+    assert (values[:, 1] >= values[:, 0]).all()
+
+
+def test_a_back_end_fit_is_reproduced_by_its_rng_and_survives_pickle(fitted):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        again = fab.Calibrator(
+            method=fitted.method, levels=fitted.levels, estimator=fitted.estimator
+        ).fit_statistics(THETA, T, rng=2)
+    restored = pickle.loads(pickle.dumps(fitted))
+    expected = fitted.critical_values(INSIDE, [0.68, 0.9])
+    np.testing.assert_array_equal(again.critical_values(INSIDE, [0.68, 0.9]), expected)
+    np.testing.assert_array_equal(restored.critical_values(INSIDE, [0.68, 0.9]), expected)
+
+
+def test_the_catboost_classifier_is_monotone_in_the_cutoff():
+    pytest.importorskip("catboost")
+    model = backends.catboost_monotone(iterations=50, random_state=0)
+    features = np.column_stack([np.tile(np.linspace(0, 10, 50), 40), np.repeat(THETA[:40], 50)])
+    labels = (np.repeat(T[:40], 50) >= features[:, 0]).astype(int)
+    survival = model.fit(features, labels).predict_proba(features)[:, 1].reshape(40, 50)
+    assert (np.diff(survival, axis=1) <= 0).all()
+
+
+def _seeds(estimator, rng):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(method="pvalue", estimator=estimator)
+        model = calibrator.fit_statistics(THETA, T, rng=rng)._method.model
+    return {key: value for key, value in model.get_params().items() if "random_state" in key}
+
+
+def test_an_unseeded_learner_is_seeded_from_the_rng_and_a_seeded_one_is_kept():
+    pytest.importorskip("catboost")
+    # CatBoost leaves an unset random_state out of get_params; a pipeline nests it
+    estimator = backends.catboost_monotone(iterations=5)
+    assert isinstance(_seeds(estimator, 2)["random_state"], int)
+    assert _seeds(estimator, 2) == _seeds(estimator, 2)
+    assert "random_state" not in estimator.get_params()  # the user's estimator is unchanged
+    assert _seeds(backends.catboost_monotone(iterations=5, random_state=7), 2) == {
+        "random_state": 7
+    }
+    pipeline = make_pipeline(StandardScaler(), backends.catboost_monotone(iterations=5))
+    assert isinstance(_seeds(pipeline, 2)["catboostclassifier__random_state"], int)
+
+
+def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
+    pytest.importorskip("torch")
+    model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
+    edge = model.predict(np.array([[THETA.max()], [THETA.max() + 3.0]]))
+    assert edge[0] == edge[1]
+
+
+def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
+    pytest.importorskip("catboost")
+    # CatBoost refuses two synonyms of one option, so the defaults must not add one
+    options = {"n_estimators": 5, "max_depth": 2, "logging_level": "Silent", "random_seed": 7}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(
+            levels=0.9, estimator=functools.partial(backends.catboost_quantile, **options)
+        ).fit_statistics(THETA, T, rng=2)
+    assert calibrator._method.models[0].get_params()["random_seed"] == 7
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"quantile": 1.5}, "quantile must be"),
+        ({"batch_size": 0}, "batch_size must be a positive integer"),
+        ({"hidden": (64, 0)}, r"hidden\[1\] must be a positive integer"),
+    ],
+)
+def test_neural_quantile_validates_its_options(options, message):
+    pytest.importorskip("torch")
+    with pytest.raises(ValueError, match=message):
+        backends.NeuralQuantile(**options).fit(THETA, T)
+    with pytest.raises(ValueError, match=r"y must have shape \(2000,\)"):
+        backends.NeuralQuantile().fit(THETA, T[:10])

@@ -4,7 +4,8 @@ Question: does the implementation of `fab.Calibrator` reproduce the benchmarks o
 e2 where the models coincide, and what are its deficits on the examples that the slow
 tests of `tests/test_calibration_coverage.py` use?
 
-Design: the computation of that test module, imported, so the record is the tests' own:
+Design: the computation of the slow tests (`tests/exact_coverage.py`), imported, so the
+record is the tests' own:
 four examples (`GaussianMean(1)` with the exact Waldo statistic, `Heteroscedastic(1)`,
 which is e1's M2, `Heteroscedastic(2)`, on [−5, 5]² unlike e1's M3, and `Counting`,
 e1's M4), the default learners of `"quantile"` and `"pvalue"`, n = 2,000, 10,000 and
@@ -18,7 +19,7 @@ import json
 from multiprocessing import Pool
 from pathlib import Path
 
-from tests import test_calibration_coverage as cases
+from tests import exact_coverage as cases
 
 HERE = Path(__file__).parent
 
@@ -37,7 +38,8 @@ def run(case):
 
 
 if __name__ == "__main__":
-    grid = [(*case, n, seed) for case in cases.CASES for n in cases.SIZES for seed in cases.SEEDS]
+    cases_ = [(name, method) for name in cases.EXAMPLES for method in ("quantile", "pvalue")]
+    grid = [(*case, n, seed) for case in cases_ for n in cases.SIZES for seed in cases.SEEDS]
     with Pool(4) as pool:
         records = pool.map(run, grid)
     with open(HERE / "results.jsonl", "w") as file:

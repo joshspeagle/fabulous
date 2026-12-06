@@ -86,8 +86,13 @@ strict = true
 
 [[tool.mypy.overrides]]
 # scikit-learn ships no type information
-module = ["sklearn.*"]
+module = ["sklearn.*", "catboost.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# the neural learner is a scikit-learn estimator, whose untyped bases are Any
+module = ["fabulous.calibration.backends"]
+disallow_subclassing_any = false
 
 [tool.coverage.run]
 source = ["fabulous"]
