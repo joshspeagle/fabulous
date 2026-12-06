@@ -36,14 +36,15 @@ _BISECTIONS = 60
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
 _CHECKS = 60
-# a given quantile learner warns when its in-sample miscoverage m̂ falls outside
-# [α/2, 2α], widened by 4 binomial standard deviations √(α(1 − α)/n): a learner of the
-# α-quantile leaves m̂ = α up to that binomial error and its own smoothing or
-# overfitting, and the band is wide enough for both (DECISIONS #49: 0.095 to 0.121 at α = 0.1
-# for quantile learners, 0.31 for a squared-loss one) while catching a learner of the
-# mean or of the wrong quantile
-_MISCOVERAGE_FACTOR = 2.0
-_MISCOVERAGE_DEVIATIONS = 4.0
+# a given quantile learner of level 1 − α leaves at most α of its training statistics
+# strictly above its fit and at least α at or above it (the pinball loss's first-order
+# condition); it warns when that bracket misses the band whose odds are within a factor
+# of 2 of α's, widened by 4 binomial standard deviations √(α(1 − α)/n), which catches
+# the wrong loss or level but not a poor fit (DECISIONS #49)
+_ODDS_FACTOR = 2.0
+_DEVIATIONS = 4.0
+# fitted values within this fraction of the statistics' scale count as ties
+_TIE = 1e-9
 
 
 QUANTILE_PVALUES = (
@@ -85,8 +86,7 @@ class Quantile(_Method):
         target = _finite_target(t)
         self.models = [_seeded(model, rng).fit(theta, target) for model in self.models]
         if self.given:
-            for model, level in zip(self.models, self.levels, strict=True):
-                _check_quantile(model, theta, target, float(level))
+            _check_quantiles(self.models, self.levels, theta, t, target)
         return self
 
     def check_levels(self, levels: FloatArray) -> None:
@@ -118,15 +118,52 @@ class Quantile(_Method):
         raise TypeError(QUANTILE_PVALUES)
 
 
-def _check_quantile(model: Any, theta: FloatArray, target: FloatArray, level: float) -> None:
-    alpha = float(miscoverage(level))
-    missed = float(np.mean(target > model.predict(theta)))
-    slack = _MISCOVERAGE_DEVIATIONS * np.sqrt(alpha * (1 - alpha) / len(target))
-    if not alpha / _MISCOVERAGE_FACTOR - slack <= missed <= alpha * _MISCOVERAGE_FACTOR + slack:
+def _check_quantiles(
+    models: list[Any], levels: FloatArray, theta: FloatArray, t: FloatArray, target: FloatArray
+) -> None:
+    fitted = []
+    for model, level in zip(models, levels, strict=True):
+        values = np.asarray(model.predict(theta), np.float64).reshape(len(target))
+        if np.isnan(values).any():
+            raise ValueError(f"the estimator for level {level:g} predicts NaN on the calibration θ")
+        fitted.append(values)
+    tie = _TIE * np.max(np.abs(target))
+    # infinite statistics, clipped to one value, and atoms at the fit are ties
+    brackets = []
+    for values in fitted:
+        ties = ~np.isfinite(t) | (np.abs(target - values) <= tie)
+        above = target > values
+        brackets.append((np.mean(above & ~ties), np.mean(above | ties)))
+    slack = _DEVIATIONS * np.sqrt(levels * (1 - levels) / len(target))
+    missed = []
+    for (lower, upper), level, deviation in zip(brackets, levels, slack, strict=True):
+        alpha = float(miscoverage(level))
+        odds = alpha / (1 - alpha)
+        low, high = odds / _ODDS_FACTOR, odds * _ODDS_FACTOR
+        if upper < low / (1 + low) - deviation:
+            missed.append(f"{upper:.1%} at level {level:g} (α = {alpha:.1%})")
+        elif lower > high / (1 + high) + deviation:
+            missed.append(f"{lower:.1%} at level {level:g} (α = {alpha:.1%})")
+    # one fit serves two levels only where both α lie in its bracket, as at an atom
+    same = [
+        f"{levels[i]:g} and {levels[j]:g}"
+        for i in range(len(levels))
+        for j in range(i + 1, len(levels))
+        if np.array_equal(fitted[i], fitted[j])
+        and not all(
+            brackets[i][0] - slack[k] <= miscoverage(levels[k]) <= brackets[i][1] + slack[k]
+            for k in (i, j)
+        )
+    ]
+    if missed or same:
+        found = []
+        if missed:
+            found.append(f"leaves {', '.join(missed)} of the calibration statistics above its fit")
+        if same:
+            found.append(f"fits the same values at levels {', '.join(same)}")
         warnings.warn(
-            f"the estimator for level {level:g} leaves {missed:.1%} of the calibration "
-            f"statistics above its fit, against {alpha:.1%} for a quantile at that level; "
-            "check that it minimizes the pinball loss at the level it is given",
+            f"the estimator {'; it '.join(found)}; check that it minimizes the pinball loss "
+            "at the level it is given",
             CalibrationWarning,
             stacklevel=user_stacklevel(),
         )

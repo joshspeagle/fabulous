@@ -109,7 +109,8 @@ class Calibrator(BaseEstimator):
         and, for ``"partition"``, the cells' minimum size.
     estimator : optional
         The calibration learner. For ``"quantile"``, a callable ``level -> regressor``
-        that returns an unfitted scikit-learn-compatible quantile regressor; for
+        that returns an unfitted scikit-learn-compatible quantile regressor, checked
+        after its fit for the share of statistics it leaves above it (spec §7.6); for
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
         cutoff τ. By default, scikit-learn's histogram gradient boosting (spec §7.6).

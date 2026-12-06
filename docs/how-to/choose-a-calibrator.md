@@ -194,6 +194,12 @@ report("gradient boosting, depth 2", calibrator);
 Its mean error is smaller than the default learner's in the first section, but its
 lowest coverage is lower too, so compare learners by both.
 
+After the fit, the calibrator checks that each level's learner leaves about α of the
+calibration statistics above its fitted values, as a quantile at that level does, and
+warns when it is far from that, such as for a learner of the mean or one that ignores
+its level. The check catches the wrong loss or level, not a poor fit, which only the
+coverage measures.
+
 A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
 unless the callable sets it. `functools.partial` sets the options of the level
 callables in `fab.calibration.backends`, such as `partial(NeuralQuantile, epochs=50)`.
