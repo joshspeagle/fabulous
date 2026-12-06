@@ -77,7 +77,9 @@ class Calibrator(BaseEstimator):
 
     For a discrete statistic (`Statistic.discrete`), quantile cutoffs are projected onto
     the values the statistic takes at the calibration observations, so that an estimate
-    just below an atom of Λ_θ does not lose the atom's probability (spec §7.2).
+    just below an atom of Λ_θ does not lose the atom's probability, and ``"pvalue"``
+    evaluates Ĝ(t ∣ θ) halfway between t and the next lower of those values, where the
+    step function G is constant, rather than at its jump (spec §7.2).
 
     With nuisance parameters ν, the calibration parameters are (θ, ν), the statistic
     depends on θ alone, and `fit` is told the number p of parameters of interest by
@@ -291,9 +293,9 @@ class Calibrator(BaseEstimator):
         p = self._split(theta_array, theta_dim, settings)
         if _projects(settings):
             warnings.warn(
-                "the statistic is discrete, but without the calibration observations the "
-                "cutoffs cannot be projected onto its values and may lose an atom's "
-                "probability; use fit(theta, x) instead",
+                "the statistic is discrete, but without the calibration observations its "
+                "values at θ are unknown, so the cutoffs cannot be projected onto them and "
+                "may lose an atom's probability; use fit(theta, x) instead",
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
@@ -355,7 +357,7 @@ class Calibrator(BaseEstimator):
         values = values.reshape(len(theta_array), -1, values.shape[1]).max(axis=1)
         self._warn_extrapolation(pairs)
         if self._observations is not None:
-            values = self._project(values, theta_array, self._observations)
+            values = self._project(values, theta_array)
         values = values[inverse]
         if np.isposinf(values).any():
             warnings.warn(
@@ -454,7 +456,9 @@ class Calibrator(BaseEstimator):
     ) -> PValues:
         """The calibrated p-values p̂(xᵢ; θⱼ) = Ĝ(λ(xᵢ; θⱼ) ∣ θⱼ) on a grid.
 
-        The statistic is evaluated once for every observation and grid point.
+        The statistic is evaluated once for every observation and grid point, and, for
+        ``"pvalue"`` with a discrete statistic, once more for every distinct calibration
+        observation and grid point, to read Ĝ below each value (spec §7.2).
 
         Parameters
         ----------
@@ -671,6 +675,15 @@ class Calibrator(BaseEstimator):
         # that the tiled parameters stay bounded, as in the statistic's evaluation
         rows = t.reshape(-1, len(theta))
         draws = None if u is None else u.reshape(rows.shape)
+        first = None
+        if self.method_ == "pvalue" and self._observations is not None:
+            # a discrete statistic's G(· ∣ θ) jumps at each of its values, where a cutoff
+            # drawn at another θ never lands, so the learner averages across the jump;
+            # G(t ∣ θ) = P(Λ ≥ t) is its value just below t (issue #124)
+            points = _left_limits(rows, self._atoms(theta))
+            # with no value below t, P(Λ ≥ t) is 1 as far as the calibration shows
+            first = np.isneginf(points)
+            rows = np.where(first, rows, points)
         points = self._with_nuisance(theta)
         g = len(points) // len(theta)
         values = np.empty_like(rows)
@@ -683,6 +696,8 @@ class Calibrator(BaseEstimator):
                 beyond = conformal.pvalues(pairs, tiled, strict=True)
                 p = beyond + np.repeat(draws[block], g, axis=1).ravel() * (p - beyond)
             values[block] = p.reshape(-1, len(theta), g).max(axis=2)
+        if first is not None:
+            values[first] = 1.0
         self._warn_extrapolation(self._with_nuisance(_distinct_rows(theta)[0]))
         return values.reshape(t.shape)
 
@@ -814,21 +829,33 @@ class Calibrator(BaseEstimator):
                 stacklevel=user_stacklevel(),
             )
 
-    def _project(self, values: FloatArray, theta: FloatArray, observations: Any) -> FloatArray:
-        # each cutoff moves up to the smallest value of λ(xᵢ; θ) at least as large, over
-        # the distinct calibration observations: the cutoffs a non-randomized test can
-        # use (spec §7.2, S15); a cutoff above all of them accepts the same observations.
+    def _project(self, values: FloatArray, theta: FloatArray) -> FloatArray:
+        # each cutoff (N, k) at θ (N, p) moves to a value of λ(xᵢ; θ) over the distinct
+        # calibration observations, the cutoffs a non-randomized test can use (spec §7.2,
+        # S15): for "quantile", up to the smallest at least as large; for "pvalue", to the
+        # largest whose left-limit point (_left_limits) lies below it, the largest value
+        # its p-values accept. A cutoff above all of them accepts the same observations.
         # θ in blocks, so that the (distinct, θ, level) comparison stays bounded
-        statistic = cast(Statistic, self.statistic_)
-        n_distinct = len(observations)
         projected = np.empty_like(values)
-        block = max(1, _BLOCK_ENTRIES // (n_distinct * values.shape[1]))
+        block = max(1, _BLOCK_ENTRIES // (len(self._observations) * values.shape[1]))
         for rows in gen_batches(len(theta), block):
-            atoms = statistic.grid(observations, theta[rows])[:, :, None]
+            atoms = self._atoms(theta[rows])
             cutoffs = values[rows]
-            upper = np.where(atoms >= cutoffs, atoms, np.inf).min(axis=0)
-            projected[rows] = np.where(np.isfinite(upper), upper, cutoffs)
+            if self.method_ == "quantile":
+                upper = np.where(atoms[:, :, None] >= cutoffs, atoms[:, :, None], np.inf)
+                moved = upper.min(axis=0)
+            else:
+                points = _left_limits(atoms, atoms)[:, :, None]
+                accepted = (points < cutoffs) & np.isfinite(atoms)[:, :, None]
+                moved = np.where(accepted, atoms[:, :, None], -np.inf).max(axis=0)
+            keep = ~np.isfinite(moved) | np.isposinf(cutoffs)
+            projected[rows] = np.where(keep, cutoffs, moved)
         return projected
+
+    def _atoms(self, theta: FloatArray) -> FloatArray:
+        # λ(xᵢ; θ) over the distinct calibration observations, (n_distinct, N)
+        statistic = cast(Statistic, self.statistic_)
+        return statistic.grid(self._observations, theta)
 
 
 class _Settings(NamedTuple):
@@ -846,9 +873,23 @@ def _distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]
 
 
 def _projects(settings: _Settings) -> bool:
-    # whether quantile cutoffs are projected onto the discrete statistic's values (§7.2)
+    # whether the cutoffs or p-values use the discrete statistic's values (§7.2)
     statistic = settings.statistic
-    return settings.method == "quantile" and statistic is not None and statistic.discrete
+    return (
+        settings.method in ("quantile", "pvalue") and statistic is not None and statistic.discrete
+    )
+
+
+def _left_limits(t: FloatArray, atoms: FloatArray) -> FloatArray:
+    # halfway from each t (R, N) down to the largest of the atoms (n_distinct, N) at its
+    # θ below it, the point farthest from both jumps of the step function G(· ∣ θ), or
+    # −inf where none is below; in blocks of rows, so that the comparison stays bounded
+    points = np.empty_like(t)
+    for rows in gen_batches(len(t), max(1, _BLOCK_ENTRIES // atoms.size)):
+        values = t[rows]
+        below = np.where(atoms[:, None] < values, atoms[:, None], -np.inf).max(axis=0)
+        points[rows] = np.where(np.isneginf(below), -np.inf, (values + below) / 2)
+    return points
 
 
 def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, dim: int) -> None:

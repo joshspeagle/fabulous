@@ -398,6 +398,32 @@ def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     assert (law.cdf(cutoffs) >= law.cdf(raw.critical_values(grid, 0.9))).all()
 
 
+def test_a_discrete_pvalue_is_the_learned_survival_below_the_value_where_it_is_flat():
+    # G(t ∣ θ) = P(Λ ≥ t) is constant between t and the next lower value of the
+    # statistic, and a cutoff drawn at another θ never lands on t, so the learner is
+    # read halfway down rather than at its jump (issue #124)
+    model = fab.examples.Counting()
+    statistic = fab.Statistic(model.evaluate, discrete=True)
+    theta = model.prior.sample(3000, rng=0)
+    x = model.simulate(theta, rng=1)
+    grid = fab.Grid(np.linspace(0.5, 4.5, 9)[:, None])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(statistic).fit(theta, x, rng=2)
+        cutoffs = calibrator.critical_values(grid.points, [0.68, 0.9, 0.95])
+    t = statistic.grid(x[:50], grid)
+    values = statistic.grid(np.unique(x, axis=0), grid)  # (distinct, 9)
+    below = np.where(values[:, None] < t, values[:, None], -np.inf).max(axis=0)
+    halfway = np.where(np.isneginf(below), t, (t + below) / 2)
+    learned = calibrator._method.pvalues(halfway.ravel(), np.tile(grid.points, (50, 1)))
+    expected = np.where(np.isneginf(below), 1.0, learned.reshape(t.shape))
+    np.testing.assert_array_equal(calibrator.pvalues(x[:50], grid).values, expected)
+    # the critical value accepts the same values as the p-values
+    for j, level in enumerate([0.68, 0.9, 0.95]):
+        accepted = calibrator.pvalues(x[:50], grid).values > 1 - level
+        np.testing.assert_array_equal(accepted, t <= cutoffs[:, j])
+
+
 def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_project():
     statistic = fab.Statistic(lambda x, theta: x[:, 0], discrete=True)
     with pytest.warns(fab.CalibrationWarning, match="cannot be projected"):
