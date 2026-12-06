@@ -121,13 +121,17 @@ def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(loss,
 
 
 class _Leaves:
-    # leaves `above` of the statistics 0, 1, ..., n − 1 strictly above its fit, and
-    # predicts, as a column, just below the largest statistic where θ > 0
+    # leaves `above` of distinct statistics strictly above its fit, and predicts, as a
+    # column, half a unit below the largest where θ > 0: below the stand-in of an infinite
+    # statistic, which is one unit above every finite one, and above all of those;
+    # midpoints, as the calibrator fits standardized statistics
     def __init__(self, above):
         self.above = above
 
     def fit(self, theta, t):
-        self.cut, self.top = np.sort(t)[-self.above - 1] + 0.5, t.max() - 1e-3
+        ordered = np.sort(t)
+        self.cut = ordered[[-self.above - 1, -self.above]].mean()
+        self.top = ordered[-1] - 0.5
         return self
 
     def predict(self, theta):
@@ -145,7 +149,7 @@ class _NaN:
 @pytest.mark.parametrize(("above", "warns"), [(5, True), (15, False), (230, False), (250, True)])
 def test_the_quantile_check_warns_exactly_outside_its_band(above, warns):
     # level 0.99, n = 10,000: the odds band [α/2, 2α] in odds is [0.0050, 0.0198] in
-    # probability, widened by 4 √(α(1 − α)/n) = 0.0040 to [0.0010, 0.0238]
+    # probability, widened by 4 √(α(1 − α)/n) = 0.0040 to [0.00105, 0.0238]
     calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(above))
     found = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
     assert bool(found) == warns
@@ -595,3 +599,69 @@ def test_an_unconditional_distribution_is_refused_with_the_calibrators_message()
     calibrator = fab.Calibrator(torch.distributions.Normal(0.0, 1.0))
     with pytest.raises(TypeError, match=r"statistic must be.*got Normal"):
         calibrator.fit(THETA, X)
+
+
+class _EmpiricalQuantile:
+    # an exact sample quantile, which places its cutoff on an atom of the statistic
+    def __init__(self, level):
+        self.level = level
+
+    def fit(self, theta, t):
+        self.value = np.quantile(t, self.level, method="inverted_cdf")
+        return self
+
+    def predict(self, theta):
+        return np.full(len(theta), self.value)
+
+
+def test_a_quantile_fitted_at_an_atom_is_not_mapped_back_below_it():
+    # regression (#103): m + s·((a − m)/s) rounded below a in 4% to 9% of cases, so a
+    # cutoff on an atom rejected the atom and lost its mass from the coverage
+    t = np.round(np.random.default_rng(0).gamma(2.0, size=500), 1)
+    levels = np.linspace(0.5, 0.99, 50)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(levels=levels, estimator=_EmpiricalQuantile)
+        values = calibrator.fit_statistics(_uniform(500), t).critical_values([[0.5]], levels)
+    assert (values[0] >= np.quantile(t, levels, method="inverted_cdf")).all()
+
+
+def test_statistics_whose_interquartile_range_overflows_them_are_scaled_by_their_range():
+    t = (
+        np.concatenate([np.zeros(90), np.full(10, 1e10)])
+        + np.r_[np.arange(90) * 1e-300, np.zeros(10)]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(levels=0.95).fit_statistics(_uniform(100), t)
+    assert calibrator.critical_values([[0.5]], 0.95)[0] > 1e9
+
+
+class _Recording:
+    def __init__(self, level):
+        pass
+
+    def fit(self, theta, t):
+        self.target = t.copy()
+        return self
+
+    def predict(self, theta):
+        return np.zeros(len(theta))
+
+
+@pytest.mark.parametrize("atom", [False, True])
+def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
+    # infinite statistics and, with an atom over the middle half, a zero IQR: the targets,
+    # stand-ins and fallback spread are all invariant under t ↦ a + bt (#101)
+    t = np.r_[np.arange(100.0) ** 1.5, np.full(10, np.inf)]
+    if atom:
+        t[5:95] = 7.0
+    targets = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        for a, b in [(0.0, 1.0), (0.0, 1e-8), (1e8, 1e4), (-3.0, 1e8)]:
+            calibrator = fab.Calibrator(levels=0.9, estimator=_Recording)
+            calibrator.fit_statistics(_uniform(110), a + b * t)
+            targets.append(calibrator._method.models[0].target)
+    for other in targets[1:]:
+        np.testing.assert_allclose(other, targets[0], rtol=1e-9, atol=1e-9)

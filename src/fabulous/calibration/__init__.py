@@ -110,7 +110,11 @@ class Calibrator(BaseEstimator):
     estimator : optional
         The calibration learner. For ``"quantile"``, a callable ``level -> regressor``
         that returns an unfitted scikit-learn-compatible quantile regressor, checked
-        after its fit for the share of statistics it leaves above it (spec §7.6); for
+        after its fit for the share of statistics it leaves above it; it is fitted to
+        the standardized statistics (t − m)/s, m their median and s their
+        interquartile range, and its predictions are mapped back, so it must not assume
+        non-negative or raw-scale targets, and a learner whose fit ignores its targets
+        has its predictions mapped back too (spec §7.6); for
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
         cutoff τ. By default, scikit-learn's histogram gradient boosting, built by

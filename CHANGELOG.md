@@ -56,6 +56,10 @@ semantic versioning.
 
 ### Changed
 
+- A `"quantile"` estimator is fitted to the standardized statistics (t − m)/s, m their
+  median and s their interquartile range, and its predictions are mapped back by
+  m + s·ĉ (#101). A learner that assumes non-negative or raw-scale targets, or whose
+  fit ignores its targets, must be adapted.
 - The `sbi` extra also requires `torch>=2.1`, the floor of the `torch` extra, since
   `sbi` alone admits older versions (#87).
 - `Calibrator.critical_values` evaluates each distinct θ once, so `fab.coverage_exact`,
@@ -85,6 +89,10 @@ semantic versioning.
 
 ### Fixed
 
+- `"quantile"` gives the same cutoffs, mapped, for a statistic of any scale or offset:
+  it fits its learners to the standardized statistics. Before, the default learner left
+  7.7% of the statistics above its level-0.9 cutoff on t · 10⁻⁸, where 10% is expected, and CatBoost and
+  `NeuralQuantile` were further off (#101).
 - The budget warning of a calibrator fitted without levels says that its level, 0.95,
   is assumed (#92).
 - An `estimator` that cannot build a learner is refused at `fit` before the statistic

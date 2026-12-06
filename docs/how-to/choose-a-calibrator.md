@@ -160,8 +160,8 @@ for name, calibrator in {
 ```
 
 Here the ranking reverses. The neural network smooths over the step, so it over-covers
-just below θ = 0 and under-covers just above it, and it misses by several points
-elsewhere too, while the trees and the partition's cells follow the step. The θ to check are where the statistic's law changes fastest:
+just below θ = 0 and under-covers just above it, by up to 7 points, while the trees
+and the partition's cells follow the step. The θ to check are where the statistic's law changes fastest:
 at thresholds, regime changes and the ends of the proposal. When the simulator cannot
 be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
 with a smoothing error of its own.
@@ -170,7 +170,10 @@ with a smoothing error of its own.
 
 For `"quantile"`, `estimator=` takes a callable from a level to an unfitted quantile
 regressor fitted at that level, with scikit-learn's `fit(X, y)` and `predict(X)`; the
-calibrator fits one per level on θ and the statistic. A learner of your own starts from
+calibrator fits one per level on θ and the standardized statistics (t − m)/s, with m
+their median and s their interquartile range, and maps its predictions back by
+m + s·ĉ, so a learner's own tolerances need not suit the statistic's scale, and its
+targets are negative about half the time. A learner of your own starts from
 its own defaults, not from those of the default learner (spec §7.6), so measure it the
 same way. Here, scikit-learn's gradient boosting with depth-two trees, on the
 heteroscedastic model:

@@ -10,7 +10,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
+from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
 from fabulous.calibration.backends import boosting_monotone, boosting_quantile
 from fabulous.warnings import CalibrationWarning
 
@@ -74,10 +74,30 @@ class Quantile(_Method):
         self.models = [_quantile_learner(estimator, float(level)) for level in levels]
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
-        target = _finite_target(t)
+        # quantiles are equivariant under increasing affine maps, q_α(m + sT) = m + s q_α(T),
+        # so the learners fit standardized statistics and the cutoffs are mapped back; a
+        # learner's tolerances and float32 labels then do not depend on the scale (#101)
+        finite = np.isfinite(t)
+        if not finite.any():
+            raise ValueError("calibration needs at least one finite statistic")
+        self.center = float(np.median(t[finite]))
+        self.spread = float(stats.iqr(t[finite]) or np.ptp(t[finite]) or abs(self.center) or 1.0)
+        z = (t - self.center) / self.spread
+        if not np.isfinite(z[finite]).all():
+            # an interquartile range far below the range overflows the extremes
+            self.spread = float(np.ptp(t[finite]))
+            z = (t - self.center) / self.spread
+            if not np.isfinite(z[finite]).all():
+                raise ValueError(
+                    "the finite calibration statistics span more than float64 can hold; "
+                    "rescale the statistic"
+                )
+        # an infinite zᵢ becomes the largest finite one plus one: it still exceeds every
+        # cutoff the regression could place among the finite values (spec §4)
+        target = np.where(finite, z, z[finite].max() + 1)
         self.models = [_seeded(model, rng).fit(theta, target) for model in self.models]
         if self.given:
-            _check_quantiles(self.models, self.levels, theta, t, target)
+            _check_quantiles(self.models, self.levels, theta, finite, target)
         return self
 
     def check_levels(self, levels: FloatArray) -> None:
@@ -91,7 +111,12 @@ class Quantile(_Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         self.check_levels(levels)
         values = np.column_stack([model.predict(theta) for model in self.models])
-        values = np.asarray(values, np.float64)
+        scaled = self.spread * np.asarray(values, np.float64)
+        # m + s·((a − m)/s) can round a few ulps below a: a cutoff fitted exactly at an
+        # atom a would then reject it, so the cutoffs are raised by a bound on that error,
+        # 8 units of roundoff of the larger term (#103)
+        values = self.center + scaled
+        values = values + 4 * np.finfo(np.float64).eps * (abs(self.center) + np.abs(scaled))
         # rearrangement (Chernozhukov, Fernández-Val & Galichon 2010): sorting across the
         # fitted levels makes the cutoffs monotone in the level at each θ (fixes D-25)
         crossed = (np.diff(values, axis=1) < 0).any(axis=1)
@@ -110,7 +135,11 @@ class Quantile(_Method):
 
 
 def _check_quantiles(
-    models: list[Any], levels: FloatArray, theta: FloatArray, t: FloatArray, target: FloatArray
+    models: list[Any],
+    levels: FloatArray,
+    theta: FloatArray,
+    finite: BoolArray,
+    target: FloatArray,
 ) -> None:
     fitted = np.stack(
         [np.asarray(model.predict(theta), np.float64).reshape(len(target)) for model in models]
@@ -120,12 +149,12 @@ def _check_quantiles(
         raise ValueError(f"the estimator for level {levels[nan][0]:g} predicts NaN on the θ")
     # ties: atoms at the fit, and infinite statistics where the fit reaches their clipped
     # value, above every finite statistic
-    # the tolerance is relative to each pair's own size, floored at the statistics'
-    # median size for atoms at 0, so that one large statistic does not widen it elsewhere
+    # the tolerance is relative to each pair's own size, floored at the standardized
+    # statistics' median size for atoms at the median, which standardizing maps to 0, so
+    # that one large statistic does not widen it elsewhere
     floor = max(float(np.median(np.abs(target))), np.finfo(np.float64).tiny)
     size = np.maximum(np.maximum(np.abs(target), np.abs(fitted)), floor)
-    finite = np.isfinite(t)
-    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= t[finite].max()))
+    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= target[finite].max()))
     above = target > fitted
     lower, upper = np.mean(above & ~ties, axis=1), np.mean(above | ties, axis=1)
     alpha = miscoverage(levels)
@@ -395,15 +424,6 @@ def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, strict: bool) -> Flo
         return np.asarray((n - np.searchsorted(sorted_t, t, side="right")) / (n + 1), np.float64)
     at_least = n - np.searchsorted(sorted_t, t, side="left")
     return np.asarray((1 + at_least) / (n + 1), np.float64)
-
-
-def _finite_target(t: FloatArray) -> FloatArray:
-    # an infinite tᵢ becomes the largest finite statistic plus one: it still exceeds every
-    # cutoff the regression could place among the finite values (spec §4)
-    finite = np.isfinite(t)
-    if not finite.any():
-        raise ValueError("calibration needs at least one finite statistic")
-    return np.where(finite, t, t[finite].max() + 1)
 
 
 def _seeded(model: Any, rng: np.random.Generator) -> Any:
