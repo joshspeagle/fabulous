@@ -33,7 +33,7 @@ def simulate(theta, rng):
     return curve + rng.normal(0, 0.05, size=curve.shape)
 
 
-def draw(n, rng):
+def proposal(n, rng):
     return rng.uniform(0.1, 3, size=(n, 1))
 
 
@@ -53,27 +53,24 @@ Any regressor will do. This one is a gradient-boosted tree ensemble, trained on 
 simulated pairs.
 
 ```{code-cell} python
-theta_train = draw(20_000, rng)
+theta_train = proposal(20_000, rng)
 x_train = simulate(theta_train, rng)
 regressor = HistGradientBoostingRegressor(random_state=int(rng.integers(2**31)))
-regressor.fit(x_train, theta_train[:, 0])
+regressor.fit(x_train, theta_train[:, 0])  # scikit-learn takes a 1-D target
 ```
 
 ## Calibrate its statistic
 
 The Waldo statistic measures how far the prediction μ̂(x) lies from θ, in units of a
 variance σ̂²(x): λ(x; θ) = (μ̂(x) − θ)² / σ̂²(x). A point predictor gives no variance, so
-σ̂² = 1 here. The calibration then learns, at each θ, how far the prediction usually
-lies from θ, so the variance changes only the statistic's power, never the validity of
-the sets ({doc}`../concepts/statistics`).
-
-The calibration pairs must be new simulations: pairs the regressor was trained on would
-make its errors look smaller than they are.
+σ̂² = 1 here: the calibration learns, at each θ, how far the prediction usually lies
+from θ ({doc}`../concepts/statistics`). The calibration pairs must be new simulations,
+independent of the training pairs.
 
 ```{code-cell} python
 statistic = fab.Waldo.from_moments(regressor.predict, lambda x: np.ones(len(x)))
 
-theta_calibration = draw(20_000, rng)
+theta_calibration = proposal(20_000, rng)
 x_calibration = simulate(theta_calibration, rng)
 calibrator = fab.Calibrator(statistic, levels=0.9)
 calibrator.fit(theta_calibration, x_calibration, rng=rng);
@@ -88,24 +85,22 @@ silenced.
 
 ```{code-cell} python
 grid = fab.Grid.regular([0.1, 3], 2901)
-warnings.filterwarnings("ignore", message=".*touch the grid's boundary", category=fab.GridWarning)
+warnings.filterwarnings(
+    "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
+)
 
 theta_true = np.array([[0.3], [1.5], [2.7]])
 x_obs = simulate(theta_true, rng)
 sets = calibrator.confidence_sets(x_obs, grid, 0.9)
-sets.intervals()[:, 0]  # the span of each set, for observations at θ = 0.3, 1.5 and 2.7
+sets.intervals()[:, 0, 0]  # the span of each set, for observations at θ = 0.3, 1.5 and 2.7
 ```
 
-The sets widen with θ, as the information in the data falls: the calibration learned
-that the regressor's errors grow there. A set need not be one interval: where the
-learned critical value falls as θ grows, it can split into pieces, and `intervals()`
-gives the span from its smallest to its largest θ.
+The sets widen with θ, as the information in the data falls. `intervals()` gives each
+set's span, which may contain gaps where the learned critical value falls as θ grows.
 
 ## Diagnose coverage
 
-A third set of simulations, disjoint from the training and calibration pairs, checks
-the coverage as a function of θ. On the calibration pairs, to which the critical values
-were fitted, coverage would look closer to 90% than it is:
+Held-out simulations check the coverage as a function of θ:
 
 ```{code-cell} python
 ---
@@ -115,7 +110,7 @@ mystnb:
   image:
     alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.85 and 0.97, with a band around it.
 ---
-theta_test = draw(5_000, rng)
+theta_test = proposal(5_000, rng)
 x_test = simulate(theta_test, rng)
 report = fab.coverage(calibrator.confidence_sets(x_test, grid, 0.9), theta_test, rng=rng)
 report.plot()
@@ -137,17 +132,16 @@ check = fab.coverage_exact(
     rng=rng,
 )
 print(check.summary())
-print("at θ = 0.1 and 3:", check.estimate[[0, -1]])
 ```
 
 With 1,000 simulations, each count has a Monte Carlo standard error of about 0.01, so
-departures of a point or two from 90% are noise. Coverage averages close to 90% with no
-model of the regressor's errors: the calibration learns them from simulations. The
-departures beyond the noise are errors of the learned critical value. At a few values
-inside the range they reach about six points; they shrink as the number of calibration
-pairs grows ({doc}`../concepts/calibration`). At the lower end of the range, θ = 0.1,
-coverage falls far below 90%. There the regressor's predictions are biased toward the
-inside of the range, the statistic's law changes quickly with θ, and the calibrator
-cannot follow it: a learned critical value is least accurate at the edges of the
-proposal. The smoothed estimate above misses it, so a check at the ends of the range,
-where one is possible, is worth its cost.
+departures of a point or two from 90% are noise. Coverage averages close to 90%, and the
+departures beyond the noise are errors of the learned critical value: at a few values
+inside the range they reach about six points, and they shrink as the number of
+calibration pairs grows ({doc}`../concepts/calibration`).
+
+At the lower end of the range, θ = 0.1, coverage falls far below 90%. There the
+regressor's predictions are biased toward the inside of the range, the statistic's law
+changes quickly with θ, and the calibrator cannot follow it: a learned critical value is
+least accurate at the edges of the proposal. The smoothed estimate above misses this, so
+check coverage at the ends of the range when the simulator allows it.
