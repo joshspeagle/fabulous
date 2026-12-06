@@ -127,6 +127,14 @@ def test_compare_outlines_each_region_on_a_regular_grid_in_its_color():
     assert edges == {matplotlib.colors.to_rgba("C0"), matplotlib.colors.to_rgba("C1")}
 
 
+def test_compare_never_draws_a_method_in_the_alert_color():
+    methods = {str(j): _sets(REGULAR[1], [1.0 + j], 0.9) for j in range(4)}
+    ax = fab.plot.compare(methods)
+    faces = {tuple(each.get_facecolor()[0]) for each in ax.collections}
+    assert len(faces) == 4
+    assert matplotlib.colors.to_rgba("C3") not in faces
+
+
 def test_compare_on_a_sampled_grid_draws_the_smaller_set_over_the_larger():
     grid = SAMPLED[2]
     ax = fab.plot.compare({"narrow": _sets(grid, [1.0], 0.9), "wide": _sets(grid, [2.0], 0.9)})
@@ -176,8 +184,8 @@ def test_corner_plots_accept_a_nested_list_of_axes():
         (lambda: fab.plot.sets(_sets(REGULAR[3], [1], 0.9), ax=plt.gca()), "\\(3, 3\\) array"),
         (lambda: fab.plot.style("sepia"), "theme must be one of"),
         (
-            lambda: fab.plot.compare({str(j): _sets(REGULAR[1], [1.0], 0.9) for j in range(11)}),
-            "at most the 10 colors",
+            lambda: fab.plot.compare({str(j): _sets(REGULAR[1], [1.0], 0.9) for j in range(10)}),
+            "at most the 9 colors",
         ),
     ],
 )

@@ -17,8 +17,9 @@ semantic versioning.
 - The plots draw each role in a color of the current style: sets, calibration and
   coverage in the first color of the cycle, under-coverage in the fourth, the nominal
   level in the axes' edge color, and maps of values from a tint of the first color to
-  the first color; regions are outlined in their color, and `compare` raises when its
-  methods outnumber the colors of the cycle (#52).
+  the first color; regions are outlined in their color (#52).
+- `compare` gives its methods the cycle's colors other than the alert, `C3`, and raises
+  when they outnumber them (#64).
 
 ## 0.5.0 - 2026-12-06
 
