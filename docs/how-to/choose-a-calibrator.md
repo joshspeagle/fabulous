@@ -20,7 +20,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 {doc}`../concepts/calibration` describes the four methods, including `"conformal"`, a
 baseline that covers only on average over the proposal. This guide measures how closely
 each choice reaches the nominal level on two models, and shows how to use another
-learner. Every comparison is at the level 0.9, the level used throughout these guides.
+learner. Every comparison in this guide is at the level 0.9.
 
 ## Measure on a model with an exact law
 

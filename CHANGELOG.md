@@ -38,6 +38,8 @@ semantic versioning.
 - A how-to guide on choosing a calibrator, which compares the methods and learners by
   their coverage on a model whose exact coverage is known and on one with a step in its
   law, and uses a learner of one's own (#55).
+- A how-to guide on sizing the calibration budget: the budget warning's rule, the local
+  error measured against the budget at two levels, and how to spend a small budget (#55).
 
 ### Changed
 
