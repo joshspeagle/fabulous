@@ -421,6 +421,18 @@ regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier f
   parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
   statistics and under-covers (D-28), so a neural monotone CDF with a nonparametric
   form is an experiment first and enters only with its evidence (DECISIONS #24).
+* The learners a level callable returns are checked after their fit (DECISIONS #49).
+  A learner of level 1 − α leaves at most α of the calibration statistics strictly
+  above its fitted values and at least α at or above them, counting as ties the fitted
+  values within 10⁻⁹ of a statistic relative to their size, and the infinite statistics
+  where the fit reaches their clipped value. One `CalibrationWarning` names the levels whose bracket
+  misses the band whose odds are within a factor of 2 of α's, widened by four binomial
+  standard deviations √(α(1 − α)/n), and the pairs of levels fitted with identical
+  values whose brackets do not hold both levels' α. A NaN fitted value raises. The check
+  costs one prediction over the calibration θ per level, and skips the reference
+  learner. Where n · α is small it also flags a fit far from its quantile, and a valid
+  cutoff placed in the gap above atoms that move with θ can leave fewer than α/2 above
+  it and warn.
 * Every `random_state` a learner leaves None, a back end's or a user's, nested ones
   included, is seeded from the calibrator's `rng`, so that one `rng` reproduces the
   fit.
@@ -588,7 +600,8 @@ and `summary()`; it has no `undercovered` or bins, which belong to coverage
 ### 11.1 Classes
 
 `FabulousWarning` (base, a `UserWarning`); `CalibrationWarning` (budget, extrapolation,
-crossing, clipping); `GridWarning` (boundary, full, coarse); `DataReuseWarning`.
+crossing, clipping, a learner that misses its quantile); `GridWarning` (boundary, full,
+coarse); `DataReuseWarning`.
 
 ### 11.2 Emission
 

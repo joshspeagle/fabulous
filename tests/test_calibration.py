@@ -91,10 +91,118 @@ def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
             return np.where(theta[:, 0] > 0, 1 - self.level, self.level)
 
     calibrator = fab.Calibrator(method="quantile", levels=[0.5, 0.9], estimator=Reversed)
-    calibrator.fit_statistics(_uniform(400) * 2 - 1, np.zeros(400))
+    with pytest.warns(
+        fab.CalibrationWarning,
+        match=r"leaves 0\.0% of the calibration statistics above its fit at level 0\.5",
+    ):
+        calibrator.fit_statistics(_uniform(400) * 2 - 1, np.zeros(400))
     with pytest.warns(fab.CalibrationWarning, match="crossed at 50.0%"):
         values = calibrator.critical_values([[-0.5], [0.5]], [0.5, 0.9])
     np.testing.assert_allclose(values, [[0.5, 0.9], [0.1, 0.5]])
+
+
+def _check_warnings(calibrator, theta, t):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        calibrator.fit_statistics(theta, t)
+    return [str(w.message) for w in caught if "the estimator" in str(w.message)]
+
+
+@pytest.mark.parametrize(("loss", "warns"), [("squared_error", True), ("quantile", False)])
+def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(loss, warns):
+    # squared loss fits the mean, which leaves about a third of these statistics above
+    # it; the pinball loss leaves about α
+    def estimator(level):
+        return GradientBoostingRegressor(loss=loss, alpha=level, max_depth=2)
+
+    calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
+    found = _check_warnings(calibrator, THETA, STATISTIC.paired(X, THETA))
+    assert bool(found) == warns
+
+
+class _Leaves:
+    # leaves `above` of the statistics 0, 1, ..., n − 1 strictly above its fit, and
+    # predicts, as a column, just below the largest statistic where θ > 0
+    def __init__(self, above):
+        self.above = above
+
+    def fit(self, theta, t):
+        self.cut, self.top = np.sort(t)[-self.above - 1] + 0.5, t.max() - 1e-3
+        return self
+
+    def predict(self, theta):
+        return np.where(theta > 0, self.top, self.cut)
+
+
+class _NaN:
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.full(len(theta), np.nan)
+
+
+@pytest.mark.parametrize(("above", "warns"), [(5, True), (15, False), (230, False), (250, True)])
+def test_the_quantile_check_warns_exactly_outside_its_band(above, warns):
+    # level 0.99, n = 10,000: the odds band [α/2, 2α] in odds is [0.0050, 0.0198] in
+    # probability, widened by 4 √(α(1 − α)/n) = 0.0040 to [0.0010, 0.0238]
+    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(above))
+    found = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
+    assert bool(found) == warns
+
+
+@pytest.mark.parametrize(("sign", "warns"), [(1, False), (-1, True)])
+def test_infinite_statistics_are_ties_only_where_the_fit_reaches_them(sign, warns):
+    # 1,000 infinite statistics at θ > 0 and 90 finite ones above the fit elsewhere: where
+    # the learner fits the infinite statistics' clipped value they are ties and the share
+    # is 0.9% to 10.9%, which holds α = 1%; where it fits below them, it is 10.9%
+    theta = np.vstack([-_uniform(9_000), sign * (_uniform(1_000) + 1)])
+    t = np.concatenate([np.arange(9_000.0), np.full(1_000, np.inf)])
+    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(1_090))
+    assert bool(_check_warnings(calibrator, theta, t)) == warns
+
+
+class _Column:
+    # fits each statistic plus 0.5, or minus 0.5 for the top 1%, as a column
+    def fit(self, theta, t):
+        self.values = np.where(t >= np.quantile(t, 0.99), t - 0.5, t + 0.5)[:, None]
+        return self
+
+    def predict(self, theta):
+        return self.values
+
+
+def test_a_learner_that_predicts_a_column_is_checked_row_by_row():
+    # 1% above, as level 0.99 asks; compared across rows, about half would be
+    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Column())
+    assert _check_warnings(calibrator, _uniform(10_000), np.arange(10_000.0)) == []
+
+
+class _Constant:
+    def __init__(self, value):
+        self.value = value
+
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.full(len(theta), self.value)
+
+
+def test_a_level_learner_that_ignores_its_level_warns_unless_its_fit_is_an_atom():
+    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=lambda level: _Leaves(700))
+    (found,) = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
+    assert "same values at levels 0.9, 0.95" in found
+    # an atom at 0 of mass 0.97 is the quantile at both levels
+    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=lambda level: _Constant(0.0))
+    t = np.concatenate([np.zeros(9_700), np.arange(1.0, 301.0)])
+    assert _check_warnings(calibrator, -_uniform(10_000), t) == []
+
+
+def test_a_level_learner_that_predicts_nan_raises_naming_the_level():
+    calibrator = fab.Calibrator(levels=0.9, estimator=lambda level: _NaN())
+    with pytest.raises(ValueError, match=r"level 0\.9 predicts NaN"):
+        calibrator.fit_statistics(_uniform(100), np.arange(100.0))
 
 
 def test_warnings_name_the_line_of_the_users_call():
