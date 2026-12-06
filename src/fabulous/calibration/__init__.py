@@ -87,10 +87,12 @@ class Calibrator:
     >>> x = model.simulate(theta, rng=1)
     >>> statistic = fab.Statistic(lambda x, theta: ((x - theta) ** 2)[:, 0])
     >>> calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
-    >>> calibrator.critical_values([[0.0], [4.0]], 0.9).round(1)
-    array([0.2, 3.3])
-    >>> model.critical_value([[0.0], [4.0]], 0.9).round(1)  # the exact values
-    array([0.2, 3.3])
+    >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
+    >>> exact = model.critical_value([[0.0], [4.0]], 0.9)
+    >>> exact.round(2)
+    array([0.24, 3.27])
+    >>> bool(np.allclose(estimate, exact, rtol=0.1))  # learned from 2,000 pairs
+    True
     """
 
     def __init__(
