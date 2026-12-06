@@ -7,7 +7,7 @@ the item moves to `DECISIONS.md`.
 
 The board is in `notes/experiments/2026-12-06-identity-board/results/` (`marks.png`, `palettes.png`, `type.png`), with its measurements in the README beside it. Pick a mark (A to D), a palette, a type pairing and a tagline, or ask for other options.
 
-**Default:** mark B (f + b), indigo and amber, Source Sans 3 with JetBrains Mono, tagline 1. The reasons are in the board's README. Milestone 5.2 proceeds on the default; an answer that differs changes only `brand.py`'s data and the marks it draws.
+**Default:** mark B (f + b), indigo and amber, Source Sans 3 with JetBrains Mono, tagline 1. The reasons are in the board's README. Milestone 5.2 proceeds on the default; an answer that differs changes only the data of `src/fabulous/_brand.py` and the mark that `docs/_scripts/brand.py` draws (DECISIONS #37).
 
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI, and who the software's authors are
 

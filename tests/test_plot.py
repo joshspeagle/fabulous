@@ -2,11 +2,14 @@
 
 import warnings
 
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from matplotlib.collections import QuadMesh
 
 import fabulous as fab
+from fabulous._brand import FILL, THEMES
 
 plt.switch_backend("Agg")
 
@@ -72,14 +75,56 @@ def test_a_two_dimensional_coverage_report_rings_its_undercovered_theta():
     np.testing.assert_array_equal(ring.get_offsets(), report.undercovered())
 
 
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_coverage_keeps_each_role_in_its_color_of_the_style_after_the_style_ends(theme):
+    # a notebook draws the figure after the with block, so colors are resolved at the call
+    colors = {role: matplotlib.colors.to_rgba(hex) for role, hex in THEMES[theme].items()}
+    theta = np.linspace(-1, 1, 20)
+    estimate = np.linspace(0.7, 0.95, 20)
+    with matplotlib.rc_context(fab.plot.style(theme)):
+        one = fab.CoverageReport(theta[:, None], estimate, estimate - 0.05, estimate + 0.05, 0.9)
+        ax = one.plot()
+        two = fab.CoverageReport(np.c_[theta, theta], estimate, estimate, estimate, 0.9)
+        points, ring = two.plot().collections[:2]
+    for figure in (ax.figure, points.figure):
+        figure.canvas.draw()
+    estimated, nominal = (matplotlib.colors.to_rgba(line.get_color()) for line in ax.lines)
+    assert tuple(ax.collections[0].get_edgecolor()[0]) == colors["frequentist"]
+    assert estimated == colors["frequentist"]
+    assert nominal == colors["nominal"]
+    assert tuple(ring.get_edgecolor()[0]) == colors["alert"]
+    # the least covered θ is drawn in a tint, not in the background
+    assert colors["background"] not in map(tuple, points.get_facecolors())
+
+
+def test_maps_on_given_axes_start_from_those_axes_background():
+    with matplotlib.rc_context(fab.plot.style("dark")):
+        ax = plt.subplots()[1]
+    grid = REGULAR[2]
+    fab.plot.pvalues(fab.PValues(np.zeros((1, len(grid))), grid), ax=ax)
+    # the lowest value is a region's tint of C0 over the axes' dark background
+    background = np.asarray(matplotlib.colors.to_rgb(THEMES["dark"]["background"]))
+    tint = FILL * np.asarray(matplotlib.colors.to_rgb("C0")) + (1 - FILL) * background
+    np.testing.assert_allclose(ax.collections[0].cmap(0.0)[:3], tint, atol=1 / 255)
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets at the boundary, by design
 def test_compare_on_a_regular_grid_fills_every_cell_of_each_set_even_the_whole_grid():
     grid = REGULAR[2]
     edge = (grid.points[:, 0] >= 2)[None, None]
     methods = {"all": _sets(grid, [10.0], 0.9), "edge": fab.ConfidenceSets(edge, grid, 0.9)}
     ax = fab.plot.compare(methods)
-    filled = sorted(int(mesh.get_array().count()) for mesh in ax.collections)
+    meshes = [each for each in ax.collections if isinstance(each, QuadMesh)]
+    filled = sorted(int(mesh.get_array().count()) for mesh in meshes)
     assert filled == sorted(int(each.mask.sum()) for each in methods.values())
+
+
+def test_compare_outlines_each_region_on_a_regular_grid_in_its_color():
+    methods = {"narrow": _sets(REGULAR[2], [1.0], 0.9), "wide": _sets(REGULAR[2], [2.0], 0.9)}
+    ax = fab.plot.compare(methods)
+    outlines = [each for each in ax.collections if not isinstance(each, QuadMesh)]
+    edges = {tuple(each.get_edgecolor()[0]) for each in outlines}
+    assert edges == {matplotlib.colors.to_rgba("C0"), matplotlib.colors.to_rgba("C1")}
 
 
 def test_compare_on_a_sampled_grid_draws_the_smaller_set_over_the_larger():
@@ -129,6 +174,11 @@ def test_corner_plots_accept_a_nested_list_of_axes():
             "one dimension",
         ),
         (lambda: fab.plot.sets(_sets(REGULAR[3], [1], 0.9), ax=plt.gca()), "\\(3, 3\\) array"),
+        (lambda: fab.plot.style("sepia"), "theme must be one of"),
+        (
+            lambda: fab.plot.compare({str(j): _sets(REGULAR[1], [1.0], 0.9) for j in range(11)}),
+            "at most the 10 colors",
+        ),
     ],
 )
 def test_invalid_plot_inputs_raise_naming_the_argument(call, match):
