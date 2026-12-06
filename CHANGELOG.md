@@ -58,7 +58,8 @@ semantic versioning.
 
 - A `"quantile"` estimator is fitted to the standardized statistics (t − m)/s, m their
   median and s their interquartile range, and its predictions are mapped back by
-  m + s·ĉ (#101).
+  m + s·ĉ (#101). A learner that assumes non-negative or raw-scale targets, or whose
+  fit ignores its targets, must be adapted.
 - The `sbi` extra also requires `torch>=2.1`, the floor of the `torch` extra, since
   `sbi` alone admits older versions (#87).
 - `Calibrator.critical_values` evaluates each distinct θ once, so `fab.coverage_exact`,

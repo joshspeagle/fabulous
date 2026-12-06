@@ -172,8 +172,8 @@ def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statist
 @pytest.mark.parametrize("learner", ["default", "catboost", "torch"])
 def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner):
     # q_α(a + bT) = a + b q_α(T): regression for learners whose tolerances are absolute
-    # (#101), on maps far from unit scale; the tolerance allows CatBoost's float32
-    # labels, whose relative rounding is 6e-8
+    # (#101), on maps far from unit scale; the tolerance allows the float64 rounding of
+    # a + b·c at a = 1e8, ε·a/c ≈ 6e-8 for cutoffs c near 0.4
     if learner != "default":
         pytest.importorskip(learner)
     estimator = None if learner == "default" else QUANTILE[learner]

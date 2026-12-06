@@ -404,11 +404,14 @@ regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier f
 `"quantile"` fits its learners to the standardized statistics (tᵢ − m)/s, with m their
 median and s their interquartile range (the range, then |m|, then 1 where that is 0),
 and maps the fitted cutoffs back by c = m + s·ĉ, which is exact because quantiles are
-equivariant under increasing affine maps; a learner's absolute tolerances and float32
-labels then do not depend on the statistic's scale (DECISIONS #51). `"pvalue"` gives
-its classifier the raw cutoff τ: the reference classifiers split τ by rank (histogram
-bins, CatBoost borders), so they need no such step, but a user's classifier that is
-sensitive to scale should be given a scaled τ. The learners:
+equivariant under increasing affine maps. Where the IQR would overflow the extremes, s
+is the range; a cutoff is raised by 8 units of roundoff of |m| + |s·ĉ|, the bound on the
+error of the round trip, so that a cutoff fitted at an atom does not reject it; a
+learner's absolute tolerances and float32 labels then do not depend on the statistic's
+scale (DECISIONS #51). `"pvalue"` gives its classifier the raw cutoff τ: the reference
+classifiers split τ by rank (histogram bins, CatBoost borders), so they need no such
+step, but a user's classifier that is sensitive to scale should be given a scaled τ. The
+learners:
 
 * `estimator=` takes any scikit-learn-compatible estimator of the kind §7.1 describes,
   so a user can bring any learner.

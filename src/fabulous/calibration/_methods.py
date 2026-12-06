@@ -83,6 +83,15 @@ class Quantile(_Method):
         self.center = float(np.median(t[finite]))
         self.spread = float(stats.iqr(t[finite]) or np.ptp(t[finite]) or abs(self.center) or 1.0)
         z = (t - self.center) / self.spread
+        if not np.isfinite(z[finite]).all():
+            # an interquartile range far below the range overflows the extremes
+            self.spread = float(np.ptp(t[finite]))
+            z = (t - self.center) / self.spread
+            if not np.isfinite(z[finite]).all():
+                raise ValueError(
+                    "the finite calibration statistics span more than float64 can hold; "
+                    "rescale the statistic"
+                )
         # an infinite zᵢ becomes the largest finite one plus one: it still exceeds every
         # cutoff the regression could place among the finite values (spec §4)
         target = np.where(finite, z, z[finite].max() + 1)
@@ -102,7 +111,12 @@ class Quantile(_Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         self.check_levels(levels)
         values = np.column_stack([model.predict(theta) for model in self.models])
-        values = self.center + self.spread * np.asarray(values, np.float64)
+        scaled = self.spread * np.asarray(values, np.float64)
+        # m + s·((a − m)/s) can round a few ulps below a: a cutoff fitted exactly at an
+        # atom a would then reject it, so the cutoffs are raised by a bound on that error,
+        # 8 units of roundoff of the larger term (#103)
+        values = self.center + scaled
+        values = values + 4 * np.finfo(np.float64).eps * (abs(self.center) + np.abs(scaled))
         # rearrangement (Chernozhukov, Fernández-Val & Galichon 2010): sorting across the
         # fitted levels makes the cutoffs monotone in the level at each θ (fixes D-25)
         crossed = (np.diff(values, axis=1) < 0).any(axis=1)
