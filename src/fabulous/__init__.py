@@ -5,9 +5,12 @@ from fabulous.calibration import Calibrator
 from fabulous.diagnostics import (
     CoverageBins,
     CoverageReport,
+    PowerReport,
     coverage,
     coverage_exact,
     hpd_indicators,
+    power,
+    power_exact,
 )
 from fabulous.grid import Grid
 from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
@@ -31,6 +34,7 @@ __all__ = [
     "PValues",
     "PosteriorModel",
     "PosteriorRatio",
+    "PowerReport",
     "RatioModel",
     "Statistic",
     "Waldo",
@@ -42,6 +46,8 @@ __all__ = [
     "coverage_exact",
     "examples",
     "hpd_indicators",
+    "power",
+    "power_exact",
 ]
 
 __version__ = "0.5.0.dev0"

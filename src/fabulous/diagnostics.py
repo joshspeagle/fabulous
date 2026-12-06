@@ -1,5 +1,6 @@
-"""Coverage diagnostics of any region method (spec §10)."""
+"""Coverage and power diagnostics of any region method (spec §10)."""
 
+import abc
 import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -7,7 +8,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 from scipy import special, stats
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
 from fabulous._arrays import (
     BoolArray,
@@ -26,7 +27,16 @@ from fabulous.results import ConfidenceSets
 from fabulous.statistics import LogPosterior
 from fabulous.warnings import DataReuseWarning
 
-__all__ = ["CoverageBins", "CoverageReport", "coverage", "coverage_exact", "hpd_indicators"]
+__all__ = [
+    "CoverageBins",
+    "CoverageReport",
+    "PowerReport",
+    "coverage",
+    "coverage_exact",
+    "hpd_indicators",
+    "power",
+    "power_exact",
+]
 
 # The confidence of the Clopper–Pearson intervals and the central probability of the
 # bootstrap bands: two-sided 95%, the convention of a report read by eye (S11)
@@ -66,7 +76,25 @@ class CoverageBins(NamedTuple):
     upper: FloatArray
 
 
-class CoverageReport:
+class _Report(abc.ABC):
+    # a quantity estimated at each θ, with its band, for regions of a nominal level
+    def __init__(self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float):
+        self.theta = as_parameters("theta", theta)
+        k = len(self.theta)
+        self.estimate, self.lower, self.upper = (
+            _per_point(name, value, k)
+            for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
+        )
+        self.level = float(as_levels("level", level))
+
+    @abc.abstractmethod
+    def summary(self) -> str: ...
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.summary()})"
+
+
+class CoverageReport(_Report):
     """The estimated coverage C(θ) = P(θ ∈ R(X) ∣ θ) of a region method, with bands.
 
     Parameters
@@ -106,13 +134,7 @@ class CoverageReport:
         level: float,
         bins: CoverageBins | None = None,
     ):
-        self.theta = as_parameters("theta", theta)
-        k = len(self.theta)
-        self.estimate, self.lower, self.upper = (
-            _per_point(name, value, k)
-            for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
-        )
-        self.level = float(as_levels("level", level))
+        super().__init__(theta, estimate, lower, upper, level)
         self.bins = bins
 
     def undercovered(self, tol: float = 0.0) -> FloatArray:
@@ -180,8 +202,74 @@ class CoverageReport:
             f"{under} of {len(self.theta)} ({under / len(self.theta):.1%})"
         )
 
-    def __repr__(self) -> str:
-        return f"CoverageReport({self.summary()})"
+
+class PowerReport(_Report):
+    """The expected volume V(θ) = E[|R(X)| ∣ θ] of a region method's sets, with bands.
+
+    By Pratt's identity, V(θ) = ∫ P(θ′ ∈ R(X) ∣ θ) dθ′, the probability of covering each
+    value θ′ integrated over them: of two methods that cover at the nominal level, the one
+    of smaller expected volume covers false values less often on average over them, which
+    is more power on average, not against every alternative.
+
+    Parameters
+    ----------
+    theta : array_like, shape (k, p)
+        The parameter values at which the volume is reported.
+    estimate, lower, upper : array_like, shape (k,)
+        The estimate of V(θ) and its band.
+    level : float
+        The nominal level of the regions.
+
+    Attributes
+    ----------
+    theta : ndarray, shape (k, p)
+    estimate, lower, upper : ndarray, shape (k,)
+    level : float
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
+    >>> print(report.summary())
+    nominal 0.900, mean volume 2.5, largest 3 at θ = [1.]
+    """
+
+    def worst(self) -> tuple[FloatArray, float]:
+        """The θ of largest expected volume and its estimate.
+
+        Returns
+        -------
+        theta : ndarray, shape (p,)
+        estimate : float
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
+        >>> report.worst()
+        (array([1.]), 3.0)
+        """
+        i = int(np.argmax(self.estimate))
+        return self.theta[i].copy(), float(self.estimate[i])
+
+    def summary(self) -> str:
+        """A one-line summary: nominal level, mean and largest expected volume.
+
+        Returns
+        -------
+        str
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> fab.PowerReport([[0.0]], [2.0], [1.9], [2.1], 0.9).summary()
+        'nominal 0.900, mean volume 2, largest 2 at θ = [0.]'
+        """
+        theta, largest = self.worst()
+        return (
+            f"nominal {self.level:.3f}, mean volume {self.estimate.mean():.4g}, largest "
+            f"{largest:.4g} at θ = {np.array2string(theta, precision=3)}"
+        )
 
 
 def coverage(
@@ -202,7 +290,7 @@ def coverage(
     Z on θ, with bands from a nonparametric bootstrap of that fit: they show how much the
     fit moves with the data, and are not confidence bands for C(θ), since a smoothing
     learner is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson
-    intervals on cells of equal counts are exact for the average of C(θ) over each cell.
+    intervals on quantile cells of θ are exact for the average of C(θ) over each cell.
 
     Parameters
     ----------
@@ -252,19 +340,13 @@ def coverage(
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
     n_boot, bins = positive_int("n_boot", n_boot), positive_int("bins", bins)
-    if grid is None:
-        points = theta_array
-    else:
-        points = as_parameters("grid", _as_grid("grid", grid).points, dim=theta_array.shape[1])
+    points = _points(grid, theta_array)
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
     if isinstance(sets_or_indicators, ConfidenceSets):
         _warn_reuse(sets_or_indicators, theta_array)
-    estimate, iterations = _classify(theta_array, indicators, points, generator)
-    draws = generator.integers(len(theta_array), size=(n_boot, len(theta_array)))
-    boot = np.array(
-        [_classify(theta_array[i], indicators[i], points, generator, iterations)[0] for i in draws]
+    estimate, lower, upper = _bands(
+        theta_array, indicators, points, n_boot, generator, _probability
     )
-    lower, upper = np.quantile(boot, [(1 - _BAND) / 2, (1 + _BAND) / 2], axis=0)
     binned = _binned(theta_array, indicators, bins)
     return CoverageReport(points, estimate, lower, upper, level, binned)
 
@@ -336,10 +418,168 @@ def coverage_exact(
                 f"contains(theta), got {type(regions).__name__}"
             )
         regions = regions(repeated)
+    else:
+        _check_count(regions, len(repeated))
     inside, level = _inside(regions, repeated, level, generator)
     hits = inside.reshape(len(points), n_rep).sum(axis=1)
     lower, upper = _clopper_pearson(hits, np.full(len(points), n_rep))
     return CoverageReport(points, hits / n_rep, lower, upper, level)
+
+
+def power(
+    sets_or_volumes: ConfidenceSets | Any,
+    theta: Any,
+    *,
+    grid: Any = None,
+    level: float | None = None,
+    n_boot: int = 100,
+    rng: np.random.Generator | int | None = None,
+) -> PowerReport:
+    """Estimate the expected volume V(θ) of any region method's sets from held-out pairs.
+
+    The volumes |R(xᵢ)| are those of fabulous sets (`ConfidenceSets.volume`) or given by
+    any method. V(θ) = E[|R(X)| ∣ θ] is estimated by a gradient-boosted regression of the
+    volumes on the true θᵢ, with bands from a nonparametric bootstrap of that fit, which
+    show how much the fit moves with the data and are not confidence bands for V(θ).
+
+    Parameters
+    ----------
+    sets_or_volumes : ConfidenceSets or array_like of float, shape (n,)
+        Sets of the n held-out observations, or their volumes.
+    theta : array_like, shape (n, p)
+        The true parameters of the held-out pairs.
+    grid : Grid or array_like, shape (k, p), optional
+        Where to report V(θ); by default at ``theta``.
+    level : float, optional
+        The nominal level: required for volumes, and for sets of several levels, among
+        their levels.
+    n_boot : int, optional
+        The number of bootstrap refits of the regression.
+    rng : numpy.random.Generator, int or None, optional
+        The source of the bootstrap draws and the regression's seed.
+
+    Returns
+    -------
+    PowerReport
+
+    Warns
+    -----
+    DataReuseWarning
+        For sets from a calibrator, when rows of ``theta`` are among its calibration
+        parameters, with their count.
+
+    Notes
+    -----
+    Costs ``n_boot + 1`` regression fits on n points.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> rng = np.random.default_rng(0)
+    >>> theta = rng.uniform(-1, 1, size=(2000, 1))
+    >>> volumes = 2 + theta[:, 0] ** 2 + rng.normal(scale=0.1, size=2000)
+    >>> report = fab.power(volumes, theta, grid=[[0.0]], level=0.9, n_boot=20, rng=1)
+    >>> bool(abs(report.estimate[0] - 2.0) < 0.1)
+    True
+    """
+    generator = as_rng(rng)
+    theta_array = as_parameters("theta", theta)
+    level, n_boot = _as_level(level), positive_int("n_boot", n_boot)
+    points = _points(grid, theta_array)
+    if isinstance(sets_or_volumes, ConfidenceSets):
+        sets = _single(sets_or_volumes, theta_array, level)
+        volumes, level = sets.volume[:, 0], float(sets.levels[0])
+        _warn_reuse(sets_or_volumes, theta_array)
+    else:
+        if level is None:
+            raise ValueError("level is required with volumes: the regions' nominal level")
+        volumes = _per_point("volumes", sets_or_volumes, len(theta_array))
+        bad = np.flatnonzero(~(volumes >= 0) | ~np.isfinite(volumes))
+        if bad.size:
+            raise ValueError(
+                f"volumes must be finite and nonnegative, got {volumes[bad[:5]].tolist()} at "
+                f"rows {bad[:5].tolist()}"
+            )
+    estimate, lower, upper = _bands(theta_array, volumes, points, n_boot, generator, _mean)
+    return PowerReport(points, estimate, lower, upper, level)
+
+
+def power_exact(
+    method: Callable[[Any], ConfidenceSets],
+    simulator: Callable[..., Any],
+    theta: Any,
+    *,
+    n_rep: int,
+    level: float | None = None,
+    rng: np.random.Generator | int | None = None,
+) -> PowerReport:
+    """The expected volume of a method's sets at each θ, by simulation.
+
+    At each θⱼ, ``n_rep`` observations xⱼᵣ ~ p(x ∣ θⱼ) are simulated, and the mean volume
+    of the sets R(xⱼᵣ) is reported with its two-sided 95% Student t interval,
+    mean ± t₀.₉₇₅,ₙ₋₁ s/√n for n = ``n_rep``.
+
+    Parameters
+    ----------
+    method : callable
+        ``method(x)`` for x of shape (N, *event_shape), returning `ConfidenceSets`.
+    simulator : callable
+        ``simulator(theta, rng=rng)``: one observation per row of theta, shape
+        (N, *event_shape).
+    theta : array_like, shape (k, p)
+        Where to report the volume.
+    n_rep : int
+        The number of observations per θ, at least 2.
+    level : float, optional
+        The level, among the sets' levels; required for sets of several levels.
+    rng : numpy.random.Generator, int or None, optional
+        Passed to the simulator.
+
+    Returns
+    -------
+    PowerReport
+
+    Notes
+    -----
+    Simulates and builds sets for k · n_rep observations in one call.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> model = fab.examples.GaussianMean()
+    >>> grid = fab.Grid.regular([-10, 10], 2001)
+    >>> def method(x):  # the interval x ± 1.645σ, of length 3.29σ
+    ...     mask = np.abs(grid.points[:, 0] - x) <= 1.645 * model.sigma
+    ...     with warnings.catch_warnings():
+    ...         warnings.simplefilter("ignore", fab.GridWarning)
+    ...         return fab.ConfidenceSets(mask[:, None, :], grid, 0.9)
+    >>> report = fab.power_exact(method, model.simulate, [[0.0]], n_rep=500, rng=0)
+    >>> bool(abs(report.estimate[0] - 3.29 * model.sigma) < 0.01)
+    True
+    """
+    generator = as_rng(rng)
+    points = as_parameters("theta", theta)
+    n_rep, level = positive_int("n_rep", n_rep), _as_level(level)
+    if n_rep < 2:
+        raise ValueError(f"n_rep must be at least 2 for an interval, got {n_rep}")
+    sets = method(simulator(np.repeat(points, n_rep, axis=0), rng=generator))
+    if not isinstance(sets, ConfidenceSets):
+        raise TypeError(f"method(x) must return ConfidenceSets, got {type(sets).__name__}")
+    repeated = np.repeat(points, n_rep, axis=0)
+    _check_count(sets, len(repeated))
+    sets = _single(sets, repeated, level)
+    volumes = sets.volume[:, 0].reshape(len(points), n_rep)
+    mean, error = volumes.mean(axis=1), stats.sem(volumes, axis=1)
+    # volumes equal over the replicates have no Monte Carlo error: the interval is the mean
+    spread = error > 0
+    lower, upper = mean.copy(), mean.copy()
+    lower[spread], upper[spread] = stats.t.interval(
+        _BAND, n_rep - 1, loc=mean[spread], scale=error[spread]
+    )
+    return PowerReport(points, mean, lower, upper, float(sets.levels[0]))
 
 
 def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) -> BoolArray:
@@ -431,12 +671,35 @@ def _inside(
         if level is None:
             raise ValueError("level is required with indicators: the regions' nominal level")
         return _indicators(regions, len(theta)), level
-    if level is None and len(regions.levels) > 1:
-        raise ValueError(
-            f"level is required for sets of several levels, one of {regions.levels.tolist()}"
-        )
-    column = 0 if level is None else regions._level_index(level)
-    return regions.contains(theta, rng=rng)[:, column], float(regions.levels[column])
+    sets = _single(regions, theta, level)
+    return sets.contains(theta, rng=rng)[:, 0], float(sets.levels[0])
+
+
+def _check_count(sets: ConfidenceSets, n: int) -> None:
+    if len(sets) != n:
+        raise ValueError(f"method(x) must return one set per observation, {n}, got {len(sets)}")
+
+
+def _single(sets: ConfidenceSets, theta: FloatArray, level: float | None) -> ConfidenceSets:
+    # the sets at the level of that value, or at their only one, after checking that θ
+    # has one row per set and the sets' dimension
+    as_parameters("theta", theta, dim=sets.grid.dim)
+    if len(sets) != len(theta):
+        raise ValueError(f"theta must have one row per set, {len(sets)}, got {len(theta)}")
+    if level is None:
+        if len(sets.levels) > 1:
+            raise ValueError(
+                f"level is required for sets of several levels, one of {sets.levels.tolist()}"
+            )
+        return sets
+    return sets.at(level)
+
+
+def _points(grid: Any, theta: FloatArray) -> FloatArray:
+    # where to report: the grid's points, of θ's dimension, or θ itself
+    if grid is None:
+        return theta
+    return as_parameters("grid", _as_grid("grid", grid).points, dim=theta.shape[1])
 
 
 def _indicators(value: Any, n: int) -> BoolArray:
@@ -456,36 +719,73 @@ def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
     if shared:
         warnings.warn(
             f"{shared} of {len(theta)} diagnostic parameter values are among the "
-            "calibration parameters, so the coverage is optimistic there; diagnose on "
+            "calibration parameters, so the diagnostics are optimistic there; diagnose on "
             "pairs simulated apart from the calibration set",
             DataReuseWarning,
             stacklevel=user_stacklevel(),
         )
 
 
-def _classify(
+def _bands(
+    theta: FloatArray,
+    values: Any,
+    points: FloatArray,
+    n_boot: int,
+    rng: np.random.Generator,
+    smooth: Callable[..., tuple[FloatArray, int | None]],
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    # the smoothed estimate at the points and its central bootstrap band; each refit runs
+    # the estimate's boosting iterations, since a resample's held-out rows would repeat
+    # its training rows and early stopping would regularize the refits unlike the estimate
+    estimate, iterations = smooth(theta, values, points, rng, None)
+    draws = rng.integers(len(theta), size=(n_boot, len(theta)))
+    boot = np.array([smooth(theta[i], values[i], points, rng, iterations)[0] for i in draws])
+    lower, upper = np.quantile(boot, [(1 - _BAND) / 2, (1 + _BAND) / 2], axis=0)
+    return estimate, lower, upper
+
+
+def _probability(
     theta: FloatArray,
     indicators: BoolArray,
     points: FloatArray,
     rng: np.random.Generator,
-    iterations: int | None = None,
+    iterations: int | None,
 ) -> tuple[FloatArray, int | None]:
-    # P(Z = 1 | θ) at the points, and the boosting iterations the fit used; a sample of
-    # one class has its fraction everywhere. Without `iterations`, early stopping picks
-    # them on a stratified held-out tenth, which needs two of each class in it; with them,
-    # a bootstrap refit runs as many, since a resample's held-out rows would repeat its
-    # training rows and the refits would be regularized unlike the estimate
+    # P(Z = 1 | θ) at the points and the iterations the fit used; indicators of one class
+    # have their fraction everywhere, and the stratified held-out tenth of early stopping
+    # needs two of each class
     n, covered = len(indicators), int(indicators.sum())
     if covered in (0, n):
         return np.full(len(points), float(indicators[0])), iterations
-    options = {**_BOOSTING, "random_state": int(rng.integers(2**32))}
-    held_out = np.ceil(_BOOSTING["validation_fraction"] * n)
-    if iterations is not None:
-        options.update(early_stopping=False, max_iter=iterations)
-    elif min(covered, n - covered) < 2 or held_out < 2:
-        options["early_stopping"] = False
+    options = _options(n, rng, iterations, stoppable=min(covered, n - covered) >= 2)
     model = HistGradientBoostingClassifier(**options).fit(theta, indicators)
     return np.asarray(model.predict_proba(points)[:, 1], np.float64), int(model.n_iter_)
+
+
+def _mean(
+    theta: FloatArray,
+    volumes: FloatArray,
+    points: FloatArray,
+    rng: np.random.Generator,
+    iterations: int | None,
+) -> tuple[FloatArray, int | None]:
+    # E[|R(X)| | θ] at the points, by squared error, and the iterations the fit used
+    model = HistGradientBoostingRegressor(**_options(len(volumes), rng, iterations))
+    model.fit(theta, volumes)
+    return np.asarray(model.predict(points), np.float64), int(model.n_iter_)
+
+
+def _options(
+    n: int, rng: np.random.Generator, iterations: int | None, stoppable: bool = True
+) -> dict[str, Any]:
+    # the §7.6 setting, seeded: `iterations` fixed, or found by early stopping on a held-out
+    # tenth when it has two rows and the caller's sample allows it
+    options: dict[str, Any] = {**_BOOSTING, "random_state": int(rng.integers(2**32))}
+    if iterations is not None:
+        options.update(early_stopping=False, max_iter=iterations)
+    elif not stoppable or np.ceil(_BOOSTING["validation_fraction"] * n) < 2:
+        options["early_stopping"] = False
+    return options
 
 
 def _binned(theta: FloatArray, indicators: BoolArray, bins: int) -> CoverageBins:
