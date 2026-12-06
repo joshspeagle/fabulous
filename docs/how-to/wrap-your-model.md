@@ -1,0 +1,227 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+---
+
+# Wrap your model
+
+`fab.Calibrator` calibrates a test statistic λ(x; θ), larger when the observation x
+agrees less with the parameter θ. The model you have trained decides which statistic to
+use and how to give it to the calibrator:
+
+| You have | Give the calibrator | Statistic |
+|---|---|---|
+| a posterior with `log_prob(theta, x)`, such as an `sbi` posterior | the posterior itself | `LogPosterior` |
+| a conditional distribution, `x -> torch.distributions.Distribution`, such as a `zuko` flow | `fab.LogPosterior(flow)` | `LogPosterior` |
+| a posterior that can also `sample(n, x, *, rng)`, or any of the above | `fab.Waldo(posterior)` | `Waldo` |
+| a point predictor of θ, with or without a variance | `fab.Waldo.from_moments(mean, cov)` | `Waldo` |
+| a classifier of joint against marginal pairs, or an `sbi` ratio estimator | `fab.ACORE(ratio, reference=...)` or `fab.BFF(ratio, reference=...)` | `ACORE`, `BFF` |
+| any function of x and θ | `fab.Statistic(fn)` | `Statistic` |
+
+{doc}`../concepts/statistics` explains what each statistic measures. This guide wraps a
+model of each kind on one simulator and calibrates it. The simulator observes θ with
+Gaussian noise of unit variance, X ∣ θ ~ N(θ, 1), and both the training and the
+calibration pairs draw θ uniformly on [−5, 5]. The training and calibration pairs are
+separate simulations, as they must be.
+
+```{code-cell} python
+import numpy as np
+from scipy import stats
+from sklearn.linear_model import LinearRegression
+from sklearn.neural_network import MLPClassifier
+
+import fabulous as fab
+
+low, high = -5.0, 5.0
+
+
+def simulate(theta, rng):
+    return theta + rng.normal(0, 1, size=theta.shape)
+
+
+def proposal(n, rng):
+    return rng.uniform(low, high, size=(n, 1))
+
+
+rng = np.random.default_rng(0)
+theta_train = proposal(20_000, rng)
+x_train = simulate(theta_train, rng)
+theta_calibration = proposal(20_000, rng)
+x_calibration = simulate(theta_calibration, rng)
+
+grid = fab.Grid.regular([low, high], 1001)
+x_obs = np.array([[1.0]])  # observations are rows: shape (n, d)
+```
+
+Each of the next five sections ends by building the 90% confidence set for the
+observation x = 1, on a grid over [−5, 5] with a spacing of 0.01, small against the sets'
+width of about 3. For this simulator the exact Neyman set
+is x ± 1.645 = [−0.645, 2.645], a reference for the sets below; a single observation
+does not compare the statistics' power, which is a property of their sets on average.
+
+## A posterior with a log density
+
+An object with a method `log_prob(theta, x)` is a posterior to fabulous. The method
+takes θ of shape (n, p) and x of shape (n, ...), one row per pair, and returns the n
+values log π̂(θᵢ ∣ xᵢ). The calibrator takes such a posterior as it is, with
+λ(x; θ) = −log π̂(θ ∣ x) as the statistic. An `sbi` posterior works in the same way
+({doc}`../tutorials/flow-posterior`).
+
+The posterior here is exact under a prior N(0, 2²), which gives N(0.8 x, 0.8). That is
+not the uniform proposal the simulations draw θ from: the prior shapes the statistic,
+and the calibration makes the sets valid whatever prior the posterior assumed
+({ref}`priors-and-proposals`). Its `sample` method is used in the next section.
+
+```{code-cell} python
+class GaussianPosterior:
+    def log_prob(self, theta, x):
+        return stats.norm.logpdf(theta[:, 0], 0.8 * x[:, 0], np.sqrt(0.8))
+
+    def sample(self, n, x, *, rng):
+        draws = 0.8 * x + np.sqrt(0.8) * rng.standard_normal((len(x), n))
+        return draws[:, :, None]  # shape (observations, n, p)
+
+
+posterior = GaussianPosterior()
+calibrator = fab.Calibrator(posterior, levels=0.9)
+calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]  # the set's span
+```
+
+`intervals()[0, 0, 0]` is the span of the first observation's set, at the first level,
+along the first axis of θ.
+
+A conditional distribution, such as a `zuko` flow called on x, is not taken as it is,
+since a callable could also be a statistic, so wrap it as `fab.LogPosterior(flow)`. The
+distribution it returns for n observations must have batch shape (n,) and event shape
+(p,); wrap a distribution with batch shape (n, p), such as a `Normal`, in
+`torch.distributions.Independent(distribution, 1)`.
+
+## A posterior you can sample
+
+A posterior that returns n draws for each observation, with
+`sample(n, x, *, rng)` of shape (observations, n, p), also gives the Waldo statistic:
+the squared distance from θ to the posterior mean, in units of the posterior
+covariance, both estimated from the draws. An `sbi` posterior and a conditional
+distribution can be sampled in the same way. Each pair costs `n_samples` draws, 1,000
+by default, so with `sbi`'s rejection sampling, calibration on many pairs can take
+minutes.
+
+The draws make the statistic random, so `confidence_sets` takes an `rng`, as `fit`
+does; without one, the sets change from one run to the next.
+
+```{code-cell} python
+calibrator = fab.Calibrator(fab.Waldo(posterior), levels=0.9)
+calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.confidence_sets(x_obs, grid, 0.9, rng=rng).intervals()[0, 0, 0]
+```
+
+## A point predictor
+
+A regressor that predicts θ from x gives the Waldo statistic through its predictions.
+`Waldo.from_moments` takes a function for the mean and one for the variance, each called
+on a NumPy array of observations and returning a NumPy array; a PyTorch network needs a
+function that converts both ways. A regressor without a variance takes a variance of
+one, and the calibration learns how far the prediction usually lies from θ
+({doc}`../tutorials/regressor`).
+
+```{code-cell} python
+regressor = LinearRegression().fit(x_train, theta_train[:, 0])
+statistic = fab.Waldo.from_moments(regressor.predict, lambda x: np.ones(len(x)))
+calibrator = fab.Calibrator(statistic, levels=0.9)
+calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]
+```
+
+## A classifier or a ratio estimator
+
+A classifier trained to tell pairs (θ, x) of the simulator from pairs whose x was
+shuffled, in equal numbers, estimates the likelihood-to-evidence ratio
+r(x; θ) = p(x ∣ θ) / p(x) through its odds. fabulous reads the ratio from a fitted
+scikit-learn classifier with `predict_proba` whose features are θ followed by x
+flattened, `hstack([theta, x])`, with label 1 for the simulator's pairs. The order is
+not checked: a classifier trained on x followed by θ gives valid sets, but wider ones.
+An `sbi` ratio estimator, the network that `NRE.train()` returns, is read as it is, and
+any other model can be given as an object with `log_ratio(theta, x)` returning
+log r̂(xᵢ; θᵢ) for each pair.
+
+A ratio gives two statistics. `ACORE` compares the ratio at θ with its maximum over a
+reference set of θ, a likelihood-ratio test; `BFF` compares it with its average over the
+reference, a Bayes factor. The reference here is a grid with a spacing of 0.1, the
+resolution at which ACORE's maximum is taken; each statistic evaluates the classifier at
+every reference point for every observation, so its cost grows with the reference.
+
+```{code-cell} python
+joint = np.hstack([theta_train, x_train])
+shuffled = np.hstack([theta_train, rng.permutation(x_train)])
+classifier = MLPClassifier((64, 64), random_state=int(rng.integers(2**31)))
+classifier.fit(np.vstack([joint, shuffled]), np.repeat([1, 0], len(joint)))
+
+reference = fab.Grid.regular([low, high], 101)
+statistic = fab.ACORE(classifier, reference=reference)
+calibrator = fab.Calibrator(statistic, levels=0.9)
+calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]
+```
+
+`fab.BFF(classifier, reference=reference)` is used in the same way. The classifier is a
+neural network because its ratio is smooth in θ. A tree ensemble's ratio is piecewise
+constant in θ, so the law of its statistic jumps from one θ to the next, and critical
+values learned across θ can miss the nominal level by several points near the jumps.
+
+Whatever the model, count the coverage of the calibrated sets when the simulator can be
+run at chosen θ, here with 1,000 simulations at each of seven values. Near ±5 the sets
+reach an end of the grid, which is not a truncation, since no value of θ lies beyond,
+so the grid's warning about that case is silenced.
+
+```{code-cell} python
+import warnings
+
+warnings.filterwarnings(
+    "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
+)
+check = fab.coverage_exact(
+    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    simulate,
+    np.linspace(-4.5, 4.5, 7)[:, None],
+    n_rep=1_000,
+    rng=rng,
+)
+print(check.summary())
+```
+
+Each fraction has a Monte Carlo standard error of √(0.9 · 0.1 / 1000) ≈ 0.01. With
+20,000 calibration pairs the learned critical values have errors of their own, which
+can move the coverage a few points from 90% at some θ even for an exact statistic, and
+shrink as the number of pairs grows ({doc}`../concepts/calibration`).
+
+## Any function
+
+`fab.Statistic` wraps a function `fn(x, theta)` that returns one value per pair; it
+takes x first, unlike `log_prob(theta, x)`. When a larger value means better agreement,
+as for a log-likelihood, say so with `larger_means="agreement"`, and the statistic is
+−fn. Here the function is the exact log-likelihood of the simulator:
+
+```{code-cell} python
+def log_likelihood(x, theta):
+    return stats.norm.logpdf(x[:, 0], theta[:, 0])
+
+
+statistic = fab.Statistic(log_likelihood, larger_means="agreement")
+calibrator = fab.Calibrator(statistic, levels=0.9)
+calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.confidence_sets(x_obs, grid, 0.9).intervals()[0, 0, 0]
+```
+
+A statistic that takes only a few values at each θ, such as a function of counts, also
+takes `discrete=True`, so that quantile calibration accounts for its atoms
+({doc}`../tutorials/on-off`).
+
+## Which to choose
+
+Every calibrated statistic gives valid sets, up to the error of its critical values; the
+statistics differ in power, how small their sets are
+({doc}`../concepts/nuisances-power-priors`). `fab.power_exact` counts the expected size
+of a calibrated statistic's sets at chosen θ, and `fab.power` estimates it from held-out
+pairs, so calling either on each candidate compares them.

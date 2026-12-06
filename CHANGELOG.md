@@ -32,6 +32,9 @@ semantic versioning.
 - A tutorial that trains an `sbi` neural spline flow on a simulator with a two-mode
   posterior, calibrates it, and counts the coverage of its sets, which can be two
   intervals (#55).
+- The site's how-to guides, starting with one that wraps each kind of model (a
+  posterior, a posterior that can be sampled, a point predictor, a classifier or ratio
+  estimator, and a function) as a statistic and calibrates it (#55).
 
 ### Changed
 
