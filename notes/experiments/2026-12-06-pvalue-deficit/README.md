@@ -27,7 +27,9 @@ Coverage is exact: each model gives the law of its statistic at θ, so the local
 of a fitted calibrator on a 200-point θ grid (900 in 2-D) is computed with no Monte Carlo
 error, as in `tests/exact_coverage.py`. A set is "disconnected" when it has more than
 one run of accepted points on a fine θ grid, for fixed test observations. The exact
-Neyman sets of these models are connected in every case.
+Neyman sets of these models are connected in 1-D. In 2-D the count of runs along a
+flattened 30 × 30 grid has no meaning (it counts the exact sets as 98 to 100%
+disconnected), so no 2-D share is reported.
 
 ## e1: the cause (GaussianMean, Heteroscedastic in 1-D and 2-D; n = 10,000)
 
@@ -51,19 +53,25 @@ Worst deficit at level 0.90, mean (sd) over 20 seeds; disconnected share at 0.68
 The default early-stops on a random 10% of the augmented rows, but each pair contributes
 its rows at several cutoffs τ, all sharing the pair's statistic, so nearly every
 validation row has siblings in training and the validation loss rewards memorizing each
-pair. The default runs 231 to 379 boosting iterations against 97 to 212 with groupES.
-More cutoffs (10 or 20), which add siblings, or no early stopping make the deficit
-larger; groupES alone removes the gap, at 0.76 to 0.87 of the default's cost. More
-cutoffs or stratified cutoffs under groupES change little. Ĝ at the exact cutoff is
-nearly unbiased on average (≤ 0.006 at 0.90), with a spread over θ of 0.02 to 0.05, so
-the local deficit is variance in θ, not miscalibrated probabilities.
+pair. Over seeds 0 to 19 the default runs 141 to 500 boosting iterations in 1-D
+(Heteroscedastic reaches the cap of 500) and 500 in 2-D, against 85 to 219 and 126 to
+195 with groupES; the ranges overlap, but the default stops later
+(`round1.jsonl`, `round2.jsonl`). Ten cutoffs, which add siblings, and no early stopping
+make the deficit larger; 20 cutoffs do on Gaussian, not on Heteroscedastic (.139
+against .149, `round1.out`). groupES alone removes the gap to `"quantile"` in e1, at 0.54
+to 0.87 of the default's cost. More cutoffs or stratified cutoffs under groupES change
+little. Ĝ at the exact cutoff has a mean bias of at most 0.007 at 0.90, with a spread
+over θ of 0.02 to 0.04 (0.05 to 0.075 at 0.68), so most of the local deficit is
+variance in θ; the mean coverage, 0.011 below nominal on Gaussian over 20 seeds
+(`round2.out`), shows a bias too.
 
 ## e2: an independent test (GaussianMean, Heteroscedastic, Counting; n = 2k, 10k, 50k)
 
 e2 tested e1's claims with its own code (`common.py`, `run.py`), five seeds (100 to
-104), a pre-stated criterion at 0.90 (groupES's mean worst deficit within twice the
-paired standard error of quantile's, mean coverage in the band, cost at most 1.2 times
-the default's), and a direct test of the mechanism (`leak.py`): 500 rounds without early
+104), a criterion at 0.90 stated before the runs (groupES's mean worst deficit within
+twice the paired standard error of quantile's, about a 95% paired test; mean coverage in
+the band; cost at most 1.2 times the default's, a margin chosen so that a fix is not
+paid for by a much slower fit), and a direct test of the mechanism (`leak.py`): 500 rounds without early
 stopping, tracking the held-out loss against the loss on a fresh calibration set.
 
 **The mechanism is reproduced.** With a random-row holdout the held-out loss bottomed at
@@ -88,9 +96,12 @@ brackets (`analyze.out`):
 | Counting 10k | .025 (.013) [.85] | .152 (.017) [.90] | .083 (.047) [.20] | .073 (.027) [0] |
 | Counting 50k | .014 (.004) [.89] | .075 (.016) [.68] | .063 (.021) [.26] | .054 (.017) [0] |
 
-The default `"pvalue"`'s mean coverage is outside the band at 10k for Gaussian and
-Heteroscedastic, and at 2k and 10k for Counting; groupES's and the MLP's are inside it
-except for groupES on Gaussian at 50k (−0.0041 against ±0.0040). On Counting,
+The default `"pvalue"`'s mean coverage is outside the band in every case but Counting
+at 50k. groupES's is inside it except on Gaussian at 50k (−0.0041 against ±0.0040), and
+the MLP's except on Heteroscedastic at 50k (−0.0053) and Counting at 50k (+0.0078). The
+pre-stated criterion fails for groupES at Heteroscedastic 50k (+0.021 above quantile,
+paired se .008), at Counting 10k and 50k, and on the mean band at Gaussian 50k; it holds
+in the other five cases. On Counting,
 `"quantile"` is conservative on average (+0.024 to +0.030), from the projection of its
 critical values onto the statistic's support (spec §7.2), which favors it in this
 comparison. groupES costs 0.39 to 0.89 of the default's CPU time.
@@ -100,20 +111,25 @@ comparison. groupES costs 0.39 to 0.89 of the default's CPU time.
 * **Shown, on these models: the row-level early-stopping split is the main cause of the
   default `"pvalue"`'s excess local error and of its mean under-coverage.** Holding out
   whole pairs removes most of the gap at 2k and 10k on the continuous models, at lower
-  cost, and brings the mean coverage into its band.
+  cost, and brings the mean coverage into its band in all but one case.
 * **Shown: holding out pairs is not the whole story.** A gap to `"quantile"` remains at
-  50k on Heteroscedastic and at every budget on Counting. A held-out pair's statistic
+  50k on Heteroscedastic and at 10k and 50k on Counting (at 2k it is within 2 SE). A held-out pair's statistic
   still appears as a cutoff in its neighbors' rows, a partial leak that e2 names but did
   not measure.
 * **Shown: learners smooth in (τ, θ) give connected sets and the smallest worst deficit
-  on the continuous models,** a third to a half of `"quantile"`'s, at 1 to 2.5 times the
-  default's cost. On Counting the MLP errs more than `"quantile"`.
-* **Shown: disconnected sets come from piecewise-constant learners in general,** not from
-  `"pvalue"` alone: `"quantile"`'s default learner disconnects 18 to 89% of its sets, the
-  exact sets none.
+  on the continuous models in 1-D,** 0.2 to 0.7 of `"quantile"`'s, at 1.1 to 2.7 times
+  the default's cost (once 4.5 for the monotone network, in a 5-seed run); in 2-D the
+  monotone network's is 0.8 of `"quantile"`'s. The MLP's sets are connected but for 1%
+  at 0.95 on Heteroscedastic 2k. On Counting the MLP errs more than `"quantile"`. Each
+  smooth learner had one setting, fixed before the runs (the MLP 64 × 64 for 20
+  epochs), not tuned.
+* **Shown: disconnected sets come from the boosted-tree learners tested,** not from
+  `"pvalue"` alone: `"quantile"`'s default learner disconnects 18 to 95% of its sets
+  across levels (28 to 89% at 0.90), the exact sets none in 1-D.
 * **Not tested:** tuned smooth learners (one setting each, fixed before the runs), other
   holdout fractions, CatBoost, a randomized p-value on Counting, the 2-D connectivity of
-  sets, and the package's own `confidence_sets` path.
+  sets, the package's own `confidence_sets` path, and piecewise-constant learners other
+  than histogram boosting.
 
 ## For the implementation
 

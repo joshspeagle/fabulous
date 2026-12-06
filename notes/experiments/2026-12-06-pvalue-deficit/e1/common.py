@@ -1,12 +1,13 @@
 """Shared machinery of experiment e1 (issue #104): variants of the "pvalue" calibrator and
-their exact local coverage on the examples of e3.
+their exact local coverage on the examples of e3 of
+notes/experiments/2026-12-05-calibrators.
 
 A variant is the package's "pvalue" calibrator with one thing changed: the learner
 (passed through `estimator=`), the number of cutoffs per pair (the module constant
 `_CUTOFFS`, patched for the fit), or the rule that draws them (`augment`, patched). The
 calibration sets, the evaluation grid and the exact coverage are those of
 `tests/exact_coverage.py`, imported, so the "pvalue" and "quantile" baselines reproduce
-e3 to the digit. Run from the repository root with PYTHONPATH=src:. .
+that e3 to the digit. Run from the repository root with PYTHONPATH=src:. .
 """
 
 import time
