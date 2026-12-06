@@ -136,3 +136,79 @@ def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nomin
     n = SIZES[-1]
     tolerance = 3 * np.sqrt(LEVELS * (1 - LEVELS) / n)
     assert (mean_bias("counting", "quantile", n) >= -tolerance).all()
+
+
+# Spec §2.3 on Heteroscedastic(1), whose proposal is uniform on [−5, 5]: coverage over a
+# region of θ is the mean of the exact law's cdf over 20,000 midpoints of that region,
+# whose quadrature error is far below the Monte Carlo error of 200 calibration draws
+DRAWS = 200
+MIDPOINTS = (np.arange(20_000)[:, None] + 0.5) / 20_000 * 10 - 5
+
+
+def _conformal_draws(method, n):
+    # per draw: each cell's coverage, its expectation k/(n_c + 1) given the cell's n_c
+    # pairs, and its standard deviation, that of the k-th of n_c uniform order statistics
+    model = fab.examples.Heteroscedastic(1)
+    law = model.law(MIDPOINTS)
+    rows = []
+    for seed in range(DRAWS):
+        rng = np.random.default_rng([seed, n])
+        theta = model.prior.sample(n, rng=rng)
+        t = model.evaluate(model.simulate(theta, rng=rng), theta)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            calibrator = fab.Calibrator(method=method, levels=LEVELS).fit_statistics(
+                theta, t, rng=rng
+            )
+            cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
+        covered = np.column_stack([law.cdf(cutoffs[:, j]) for j in range(len(LEVELS))])
+        if method == "conformal":
+            cells, sizes = np.zeros(len(MIDPOINTS), np.intp), np.array([n])
+        else:
+            fitted = calibrator._method
+            cells = fitted.cell_of[fitted.tree.apply(MIDPOINTS)]
+            sizes = np.array([len(values) for values in fitted.sorted])
+        coverage = np.stack([covered[cells == cell].mean(axis=0) for cell in range(len(sizes))])
+        ranks = np.ceil(np.round((sizes[:, None] + 1) * LEVELS, 9))
+        expected = ranks / (sizes[:, None] + 1)
+        sd = np.sqrt(expected * (1 - expected) / (sizes[:, None] + 2))
+        rows.append((coverage, expected, sd))
+    return rows
+
+
+@pytest.mark.slow
+def test_split_conformal_covers_marginally_between_its_two_bounds():
+    # 1 − α ≤ E[C] ≤ 1 − α + 1/(n + 1) over calibration draws (spec §2.3), each bound
+    # within three Monte Carlo standard errors of the mean over 200 draws
+    n = 200
+    coverage = np.array([cells[0][0] for cells in _conformal_draws("conformal", n)])
+    margin = 3 * coverage.std(axis=0, ddof=1) / np.sqrt(DRAWS)
+    assert (coverage.mean(axis=0) >= LEVELS - margin).all()
+    assert (coverage.mean(axis=0) <= LEVELS + 1 / (n + 1) + margin).all()
+
+
+@pytest.mark.slow
+def test_partition_conformal_covers_within_every_cell():
+    # given the tree, a cell's coverage is the k-th of n_c uniform order statistics, so
+    # its standardized error has mean 0 and variance 1: pooled over the draws, in the
+    # leftmost cell, the rightmost and all cells, the mean is within 3/√(count) of 0
+    rows = _conformal_draws("partition", 4_000)
+    z = [(coverage - expected) / sd for coverage, expected, sd in rows]
+    assert min(len(cells) for cells in z) > 1  # the tree splits the proposal
+    for errors in (np.stack([c[0] for c in z]), np.stack([c[-1] for c in z]), np.concatenate(z)):
+        assert (np.abs(errors.mean(axis=0)) <= 3 / np.sqrt(len(errors))).all()
+
+
+@pytest.mark.slow
+def test_split_conformal_under_covers_locally_on_heteroscedastic():
+    # one cutoff for all θ covers less than 1 − α where the statistic's spread is widest,
+    # by far more than ten standard deviations √(α(1 − α)/n) of a fitted level's coverage
+    n = 50_000
+    model = fab.examples.Heteroscedastic(1)
+    theta = model.prior.sample(n, rng=0)
+    t = model.evaluate(model.simulate(theta, rng=1), theta)
+    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, t)
+    cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
+    law = model.law(MIDPOINTS)
+    worst = np.array([law.cdf(cutoffs[:, j]).min() for j in range(len(LEVELS))])
+    assert (worst < LEVELS - 10 * np.sqrt(LEVELS * (1 - LEVELS) / n)).all()

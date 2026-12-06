@@ -35,6 +35,9 @@ _DEFAULT_LEVEL = 0.95
 # theorem), so 1% of points inside the proposal lie beyond the 99th percentile d₉₉ of
 # the calibration set's own distances. The threshold d₉₉ · (ln 10⁹ / ln 100)^(1/p) is
 # exceeded there with probability 10⁻⁹, and a hole of a few spacings still exceeds it.
+# At a vertex of a box-shaped proposal only 2⁻ᵖ of a ball around θ lies inside it, so
+# the threshold doubles to keep 10⁻⁹ there. Distances are taken between distinct θ, so
+# that several pairs simulated at one θ do not make d₉₉ zero.
 _EXTRAPOLATION_QUANTILE = 0.99
 _FALSE_ALARM = 1e-9
 # the projection compares about 2²³ (observation, θ, level) entries at a time, 64 MB
@@ -168,8 +171,8 @@ class Calibrator:
         check_paired(theta_array, x_array)
         statistic_rng, fit_rng = as_rng(rng).spawn(2)
         t = self.statistic.paired(x_array, theta_array, batch_size=batch_size, rng=statistic_rng)
-        self._observations = _distinct(x_array) if self._projects() else None
-        return self._fit(theta_array, t, fit_rng)
+        observations = _distinct(x_array) if self._projects() else None
+        return self._fit(theta_array, t, fit_rng, observations)
 
     def fit_statistics(
         self,
@@ -222,7 +225,6 @@ class Calibrator:
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
-        self._observations = None
         if self._projects():
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations the "
@@ -231,7 +233,7 @@ class Calibrator:
                 CalibrationWarning,
                 stacklevel=2,
             )
-        return self._fit(theta_array, t_array, as_rng(rng))
+        return self._fit(theta_array, t_array, as_rng(rng), None)
 
     def critical_values(self, theta: Any, level: Any) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
@@ -293,15 +295,25 @@ class Calibrator:
     def _projects(self) -> bool:
         return self.method == "quantile" and self.statistic is not None and self.statistic.discrete
 
-    def _fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Calibrator":
-        self._method.fit(theta, t, rng)
-        self.n_calibration, self._dim = len(t), theta.shape[1]
-        self._scaler = StandardScaler().fit(theta)
-        self._neighbors = NearestNeighbors(n_neighbors=1).fit(self._scaler.transform(theta))
+    def _fit(
+        self, theta: FloatArray, t: FloatArray, rng: np.random.Generator, observations: Any
+    ) -> "Calibrator":
+        scaler = StandardScaler().fit(theta)
+        distinct = np.unique(scaler.transform(theta), axis=0)
+        if len(distinct) < 2:
+            raise ValueError(
+                f"theta must hold at least two distinct parameter values, got {len(distinct)}"
+            )
+        # a fresh method, so that a fit that fails leaves a fitted calibrator as it was
+        method = type(self._method)(self._levels, self.estimator).fit(theta, t, rng)
+        neighbors = NearestNeighbors(n_neighbors=1).fit(distinct)
         # kneighbors without points leaves each calibration point out of its own neighbors
-        distances = self._neighbors.kneighbors()[0][:, 0]
-        stretch = (np.log(_FALSE_ALARM) / np.log(1 - _EXTRAPOLATION_QUANTILE)) ** (1 / self._dim)
+        distances = neighbors.kneighbors()[0][:, 0]
+        dim = theta.shape[1]
+        stretch = 2 * (np.log(_FALSE_ALARM) / np.log(1 - _EXTRAPOLATION_QUANTILE)) ** (1 / dim)
+        self._method, self._scaler, self._neighbors = method, scaler, neighbors
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
+        self._observations, self._dim, self.n_calibration = observations, dim, len(t)
         self._warn_budget(len(t))
         return self
 

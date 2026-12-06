@@ -291,17 +291,19 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
   `"quantile"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
-  calibration pairs, the statistic it was fitted with (`fit_statistics` takes it as
-  `statistic=` when the calibrator was built without one), and per-row hashes of the
-  calibration θ (§11.3). `pvalues` and `confidence_sets` evaluate the recorded statistic,
+  calibration pairs and the statistic it was fitted with (`fit_statistics` takes it as
+  `statistic=` when the calibrator was built without one); from milestone 4.1 it also
+  records per-row hashes of the calibration θ (§11.3). Fitting needs at least two
+  distinct calibration θ, and a fit that raises leaves a fitted calibrator unchanged. `pvalues` and `confidence_sets` evaluate the recorded statistic,
   so calibration and inference cannot use different ones.
 * Predictions at parameters far from the calibration θ emit a `CalibrationWarning`
   (extrapolation) once per call: farther from their nearest calibration θ, in units
-  standardized per coordinate, than d₉₉ · (ln 10⁹ / ln 100)^(1/p), with d₉₉ the 99th
-  percentile of nearest-neighbor distances within the calibration set. Where the
+  standardized per coordinate, than 2 · d₉₉ · (ln 10⁹ / ln 100)^(1/p), with d₉₉ the 99th
+  percentile of nearest-neighbor distances among the distinct calibration θ. Where the
   calibration θ are locally uniform, a point's nearest-neighbor distance has the same
   law as a calibration point's, so d₉₉ alone would flag 1% of points inside r(θ); the
-  stretch makes that probability 10⁻⁹ (DECISIONS #23). This catches holes in r(θ)
+  stretch makes that probability 10⁻⁹, and the factor 2 keeps it at a vertex of a
+  box-shaped r(θ), where only 2⁻ᵖ of a ball around θ lies inside (DECISIONS #23). This catches holes in r(θ)
   inside the bounding box (§2.5), not only points outside it.
 * A fitted calibrator is picklable. There is no other persistence format in v1.
 

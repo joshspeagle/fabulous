@@ -101,6 +101,14 @@ def test_split_conformal_cutoff_is_the_ceiling_rank_and_infinite_past_n():
         assert np.isposinf(calibrator.critical_values([[0.5]], 0.95)).all()
 
 
+def test_split_conformal_rank_ignores_the_representation_error_of_the_level():
+    # 75 · 0.68 is 51.00000000000001 in float64; the rank is 51, not 52
+    calibrator = fab.Calibrator(method="conformal").fit_statistics(_uniform(74), np.arange(74.0))
+    cutoffs = calibrator.critical_values([[0.5]], 0.68)
+    np.testing.assert_array_equal(cutoffs, [50.0])
+    cutoffs += 1  # a writable array, as from every method
+
+
 def test_split_conformal_pvalues_count_the_ties_as_at_least():
     t = np.array([3.0, 1.0, 2.0, 2.0, 2.0, 4.0, 4.0, 0.0, 5.0])
     method = _methods.Conformal(np.array([0.95]), None).fit(
@@ -258,6 +266,39 @@ def test_fit_and_inputs_are_validated():
         fab.Calibrator(method="conformal").fit_statistics(_uniform(3), [0.0, np.nan, 1.0])
     with pytest.raises(ValueError, match=r"theta must have shape \(n, 1\)"):
         _fit("conformal").critical_values([[0.0, 1.0]], 0.9)
+    with pytest.raises(ValueError, match="at least two distinct parameter values, got 1"):
+        fab.Calibrator(method="conformal").fit_statistics([[0.5], [0.5]], [1.0, 2.0])
+
+
+def _failing(level):
+    raise RuntimeError("the estimator failed")
+
+
+def test_a_refit_that_fails_leaves_the_fitted_calibrator_as_it_was():
+    calibrator = _fit("quantile")
+    before = calibrator.critical_values(INSIDE, [0.68, 0.9])
+    calibrator.estimator = _failing
+    with pytest.raises(RuntimeError, match="the estimator failed"):
+        calibrator.fit(THETA[:100], X[:100])
+    np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
+    assert calibrator.n_calibration == len(THETA)
+
+
+def test_extrapolation_does_not_warn_at_repeated_calibration_theta_nor_at_corners():
+    # 40 pairs at each of 50 θ, as in designs that simulate several observations per θ
+    theta = np.repeat(np.linspace(0, 1, 50), 40)[:, None]
+    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, np.ones(2000))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", fab.CalibrationWarning)
+        calibrator.critical_values([[0.5], [0.505]], 0.9)
+    # the 16 vertices of a 4-cube, where only 1/16 of a ball around θ holds calibration
+    # θ: without the doubling each warns with probability exp(−ln 100 · 4.5 / 16) ≈ 0.27
+    theta = np.random.default_rng(0).uniform(size=(10_000, 4))
+    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, np.ones(10_000))
+    vertices = np.stack(np.meshgrid(*[[0.0, 1.0]] * 4), axis=-1).reshape(-1, 4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", fab.CalibrationWarning)
+        calibrator.critical_values(vertices, 0.9)
 
 
 @pytest.mark.parametrize("method", ["quantile", "pvalue", "conformal", "partition"])

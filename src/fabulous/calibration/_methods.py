@@ -182,7 +182,7 @@ class Conformal(_Method):
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        return np.broadcast_to(_conformal_cutoffs(self.sorted, levels), (len(theta), len(levels)))
+        return np.tile(_conformal_cutoffs(self.sorted, levels), (len(theta), 1))
 
     def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
         return _conformal_pvalues(self.sorted, t)
@@ -282,11 +282,10 @@ def miscoverage(level: float) -> float:
 
 
 def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
-    # the ⌈(n + 1)(1 − α)⌉-th smallest statistic, +inf past n (spec §7.4); the level is
-    # the user's number, and a representation error in the product rounds the rank up,
-    # the conservative side
+    # the ⌈(n + 1)(1 − α)⌉-th smallest statistic, +inf past n (spec §7.4); rounding the
+    # product removes its representation error (75 · 0.68 = 51.00000000000001)
     n = len(sorted_t)
-    ranks = np.ceil((n + 1) * levels).astype(np.intp)
+    ranks = np.ceil(np.round((n + 1) * levels, 9)).astype(np.intp)
     padded = np.append(sorted_t, np.inf)
     return np.asarray(padded[np.minimum(ranks, n + 1) - 1], np.float64)
 
