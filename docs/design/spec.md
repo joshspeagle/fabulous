@@ -644,9 +644,10 @@ intervals, 2-D filled regions, corner plots for p > 2, several levels nested),
 `pvalues` (a p-value map), `coverage` (estimate, bands, nominal level), `power`, and
 `compare` (several region methods for one observation). `style(theme)` returns the
 identity's matplotlib settings for `matplotlib.rc_context`; each plot draws its roles in
-the colors of the style in force when it is called, and keeps matplotlib's defaults
-without it (DECISIONS #37). `seaborn`, `alphashape` and `descartes` are
-not used (D-03). `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have
+the identity's colors whatever the style, in the theme whose background is nearer the
+one behind the axes, with nested sets as a gradient of the frequentist color by level
+and under-coverage marked in the alert color (DECISIONS #37, #56). `seaborn`,
+`alphashape` and `descartes` are not used (D-03). `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have
 `plot` methods that call these. Two-dimensional maps draw the cells of a regular grid
 and colored points otherwise; p-value maps, reports and `compare` draw p ≤ 2, and
 `sets` draws a corner plot of projections for p > 2 (DECISIONS #34).

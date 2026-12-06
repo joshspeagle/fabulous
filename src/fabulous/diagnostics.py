@@ -159,7 +159,11 @@ class CoverageReport(_Report):
         """
         if not tol >= 0:
             raise ValueError(f"tol must be nonnegative, got {tol!r}")
-        return self.theta[self.upper < self.level - tol]
+        return self.theta[self._below(tol)]
+
+    def _below(self, tol: float) -> BoolArray:
+        # the screening flag of undercovered, which plot marks too
+        return self.upper < self.level - tol
 
     def plot(self, *, ax: Any = None) -> Any:
         """Draw the estimate, its band and the nominal level: `fabulous.plot.coverage`.

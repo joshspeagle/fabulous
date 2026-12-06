@@ -51,28 +51,54 @@ def test_every_solid_color_reaches_its_contrast_on_its_background(theme):
     assert not short, short
 
 
-@pytest.mark.parametrize("theme", sorted(THEMES))
-@pytest.mark.parametrize("deficiency", [None, "protanomaly", "deuteranomaly", "tritanomaly"])
-def test_roles_stay_apart_with_each_color_vision_deficiency(theme, deficiency):
-    # CAM02-UCS distance, with the deficiency simulated at full severity (Machado et al.
-    # 2009); roles drawn in one color, a line and its region, are not compared
+DEFICIENCIES = [None, "protanomaly", "deuteranomaly", "tritanomaly"]
+
+
+def _seen(theme, drawn, deficiency):
+    # each (color, opacity) as shown over the background, with the deficiency simulated
+    # at full severity (Machado et al. 2009)
     c = THEMES[theme]
     background = np.asarray(to_rgb(c["background"]))
     shown = {
         name: alpha * np.asarray(to_rgb(c[role])) + (1 - alpha) * background
-        for name, (role, alpha) in DRAWN.items()
+        for name, (role, alpha) in drawn.items()
     }
-    if deficiency is not None:
-        space = {"name": "sRGB1+CVD", "cvd_type": deficiency, "severity": 100}
-        shown = {
-            name: np.clip(colorspacious.cspace_convert(rgb, space, "sRGB1"), 0, 1)
-            for name, rgb in shown.items()
-        }
+    if deficiency is None:
+        return shown
+    space = {"name": "sRGB1+CVD", "cvd_type": deficiency, "severity": 100}
+    return {
+        name: np.clip(colorspacious.cspace_convert(rgb, space, "sRGB1"), 0, 1)
+        for name, rgb in shown.items()
+    }
+
+
+def _distance(a, b):
+    return float(colorspacious.deltaE(a, b, input_space="sRGB1"))
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+@pytest.mark.parametrize("deficiency", DEFICIENCIES)
+def test_roles_stay_apart_with_each_color_vision_deficiency(theme, deficiency):
+    # CAM02-UCS distance; roles drawn in one color, a line and its region, are not compared
+    shown = _seen(theme, DRAWN, deficiency)
     distances = {
-        (a, b): float(colorspacious.deltaE(shown[a], shown[b], input_space="sRGB1"))
+        (a, b): _distance(shown[a], shown[b])
         for a, b in combinations(DRAWN, 2)
         if DRAWN[a][0] != DRAWN[b][0]
     }
+    closest = min(distances, key=distances.__getitem__)
+    assert distances[closest] >= SEPARATION, (closest, distances[closest])
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+@pytest.mark.parametrize("deficiency", DEFICIENCIES)
+def test_the_shades_of_nested_sets_stay_apart_from_the_other_roles(theme, deficiency):
+    # the gradient of nested sets and value maps runs from the frequentist region's
+    # opacity to the solid color (DECISIONS #56): sampled at eight opacities between them
+    shades = {f"shade {a:.2f}": ("frequentist", a) for a in np.linspace(FILL, 1, 8)}
+    others = {name: drawn for name, drawn in DRAWN.items() if drawn[0] != "frequentist"}
+    shown = _seen(theme, shades | others, deficiency)
+    distances = {(a, b): _distance(shown[a], shown[b]) for a in shades for b in others}
     closest = min(distances, key=distances.__getitem__)
     assert distances[closest] >= SEPARATION, (closest, distances[closest])
 
