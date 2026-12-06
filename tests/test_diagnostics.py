@@ -174,7 +174,8 @@ def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
     with pytest.warns(fab.DataReuseWarning, match="5 of 200"):
         report = fab.power(sets, mixed, level=0.68, n_boot=2, rng=0)
     expected = fab.power(sets.volume[:, 0], mixed, level=0.68, n_boot=2, rng=0)
-    np.testing.assert_array_equal(report.estimate, expected.estimate)
+    # equal up to the summation order of the volumes, a rounding of float64
+    np.testing.assert_allclose(report.estimate, expected.estimate, rtol=1e-12)
     assert report.level == 0.68
 
 
