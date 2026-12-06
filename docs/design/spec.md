@@ -445,9 +445,10 @@ n · α / m < 20, where m is the number of effective
 neighborhoods (for `"quantile"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
 cells; for `"conformal"`, m = 1), for the smallest α requested or, without levels,
 α = 0.05. The warning names the
-level, n, and the n that would remove it. `confidence_sets` and `PValues.sets` repeat
-the check for each level they are asked for, so a level requested after fitting is
-checked too. (S9 records the threshold and its source.)
+level, n, and the n that would remove it. `critical_values`, `confidence_sets` and
+`PValues.sets` repeat the check for the levels they are asked for, so a level requested
+after fitting is checked too; a `"quantile"` calibrator accepts only its fitted levels,
+which `fit` checked. (S9 records the threshold and its source.)
 
 ## 8. Inversion and results
 

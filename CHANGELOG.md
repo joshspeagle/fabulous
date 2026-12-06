@@ -75,6 +75,9 @@ semantic versioning.
 
 ### Fixed
 
+- The budget warning also checks a level asked for after fitting, in `critical_values`,
+  `confidence_sets` and `PValues.sets`, as the spec says; a calibrator fitted without
+  levels was checked only at 0.95 (#95).
 - `critical_values` of a `"pvalue"` calibrator whose estimator is not monotone in the
   cutoff raises instead of returning cutoffs that disagree with its sets (#92).
 - A PyTorch or `sbi` posterior or ratio model, and `NeuralQuantile.fit`, no longer make
