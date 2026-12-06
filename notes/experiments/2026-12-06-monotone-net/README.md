@@ -1,10 +1,10 @@
 # Where the monotone network's Ĝ goes wrong (issue #30)
 
 Josh ruled that the smooth learners run on PyTorch (DECISIONS #59). The candidate is e1's
-MonotoneNet (`../2026-12-06-pvalue-deficit/e1/smooth.py`). Its `"pvalue"` sets halved the
-default's worst deficits on the continuous examples
-(`../2026-12-06-smooth-pvalue/README.md`), but under-cover at 0.68 and over-cover at
-0.95. This experiment measures where the network's estimate Ĝ(τ ∣ θ) departs from the
+MonotoneNet (`../2026-12-06-pvalue-deficit/e1/smooth.py`). Its `"pvalue"` sets lowered
+the default's worst deficits on the continuous examples, by half or more on the Gaussian
+and by up to 46% on the heteroscedastic ones (in one cell not at all) (`../2026-12-06-smooth-pvalue/README.md`),
+but under-cover on average at 0.68. This experiment measures where the network's estimate Ĝ(τ ∣ θ) departs from the
 exact survival function G(τ ∣ θ) = P(Λ ≥ τ ∣ θ), finds the cause, and measures the
 coverage of the network once the cause is removed.
 
@@ -34,19 +34,21 @@ plus this directory.
 
 ## What the diagnosis found
 
-The rounds are listed in the order they were run. Each figure below is a mean over the
-five seeds.
+The findings are listed in the order their runs were made; `diagnose.py` labels its
+variants by those runs. Each figure below is a mean over the five seeds, and G = 0.68 and
+0.32 stand for the nearest values of the u grid, u = 0.325 and 0.675.
 
-1. **On the real 0/1 labels, no change of the network removes the pattern.** e1's network
+1. **On the real 0/1 labels, no change of the network lowers the bias.** e1's network
    puts Ĝ about 0.006 too high at G = 0.68 and about 0.011 to 0.014 too low at G = 0.32.
-   The following changes leave that pattern in place:
+   With these changes the mean |bias| over u stays between 0.006 and 0.012, though its
+   shape changes (with "both", Ĝ is too low at G = 0.68 as well):
    - another basis ("both", convex and concave terms; or "sigmoid");
-   - no weight decay;
    - 200 epochs with patience 20;
    - 64 knots, wide or narrow.
 
-   Mean |bias| over u stays between 0.006 and 0.012 (`diagnose.out`, `diagnose2.out`,
-   `diagnose3.out`).
+   Turning the weight decay off changes no record by more than 2 × 10⁻⁵: at 10⁻⁴ it is
+   inert, so that run tested nothing (`diagnose.out`, `diagnose2.out`, `diagnose3.out`).
+   Finding 4 shows that these five-seed means do not resolve a bias of this size.
 2. **The Gaussianized cutoff is needed.** Replacing it by (τ − median)/IQR raises the mean
    |bias| to 0.074 and 0.077 (`diagnose4.out`). The scikit-learn MLP of
    `../2026-12-06-smooth-pvalue` has a mean |bias| of 0.010 and 0.011, about as large as
@@ -60,28 +62,36 @@ five seeds.
    | Basis, exact labels | Gaussian: mean abs. bias | Gaussian: max abs. bias | Heteroscedastic: mean abs. bias | Heteroscedastic: max abs. bias |
    |---|---|---|---|---|
    | convex (e1) | 0.0057 | 0.0135 | 0.0067 | 0.0107 |
-   | convex, 200 epochs | 0.0044 | 0.0112 | 0.0031 | 0.0078 |
+   | convex, 200 epochs, patience 20 | 0.0044 | 0.0112 | 0.0031 | 0.0078 |
    | convex, 256 units | 0.0048 | 0.0115 | 0.0040 | 0.0091 |
    | both | 0.0007 | 0.0018 | 0.0018 | 0.0032 |
    | sigmoid | 0.0005 | 0.0017 | 0.0012 | 0.0028 |
 
-   The convex basis's bias has the same sign in all five seeds at 32 and 36 of the 39
-   values of u. At its largest, its mean is 25 and 31 standard errors of the seed mean;
-   it exceeds 2 standard errors at 34 and 37 of the 39 values. More training or a wider θ-network shrinks the
-   bias by at most a half. A basis whose curvature can change sign cuts it about
-   tenfold.
+   On the Gaussian and the heteroscedastic example respectively, the convex basis's
+   bias has the same sign in all five seeds at 32 and 36 of the 39 values of u. It
+   exceeds 2 standard errors of the seed mean at 34 and 37 of them, and up to 25 and 31.
+   More training or a wider θ-network shrinks the mean |bias| by 16% to 54%. A basis
+   whose curvature can change sign shrinks it 8 to 11 times on the Gaussian and 4 to 6
+   times on the heteroscedastic example. A residual remains there: with "sigmoid",
+   mean |bias| 0.0012, of one sign in all five seeds at 24 of the 39 values of u.
 
    The reason, as an inference: a concave log-odds in z cannot follow a survival
    function whose log-odds is convex in its lower tail. The normal's log-odds is such a
    function, since log((1 − Φ(x))/Φ(x)) grows like x²/2 as x → −∞.
-4. **On the real labels, Ĝ varies from seed to seed more than its bias.** The per-seed
-   θ-averaged Ĝ − G at G = 0.5 ranges from −0.047 to +0.019 across the five seeds for
-   the sigmoid basis, and from −0.028 to +0.018 for the convex one, on the Gaussian. So
-   on 0/1 labels the five-seed mean cannot resolve a bias of 0.01 (its median standard
-   error is 0.007). That is why round 1 found no change: the 0.01 approximation bias of
-   round 3 is there, but is hidden by the fits' variability. Each fit's error is mostly
-   a shift of the whole curve in θ, because one network is shared across θ. Round 4 of
-   the diagnosis does not reduce this variance; the coverage below measures its effect.
+4. **On the real labels, Ĝ varies from seed to seed more than its bias.** On the
+   Gaussian, the per-seed θ-averaged Ĝ − G at G = 0.5 ranges from −0.047 to −0.002
+   across the five seeds for the sigmoid basis, and from −0.028 to +0.018 for the
+   convex one. The median over u of the seed standard deviation of the θ-averaged bias
+   is 0.017 for the sigmoid basis on both examples, against 0.008 and 0.005 for the
+   default. So on 0/1 labels the five-seed mean does not resolve a bias of 0.01 (its
+   median standard error is 0.007).
+
+   As an inference, this would explain why finding 1 found no change: the approximation
+   bias of finding 3 would be there, hidden by the fits' variability. The records hold
+   only θ-averaged summaries. On the Gaussian, a fit's θ-averaged |bias| is a median 94%
+   to 97% of its θ-averaged |error|, so its error has one sign across most θ: a shift of
+   the curve rather than noise around it. That is 67% to 75% on the heteroscedastic
+   example. Why the fits shift is not tested here.
 
 ## The coverage of the sigmoid basis
 
@@ -111,14 +121,17 @@ cells; compared with the default at 0.68 and 0.95, it is lower in 10 of 12 and 1
 At 0.68 it is worse on "counting" at 10,000 and 50,000 pairs; at 0.95 on
 "heteroscedastic_2d" at 2,000 pairs.
 
-Compared with the convex network, it is lower in 26 of the 36 cells. The convex network
-does better at 0.95 on the Gaussian at 10,000 pairs, 0.006 against 0.013. Each entry is a
-mean over five seeds, with seed standard deviations of the order of the recorded ones in
-`tests/exact_coverage.py` (0.004 to 0.04), so a difference under about 0.01 is not
-resolved.
+Each entry is a mean over five seeds, and the seed standard deviations of the sigmoid
+network's worst deficits reach 0.05, so only part of these differences is resolved.
+Against the default, at least 20 of the 33 lower cells are lower by more than two standard
+errors of the difference. Against the convex network the sigmoid network is lower in 26
+of the 36 cells, but only 3 of them by more than two standard errors (unpaired), so the
+two networks' coverage is not told apart. The convex network does better at 0.95 on the
+Gaussian at 10,000 pairs, 0.006 against 0.013.
 
-None of the 60 fits was refused. They took 3.3 s on average, against 4.7 s for e1's
-network on the same machine, both measured by `run.py`'s timer.
+None of the 60 fits was refused. At 10,000 pairs a fit took 1.6 s by `run.py`'s timer.
+The default's and the convex network's timings come from other runs, under another
+load, and are not compared here.
 
 ## Issue #30's falsification test
 
@@ -135,9 +148,9 @@ The test is run at n = 10,000 on the four examples, five seeds. It has two crite
   - Applied to each fit, 11 of its 60 fit-levels fall below that band, against 3 of 60
     for the default.
 
-A one-fit band does not include the variability of the fit itself (finding 4), so a
-learner whose estimate shifts from fit to fit fails it more often. Even so, the network's
-fits shift more than boosting's.
+A one-fit band does not include the variability of the fit itself, so a learner whose
+estimate shifts from fit to fit fails it more often. The network's fits shift two to
+three times as much as boosting's (finding 4).
 
 **An ensemble.** Averaging the Ĝ of five sigmoid networks with independent
 initializations (`net.Ensemble`, fixed before its run) is aimed at that shift. Each
@@ -153,21 +166,22 @@ below the one-fit band.
 
 The ensemble passes both criteria on the five-seed mean at n = 10,000. On each fit, 7 of
 its 60 fit-levels at n = 10,000 fall below the band, against 11 for one network and 3
-for the default. Over all three sizes the counts are 17 of 180 for the ensemble, 25 for
-one network and 13 for the default; the default's include 4 of the 5 fits of
-"heteroscedastic_2d" at 0.68 at 50,000 pairs. The ensemble takes 14.2 s per fit, against
-3.3 s for one network and 1.2 s for the default (boosting, already in the package).
+for the default. Over all three sizes, each fit against the band of its own n, the
+counts are 16 of 180 for the ensemble, 23 for one network and 13 for the default; the
+default's include 4 of the 5 fits of "heteroscedastic_2d" at 0.68 at 50,000 pairs.
+These counts are small, and their differences are not tested. At 10,000 pairs a fit of
+the ensemble took 7.4 s, against 1.6 s for one network, in the same run.
 
 ## What this settles and what it does not
 
-- **Settled:** e1's convex basis has an approximation bias of about 0.01 in Ĝ. It is
-  removed by a basis whose curvature can change sign, and "sigmoid" is the simpler of
-  the two.
-- **Partly settled:** on 0/1 labels at these sizes, Ĝ's error is dominated by its
-  variance from fit to fit, a shift of the whole curve in θ. A five-member ensemble
-  reduces its effect on mean coverage; a smoother θ-network is not tried here.
-- **Not settled:** the "counting" example at 0.68, where both networks do worse than the
-  default.
+- **Settled:** e1's convex basis has an approximation bias of about 0.01 in Ĝ. A basis
+  whose curvature can change sign reduces it 4 to 11 times, and "sigmoid" is the simpler
+  of the two.
+- **Not settled:** on 0/1 labels at these sizes, Ĝ's error is dominated by its variance
+  from fit to fit. A five-member ensemble appears to reduce its effect on mean coverage;
+  why the fits shift, and whether a smoother θ-network would help, is not tested.
+- **Not settled:** the "counting" example at 0.68 at 10,000 and 50,000 pairs, where both
+  networks do worse than the default.
 - **Not settled:** whether the one-fit mean-coverage band of #30's test is the right
   criterion when the fit's own variability is part of the error. The default fails it
   too, on "heteroscedastic_2d" at 50,000 pairs.

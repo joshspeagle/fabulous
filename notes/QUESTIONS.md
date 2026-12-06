@@ -5,12 +5,13 @@ the item moves to `DECISIONS.md`.
 
 ## Q-22 (2026-12-06, #30): a monotone network as `"pvalue"`'s default learner?
 
-The PyTorch network of #30 removes the default's largest local deficits, but its fits
-vary more. The evidence is in `notes/experiments/2026-12-06-monotone-net/README.md`.
+The PyTorch network of #30 lowers the default's worst local deficits in most cells, but
+its fits vary more. The evidence is in `notes/experiments/2026-12-06-monotone-net/README.md`.
 
-e1's network had an approximation bias of about 0.01 in Ĝ, from a basis that forces the
-log-odds to be concave in τ. A sigmoid basis removes it. At n = 10,000, five seeds, the
-worst deficit at 0.90 is:
+e1's network had an approximation bias of about 0.01 in Ĝ. Its basis makes the log-odds
+concave in z, the Gaussianized cutoff, and as an inference this is the cause. A sigmoid
+basis reduces the bias 4 to 11 times. At n = 10,000, five seeds, the worst deficit at
+0.90 is:
 
 | Example | Sigmoid net | Ensemble of five | Default (boosting) |
 |---|---|---|---|
@@ -20,21 +21,24 @@ worst deficit at 0.90 is:
 | `Counting` | 0.026 | 0.031 | 0.049 |
 
 The cost is in mean coverage, which falls below nominal by more than 3√(α(1 − α)/n)
-in some fits:
+in more fits:
 - one network: 11 of 60 fit-levels at n = 10,000 (five-seed mean −0.017 at 0.68 on the
   Gaussian, outside the band);
 - the ensemble: 7 of 60 (−0.011, inside);
 - the default: 3 of 60.
 
-A fit takes 3.3 s for one network, 14.2 s for the ensemble and 1.2 s for the default.
+At 10,000 pairs a fit takes 1.6 s for one network and 7.4 s for the ensemble; the
+default's timing is from another run and is not compared.
 
-- (a) Keep boosting as the default, and document the ensemble as the accurate option.
+- (a) Keep boosting as the default, with the code unchanged; the networks stay in the
+  experiment.
 - (b) Make the five-member ensemble the default.
-- (c) First try to reduce the fit-to-fit shift: a smoother θ-network, or more members.
+- (c) First try to reduce the fit-to-fit shift, with a smoother θ-network or more
+  members, then decide between (a) and (b).
 
-Recommended default: (c) then (b). The ensemble already passes #30's test on the
-five-seed mean, but its per-fit excess over the default deserves one more round. Work
-continues on (a), the code unchanged, until you answer.
+Recommended default: (c). The ensemble passes #30's test on the five-seed mean, but its
+per-fit excess over the default deserves one more round. Until you answer, work
+continues on (c), and the package keeps (a) meanwhile.
 
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI
 
