@@ -91,8 +91,7 @@ regions.
    confidence_sets = inference.inference(...)  # Steps 1 and 2
    diagnostics = inference.diagnostics(...)  # Step 3
 
-See :doc:`tutorials` for worked examples, and :doc:`api/lf2i` for the full
-API reference.
+See :doc:`tutorials` for worked examples.
 
 Install
 -------
@@ -133,4 +132,3 @@ LF2I is based on the following research articles:
    :hidden:
 
    tutorials
-   api/lf2i

@@ -162,7 +162,10 @@ output's SHA-256, and its tolerance.
 
 * Deterministic computations shared by both packages are compared to 1e-12: Waldo from
   given moments, the posterior statistics from a given model (up to the orientation sign
-  of S1), Neyman inversion given critical values or p-values, split conformal.
+  of S1), Neyman inversion given p-values, split conformal. Inversion given critical
+  values is recorded but not compared: fabulous inverts only the cutoffs of a fitted
+  `Calibrator`, λ ≤ ĉ(θ), which the end-to-end tests check against `contains` and the
+  exact laws (DECISIONS #31).
 * Computations whose design changed (ACORE's optimizer, CatBoost calibrators, the
   power regression) are not compared numerically; each difference is listed in the
   manifest with the decision that made it (S5, S6, DECISIONS #7).
