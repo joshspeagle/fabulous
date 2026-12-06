@@ -241,3 +241,62 @@ def test_the_constructor_refuses_a_mask_that_is_not_bool_and_foreign_pvalues():
         fab.ConfidenceSets(np.ones((1, 1, 31), bool), LINE, 0.9, pvalues=pvalues)
     with pytest.raises(TypeError, match=r"pvalues must be a fab\.PValues"):
         fab.ConfidenceSets(np.ones((2, 1, 31), bool), LINE, 0.9, pvalues=pvalues.values)
+
+
+def _count(x, theta):
+    return x[:, 0] + 0 * theta[:, 0]
+
+
+COUNT = fab.Statistic(_count, discrete=True)
+TWO = fab.Grid([[0.0], [1.0]])
+
+
+def test_randomized_conformal_pvalues_split_the_ties_with_one_draw_per_observation():
+    # t = 1, 2, 2, 3: at 2, #{tᵢ > 2} = 1 and 1 + #{tᵢ ≥ 2} = 4, out of n + 1 = 5
+    calibrator = fab.Calibrator(COUNT, method="conformal")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit_statistics(np.linspace(0, 1, 4), np.array([1.0, 2.0, 2.0, 3.0]))
+    fixed = calibrator.pvalues([[2.0], [2.0]], TWO).values
+    randomized = calibrator.pvalues([[2.0], [2.0]], TWO, randomize=True, rng=0).values
+    u = np.random.default_rng(0).random(2)[:, None]
+    np.testing.assert_allclose(fixed, 0.8)
+    np.testing.assert_allclose(randomized, np.broadcast_to(0.2 + 0.6 * u, (2, 2)))
+
+
+def test_randomized_pvalue_method_takes_the_classifier_at_the_next_atom_above_t():
+    model = fab.examples.Counting()
+    theta = model.prior.sample(2000, rng=0)
+    x = model.simulate(theta, rng=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(COUNT, method="pvalue").fit(theta, x, rng=2)
+        p = calibrator.pvalues([[2.0], [3.0]], TWO, randomize=True, rng=3).values
+        at = calibrator.pvalues([[2.0], [3.0]], TWO).values
+    # the next count above 2 and 3 among the calibration counts is 3 and 4
+    survival = calibrator._method.pvalues
+    beyond = survival(np.array([3.0, 3.0, 4.0, 4.0]), np.tile(TWO.points, (2, 1))).reshape(2, 2)
+    u = np.random.default_rng(3).random(2)[:, None]
+    np.testing.assert_allclose(p, beyond + u * (at - beyond))
+    with pytest.raises(ValueError, match="calibrate with fit, not fit_statistics"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            fab.Calibrator(COUNT, method="pvalue").fit_statistics(theta, x[:, 0], rng=2).pvalues(
+                [[2.0]], TWO, randomize=True
+            )
+
+
+def test_randomized_sets_are_reproducible_and_contains_agrees_with_their_mask(calibrator):
+    if calibrator.method == "quantile":
+        with pytest.raises(TypeError, match="randomize needs p-values"):
+            calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
+        return
+    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
+    again = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
+    np.testing.assert_array_equal(sets.mask, again.mask)
+    # at the grid points, contains uses each observation's own draw, as the mask did
+    edges = np.flatnonzero(np.diff(sets.mask[0, 0].astype(int)))
+    for column in [*edges, *(edges + 1), 200]:
+        theta = np.repeat(GRID.points[[column]], len(OBSERVED), axis=0)
+        np.testing.assert_array_equal(sets.contains(theta), sets.mask[:, :, column])
+        np.testing.assert_array_equal(sets[1].contains(theta[:1]), sets.mask[1:2, :, column])

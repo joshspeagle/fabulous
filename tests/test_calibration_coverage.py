@@ -5,6 +5,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import fabulous as fab
 from tests.exact_coverage import LEVELS, SEEDS, SIZES, coverage
@@ -159,3 +160,44 @@ def test_split_conformal_under_covers_locally_on_heteroscedastic():
     law = model.law(MIDPOINTS)
     worst = np.array([law.cdf(cutoffs[:, j]).min() for j in range(len(LEVELS))])
     assert (worst < LEVELS - 10 * np.sqrt(LEVELS * (1 - LEVELS) / n)).all()
+
+
+def _counting_conformal_coverage(n, draws):
+    # per calibration draw, the marginal coverage over Counting's uniform prior of split
+    # conformal with the count itself as the statistic, whose marginal law has atoms at
+    # the integers, non-randomized and randomized at each level, (draws, 2, 3): the
+    # Poisson atoms at 2,000 midpoints of [0, 5], each accepted with probability P_U(p > α)
+    model = fab.examples.Counting()
+    theta = (np.arange(2_000)[:, None] + 0.5) / 2_000 * model.theta_max
+    atoms = np.arange(60.0)  # beyond the largest mean, 21, by more than 8 sd
+    pmf = stats.poisson(model.background + model.signal * theta).pmf(atoms)
+    counts = np.tile(atoms, len(theta))
+    repeated = np.repeat(theta, pmf.shape[1], axis=0)
+    alpha = 1 - LEVELS[:, None, None]
+    rows = []
+    for seed in range(draws):
+        rng = np.random.default_rng([seed, n])
+        calibration = model.prior.sample(n, rng=rng)
+        t = model.simulate(calibration, rng=rng)[:, 0]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            method = fab.Calibrator(method="conformal").fit_statistics(calibration, t)._method
+        at = method.pvalues(counts, repeated).reshape(pmf.shape)
+        beyond = method.pvalues(counts, repeated, strict=True).reshape(pmf.shape)
+        fixed = at > alpha
+        randomized = np.clip((at - alpha) / (at - beyond), 0, 1)
+        rows.append([(pmf * accepted).sum(axis=2).mean(axis=1) for accepted in (fixed, randomized)])
+    return np.array(rows)
+
+
+@pytest.mark.slow
+def test_randomized_conformal_sets_cover_exactly_on_a_discrete_statistic():
+    # the smoothed conformal p-value is uniform over calibration draws, test pair and U
+    # (Vovk, Gammerman & Shafer 2005), so randomized sets cover exactly 1 − α on average,
+    # within three Monte Carlo standard errors of the mean over 200 draws; the
+    # non-randomized sets keep whole atoms and over-cover by more than that
+    coverage = _counting_conformal_coverage(200, DRAWS)
+    margin = 3 * coverage.std(axis=0, ddof=1) / np.sqrt(DRAWS)
+    fixed, randomized = coverage.mean(axis=0) - LEVELS
+    assert (np.abs(randomized) <= margin[1]).all()
+    assert (fixed > margin[0]).all()

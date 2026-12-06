@@ -335,7 +335,12 @@ probability that brings the size to α; for p-values this is p = P(Λ > t) + U �
 with U uniform, the same device as smoothed conformal p-values with ties. It is exact
 but makes the set depend on a draw that is not part of the data, so two analyses of the
 same data can disagree. fabulous offers it as `randomize=True` (with `rng`) for
-`"pvalue"`, `"conformal"` and `"partition"`, and does not use it by default (S15; DECISIONS #15: a starting point, to be revisited).
+`"pvalue"`, `"conformal"` and `"partition"`, and does not use it by default (S15; DECISIONS #15: a starting point, to be revisited). One U is drawn per observation and shared by its grid points and levels, and the sets
+keep it, so that `contains` agrees with the mask. The conformal methods count the ties
+of the calibration statistics (the smoothed conformal p-value); `"pvalue"` takes
+P̂(Λ > t ∣ θ) as Ĝ at the next value of λ(xⱼ; θ) above t over the distinct calibration
+observations, so with a discrete statistic it needs `fit`; a continuous statistic has
+no atoms, and randomization leaves its p-values unchanged.
 
 ### 7.3 Amortized p-values (`"pvalue"`)
 
