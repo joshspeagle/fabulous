@@ -146,11 +146,11 @@ notice.
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
   or −inf statistic raises `ValueError` with the index of the offending pair; `+inf` is
-  allowed (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels every
-  cutoff as exceeded (§7.3) but is never itself a cutoff, it counts as larger than every
-  finite value in conformal ranks (§7.4), and for quantile regression it is replaced by
-  the largest finite standardized statistic plus one (§7.6). Dropping infinite values would be
-  anti-conservative and is not done.
+  allowed (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels
+  every cutoff as exceeded (§7.3) but is never itself a cutoff, it counts as larger than
+  every finite value in conformal ranks (§7.4), and for quantile regression it is
+  replaced by the largest finite standardized statistic plus one (§7.6). Dropping
+  infinite values would be anti-conservative and is not done.
 * **Batching**: every function that evaluates a model over many pairs takes
   `batch_size` (keyword-only, default chosen per model, §5) so memory stays bounded;
   results, including random draws, do not depend on it.
@@ -405,8 +405,10 @@ regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier f
 median and s their interquartile range (the range, then |m|, then 1 where that is 0),
 and maps the fitted cutoffs back by c = m + s·ĉ, which is exact because quantiles are
 equivariant under increasing affine maps; a learner's absolute tolerances and float32
-labels then do not depend on the statistic's scale (DECISIONS #51). `"pvalue"` needs
-no such step: its classifiers split τ by rank. The learners:
+labels then do not depend on the statistic's scale (DECISIONS #51). `"pvalue"` gives
+its classifier the raw cutoff τ: the reference classifiers split τ by rank (histogram
+bins, CatBoost borders), so they need no such step, but a user's classifier that is
+sensitive to scale should be given a scaled τ. The learners:
 
 * `estimator=` takes any scikit-learn-compatible estimator of the kind §7.1 describes,
   so a user can bring any learner.
@@ -431,18 +433,18 @@ no such step: its classifiers split τ by rank. The learners:
   parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
   statistics and under-covers (D-28), so a neural monotone CDF with a nonparametric
   form is an experiment first and enters only with its evidence (DECISIONS #24).
-* The learners a level callable returns are checked after their fit (DECISIONS #49).
-  A learner of level 1 − α leaves at most α of the calibration statistics strictly
-  above its fitted values and at least α at or above them, counting as ties the fitted
-  values within 10⁻⁹ of a statistic relative to their size, and the infinite statistics
-  where the fit reaches their clipped value. One `CalibrationWarning` names the levels whose bracket
-  misses the band whose odds are within a factor of 2 of α's, widened by four binomial
-  standard deviations √(α(1 − α)/n), and the pairs of levels fitted with identical
-  values whose brackets do not hold both levels' α. A NaN fitted value raises. The check
-  costs one prediction over the calibration θ per level, and skips the reference
-  learner. Where n · α is small it also flags a fit far from its quantile, and a valid
-  cutoff placed in the gap above atoms that move with θ can leave fewer than α/2 above
-  it and warn.
+* The learners a level callable returns are checked after their fit (DECISIONS #49). A
+  learner of level 1 − α leaves at most α of the calibration statistics strictly above
+  its fitted values and at least α at or above them, counting as ties the fitted values
+  within 10⁻⁹ of a standardized statistic relative to their size, and the infinite
+  statistics where the fit reaches their clipped value. One `CalibrationWarning` names
+  the levels whose bracket misses the band whose odds are within a factor of 2 of α's,
+  widened by four binomial standard deviations √(α(1 − α)/n), and the pairs of levels
+  fitted with identical values whose brackets do not hold both levels' α. A NaN fitted
+  value raises. The check costs one prediction over the calibration θ per level, and
+  skips the reference learner. Where n · α is small it also flags a fit far from its
+  quantile, and a valid cutoff placed in the gap above atoms that move with θ can leave
+  fewer than α/2 above it and warn.
 * Every `random_state` a learner leaves None, a back end's or a user's, nested ones
   included, is seeded from the calibrator's `rng`, so that one `rng` reproduces the
   fit.

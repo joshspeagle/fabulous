@@ -135,8 +135,9 @@ def _check_quantiles(
         raise ValueError(f"the estimator for level {levels[nan][0]:g} predicts NaN on the θ")
     # ties: atoms at the fit, and infinite statistics where the fit reaches their clipped
     # value, above every finite statistic
-    # the tolerance is relative to each pair's own size, floored at the statistics'
-    # median size for atoms at 0, so that one large statistic does not widen it elsewhere
+    # the tolerance is relative to each pair's own size, floored at the standardized
+    # statistics' median size for atoms at the median, which standardizing maps to 0, so
+    # that one large statistic does not widen it elsewhere
     floor = max(float(np.median(np.abs(target))), np.finfo(np.float64).tiny)
     size = np.maximum(np.maximum(np.abs(target), np.abs(fitted)), floor)
     ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= target[finite].max()))
