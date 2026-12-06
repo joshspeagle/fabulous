@@ -1,5 +1,5 @@
-{#- fabulous's theme: the header with word mark W3, the theme switch and search, and a
-    page of text with its contents beside it (DECISIONS #40, #41) -#}
+{#- fabulous's theme: the header with mark B and word mark W3, the theme switch and
+    search, and a page of text with its contents beside it (DECISIONS #40, #41) -#}
 {%- extends "basic/layout.html" %}
 
 {%- block extrahead %}
@@ -21,13 +21,17 @@
 
 {%- block header %}
   <header class="fab-header">
-    <a class="fab-wordmark" href="{{ pathto(root_doc) }}" aria-label="fabulous: home">
-      <span class="fab-name"><span class="fab-f">f</span>a<span class="fab-b">b</span>ulous</span>
-      <svg class="fab-under" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
-        <path class="fab-density" d="{{ underline.curve }} L100 10 L0 10 Z"/>
-        <path class="fab-curve" d="{{ underline.curve }}"/>
-        <path class="fab-interval" d="{{ underline.interval }}"/>
-      </svg>
+    <a class="fab-home" href="{{ pathto(root_doc) }}" aria-label="fabulous: home">
+      <img class="fab-mark only-light" src="{{ pathto('_static/brand/mark-light.svg', 1) }}" alt="">
+      <img class="fab-mark only-dark" src="{{ pathto('_static/brand/mark-dark.svg', 1) }}" alt="">
+      <span class="fab-wordmark">
+        <span class="fab-name"><span class="fab-f">f</span>a<span class="fab-b">b</span>ulous</span>
+        <svg class="fab-under" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
+          <path class="fab-density" d="{{ underline.curve }} L100 10 L0 10 Z"/>
+          <path class="fab-curve" d="{{ underline.curve }}"/>
+          <path class="fab-interval" d="{{ underline.interval }}"/>
+        </svg>
+      </span>
     </a>
     <nav class="fab-nav" aria-label="Sections">
       {{ toctree(maxdepth=1, collapse=True, includehidden=True, titles_only=True) }}

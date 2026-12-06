@@ -1,4 +1,21 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://joshspeagle.com/fabulous/_static/brand/mark-dark.svg">
+    <img src="https://joshspeagle.com/fabulous/_static/brand/mark-light.svg" width="120" alt="The fabulous mark: an error bar's crosshair with a sideways density">
+  </picture>
+</p>
+
 # fabulous
+
+*Bayesian power, frequentist guarantees.*
+
+[![CI](https://github.com/joshspeagle/fabulous/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joshspeagle/fabulous/actions/workflows/ci.yml)
+[![Docs](https://github.com/joshspeagle/fabulous/actions/workflows/docs.yml/badge.svg?branch=main)](https://joshspeagle.com/fabulous/)
+[![Coverage](https://img.shields.io/endpoint?url=https://joshspeagle.com/fabulous/badges/coverage.json)](https://github.com/joshspeagle/fabulous/actions/workflows/docs.yml)
+[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fjoshspeagle%2Ffabulous%2Fmain%2Fpyproject.toml)](https://github.com/joshspeagle/fabulous/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/joshspeagle/fabulous)](https://github.com/joshspeagle/fabulous/blob/main/LICENSE.txt)
+
+<!-- the site's landing page includes the README from here -->
 
 **F**requentist **a**nd **B**ayes: confidence sets with frequentist coverage at every
 value of the parameters, from any simulation-based inference model.
