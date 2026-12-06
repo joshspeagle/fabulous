@@ -111,6 +111,14 @@ Carzon. Its methods are those of these articles:
 - Carzon et al., [Trustworthy scientific inference with generative
   models](https://arxiv.org/abs/2508.02602), Mach. Learn.: Sci. Technol., 2026.
 
+The name also nods to FAB ("frequentist, assisted by Bayes") inference, Peter Hoff's
+p-values and confidence intervals that use prior information to be smaller while keeping
+frequentist coverage at every parameter value, exactly in linear models and
+asymptotically in generalized linear ones, where they are analytically tractable
+([FABInference](https://pdhoff.github.io/FABInference/); Yu and Hoff, [Adaptive
+multigroup confidence intervals with constant coverage](https://arxiv.org/abs/1612.08287),
+Biometrika, 2018).
+
 ## License
 
 MIT (`LICENSE.txt`).
