@@ -5,7 +5,7 @@ message: >-
 title: "fabulous: confidence sets with local frequentist coverage from any simulation-based inference model"
 type: software
 authors:
-  - given-names: Josh
+  - given-names: Joshua S.
     family-names: Speagle
 repository-code: "https://github.com/joshspeagle/fabulous"
 license: MIT

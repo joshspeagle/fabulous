@@ -5,10 +5,6 @@ semantic versioning.
 
 ## Unreleased
 
-## 0.5.0 - 2026-12-06
-
-The rebuilt core, with its diagnostics and plots.
-
 ### Added
 
 - `pyproject.toml` for the distribution `fabulous-sbi` (Python 3.10 to 3.14), with extras
