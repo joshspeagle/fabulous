@@ -1,5 +1,6 @@
 /* fabulous's theme. Colors and fonts are the --fab-* tokens that docs/_scripts/brand.py
-   writes from src/fabulous/_brand.py; nothing here names a color of its own. */
+   writes from src/fabulous/_brand.py; nothing here names a color of its own. The colors
+   of code are Pygments' default style and, in the dark theme, its github-dark style. */
 
 :root {
   color-scheme: light;
@@ -208,6 +209,24 @@ div.highlight pre {
   padding: 0.9rem 1rem;
   overflow-x: auto;
   line-height: 1.45;
+}
+
+/* basic.css's light colors, in the identity's: search hits, the target of a link, the
+   index's letter rows and the search results' context */
+span.highlighted,
+dt:target,
+dl.py > dt:target {
+  background: color-mix(in srgb, var(--fab-bayes) 22%, transparent);
+}
+table.indextable tr.cap {
+  background: var(--fab-code);
+}
+ul.search li p.context {
+  color: var(--fab-muted);
+}
+aside.sidebar {
+  background: var(--fab-code);
+  border-color: var(--fab-muted);
 }
 
 /* the API reference */

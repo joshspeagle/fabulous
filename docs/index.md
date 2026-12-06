@@ -2,7 +2,7 @@
 
 ```{include} ../README.md
 :start-after: "# fabulous"
-:end-before: "> **Status"
+:end-before: "## What it does"
 ```
 
 ```{include} ../README.md

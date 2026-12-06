@@ -21,7 +21,8 @@ BRAND["main"](STATIC)
 )
 
 project = "fabulous"
-copyright = "2026, Joshua S. Speagle"
+# the notice of the license the package ships under, so that the site cannot contradict it
+copyright = re.search(r"Copyright \(c\) (.+)", (HERE.parent / "LICENSE.txt").read_text())[1]
 release = fabulous.__version__
 
 extensions = [
@@ -44,6 +45,12 @@ autosummary_generate = True
 autosummary_ignore_module_all = False
 numpydoc_show_class_members = False
 numpydoc_xref_param_type = True
+# parameter types link the package's classes and matplotlib's Axes; their other words,
+# such as shapes, name no object
+numpydoc_xref_ignore = "all"
+CLASSES = [name for name in fabulous.__all__ if isinstance(getattr(fabulous, name), type)]
+numpydoc_xref_aliases = {name: f"fabulous.{name}" for name in CLASSES}
+numpydoc_xref_aliases["Axes"] = "matplotlib.axes.Axes"
 toc_object_entries_show_parents = "hide"
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
@@ -67,15 +74,27 @@ html_context = {
 # a * or | that would open emphasis or a substitution in reStructuredText; the docstrings
 # use neither, and write shapes as (n, *event_shape) and volumes as |R(X)|
 MARKUP = re.compile(r"(?<![\w\\`*])([*|])(?=[^\s*|])")
+# inline literals and roles, such as :math:`...`, whose text is not markup
+VERBATIM = re.compile(r"(``.*?``|`[^`]*`)")
 
 
 def escape_markup(app, what, name, obj, options, lines):
-    # outside doctests and ``literals``, which reStructuredText already reads verbatim
+    # prose only: a literal block or directive (after a line ending in ::, while indented
+    # past it), a doctest with its output (to the next blank line) and inline literals are
+    # read verbatim, where a backslash would show
+    block, doctest = None, False
     for i, line in enumerate(lines):
-        if not line.lstrip().startswith((">>>", "...")):
-            parts = line.split("``")
+        indent = len(line) - len(line.lstrip())
+        if block is not None and (not line.strip() or indent > block):
+            continue
+        block = None
+        doctest = bool(line.strip()) and (doctest or line.lstrip().startswith(">>>"))
+        if line.rstrip().endswith("::"):
+            block = indent
+        if not doctest:
+            parts = VERBATIM.split(line)
             parts[::2] = [MARKUP.sub(r"\\\1", part) for part in parts[::2]]
-            lines[i] = "``".join(parts)
+            lines[i] = "".join(parts)
 
 
 def skip_sklearn(app, what, name, obj, skip, options):

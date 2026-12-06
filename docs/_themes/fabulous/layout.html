@@ -8,7 +8,10 @@
   <link rel="stylesheet" href="{{ pathto('_static/brand/tokens.css', 1) }}">
   <link rel="stylesheet" href="{{ pathto('_static/brand/pygments-dark.css', 1) }}">
   <script>
-    document.documentElement.dataset.theme = localStorage.getItem("fab-theme")
+    // the reader's choice, where storage is allowed, else the system's
+    let theme = null;
+    try { theme = localStorage.getItem("fab-theme"); } catch (e) {}
+    document.documentElement.dataset.theme = theme
       || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   </script>
 {%- endblock %}
@@ -34,7 +37,7 @@
     </form>
     <button class="fab-theme" type="button" aria-label="Switch between light and dark"
       onclick="const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-               document.documentElement.dataset.theme = t; localStorage.setItem('fab-theme', t);">
+               document.documentElement.dataset.theme = t; try { localStorage.setItem('fab-theme', t); } catch (e) {}">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2 A8 8 0 0 1 10 18 Z" fill="currentColor"/></svg>
     </button>
   </header>
