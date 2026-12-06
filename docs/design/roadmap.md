@@ -89,8 +89,9 @@ changelog line:
 ## Phase 5: documentation and identity
 
 * The identity: Josh picks from a board of options generated from `brand.md`; then
-  `docs/_scripts/brand.py` writes the marks, palette, CSS tokens and matplotlib style,
-  with contrast and color-blindness checks in CI.
+  the package holds its colors and fonts, `fab.plot.style` gives the matplotlib style and
+  `docs/_scripts/brand.py` writes the marks and CSS tokens, with contrast and
+  color-blindness checks in CI.
 * The site, with a design of its own (DECISIONS #11), structured as in `brand.md` §5,
   with tutorials executed at build, generated schematic and data figures checked for
   staleness in CI, and a searchable API reference, built by GitHub Actions and served by

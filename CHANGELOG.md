@@ -5,6 +5,18 @@ semantic versioning.
 
 ## Unreleased
 
+### Added
+
+- `fab.plot.style`, the matplotlib settings of fabulous's identity in a light or dark
+  theme, and `docs/_scripts/brand.py`, which writes its CSS tokens and marks (#52).
+
+### Changed
+
+- The plots draw each role in a color of the current style: sets, calibration and
+  coverage in the first color of the cycle, under-coverage in the fourth and the nominal
+  level in the axes' edge color; `compare` leaves the fourth color to under-coverage
+  (#52).
+
 ## 0.5.0 - 2026-12-06
 
 The rebuilt core, with its diagnostics and plots.

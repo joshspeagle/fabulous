@@ -1,10 +1,9 @@
 # fabulous: identity and documentation brief
 
-Status: brief for Phase 5. Nothing here is chosen, except that the design is fabulous's
-own and is not borrowed from Josh's other packages (DECISIONS #11). Josh picks a direction from a board
-of rendered options (DECISIONS #13); then `docs/_scripts/brand.py` becomes the single source of
-every color, font, size and mark, and this file records the choice and the drawing
-rules.
+Status: the identity of §6 is in use, on the default of Q-14 until Josh picks from the
+board of rendered options (DECISIONS #13, `notes/experiments/2026-12-06-identity-board/`).
+The design is fabulous's own and is not borrowed from Josh's other packages (DECISIONS
+#11). Sections 1 to 5 are the brief that the board rendered.
 
 ## 1. Name and voice
 
@@ -73,3 +72,40 @@ Schematic figures planned for Concepts: the confidence belt; the three-branch pi
 (statistic, calibration, inversion, with diagnostics alongside); critical value as a
 function of θ over a cloud of calibration statistics; local versus marginal coverage on
 one parameter axis; a credible region beside the calibrated set from the same posterior.
+
+## 6. The identity in use
+
+The default of Q-14: mark B (f + b), the indigo and amber palette, Source Sans 3 for
+text with JetBrains Mono for code, and tagline 1, *Bayesian power, frequentist
+guarantees*. The colors, the fill opacity and the fonts are in `src/fabulous/_brand.py`
+and nowhere else; `fab.plot.style` builds the matplotlib style from them, and
+`docs/_scripts/brand.py` writes the CSS tokens and the mark of each theme (DECISIONS
+#37).
+
+| Role | Light | Dark |
+|---|---|---|
+| background | #FBFAF7 | #15171C |
+| ink (text) | #1C1E24 | #ECEAE4 |
+| muted (ticks, secondary text) | #5B606B | #A3A8B3 |
+| code background | #EFECE4 | #23262D |
+| nominal level | #3D424C | #C9CDD4 |
+| Bayes | #4B48C6 | #A3A1FF |
+| frequentist | #A85800 | #F5A742 |
+| alert (under-coverage) | #8C1C13 | #FF5C9A |
+
+Drawing rules:
+
+* Each role keeps its color of §2: the Bayes color only for posteriors, credible regions
+  and statistics; the frequentist color for sets, critical values and coverage; the alert
+  only for under-coverage; the nominal color only for the nominal level, as a dashed line
+  or a band.
+* A region or band is a fill of its color at opacity 0.3 (`FILL`), outlined by a solid
+  line of the same color, which carries its contrast; the nominal band is drawn at half
+  that opacity. The alert is always solid.
+* Every solid color reaches 4.5:1 against its background, so any of them can be text,
+  and the roles as drawn stay at least ΔE 8 apart (CAM02-UCS) with normal vision and
+  with each of protanopia, deuteranopia and tritanopia; `tests/test_brand.py` checks
+  both.
+* In the plots of `fab.plot`, the frequentist color is `C0` of the cycle, the Bayes
+  color `C1` and the alert `C3`, so that figures follow any style in force.
+

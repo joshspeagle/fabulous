@@ -193,8 +193,9 @@ needs no issue.
 - Docs state only what the code does now, except `docs/design/`. Each fact has one home.
   Why a change was made goes in its commit and its pull request, and a decision in
   `notes/DECISIONS.md`.
-- Colors, fonts, sizes and marks come from the identity script once Phase 5 creates it,
-  and figures follow the drawing rules of `docs/design/brand.md`. The site's design is
+- Colors, fonts and the fill opacity come from `src/fabulous/_brand.py`, the marks and
+  CSS tokens from `docs/_scripts/brand.py`, and figures follow the drawing rules of
+  `docs/design/brand.md`. The site's design is
   its own, not shared with Josh's other packages (DECISIONS #11).
 
 ## Measurements
