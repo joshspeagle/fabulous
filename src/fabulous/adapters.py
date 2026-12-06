@@ -376,7 +376,6 @@ def _float_dtype_and_device(network: Any) -> tuple[Any, Any]:
 
 def _observations(x: Any, network: Any) -> Any:
     # a tensor is kept; a NumPy array takes the dtype and device of the network's parameters
-    torch = import_torch()
     x = as_observations("x", x)
     if not isinstance(x, np.ndarray):
         return x
@@ -386,7 +385,6 @@ def _observations(x: Any, network: Any) -> Any:
 
 def _paired_tensors(theta: Any, x: Any, network: Any) -> tuple[Any, Any]:
     # θ takes the network's floating dtype, never that of x, which may hold integer counts
-    torch = import_torch()
     theta_array = as_parameters("theta", theta)
     x_tensor = _observations(x, network)
     check_paired(theta_array, x_tensor)
