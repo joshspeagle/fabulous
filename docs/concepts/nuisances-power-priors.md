@@ -19,6 +19,7 @@ simulations. By Pratt's identity this volume is the integral over θ′ of the p
 that the set covers a wrong value θ′, so a smaller volume means fewer false values
 accepted. The statistic sets the power; the calibration sets the validity.
 
+(priors-and-proposals)=
 ## Priors and proposals
 
 Two distributions over θ appear, and neither decides validity:
