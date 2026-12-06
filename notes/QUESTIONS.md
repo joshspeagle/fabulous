@@ -3,6 +3,22 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
+## Q-19 (2026-12-06, #55): should the simplest call get the quantile calibrator?
+
+Without `levels`, `"auto"` picks `"pvalue"`, which learns the statistic's distribution
+at every level at once. Experiment e3 measured it against `"quantile"`, which learns one
+critical value per level: at level 0.90 and n = 10,000, the worst local deficit on
+`GaussianMean` is 0.100 for `"pvalue"` against 0.061 for `"quantile"`, and the mean
+coverage of `"pvalue"` is 0.004 to 0.025 below nominal across the four examples, where
+that of `"quantile"` is nominal. The tutorial measured the same gap at n = 5,000: local
+coverage of 0.71 to 0.76 at the worst points without `levels`, 0.82 or more with them.
+So `fab.Calibrator(posterior).fit(theta, x)`, the shortest call, gets the weaker method.
+**Default:** keep `"auto"` as it is, and pass `levels` in the README and every tutorial,
+with a sentence saying why. The alternative gives `levels` a default, such as 0.68, 0.9
+and 0.95, so that `"auto"` always picks `"quantile"`, and `confidence_sets` at any other
+level raises with a message naming `levels`; the cost is that a level not chosen at fit
+needs a refit.
+
 ## Q-16 (2026-12-06, #70): one order for (θ, x) pairs?
 
 `Calibrator.fit`, `coverage` and the model protocols (`log_prob(theta, x)`) take θ first;
