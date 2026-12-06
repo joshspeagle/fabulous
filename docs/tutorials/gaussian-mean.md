@@ -131,6 +131,7 @@ estimate errs more near the ends of the test range, where it has fewer neighbors
 lowest point there is lower than the exact check's.
 
 The calibrated sets cover close to 90% at each θ checked, within the local error of a
-calibration learned from 20,000 simulations. A credible region from the same posterior
-does not cover locally ({doc}`../concepts/coverage`); {doc}`credible-region` diagnoses
-one on a two-parameter version of this model.
+calibration learned from 20,000 simulations. A credible region does not, in general,
+cover locally ({doc}`../concepts/coverage`); the tutorial on
+{doc}`diagnosing a credible region <credible-region>` shows where one fails, on a
+two-parameter Gaussian mean.
