@@ -128,3 +128,27 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
         # regression: PyTorch warned that the array is not writable (once per process)
         warnings.simplefilter("error")
         backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, target)
+
+
+@pytest.mark.parametrize("method", ["quantile", "pvalue"])
+def test_the_public_boosting_learners_are_the_defaults(method):
+    estimator = (
+        backends.boosting_quantile if method == "quantile" else backends.boosting_monotone(1)
+    )
+    default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA, T, rng=3)
+    given = fab.Calibrator(method=method, levels=0.9, estimator=estimator)
+    given.fit_statistics(THETA, T, rng=3)
+    np.testing.assert_array_equal(
+        given.critical_values(INSIDE, 0.9), default.critical_values(INSIDE, 0.9)
+    )
+
+
+@pytest.mark.parametrize(
+    ("n_parameters", "error", "message"),
+    [(0, ValueError, "at least 1, got 0"), (1.0, TypeError, "integer, got float")],
+)
+def test_boosting_monotone_refuses_a_count_that_is_not_a_positive_integer(
+    n_parameters, error, message
+):
+    with pytest.raises(error, match=message):
+        backends.boosting_monotone(n_parameters)

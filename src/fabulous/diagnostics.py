@@ -22,7 +22,7 @@ from fabulous._arrays import (
     positive_int,
     user_stacklevel,
 )
-from fabulous.calibration._methods import _BOOSTING
+from fabulous.calibration.backends import _BOOSTING
 from fabulous.grid import _as_grid
 from fabulous.results import ConfidenceSets
 from fabulous.statistics import LogPosterior
