@@ -374,3 +374,41 @@ def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_
 def test_the_fitted_levels_are_read_only():
     with pytest.raises(ValueError, match="read-only"):
         _fit("quantile").levels_[0] = 0.99
+
+
+def test_a_posterior_stands_for_its_log_posterior_statistic():
+    model = fab.examples.GaussianMean()
+    theta = model.prior.sample(2000, rng=0)
+    x = model.simulate(theta, rng=1)
+    grid = fab.Grid.regular([-4, 4], 41)
+    wrapped = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
+    direct = fab.Calibrator(model.posterior, method="conformal").fit(theta, x)
+    assert isinstance(direct.statistic_, fab.LogPosterior)
+    np.testing.assert_array_equal(
+        direct.pvalues(x[:5], grid).values, wrapped.fit(theta, x).pvalues(x[:5], grid).values
+    )
+
+
+def test_a_plain_function_is_refused_naming_the_wrappers():
+    calibrator = fab.Calibrator(_squared_distance)
+    with pytest.raises(TypeError, match=r"fab\.Statistic\(fn\).*fab\.LogPosterior\(model\)"):
+        calibrator.fit(THETA, X)
+
+
+def test_a_clone_shares_a_posterior_without_copying_it():
+    class Uncopyable:
+        # a posterior that cannot be deep-copied, as a model holding a resource
+        log_prob = staticmethod(fab.examples.GaussianMean().posterior.log_prob)
+
+        def __deepcopy__(self, memo):
+            raise AssertionError("the posterior was copied")
+
+    posterior = Uncopyable()
+    assert clone(fab.Calibrator(posterior, levels=0.9)).statistic is posterior
+
+
+def test_an_unconditional_distribution_is_refused_with_the_calibrators_message():
+    torch = pytest.importorskip("torch")
+    calibrator = fab.Calibrator(torch.distributions.Normal(0.0, 1.0))
+    with pytest.raises(TypeError, match=r"statistic must be.*got Normal"):
+        calibrator.fit(THETA, X)

@@ -7,6 +7,10 @@ semantic versioning.
 
 ### Added
 
+- `Calibrator` accepts a trained posterior, an `sbi` posterior or any object with
+  `log_prob(theta, x)`, in place of a statistic, and calibrates its log-posterior
+  statistic: `fab.Calibrator(posterior).fit(theta, x)`. A clone shares the posterior
+  (#74).
 - `fab.plot.style`, the matplotlib settings of fabulous's identity in a light or dark
   theme, and `docs/_scripts/brand.py`, which writes its CSS tokens and marks (#52).
 - The documentation site: Sphinx with MyST-NB and numpydoc, in a theme of fabulous's

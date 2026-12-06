@@ -1,11 +1,12 @@
 """Calibration of a test statistic's critical values or p-values as functions of θ."""
 
+import contextlib
 import copy
 import warnings
 from typing import Any, NamedTuple, cast
 
 import numpy as np
-from sklearn.base import BaseEstimator
+from sklearn.base import BaseEstimator, clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.utils import gen_batches
@@ -32,8 +33,9 @@ from fabulous._arrays import (
 )
 from fabulous.calibration import _methods
 from fabulous.grid import Grid, _as_grid
+from fabulous.models import PosteriorModel
 from fabulous.results import ConfidenceSets, PValues, _above
-from fabulous.statistics import Statistic, _no_nan
+from fabulous.statistics import LogPosterior, Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
 
 __all__ = ["Calibrator"]
@@ -89,13 +91,16 @@ class Calibrator(BaseEstimator):
 
     The parameters are checked, and ``"auto"`` resolved, at `fit`, so that the calibrator
     follows scikit-learn's conventions: `get_params`, `set_params` and
-    `sklearn.base.clone` work, and a clone keeps the same statistic object.
+    `sklearn.base.clone` work, and a clone shares the statistic or posterior.
 
     Parameters
     ----------
-    statistic : Statistic, optional
-        The statistic that `fit` evaluates and inference uses. `fit_statistics` needs it
-        only for inference that evaluates the statistic.
+    statistic : Statistic or posterior, optional
+        The statistic that `fit` evaluates and inference uses. A trained posterior, an
+        `sbi` posterior or any object with ``log_prob(theta, x)``, stands for its
+        log-posterior statistic, `LogPosterior` (λ(x; θ) = −log π̂(θ ∣ x)). Wrap a
+        function as `Statistic` and a conditional distribution as `LogPosterior`.
+        `fit_statistics` needs a statistic only for inference that evaluates it.
     method : {"auto", "pvalue", "quantile", "conformal", "partition"}, optional
     levels : float or sequence of float, optional
         Confidence levels 1 − α in (0, 1). Required for ``"quantile"``, which fits one
@@ -144,7 +149,7 @@ class Calibrator(BaseEstimator):
 
     def __init__(
         self,
-        statistic: Statistic | None = None,
+        statistic: Any = None,
         *,
         method: str = "auto",
         levels: Any = None,
@@ -472,6 +477,14 @@ class Calibrator(BaseEstimator):
             self._membership(x, batch_size),
         )
 
+    def __sklearn_clone__(self) -> "Calibrator":
+        # a posterior is shared, as Statistic.__sklearn_clone__ shares a statistic: a
+        # model may be large, and may not be copyable
+        parameters = self.get_params(deep=False)
+        statistic = parameters.pop("statistic")
+        cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
+        return type(self)(statistic=statistic, **cloned)
+
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
 
@@ -505,8 +518,18 @@ class Calibrator(BaseEstimator):
         grid = self.nuisance_grid
         grid = None if grid is None else _as_grid("nuisance_grid", grid)
         statistic = self.statistic
+        if not isinstance(statistic, Statistic) and (
+            isinstance(statistic, PosteriorModel) or from_package(statistic, "sbi")
+        ):
+            # an unconditional distribution or an sbi trainer gets the message below
+            with contextlib.suppress(TypeError):
+                statistic = LogPosterior(statistic)
         if statistic is not None and not isinstance(statistic, Statistic):
-            raise TypeError(f"statistic must be a fab.Statistic, got {type(statistic).__name__}")
+            raise TypeError(
+                "statistic must be a fab.Statistic or a posterior with log_prob(theta, x), "
+                f"got {type(statistic).__name__}; wrap a function fn(x, theta) as "
+                "fab.Statistic(fn), and a conditional distribution as fab.LogPosterior(model)"
+            )
         # the learner is checked here, before the statistic is evaluated; without levels,
         # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
         budget = levels if levels is not None else np.array([_DEFAULT_LEVEL])

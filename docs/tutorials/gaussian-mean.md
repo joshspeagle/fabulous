@@ -34,8 +34,8 @@ Calibration needs pairs (θᵢ, xᵢ): each θᵢ is drawn from a proposal, and 
 at θᵢ. Here the proposal is uniform on [−10, 10], the range where sets will be built
 ({ref}`why the proposal need not be the prior <priors-and-proposals>`).
 
-The statistic is the negative log-posterior, λ(x; θ) = −log π̂(θ ∣ x), and the
-calibrator learns its 90% critical value as a function of θ. Naming the level selects
+Given a posterior, the calibrator uses the negative log-posterior as its statistic,
+λ(x; θ) = −log π̂(θ ∣ x), and learns its 90% critical value as a function of θ. Naming the level selects
 the more accurate of the two calibrators that learn one
 ({ref}`which calibrator <calibration-levels>`).
 
@@ -43,7 +43,7 @@ the more accurate of the two calibrators that learn one
 theta = rng.uniform(-10, 10, size=(20_000, 1))
 x = model.simulate(theta, rng=rng)
 
-calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), levels=0.9)
+calibrator = fab.Calibrator(model.posterior, levels=0.9)
 calibrator.fit(theta, x, rng=rng);
 ```
 

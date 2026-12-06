@@ -9,7 +9,7 @@ the API reference.
 
 | Statistic | From |
 |---|---|
-| {class}`fab.LogPosterior <fabulous.LogPosterior>` | a posterior density, such as a trained `sbi` posterior |
+| {class}`fab.LogPosterior <fabulous.LogPosterior>` | a posterior density, such as a trained `sbi` posterior; `fab.Calibrator(posterior)` uses it |
 | {class}`fab.PosteriorRatio <fabulous.PosteriorRatio>` | a posterior density and its prior |
 | {class}`fab.Waldo <fabulous.Waldo>` | posterior samples, or a predictor of the mean and its covariance |
 | {class}`fab.ACORE <fabulous.ACORE>` | a likelihood-to-evidence ratio |
