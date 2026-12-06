@@ -267,7 +267,7 @@ cal.fit_statistics(theta, t, *, rng=None)                # when λ was computed 
 cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
 cal.pvalues(x, grid, *, rng=None, batch_size=None) -> fab.PValues
 cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
-cal.contains(x, theta, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) or (n, k)
+cal.contains(x, theta, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as

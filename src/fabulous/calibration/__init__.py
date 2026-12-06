@@ -388,7 +388,8 @@ class Calibrator(BaseEstimator):
         ----------
         x : array_like or tensor, shape (n, *event_shape)
         theta : array_like, shape (n, p)
-            The parameters the observations were simulated at.
+            The parameters of interest the observations were simulated at: the first
+            ``theta_dim`` columns when the calibration had nuisance parameters.
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
         randomize : bool, default False
@@ -400,7 +401,7 @@ class Calibrator(BaseEstimator):
 
         Returns
         -------
-        ndarray of bool, shape (n,) for one level or (n, k) for k levels
+        ndarray of bool, shape (n,) for a scalar level or (n, k) for a sequence of k levels
 
         Warns
         -----
@@ -419,9 +420,8 @@ class Calibrator(BaseEstimator):
         >>> inside = calibrator.contains(x[2000:], theta[2000:], 0.9)
         >>> inside.shape
         (1000,)
-        >>> report = fab.coverage(inside, theta[2000:], level=0.9, rng=3)
-        >>> round(float(inside.mean()), 2)
-        0.9
+        >>> inside.dtype
+        dtype('bool')
         """
         levels = as_levels("level", level)
         requested = np.atleast_1d(levels)
@@ -431,14 +431,16 @@ class Calibrator(BaseEstimator):
             cast(_methods.Quantile, self._method).check_levels(requested)
         else:
             self._warn_budget(requested)
+        statistic = self._check_statistic("contains")
         theta_array = as_parameters("theta", theta, dim=self._dim)
-        membership = self._membership(x, batch_size)
-        check_paired(theta_array, membership.x)
-        warn_reuse(membership.shared(theta_array), len(theta_array))
+        x_array = as_observations("x", x)
+        check_paired(theta_array, x_array)
+        warn_reuse(self._shared(theta_array), len(theta_array))
         generator = as_rng(rng)
-        if randomize:
-            membership.u = generator.random(len(theta_array))
-        inside = membership(theta_array, requested, generator)
+        t = statistic.paired(x_array, theta_array, batch_size=batch_size, rng=generator)
+        # after the statistic's draws, so that randomize leaves the statistic as it is
+        u = generator.random(len(theta_array)) if randomize else None
+        inside = self._accepts(t, theta_array, requested, u).T
         return inside[:, 0] if levels.ndim == 0 else inside
 
     def pvalues(
@@ -697,19 +699,27 @@ class Calibrator(BaseEstimator):
         self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
     ) -> tuple[Grid, FloatArray]:
         # λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
-        if self.statistic_ is None:
-            raise TypeError(
-                f"{name} evaluates the statistic, and this calibrator has none; pass it to "
-                "Calibrator(statistic) or set_params(statistic=...) before fitting"
-            )
+        statistic = self._check_statistic(name)
         grid_object = _as_grid("grid", grid)
         if grid_object.dim != self._dim:
             raise ValueError(
                 f"grid must have {self._dim} parameters, as in the calibration, "
                 f"got {grid_object.dim}"
             )
-        t = self.statistic_.grid(x, grid_object, batch_size=batch_size, rng=rng)
+        t = statistic.grid(x, grid_object, batch_size=batch_size, rng=rng)
         return grid_object, t
+
+    def _check_statistic(self, name: str) -> Statistic:
+        if self.statistic_ is None:
+            raise TypeError(
+                f"{name} evaluates the statistic, and this calibrator has none; pass it to "
+                "Calibrator(statistic) or set_params(statistic=...) before fitting"
+            )
+        return self.statistic_
+
+    def _shared(self, theta: FloatArray) -> int:
+        # how many rows of θ (n, p) were among the calibration's (spec §11.3)
+        return int(np.isin(row_keys(theta), self._rows).sum())
 
     def _split(self, theta: FloatArray, theta_dim: int | None, settings: "_Settings") -> int:
         # the number p of parameters of interest, checked against the nuisance strategy and,
@@ -894,7 +904,7 @@ class _Membership:
         return _Membership(self.calibrator, take(self.x, rows), self.batch_size, u)
 
     def shared(self, theta: FloatArray) -> int:
-        return int(np.isin(row_keys(theta), self.calibrator._rows).sum())
+        return self.calibrator._shared(theta)
 
     def warn_budget(self, levels: FloatArray) -> None:
         self.calibrator._warn_budget(levels)

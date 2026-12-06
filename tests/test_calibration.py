@@ -667,7 +667,7 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
         np.testing.assert_allclose(other, targets[0], rtol=1e-9, atol=1e-9)
 
 
-@pytest.mark.parametrize("method", ["quantile", "pvalue", "partition"])
+@pytest.mark.parametrize("method", ["quantile", "pvalue", "partition", "conformal"])
 def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
     calibrator = fab.Calibrator(STATISTIC, method=method, levels=[0.68, 0.9])
     with warnings.catch_warnings():
@@ -683,7 +683,36 @@ def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
         np.testing.assert_array_equal(calibrator.contains(x, theta, 0.9, rng=3), expected[:, 1])
 
 
-def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_or_unfitted_input():
+class _NoisyRounded(fab.Statistic):
+    # a randomized statistic with ties, where the order of the draws shows
+    randomized = True
+
+    def __init__(self):
+        super().__init__(_squared_distance, discrete=True)
+
+    def _paired(self, x, theta, batch, rng):
+        return np.round(np.abs(x - theta)[:, 0] + 0.3 * rng.standard_normal(len(x)))
+
+
+def test_randomized_contains_draws_u_after_the_statistic_so_randomize_keeps_its_draws():
+    statistic = _NoisyRounded()
+    calibrator = fab.Calibrator(statistic, method="conformal", levels=0.9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit(THETA[:2000], X[:2000], rng=2)
+        theta, x = THETA[3000:3400], X[3000:3400]
+        generator = np.random.default_rng(5)
+        t = statistic.paired(x, theta, rng=generator)
+        u = generator.random(len(theta))
+        level = np.array([0.9])
+        smoothed = calibrator.contains(x, theta, 0.9, randomize=True, rng=5)
+        plain = calibrator.contains(x, theta, 0.9, rng=5)
+    np.testing.assert_array_equal(smoothed, calibrator._accepts(t, theta, level, u)[0])
+    np.testing.assert_array_equal(plain, calibrator._accepts(t, theta, level)[0])
+    assert (smoothed != plain).any()
+
+
+def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_unfitted_or_bare_input():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:2000], X[:2000], rng=2)
@@ -693,3 +722,10 @@ def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_or_unfitted_in
         calibrator.contains(X[:5], THETA[:4], 0.9)
     with pytest.warns(fab.DataReuseWarning, match="5 of 5 diagnostic"):
         calibrator.contains(X[:5], THETA[:5], 0.9)
+    with pytest.raises(NotFittedError, match="not fitted"):
+        fab.Calibrator(STATISTIC, levels=0.9).contains(X[:5], THETA[:5], 0.9)
+    bare = fab.Calibrator(levels=0.9).fit_statistics(
+        THETA[:2000], STATISTIC.paired(X[:2000], THETA[:2000])
+    )
+    with pytest.raises(TypeError, match="contains evaluates the statistic"):
+        bare.contains(X[:5], THETA[:5], 0.9)
