@@ -35,6 +35,8 @@ semantic versioning.
 
 ### Changed
 
+- The `sbi` extra also requires `torch>=2.1`, the floor of the `torch` extra, since
+  `sbi` alone admits older versions (#87).
 - `Calibrator.critical_values` evaluates each distinct θ once, so `fab.coverage_exact`,
   which repeats each θ for every replicate, runs about 15 times faster on the on-off
   model, with identical results; the extrapolation warning counts distinct values of θ

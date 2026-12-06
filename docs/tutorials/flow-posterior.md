@@ -94,7 +94,7 @@ mystnb:
   figure:
     caption: The 90% confidence sets for θ from the calibrated flow posterior, for x = 0.3 and x = 2.
   image:
-    alt: Two rows of bars over θ from −5 to 5. For x = 0.3, one bar spans about −2 to 2, with a thin bar just past its right end; for x = 2, two bars span about −3.4 to −0.8 and 0.7 to 3.3.
+    alt: Two rows of bars over θ from −5 to 5. For x = 0.3, one bar spans about −2 to 2; for x = 2, two bars span about −3.4 to −0.8 and 0.7 to 3.3.
 ---
 grid = fab.Grid.regular([low, high], 501)
 warnings.filterwarnings(
@@ -112,11 +112,11 @@ axes[-1].set_xlim(low, high);
 
 Near x = 0 the two modes merge, and the set is one interval around zero. At x = 2 the
 set is two intervals, one around each mode, and leaves out the values of θ near zero,
-which rarely give an observation that far from zero. The set for x = 0.3 also has a
-piece a grid point wide just past its right end. It comes from the calibration's Monte
-Carlo error: near a set's edge the statistic is close to its learned critical value, so
-an error in that value can add or remove a grid point there, and such pieces change with
-the seed.
+which rarely give an observation that far from zero. A set can also have pieces one
+grid point wide near its ends. They come from the calibration's Monte Carlo error: near
+a set's edge the statistic is close to its learned critical value, so an error in that
+value can add or remove a grid point there, and such pieces change with the seed and
+the machine.
 
 ## Diagnose coverage
 
