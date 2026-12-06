@@ -20,9 +20,9 @@ a standard deviation of about √(α(1 − α) / m_loc). Relative to α, that is
 1/√(m_loc · α), so 20 pairs beyond the cutoff give an error of about 0.22 α.
 
 `fab.Calibrator` warns when n · α / m < 20: at `fit`, for the highest level it was
-given or for 0.95 without levels, and again for a level asked for later. Here m is the number of neighborhoods: 10ᵖ for p parameters
-under `"quantile"` and `"pvalue"`, the number of cells of the tree under `"partition"`,
-and 1 under `"conformal"`. Under the first two, the budget the warning asks for grows
+given or for 0.95 without levels, and again for a level asked for later. Here m is the
+number of neighborhoods: 10ᵖ for p parameters under `"quantile"` and `"pvalue"`, the
+number of cells of the tree under `"partition"`, and 1 under `"conformal"`. Under the first two, the budget the warning asks for grows
 tenfold with each parameter and with each tenfold drop in α:
 
 | Level | 1 parameter | 2 parameters | 3 parameters |

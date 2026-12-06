@@ -337,12 +337,13 @@ class Calibrator(BaseEstimator):
         """
         self._check_fitted()
         levels = as_levels("level", level)
+        requested = np.atleast_1d(levels)
         if self.method_ != "quantile":
             # "quantile" accepts only its fitted levels, checked at fit
-            self._warn_budget(np.atleast_1d(levels))
+            self._warn_budget(requested)
         theta_array, inverse = _distinct_rows(as_parameters("theta", theta, dim=self._dim))
         pairs = self._with_nuisance(theta_array)
-        values = self._method.critical_values(pairs, np.atleast_1d(levels))
+        values = self._method.critical_values(pairs, requested)
         values = values.reshape(len(theta_array), -1, values.shape[1]).max(axis=1)
         self._warn_extrapolation(pairs)
         if self._observations is not None:
