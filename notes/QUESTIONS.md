@@ -5,10 +5,10 @@ the item moves to `DECISIONS.md`.
 
 ## Q-20 (2026-12-06, #117): a smooth default learner for `"pvalue"`
 
-On the three continuous exact examples, a smooth classifier (scikit-learn's `MLPClassifier`, untuned) roughly halves the worst local deficit (0.32 to 0.74 of it) of the fixed boosting default at 10,000 and 50,000 pairs. It also leaves no set disconnected, against 10 to 47% at level 0.90. On Counting it is level with the default. Evidence: `notes/experiments/2026-12-06-smooth-pvalue` (PR #126).
+On the three continuous exact examples, a smooth classifier (scikit-learn's `MLPClassifier`, untuned) roughly halves the worst local deficit (0.33 to 0.74 of it) of the fixed boosting default at 10,000 and 50,000 pairs. On the 1-D models it also leaves no set disconnected, against 10 to 47% for the default at level 0.90. On Counting it is level with the default. Evidence: `notes/experiments/2026-12-06-smooth-pvalue` (PR #126).
 
 That MLP is not fit to be the default as it stands:
-- it is not monotone in τ, and the package refused its critical values in 3 of 60 fits;
+- it is not monotone in τ, and the package refused its critical values in 2 of 60 fits;
 - its mean coverage on Heteroscedastic at 50,000 pairs is below the Monte Carlo band;
 - it costs about four times the default.
 

@@ -10,9 +10,11 @@ against the fixed default, through the public API.
 
 ## Setup
 
-- `run.py`, commit 93d101d.
+- `run.py` as committed in b2faa23, all 180 fits in one run.
 - Python 3.13, scikit-learn 1.9.1, NumPy 2.5.3, SciPy 1.18.1; one thread per fit on a
   shared 4-core machine.
+- An earlier run of a draft of `run.py` gave the same coverage figures to every digit
+  stored; only its timings differed, by machine load.
 - The four exact examples of `tests/exact_coverage.py`, with its seeding: n = 2,000,
   10,000 and 50,000 pairs, seeds 0 to 4. "quantile" and the default at 10,000 reproduce
   its `RECORDED` values.
@@ -49,17 +51,20 @@ Worst deficit at 0.68 / 0.90 / 0.95, mean over five seeds. A smaller deficit is 
 | Counting 10k | .057 / .049 / .030 | .063 / .035 / .019 | .026 / .028 / .038 |
 | Counting 50k | .047 / .033 / .020 | .040 / .023 / .018 | .017 / .023 / .017 |
 
-Disconnected share at 0.90 in 1-D: the MLP's is 0 on the continuous models and 0 to 0.04
-on Counting; the default's is 0.10 to 0.47; that of "quantile" is 0.13 to 0.42 on the
-continuous models and 0.72 to 0.75 on Counting.
+Disconnected share in 1-D (not measured in 2-D): the MLP's is 0 at every level on
+Gaussian and Heteroscedastic, and at most 0.04 on Counting. At 0.90 the default's is
+0.10 to 0.47, and that of "quantile" is 0.13 to 0.42 on the continuous models and 0.72 to
+0.75 on Counting.
 
-Cost, median CPU seconds per fit at 2k / 10k / 50k: default 0.2 / 0.5 / 2.8, mlp 0.5 /
-2.3 / 11.5, quantile (three levels) 0.3 / 0.5 / 1.4. The MLP costs 2.9 to 5.1 times the
-default.
+Cost, median CPU seconds per fit at 2k / 10k / 50k: default 0.14 / 0.55 / 2.7, mlp
+0.45 / 2.3 / 11.1, quantile (three levels) 0.30 / 0.50 / 1.3. Per fit, the MLP costs
+2.3 to 5.4 times the default fitted on the same data, with a median of 3.9.
 
-The package refused the MLP's critical values in 3 of its 60 fits: two on
-Heteroscedastic at 2k and one on Heteroscedastic 2-D at 50k. In these fits its Ĝ rose
-in τ at some θ of the grid. A user calling `critical_values` or the sets' threshold form
+The package refused the MLP's critical values in 2 of its 60 fits, Heteroscedastic at
+2k (seed 2) and Heteroscedastic 2-D at 50k (seed 1). In these fits its Ĝ rose in τ at
+some θ of the grid. The check looks at 60 quantiles of the statistic, so the other
+fits' critical values, found by bisection, can differ slightly from the sets of
+`pvalues` where Ĝ rises between those points. A user calling `critical_values` or the sets' threshold form
 there gets an error. `pvalues` still works.
 
 Mean coverage minus the level. The Monte Carlo band of one fit is ±3√(α(1 − α)/n); a mean
@@ -69,23 +74,31 @@ over five seeds is tighter.
   - the MLP on Heteroscedastic at 10k (−0.009 at 0.90) and at 50k (−0.009 at 0.68,
     −0.008 at 0.90);
   - the default on Heteroscedastic 2-D at 50k (−0.008 at 0.68).
-- **Above the band**: every calibrator on Counting at 10k and 50k, the projection onto
-  the support being conservative, and the default at 0.95 on the continuous models.
+- **Above the band**:
+  - every calibrator on Counting at 10k and 50k at every level, the projection onto the
+    support being conservative, and some Counting cells at 2k;
+  - the default at 0.95 on both Heteroscedastic models at every n, and at 0.90 on the
+    2-D one;
+  - the MLP at 0.90 and 0.95 on Heteroscedastic at 2k, at 0.95 on the 2-D one at every
+    n, and at all three levels on the 2-D one at 50k.
+
+  Gaussian stays inside the band for both "pvalue" learners at every n and level.
 
 ## What the evidence supports
 
 - **Shown, on the three continuous models: a smooth learner roughly halves the worst
-  local deficit of the fixed default** (0.32 to 0.74 of it at 10k and 50k), errs less
-  than "quantile" in every case, and gives connected sets. The speckle Josh saw comes
-  from the trees, not from `"pvalue"`.
-- **Shown: on Counting the MLP is level with the default** at 10k and 50k (within one
-  seed standard deviation), and "quantile" is best at 0.68 and 0.90.
+  local deficit of the fixed default** (0.33 to 0.74 of it at 10k and 50k, median 0.47),
+  and errs less than "quantile" in every case. On the 1-D models it gives connected sets.
+  The speckle Josh saw comes from the trees, not from `"pvalue"`.
+- **Shown: on Counting the MLP is level with or a little better than the default** at
+  10k and 50k: within one seed standard deviation in five of six cells, and 0.010 lower
+  at 50k and 0.90. "quantile" errs least at 0.68 at 10k and 50k, and at 0.90 at 10k.
 - **Shown: e2's MLP cannot be the default as it stands.**
-  - It is not monotone in τ: 3 of 60 fits had critical values refused.
+  - It is not monotone in τ: 2 of 60 fits had critical values refused.
   - Its mean coverage on Heteroscedastic at 50k is below the band at two levels, so its
     small worst deficit hides a small average under-coverage that the default does not
     have there.
-  - It costs about four times as much.
+  - It costs about four times as much (median 3.9).
 - **Not tested:** a network monotone in τ by construction (e1's `MonotoneNet`, which
   needs PyTorch; #30), rearrangement of the MLP's Ĝ in τ, tuning of any learner, or the
   smooth learners at steps in the law (#117's question 3).
