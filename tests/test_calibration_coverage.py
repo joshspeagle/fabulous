@@ -5,6 +5,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import fabulous as fab
 from tests.exact_coverage import LEVELS, SEEDS, SIZES, coverage
@@ -159,3 +160,69 @@ def test_split_conformal_under_covers_locally_on_heteroscedastic():
     law = model.law(MIDPOINTS)
     worst = np.array([law.cdf(cutoffs[:, j]).min() for j in range(len(LEVELS))])
     assert (worst < LEVELS - 10 * np.sqrt(LEVELS * (1 - LEVELS) / n)).all()
+
+
+def _count(x, theta):
+    return x[:, 0] + 0 * theta[:, 0]
+
+
+def _counting_conformal_coverage(method, n, draws):
+    # per calibration draw, the marginal coverage over Counting's uniform prior of the
+    # count itself as the statistic, whose marginal law has atoms at the integers, at
+    # each level, non-randomized and randomized, (draws, 2, 3): the Poisson
+    # probabilities of the counts at 1,000 midpoints of [0, 5], where the coverage is
+    # smooth in θ, so the midpoint rule's error, below 10⁻⁵, is far below the tolerance.
+    # The randomized p-value is lo + U (hi − lo), with hi the non-randomized one, so one
+    # call with known draws gives lo, and the coverage is integrated over U exactly:
+    # P(lo + U (hi − lo) > α) = clip((hi − α) / (hi − lo), 0, 1), which removes U's
+    # variance from the Monte Carlo error
+    model = fab.examples.Counting()
+    theta = (np.arange(1_000)[:, None] + 0.5) / 1_000 * model.theta_max
+    counts = np.arange(60.0)[:, None]  # beyond the largest mean, 21, by more than 8 sd
+    pmf = stats.poisson(model.background + model.signal * theta).pmf(counts[:, 0]).T
+    alpha = 1 - LEVELS[:, None, None]
+    statistic = fab.Statistic(_count, discrete=True)
+    rows = []
+    for seed in range(draws):
+        rng = np.random.default_rng([seed, n])
+        calibration = model.prior.sample(n, rng=rng)
+        t = model.simulate(calibration, rng=rng)[:, 0]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            calibrator = fab.Calibrator(statistic, method=method)
+            calibrator.fit_statistics(calibration, t, rng=rng)
+        hi = calibrator.pvalues(counts, theta).values
+        p = calibrator.pvalues(counts, theta, randomize=True, rng=seed).values
+        # the statistic draws nothing, so U is the first draw of the generator
+        u = np.random.default_rng(seed).random(len(counts))[:, None]
+        lo = (p - u * hi) / (1 - u)
+        accepted = np.divide(
+            hi[None] - alpha, hi[None] - lo[None], out=(hi[None] > alpha) * 1.0, where=hi > lo
+        )
+        rows.append(
+            [
+                (pmf[None] * (hi[None] > alpha)).sum(axis=1).mean(axis=1),
+                (pmf[None] * accepted.clip(0, 1)).sum(axis=1).mean(axis=1),
+            ]
+        )
+    return np.array(rows)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("method", "n", "draws"), [("conformal", 20, 2_000), ("partition", 2_000, 200)]
+)
+def test_randomized_conformal_sets_cover_exactly_on_a_discrete_statistic(method, n, draws):
+    # the smoothed conformal p-value is uniform over calibration draws, test pair and U
+    # (Vovk, Gammerman & Shafer 2005), within each cell for "partition", so randomized
+    # sets cover exactly 1 − α on average over the prior, within three Monte Carlo
+    # standard errors of the mean over the draws, as the tests above; the
+    # non-randomized sets keep whole atoms and over-cover by more. Sizes: 20 pairs make
+    # an error of one tie in the count, 1/21 in p, shift the coverage by 30 or more standard
+    # errors of 2,000 draws (measured, DECISIONS #26); 2,000 give partition's tree cells
+    # of its minimum size, 200 pairs (S8)
+    coverage = _counting_conformal_coverage(method, n, draws)
+    margin = 3 * coverage.std(axis=0, ddof=1) / np.sqrt(draws)
+    fixed, randomized = coverage.mean(axis=0) - LEVELS
+    assert (np.abs(randomized) <= margin[1]).all()
+    assert (fixed > margin[0]).all()

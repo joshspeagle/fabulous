@@ -187,8 +187,8 @@ class Conformal(_Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         return np.tile(_conformal_cutoffs(self.sorted, levels), (len(theta), 1))
 
-    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        return _conformal_pvalues(self.sorted, t)
+    def pvalues(self, t: FloatArray, theta: FloatArray, *, strict: bool = False) -> FloatArray:
+        return _conformal_pvalues(self.sorted, t, strict)
 
     def neighborhoods(self, p: int) -> int:
         return 1
@@ -239,12 +239,12 @@ class Partition(_Method):
         table = np.stack([_conformal_cutoffs(values, levels) for values in self.sorted])
         return np.asarray(table[cells], np.float64)
 
-    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+    def pvalues(self, t: FloatArray, theta: FloatArray, *, strict: bool = False) -> FloatArray:
         cells = self.cell_of[self.tree.apply(theta)]
         values = np.empty(len(t))
         for cell in np.unique(cells):
             rows = cells == cell
-            values[rows] = _conformal_pvalues(self.sorted[cell], t[rows])
+            values[rows] = _conformal_pvalues(self.sorted[cell], t[rows], strict)
         return values
 
     def neighborhoods(self, p: int) -> int:
@@ -287,9 +287,12 @@ def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
     return np.asarray(padded[np.minimum(ranks, n + 1) - 1], np.float64)
 
 
-def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray) -> FloatArray:
-    # (1 + #{tᵢ ≥ t}) / (n + 1)
+def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, strict: bool) -> FloatArray:
+    # (1 + #{tᵢ ≥ t}) / (n + 1), or, strict, #{tᵢ > t} / (n + 1): the smoothed conformal
+    # p-value (Vovk et al. 2005) is the strict one plus U times their difference
     n = len(sorted_t)
+    if strict:
+        return np.asarray((n - np.searchsorted(sorted_t, t, side="right")) / (n + 1), np.float64)
     at_least = n - np.searchsorted(sorted_t, t, side="left")
     return np.asarray((1 + at_least) / (n + 1), np.float64)
 

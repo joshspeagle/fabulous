@@ -29,7 +29,7 @@ def _fit(method):
         return fab.Calibrator(STATISTIC, method=method, levels=LEVELS).fit(THETA, X, rng=2)
 
 
-@pytest.fixture(scope="module", params=["quantile", "conformal"])
+@pytest.fixture(scope="module", params=["quantile", "conformal", "partition"])
 def calibrator(request):
     return _fit(request.param)
 
@@ -241,3 +241,49 @@ def test_the_constructor_refuses_a_mask_that_is_not_bool_and_foreign_pvalues():
         fab.ConfidenceSets(np.ones((1, 1, 31), bool), LINE, 0.9, pvalues=pvalues)
     with pytest.raises(TypeError, match=r"pvalues must be a fab\.PValues"):
         fab.ConfidenceSets(np.ones((2, 1, 31), bool), LINE, 0.9, pvalues=pvalues.values)
+
+
+def _count(x, theta):
+    return x[:, 0] + 0 * theta[:, 0]
+
+
+COUNT = fab.Statistic(_count, discrete=True)
+TWO = fab.Grid([[0.0], [1.0]])
+
+
+def test_randomized_conformal_pvalues_split_the_ties_with_one_draw_per_observation():
+    # t = 1, 2, 2, 3: at 2, #{tᵢ > 2} = 1 and 1 + #{tᵢ ≥ 2} = 4, out of n + 1 = 5
+    calibrator = fab.Calibrator(COUNT, method="conformal")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit_statistics(np.linspace(0, 1, 4), np.array([1.0, 2.0, 2.0, 3.0]))
+    fixed = calibrator.pvalues([[2.0], [2.0]], TWO).values
+    randomized = calibrator.pvalues([[2.0], [2.0]], TWO, randomize=True, rng=0).values
+    u = np.random.default_rng(0).random(2)[:, None]
+    np.testing.assert_allclose(fixed, 0.8)
+    np.testing.assert_allclose(randomized, np.broadcast_to(0.2 + 0.6 * u, (2, 2)))
+
+
+@pytest.mark.parametrize("method", ["quantile", "pvalue"])
+def test_randomize_is_refused_by_the_methods_that_estimate_their_pvalues(method):
+    with pytest.raises(TypeError, match=f'not for "{method}"'):
+        _fit(method).confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
+
+
+def test_randomize_must_be_a_bool(calibrator):
+    with pytest.raises(TypeError, match="randomize must be True or False"):
+        calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize="no")
+
+
+def test_randomized_sets_are_reproducible_and_contains_agrees_with_their_mask(calibrator):
+    if calibrator.method == "quantile":
+        pytest.skip("a quantile calibrator refuses randomize")
+    sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
+    again = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
+    np.testing.assert_array_equal(sets.mask, again.mask)
+    # at the grid points, contains uses each observation's own draw, as the mask did
+    edges = np.flatnonzero(np.diff(sets.mask[0, 0].astype(int)))
+    for column in [*edges, *(edges + 1), 200]:
+        theta = np.repeat(GRID.points[[column]], len(OBSERVED), axis=0)
+        np.testing.assert_array_equal(sets.contains(theta), sets.mask[:, :, column])
+        np.testing.assert_array_equal(sets[1].contains(theta[:1]), sets.mask[1:2, :, column])

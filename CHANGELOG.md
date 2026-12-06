@@ -41,6 +41,9 @@ semantic versioning.
   statistic on a `Grid`, at one or several levels from one evaluation; `fab.ConfidenceSets`
   (masks, `volume`, `intervals`, `points`, and `contains`, which decides membership of any θ
   at θ itself) and `fab.PValues`, with `GridWarning`s for truncated or coarse sets (#21).
+- `randomize=True` on `Calibrator.pvalues` and `confidence_sets` for `"conformal"` and
+  `"partition"`: smoothed conformal p-values, exact where a discrete statistic or ties
+  make the default sets conservative (#32).
 
 ### Changed
 

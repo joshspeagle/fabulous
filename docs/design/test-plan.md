@@ -134,8 +134,9 @@ derived, not tuned.
   conformal reaches it within every cell (slow). Split conformal under-covers locally on
   `Heteroscedastic`, asserted, so the baseline stays honest.
 * **Discrete statistics.** On `Counting`, with the exact cutoffs coverage is at least
-  nominal at every θ, and with `randomize=True` it is exactly nominal within its Monte
-  Carlo interval; the projection of spec §7.2 never lowers coverage relative to the
+  nominal at every θ; with `randomize=True`, `"conformal"` and `"partition"` cover
+  exactly the nominal level on average over the prior within their Monte Carlo interval,
+  with the count as the statistic, while their non-randomized sets over-cover; the projection of spec §7.2 never lowers coverage relative to the
   unprojected estimate; the inequality conventions of spec §1 are exercised at ties.
 * **Nuisances** (spec §9). On `OnOff`, the default `"max"` covers at each (θ, ν) of a
   grid to the tolerance, with p̂(x; θ) the maximum over the nuisance grid (a regression

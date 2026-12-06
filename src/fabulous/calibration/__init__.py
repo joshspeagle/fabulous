@@ -300,6 +300,7 @@ class Calibrator:
         x: Any,
         grid: Any,
         *,
+        randomize: bool = False,
         rng: np.random.Generator | int | None = None,
         batch_size: int | None = None,
     ) -> PValues:
@@ -311,8 +312,15 @@ class Calibrator:
         ----------
         x : array_like or tensor, shape (n, *event_shape)
         grid : Grid or array_like, shape (m, p)
+        randomize : bool, default False
+            Whether to use the smoothed conformal p-value p = P̂(Λ > t) + U · P̂(Λ = t),
+            with the ties of the calibration statistics counted and one uniform draw U
+            per observation, shared by its grid points and levels. Its sets cover
+            exactly 1 − α on average over calibration sets, or within each cell for
+            ``"partition"``, where ties or a discrete statistic make the default sets
+            conservative (spec §7.2). For ``"conformal"`` and ``"partition"`` only.
         rng : numpy.random.Generator, int or None, optional
-            The source of randomness of a randomized statistic.
+            The source of randomness of a randomized statistic and of U.
         batch_size : int, optional
             Passed to `Statistic.grid`.
 
@@ -324,7 +332,9 @@ class Calibrator:
         Raises
         ------
         TypeError
-            For ``"quantile"``, which gives critical values at its fitted levels only.
+            For ``"quantile"``, which gives critical values at its fitted levels only,
+            and with ``randomize`` for a method other than ``"conformal"`` and
+            ``"partition"``.
 
         Examples
         --------
@@ -339,7 +349,7 @@ class Calibrator:
         """
         if self.method == "quantile":
             raise TypeError(_methods.QUANTILE_PVALUES)
-        return self._pvalues(x, grid, rng, batch_size, "pvalues")
+        return self._pvalues(x, grid, randomize, rng, batch_size, "pvalues")
 
     def confidence_sets(
         self,
@@ -347,6 +357,7 @@ class Calibrator:
         grid: Any,
         level: Any,
         *,
+        randomize: bool = False,
         rng: np.random.Generator | int | None = None,
         batch_size: int | None = None,
     ) -> ConfidenceSets:
@@ -363,8 +374,10 @@ class Calibrator:
         grid : Grid or array_like, shape (m, p)
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
-            The source of randomness of a randomized statistic.
+            The source of randomness of a randomized statistic and of U.
         batch_size : int, optional
             Passed to `Statistic.grid`.
 
@@ -372,6 +385,15 @@ class Calibrator:
         -------
         ConfidenceSets
             With ``mask`` of shape (n, k, m), k the number of levels.
+
+        Raises
+        ------
+        ValueError
+            For a level a ``"quantile"`` calibrator was not fitted at, before the
+            statistic is evaluated.
+        TypeError
+            With ``randomize`` for a method other than ``"conformal"`` and
+            ``"partition"``.
 
         Examples
         --------
@@ -386,8 +408,11 @@ class Calibrator:
         (1, 1, 161)
         """
         levels = np.atleast_1d(as_levels("level", level)).copy()
+        _check_randomize(randomize, self.method)
         if self.method != "quantile":
-            return self._pvalues(x, grid, rng, batch_size, "confidence_sets").sets(levels)
+            return self._pvalues(x, grid, randomize, rng, batch_size, "confidence_sets").sets(
+                levels
+            )
         # before the statistic, which may take long, is evaluated
         self._check_fitted()
         cast(_methods.Quantile, self._method).check_levels(levels)
@@ -408,35 +433,57 @@ class Calibrator:
         if self.n_calibration is None:
             raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
 
-    def _pvalues(self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str) -> PValues:
-        grid_object, t = self._statistic_on(x, grid, rng, batch_size, name)
-        pvalues = PValues(self._pvalues_at(t, grid_object.points), grid_object)
-        pvalues._membership = self._membership(x, batch_size)
+    def _pvalues(
+        self, x: Any, grid: Any, randomize: bool, rng: Any, batch_size: int | None, name: str
+    ) -> PValues:
+        _check_randomize(randomize, self.method)
+        generator = as_rng(rng)
+        grid_object, t = self._statistic_on(x, grid, generator, batch_size, name)
+        # one uniform draw per observation, after the statistic's, so that randomize=False
+        # leaves the statistic's draws as they were
+        u = generator.random(len(t)) if randomize else None
+        draws = None if u is None else np.broadcast_to(u[:, None], t.shape)
+        pvalues = PValues(self._pvalues_at(t, grid_object.points, draws), grid_object)
+        pvalues._membership = self._membership(x, batch_size, u)
         return pvalues
 
-    def _membership(self, x: Any, batch_size: int | None) -> "_Membership":
+    def _membership(
+        self, x: Any, batch_size: int | None, u: FloatArray | None = None
+    ) -> "_Membership":
         # a snapshot: a refit replaces the calibrator's fitted attributes, and the
         # caller may reuse the buffer of x, neither of which may change these sets
         x = as_observations("x", x)
         owned = x.detach().clone() if from_package(x, "torch") else read_only(np.array(x))
-        return _Membership(copy.copy(self), owned, batch_size)
+        return _Membership(copy.copy(self), owned, batch_size, u)
 
-    def _pvalues_at(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; in blocks of
-        # rows, so that the tiled θ stays bounded as the statistic's evaluation does
+    def _pvalues_at(
+        self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
+    ) -> FloatArray:
+        # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; with uniform
+        # draws u of t's shape, the smoothed conformal p = P̂(Λ > t) + u · P̂(Λ = t). In
+        # blocks of rows, so that the tiled θ stays bounded as the statistic's evaluation
         rows = t.reshape(-1, len(theta))
+        draws = None if u is None else u.reshape(rows.shape)
         values = np.empty_like(rows)
         for block in gen_batches(len(rows), max(1, _BLOCK_ENTRIES // len(theta))):
             pairs = rows[block]
             tiled = np.tile(theta, (len(pairs), 1))
-            values[block] = self._method.pvalues(pairs.ravel(), tiled).reshape(pairs.shape)
+            p = self._method.pvalues(pairs.ravel(), tiled)
+            if draws is not None:
+                conformal = cast(_methods.Conformal | _methods.Partition, self._method)
+                beyond = conformal.pvalues(pairs.ravel(), tiled, strict=True)
+                p = beyond + draws[block].ravel() * (p - beyond)
+            values[block] = p.reshape(pairs.shape)
         self._warn_extrapolation(theta)
         return values.reshape(t.shape)
 
-    def _accepts(self, t: FloatArray, theta: FloatArray, levels: FloatArray) -> BoolArray:
-        # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p): shape (..., k, N)
+    def _accepts(
+        self, t: FloatArray, theta: FloatArray, levels: FloatArray, u: FloatArray | None = None
+    ) -> BoolArray:
+        # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p), randomized with draws u of t's
+        # shape: shape (..., k, N)
         if self.method != "quantile":
-            return _above(self._pvalues_at(t, theta), levels)
+            return _above(self._pvalues_at(t, theta, u), levels)
         return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
 
     def _statistic_on(
@@ -529,6 +576,18 @@ class Calibrator:
         return projected
 
 
+def _check_randomize(randomize: Any, method: str) -> None:
+    if not isinstance(randomize, bool | np.bool_):
+        raise TypeError(f"randomize must be True or False, got {randomize!r}")
+    if randomize and method not in ("conformal", "partition"):
+        # an estimated P̂(Λ > t) is not exact, and randomizing "pvalue" with the next
+        # calibration atom lowered coverage on Counting (DECISIONS #26)
+        raise TypeError(
+            f'randomize is for method "conformal" or "partition", whose p-values count '
+            f'the ties of the calibration statistics, not for "{method}"'
+        )
+
+
 def _checked(statistic: Any) -> Statistic | None:
     if statistic is not None and not isinstance(statistic, Statistic):
         raise TypeError(f"statistic must be a fab.Statistic, got {type(statistic).__name__}")
@@ -543,14 +602,18 @@ def _distinct(x: Any) -> Any:
 
 class _Membership:
     # whether θᵢ is in the set of observation i, decided at θᵢ itself (spec §2.6), for
-    # ConfidenceSets.contains; a class, so that sets pickle with their calibrator
-    def __init__(self, calibrator: Calibrator, x: Any, batch_size: int | None):
-        self.calibrator, self.x, self.batch_size = calibrator, x, batch_size
+    # ConfidenceSets.contains, with the observation's own uniform draw u of a randomized
+    # test; a class, so that sets pickle with their calibrator
+    def __init__(
+        self, calibrator: Calibrator, x: Any, batch_size: int | None, u: FloatArray | None
+    ):
+        self.calibrator, self.x, self.batch_size, self.u = calibrator, x, batch_size, u
 
     def __getitem__(self, rows: Any) -> "_Membership":
-        return _Membership(self.calibrator, take(self.x, rows), self.batch_size)
+        u = None if self.u is None else self.u[rows]
+        return _Membership(self.calibrator, take(self.x, rows), self.batch_size, u)
 
     def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray:
         statistic = cast(Statistic, self.calibrator.statistic)
         t = statistic.paired(self.x, theta, batch_size=self.batch_size, rng=rng)
-        return self.calibrator._accepts(t, theta, levels).T
+        return self.calibrator._accepts(t, theta, levels, self.u).T
