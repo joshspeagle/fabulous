@@ -8,4 +8,5 @@ is built, so the outputs shown are those of the current code.
 
 gaussian-mean
 on-off
+regressor
 ```

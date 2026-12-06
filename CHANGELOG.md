@@ -24,6 +24,8 @@ semantic versioning.
 - A tutorial on a nuisance parameter, the on-off counting experiment, which compares
   the two nuisance strategies and two statistics by their coverage at each background
   (#55).
+- A tutorial that turns a scikit-learn regressor into confidence sets, through the Waldo
+  statistic of its predictions, on a simulator written in the tutorial (#55).
 
 ### Changed
 
