@@ -162,6 +162,21 @@ class CoverageReport(_Report):
             raise ValueError(f"tol must be nonnegative, got {tol!r}")
         return self.theta[self.upper < self.level - tol]
 
+    def plot(self, *, ax: Any = None) -> Any:
+        """Draw the estimate, its band and the nominal level: `fabulous.plot.coverage`.
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
+        >>> ax = report.plot()
+        """
+        from fabulous import plot
+
+        return plot.coverage(self, ax=ax)
+
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of lowest estimated coverage and its estimate.
 
@@ -233,6 +248,21 @@ class PowerReport(_Report):
     >>> print(report.summary())
     nominal 0.900, mean volume 2.5, largest 3 at θ = [1.]
     """
+
+    def plot(self, *, ax: Any = None) -> Any:
+        """Draw the expected volume and its band: `fabulous.plot.power`.
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
+        >>> ax = report.plot()
+        """
+        from fabulous import plot
+
+        return plot.power(self, ax=ax)
 
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of largest expected volume and its estimate.

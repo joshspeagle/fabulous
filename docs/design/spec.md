@@ -555,7 +555,7 @@ Holds `theta` (k, p), `estimate`, `lower`, `upper` (k,), `level` (nominal), and 
 binned estimate `bins`. Methods: `undercovered(tol=0)` (the θ whose upper band is below
 the nominal level minus `tol`; a screening flag for where to look, not a test with a
 stated error rate), `worst()` (θ and its estimate), `summary()` (a short
-text table: nominal, mean, minimum, fraction under-covering), `plot(**kwargs)`.
+text table: nominal, mean, minimum, fraction under-covering), `plot(*, ax=None)`.
 
 ### 10.3 Power
 
@@ -601,7 +601,10 @@ intervals, 2-D filled regions, corner plots for p > 2, several levels nested),
 `pvalues` (a p-value map), `coverage` (estimate, bands, nominal level), `power`, and
 `compare` (several region methods for one observation). Styling comes from the identity
 (Phase 5); until then, matplotlib defaults. `seaborn`, `alphashape` and `descartes` are
-not used (D-03).
+not used (D-03). `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have
+`plot` methods that call these. Two-dimensional maps draw the cells of a regular grid
+and colored points otherwise; p-value maps, reports and `compare` draw p ≤ 2, and
+`sets` draws a corner plot of projections for p > 2 (DECISIONS #34).
 
 ## 13. Out of scope for v1 (research track)
 

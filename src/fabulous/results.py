@@ -110,6 +110,22 @@ class PValues:
             _above(self.values, levels), self.grid, levels, self, self._membership
         )
 
+    def plot(self, i: int = 0, *, ax: Any = None) -> Any:
+        """Draw the p-values of observation ``i``: `fabulous.plot.pvalues`.
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> import numpy as np
+        >>> grid = fab.Grid.regular([-3, 3], 61)
+        >>> ax = fab.PValues(np.exp(-grid.points.T**2), grid).plot()
+        """
+        from fabulous import plot
+
+        return plot.pvalues(self, i, ax=ax)
+
     def __len__(self) -> int:
         return len(self.values)
 
@@ -443,6 +459,21 @@ class ConfidenceSets:
                 f"theta must have one row per observation, {len(self)}, got {len(theta_array)}"
             )
         return self._membership(theta_array, self.levels, rng)
+
+    def plot(self, i: int = 0, *, ax: Any = None) -> Any:
+        """Draw the sets of observation ``i`` at all their levels: `fabulous.plot.sets`.
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([-3, 3], 61)
+        >>> ax = fab.ConfidenceSets((abs(grid.points.T) <= 1)[None], grid, 0.9).plot()
+        """
+        from fabulous import plot
+
+        return plot.sets(self, i, ax=ax)
 
     def __getitem__(self, index: Any) -> "ConfidenceSets":
         rows = np.arange(len(self))[index]
