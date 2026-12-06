@@ -123,7 +123,8 @@ outputs alone.
   `docs/_scripts/brand.py` writes the marks and CSS tokens (DECISIONS #37). The tests
   check contrast and color-vision separation; `brand.md` records the choice.
 * **5.3 Documentation site.** The stack, chosen for the design and recorded as a decision;
-  the sections of `brand.md` §5; the API reference; a strict build in CI (`docs.yml`)
+  the sections of `brand.md` §5; the word marks W3 and W1 and the favicon from mark B
+  (DECISIONS #40); the API reference; a strict build in CI (`docs.yml`)
   deployed to GitHub Pages; the inherited `docs/source` and notebooks removed.
 * **5.4 Concepts and theory.** Those pages, with the schematic figures of `brand.md` §5
   from `docs/_scripts/figures.py`, checked for staleness in CI.

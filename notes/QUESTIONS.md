@@ -3,14 +3,6 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
-## Q-14 (2026-12-06, #51, #62): which identity?
-
-Josh adopted mark B, Source Sans 3 with JetBrains Mono and tagline 1 (round 1, #51), and asked for a second round on the palette (rose and slate, no brown) and the word mark. Round 2 is in `notes/experiments/2026-12-06-identity-board-2/results/` (`palettes.png`, `wordmarks.png`), with its measurements in the README beside it. Pick a palette and a word mark, or ask for other options.
-
-Under the measurement that `tests/test_brand.py` makes, no rose palette reaches its separation bound of 8.0 (the worst cases are ΔE 5.98 to 7.40), because a pale rose fill and the pale gray nominal band nearly merge under protanopia and deuteranopia. No plot draws a nominal band, though `brand.md`'s rules allow one; without it, rose and indigo reaches 9.18 (light) and 9.43 (dark). The bound itself is round 1's best palette rounded down, with no perceptual derivation. The alert of every rose palette reaches 3:1, a graphic's contrast, not 4.5:1.
-
-**Default:** indigo and amber, as `src/fabulous/_brand.py` has it, until you choose. **Recommended:** rose and indigo (Bayes rose, frequentist indigo), with the nominal band removed from the drawing rules and the test, so that the bound of 8.0 stands unchanged, and the alert's contrast floor lowered from 4.5:1 to 3:1; for the word mark, W3 with mark B (L2) in the site's header and README, and W1 where it is small. The reasons, and the cost of rose and slate instead, are in the README.
-
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI, and who the software's authors are
 
 `release.yml` publishes a tag `v0.5.0` to TestPyPI, but two account settings that only you can change must come first:

@@ -11,21 +11,27 @@ import pytest
 from matplotlib.colors import to_rgb
 
 from fabulous._brand import FILL, THEMES
+from fabulous.plot import style
 
-# each role as a figure draws it: (color, opacity over the background); a region and the
-# nominal band are translucent fills, outlined by a solid line of their color
+# each role as a figure draws it: (color, opacity over the background); a region is a
+# translucent fill, outlined by a solid line of its color
 DRAWN = {
     "bayes": ("bayes", 1.0),
     "bayes region": ("bayes", FILL),
     "frequentist": ("frequentist", 1.0),
     "frequentist region": ("frequentist", FILL),
     "nominal": ("nominal", 1.0),
-    "nominal band": ("nominal", FILL / 2),
     "alert": ("alert", 1.0),
+    "other": ("other", 1.0),
+    "other region": ("other", FILL),
 }
-# the identity board's worst case for the chosen palette, ΔE 8.9, rounded down
-# (DECISIONS #37d)
+# the worst case of the palette chosen in round 1, ΔE 8.9, rounded down: a guard against a
+# palette that separates worse, not a perceptual threshold (DECISIONS #37d, #40)
 SEPARATION = 8.0
+# WCAG 2.1's minimum contrast for text (SC 1.4.3) and for graphics (SC 1.4.11), which the
+# colors that are never text meet (DECISIONS #40)
+TEXT, GRAPHIC = 4.5, 3.0
+NEVER_TEXT = ("alert", "other")
 
 
 def _contrast(color, background):
@@ -36,13 +42,13 @@ def _contrast(color, background):
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
-def test_every_solid_color_reaches_text_contrast_on_its_background(theme):
-    # WCAG 2.1's minimum for text (SC 1.4.3), since each can also be text (DECISIONS #37d)
+def test_every_solid_color_reaches_its_contrast_on_its_background(theme):
     c = THEMES[theme]
     solid = [role for role in c if role not in ("background", "code")]
-    low = {role: _contrast(c[role], c["background"]) for role in solid}
-    low["ink on code"] = _contrast(c["ink"], c["code"])
-    assert min(low.values()) >= 4.5, low
+    ratios = {role: _contrast(c[role], c["background"]) for role in solid}
+    ratios["ink on code"] = _contrast(c["ink"], c["code"])
+    short = {k: r for k, r in ratios.items() if r < (GRAPHIC if k in NEVER_TEXT else TEXT)}
+    assert not short, short
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
@@ -69,6 +75,13 @@ def test_roles_stay_apart_with_each_color_vision_deficiency(theme, deficiency):
     }
     closest = min(distances, key=distances.__getitem__)
     assert distances[closest] >= SEPARATION, (closest, distances[closest])
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_every_color_the_plots_cycle_through_is_a_measured_role(theme):
+    measured = {THEMES[theme][role].lower() for role, _ in DRAWN.values()}
+    cycle = [color.lower() for color in style(theme)["axes.prop_cycle"].by_key()["color"]]
+    assert set(cycle) <= measured, set(cycle) - measured
 
 
 def test_the_brand_script_writes_every_color_and_draws_a_mark():

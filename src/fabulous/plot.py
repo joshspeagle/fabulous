@@ -26,12 +26,12 @@ _ALERT = 3
 def style(theme: str = "light") -> dict[str, Any]:
     """Return the matplotlib settings of fabulous's identity, for ``rc_context``.
 
-    The color cycle is the frequentist color, the Bayes color, a neutral and the alert
-        color. The plots of this module draw sets, calibration and coverage in ``C0`` and
-        under-coverage in ``C3``, and ``compare`` gives its methods the cycle's colors
-        other than ``C3`` in order. The nominal level is drawn in the axes' edge color, and
-        maps of values run from a tint of ``C0`` over the axes' background to ``C0``, in the
-        style in force when a plot is called. Fonts are left to the user's setup.
+    The color cycle is the frequentist color, the Bayes color, a third color for a series
+        that is neither, and the alert color. The plots of this module draw sets, calibration and
+        coverage in ``C0`` and under-coverage in ``C3``, and ``compare`` gives its methods the
+        cycle's colors other than ``C3`` in order. The nominal level is drawn in the axes' edge
+        color, and maps of values run from a tint of ``C0`` over the axes' background to ``C0``, in
+        the style in force when a plot is called. Fonts are left to the user's setup.
 
         Parameters
         ----------
@@ -71,7 +71,7 @@ def style(theme: str = "light") -> dict[str, Any]:
         "axes.spines.top": False,
         "axes.spines.right": False,
         "lines.linewidth": 2.0,
-        "axes.prop_cycle": cycler(color=[c["frequentist"], c["bayes"], c["muted"], c["alert"]]),
+        "axes.prop_cycle": cycler(color=[c["frequentist"], c["bayes"], c["other"], c["alert"]]),
     }
 
 
