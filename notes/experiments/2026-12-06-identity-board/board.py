@@ -15,12 +15,14 @@ Design. Three pages and one table, written to OUT_DIR:
   the tagline candidates of brand.md §1;
 * measurements.md: what is measured below, for every palette, theme and font.
 
-Measurements, of the colors as drawn: a region is a translucent fill (alpha FILL) over
-the background, always bounded by a line of its solid color; every other mark is solid.
+Measurements, of the colors as a figure draws them (DRAWN): a region or band is a
+translucent fill over the background, always outlined by a line of its solid color;
+every other figure mark is solid. The marks are logos, which WCAG exempts, and are not
+measured.
 
 * Contrast against the theme's background, by the WCAG 2.1 formula. WCAG 2.1 asks 3:1
-  of graphical objects (SC 1.4.11) and 4.5:1 of text (SC 1.4.3). A region's fill need
-  not reach 3:1, since its solid boundary carries it; its contrast is reported.
+  of graphical objects (SC 1.4.11) and 4.5:1 of text (SC 1.4.3). A fill need not reach
+  3:1, since its solid outline carries it; its contrast is reported.
 * Separation: the smallest CAM02-UCS distance between drawn colors of different roles
   (ΔE ≈ 1 is about one just-noticeable difference), and the pair that reaches it, with
   normal vision and with protanopia, deuteranopia and tritanopia simulated at full
@@ -84,7 +86,9 @@ DRAWN = {
     "bayes": ("bayes", 1.0),
     "bayes region": ("bayes", FILL),
     "frequentist": ("frequentist", 1.0),
+    "frequentist region": ("frequentist", FILL),
     "nominal": ("nominal", 1.0),
+    "nominal band": ("nominal", FILL / 2),
     "alert": ("alert", 1.0),
 }
 VISION = {
@@ -128,14 +132,15 @@ TAGLINES = [
 
 
 def fetch_fonts(folder):
+    # family -> (query, number of files it serves)
     queries = {}
     for sans, _, weight, mono in PAIRINGS.values():
-        queries[sans] = f"{sans}:wght@400;{weight}"
-        queries[mono] = mono
+        queries[sans] = (f"{sans}:wght@400;{weight}", 2)
+        queries[mono] = (mono, 1)
     folder.mkdir(parents=True, exist_ok=True)
-    for family, query in queries.items():
+    for family, (query, files) in queries.items():
         stem = family.replace(" ", "")
-        if not any(folder.glob(f"{stem}-*.ttf")):
+        if len(list(folder.glob(f"{stem}-*.ttf"))) < files:
             # an old user agent is served TrueType files
             request = urllib.request.Request(
                 "https://fonts.googleapis.com/css2?family=" + query.replace(" ", "+"),
@@ -256,7 +261,7 @@ def belt(ax, c):
     ax.plot([0.08, 0.08, 0.95], [0.95, 0.08, 0.08], color=c["ink"], lw=width)
     y = 0.55
     left, right = np.interp(y, high, t), np.interp(y, low, t)
-    ax.plot([0.08, 0.95], [y, y], color=c["bayes"], lw=width)
+    ax.plot([0.08, 0.95], [y, y], color=c["ink"], lw=width)
     ax.plot(
         [left, right], [0.08, 0.08], color=c["frequentist"], lw=2.4 * width, solid_capstyle="butt"
     )
@@ -322,8 +327,8 @@ def raster(draw, c, pixels):
 def marks_page(out, heading):
     palette = next(iter(PALETTES))
     rows = [(name, draw, theme) for name, draw in MARKS.items() for theme in THEMES]
-    # at 130 dpi each raster is shown at no less than 256 px, so no pixel is dropped
-    fig = plt.figure(figsize=(14, 3 * len(rows) + 0.6), dpi=130)
+    # at 150 dpi each raster axes is about 262 px wide, so a 256 px raster keeps every pixel
+    fig = plt.figure(figsize=(14, 3 * len(rows) + 0.6), dpi=150)
     title, *bands = fig.subfigures(len(rows) + 1, 1, height_ratios=[0.2] + [1] * len(rows))
     title.suptitle(
         f"Marks in the palette “{palette}”, rasterized at 16, 64 and 256 px and shown at one size",
@@ -369,6 +374,8 @@ def sample(panel, c):
     # here from n = 500 held-out points, ±1.96 √(0.9 × 0.1 / 500)
     half = 1.96 * np.sqrt(0.9 * 0.1 / 500)
     top.axhspan(0.9 - half, 0.9 + half, color=c["nominal"], alpha=FILL / 2, lw=0)
+    for edge in (0.9 - half, 0.9 + half):
+        top.axhline(edge, color=c["nominal"], lw=0.6)
     top.axhline(0.9, color=c["nominal"], lw=1.2, ls=(0, (4, 3)), label="nominal level")
     top.fill_between(
         theta,
@@ -385,6 +392,12 @@ def sample(panel, c):
     posterior = np.exp(-0.5 * ((theta - 0.4) / 0.6) ** 2)
     bottom.fill_between(
         theta, posterior, where=np.abs(theta - 0.4) < 1.0, color=c["bayes"], alpha=FILL, lw=0
+    )
+    # the region's outline: its sides and base, below the posterior that bounds its top
+    edges = np.array([-0.6, 1.4])
+    tops = np.exp(-0.5 * ((edges - 0.4) / 0.6) ** 2)
+    bottom.plot(
+        [edges[0], edges[0], edges[1], edges[1]], [tops[0], 0, 0, tops[1]], color=c["bayes"], lw=1
     )
     bottom.plot(theta, posterior, color=c["bayes"], label="posterior and region")
     bottom.plot(
@@ -403,7 +416,7 @@ def sample(panel, c):
     return panel.add_subplot(grid[:, 0])
 
 
-def palettes_page(out, heading):
+def palettes_page(out, text, heading):
     measured = {}
     fig = plt.figure(figsize=(16, 15), dpi=100)
     title, body = fig.subfigures(2, 1, height_ratios=[0.04, 1])
@@ -416,17 +429,17 @@ def palettes_page(out, heading):
             c = colors(palette, theme)
             measured[palette, theme] = m = measure(c)
             panel.set_facecolor(c["background"])
-            with plt.rc_context(style(c, heading)):
-                panel.suptitle(f"{palette} · {theme}", x=0.03, ha="left", size=13)
+            with plt.rc_context(style(c, text)):
+                panel.suptitle(f"{palette} · {theme}", x=0.03, ha="left", size=13, family=heading)
                 info = sample(panel, c)
                 info.set_axis_off()
                 for k, name in enumerate(DRAWN):
                     info.add_patch(
-                        plt.Rectangle((0, 0.84 - 0.13 * k), 0.12, 0.09, color=drawn(c, name))
+                        plt.Rectangle((0, 0.88 - 0.1 * k), 0.12, 0.07, color=drawn(c, name))
                     )
                     info.text(
                         0.16,
-                        0.885 - 0.13 * k,
+                        0.915 - 0.1 * k,
                         f"{name}  {m['contrast'][name]}:1",
                         size=9,
                         va="center",
@@ -435,8 +448,8 @@ def palettes_page(out, heading):
                     for k, name in enumerate(DRAWN):
                         info.add_patch(
                             plt.Rectangle(
-                                (0.34 * j + 0.06 * k, 0.02),
-                                0.05,
+                                (0.34 * j + 0.045 * k, 0.02),
+                                0.04,
                                 0.07,
                                 color=seen(drawn(c, name), deficiency),
                             )
@@ -534,9 +547,9 @@ def write_measurements(out, measured, glyphs):
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     fetch_fonts(out / "fonts")
-    heading = next(iter(PAIRINGS.values()))[1]
+    text, heading, _, _ = next(iter(PAIRINGS.values()))
     marks_page(out, heading)
-    measured = palettes_page(out, heading)
+    measured = palettes_page(out, text, heading)
     glyphs = type_page(out)
     write_measurements(out, measured, glyphs)
 

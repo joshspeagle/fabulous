@@ -2,9 +2,10 @@
 
 The options of `docs/design/brand.md`, rendered for Josh to choose from (DECISIONS #13).
 The docstring of `board.py` states the design and how each number is measured. The pages
-and `results/measurements.md` were rendered on commit 469199f with Python 3.13.18,
-matplotlib 3.11.2 and colorspacious 1.1.2, by `python board.py results`, which fetches
-the fonts from Google Fonts into `results/fonts` (not tracked).
+and `results/measurements.md` were rendered by this folder's `board.py` at the commit
+that last changed `results/` (`git log -1 -- results`), with Python 3.13.18, matplotlib
+3.11.2 and colorspacious 1.1.2, by `python board.py results`, which fetches the fonts
+from Google Fonts into `results/fonts` (not tracked).
 
 * `results/marks.png`: the four marks at 16, 64 and 256 px, light and dark.
 * `results/palettes.png`: three palettes in both themes, with a sample figure and the
@@ -15,15 +16,17 @@ the fonts from Google Fonts into `results/fonts` (not tracked).
 ## What the measurements show
 
 * Every solid color reaches 4.5:1 against its background, so each can also serve as
-  text. The translucent Bayes region reaches 1.5 to 1.8:1; it is always bounded by a
-  solid Bayes line, which carries it.
-* Indigo and amber keeps the largest worst-case separation under a color-vision
-  deficiency (15.5, between frequentist and alert under tritanopia, light theme), as
-  expected of the blue and orange axis that the common deficiencies preserve.
+  text. The translucent regions and the nominal band reach 1.3 to 1.9:1; each is
+  outlined by a solid line of its color, which carries it.
+* The worst separations under a color-vision deficiency fall between the light tints of
+  the fills. Indigo and amber keeps the largest worst case, ΔE 8.9 (Bayes region against
+  nominal band, tritanopia, dark theme); the other two fall to 4.2 and 2.0, where two
+  fills nearly merge. Its blue and orange axis is the one the common deficiencies
+  preserve.
 * Only JetBrains Mono has all of the notation. Every text font lacks ∣ (divides), which
   the docs can write as |.
 
-The palettes were tuned on these measurements before the board was rendered, and the
+The palettes were tuned on the solid colors before the board was rendered, and the
 alert is drawn solid: as a translucent fill it fell below 3:1, and in the dark theme
 came within ΔE 6.8 of the Bayes region under protanopia.
 
