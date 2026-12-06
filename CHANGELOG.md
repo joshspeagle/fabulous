@@ -48,6 +48,8 @@ semantic versioning.
   p-value over a nuisance grid, valid at every (θ, ν), and `nuisance="average"`, valid on
   average over ν; `fit(theta, x, theta_dim=p)` names the parameters of interest; and
   `fab.examples.OnOff`, the on-off counting model with exact laws (#22).
+- `nuisance_reference` for `ACORE` and `BFF`, which profile or average the ratio over
+  the nuisance parameters (#36).
 
 ### Changed
 

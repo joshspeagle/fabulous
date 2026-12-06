@@ -277,6 +277,60 @@ def test_waldo_needs_a_posterior_with_sample_and_two_draws():
         fab.Waldo(MODEL.posterior, n_samples=2).paired(X, THETA, rng=0)
 
 
+@pytest.mark.parametrize("weighted", [False, True])
+def test_nuisance_references_profile_acore_and_average_bff_over_the_nuisance(weighted):
+    # the second coordinate of GaussianMean(2) as the nuisance ν: the reference holds
+    # (θ′, ν′), and the second term reduces log r̂(x; θ, ν) over the nuisance reference
+    nu = np.linspace(-3, 3, 7)
+    weights = np.linspace(1, 2, 7) if weighted else None
+    nuisance = fab.Grid(nu[:, None], weights=weights)
+    theta = THETA[:, :1]
+    ratio = _ExactRatio(MODEL)
+    first = np.array([ratio.log_ratio(REFERENCE.points, np.repeat(x[None], 25, 0)) for x in X])
+    second = np.array(
+        [
+            ratio.log_ratio(np.column_stack([np.full(7, t), nu]), np.repeat(x[None], 7, 0))
+            for x, t in zip(X, theta[:, 0], strict=True)
+        ]
+    )
+    b = np.full(7, 1 / 7) if weights is None else weights / weights.sum()
+    expected = {
+        "ACORE": first.max(axis=1) - second.max(axis=1),
+        "BFF": special.logsumexp(first, axis=1, b=1 / 25) - special.logsumexp(second, axis=1, b=b),
+    }
+    for name, value in expected.items():
+        statistic = getattr(fab, name)(ratio, reference=REFERENCE, nuisance_reference=nuisance)
+        np.testing.assert_allclose(statistic.paired(X, theta), value, rtol=ROUNDING, atol=ROUNDING)
+        on_grid = statistic.grid(X, theta)  # every observation at every θ
+        np.testing.assert_allclose(np.diag(on_grid), value, rtol=ROUNDING, atol=ROUNDING)
+
+
+def test_a_nuisance_reference_keeps_each_model_call_within_batch_size():
+    # each pair costs one ratio evaluation per nuisance point, so a call of batch_size
+    # pairs would hold batch_size · g of them
+    sizes = []
+
+    class Recording(_ExactRatio):
+        def log_ratio(self, theta, x):
+            sizes.append(len(theta))
+            return super().log_ratio(theta, x)
+
+    statistic = fab.ACORE(
+        Recording(MODEL), reference=REFERENCE, nuisance_reference=np.linspace(-1, 1, 10)
+    )
+    statistic.paired(np.repeat(X, 10, axis=0), np.repeat(THETA[:, :1], 10, axis=0), batch_size=40)
+    statistic.grid(X, np.linspace(-1, 1, 9), batch_size=40)
+    assert max(sizes) <= 40
+
+
+def test_a_nuisance_reference_must_leave_parameters_of_interest():
+    with pytest.raises(ValueError, match="must exceed the nuisance_reference"):
+        fab.ACORE(_ExactRatio(MODEL), reference=[0.0, 1.0], nuisance_reference=[0.0, 1.0])
+    statistic = fab.ACORE(_ExactRatio(MODEL), reference=REFERENCE, nuisance_reference=[0.0])
+    with pytest.raises(ValueError, match="less 1 for the nuisance_reference"):
+        statistic.paired(X, THETA)
+
+
 def test_a_reference_of_another_dimension_raises_naming_reference():
     statistic = fab.ACORE(_ExactRatio(MODEL), reference=[0.0, 1.0])
     with pytest.raises(ValueError, match="reference has dimension 1"):

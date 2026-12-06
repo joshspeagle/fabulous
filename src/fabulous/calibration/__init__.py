@@ -25,6 +25,7 @@ from fabulous._arrays import (
     read_only,
     take,
     user_stacklevel,
+    with_nuisance,
 )
 from fabulous.calibration import _methods
 from fabulous.grid import Grid, _as_grid
@@ -605,8 +606,7 @@ class Calibrator:
         # the calibration's parameters at θ (N, p): each θ paired with every point of
         # the nuisance grid, θ-major, (N · g, p + q); without nuisances the grid is one
         # point of dimension 0, and the pairs are θ itself
-        g = len(self._nuisance)
-        return np.hstack([np.repeat(theta, g, axis=0), np.tile(self._nuisance, (len(theta), 1))])
+        return with_nuisance(theta, self._nuisance)
 
     def _fit(
         self,
