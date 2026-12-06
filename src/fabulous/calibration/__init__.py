@@ -298,7 +298,7 @@ class Calibrator(BaseEstimator):
         range of the calibration statistics, so that λ ≤ ĉ_α(θ) agrees with p̂ > α up
         to a tie at the cutoff wherever Ĝ is non-increasing in t. With an estimator of
         one's own, Ĝ is checked at each θ on 60 quantiles of the calibration
-        statistics, which finds an increase between them only if it spans one.
+        statistics; an increase confined between two of them goes unseen.
 
         Each distinct θ is evaluated once, so repeating a θ, as the exact diagnostics
         do for each replicate, costs only the indexing; the extrapolation warning
@@ -321,8 +321,8 @@ class Calibrator(BaseEstimator):
         ValueError
             For a level a ``"quantile"`` calibrator was not fitted at, listing the
             fitted levels; for a ``"pvalue"`` calibrator whose estimator's survival
-            function increases in the cutoff at any of the θ, where its sets are not
-            threshold sets in λ.
+            function increases in the cutoff at any of the θ, even where the cutoff
+            there would be correct.
 
         Examples
         --------

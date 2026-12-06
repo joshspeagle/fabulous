@@ -193,7 +193,7 @@ def test_a_non_monotone_pvalue_calibrator_refuses_critical_values_but_gives_pval
     # describe a set other than the one confidence_sets returns
     with pytest.warns(fab.CalibrationWarning, match="increases in the cutoff"):
         calibrator = fab.Calibrator(STATISTIC, estimator=_Increasing()).fit(THETA, X)
-    with pytest.raises(ValueError, match="at 3 of the 3 values of theta"):
+    with pytest.raises(ValueError, match="no critical value; use pvalues or confidence_sets"):
         calibrator.critical_values(INSIDE, 0.9)
     grid = fab.Grid.regular([-5, 5], 11)
     statistics = STATISTIC.grid(X[:3], grid)
@@ -207,11 +207,11 @@ class _IncreasingAbove(_Increasing):
         return np.column_stack([1 - survival, survival])
 
 
-def test_a_pvalue_calibrator_refuses_critical_values_only_where_its_survival_increases():
+def test_a_pvalue_calibrator_refuses_critical_values_only_when_asked_where_its_survival_increases():
     with pytest.warns(fab.CalibrationWarning, match="increases in the cutoff"):
         calibrator = fab.Calibrator(STATISTIC, estimator=_IncreasingAbove()).fit(THETA, X)
     assert np.isfinite(calibrator.critical_values(INSIDE[:2], 0.9)).all()
-    with pytest.raises(ValueError, match="at 1 of the 3 values of theta"):
+    with pytest.raises(ValueError, match="increases in the cutoff at one of the values of theta"):
         calibrator.critical_values(INSIDE, 0.9)
 
 
