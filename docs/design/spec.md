@@ -344,9 +344,11 @@ P(Λ > t) + ½P(Λ = t), which under-covers by up to half an atom at every budge
 discrete statistic, `"pvalue"` therefore reads Ĝ halfway between t and the largest value
 of λ(xᵢ; θ) below t over the distinct calibration observations, where G is constant and
 equal to P(Λ ≥ t), and gives p = 1 where no value is below t. Its critical value is the
-largest of those values whose point lies below the bisection's cutoff, so that critical
-values and p-values accept the same values. The cost is the projection's (issue #124,
-DECISIONS #57).
+largest t whose point lies below the bisection's cutoff, so that critical values and
+p-values accept the same values, those the calibration observations take and those they
+do not. Like the projection, it costs one evaluation of the statistic per distinct
+calibration observation and distinct θ, and a sorted search, O(N log N) in the number of
+values compared (issue #124, DECISIONS #57).
 
 Exact coverage needs a randomized test, which accepts the boundary atom with the
 probability that brings the size to α; for p-values this is p = P(Λ > t) + U · P(Λ = t)

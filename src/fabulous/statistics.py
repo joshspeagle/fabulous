@@ -47,8 +47,9 @@ class Statistic:
         the statistic is −fn, so that larger values mean less agreement.
     discrete : bool, optional
         Whether ``fn`` takes values in a discrete set at each θ, as a function of counts
-        does; a quantile calibrator then projects its cutoffs onto those values (spec
-        §7.2).
+        does; a calibrator then places its cutoffs relative to those values: a
+        ``"quantile"`` calibrator projects them onto the values, and a ``"pvalue"``
+        calibrator reads its survival function just below each value (spec §7.2).
 
     Examples
     --------

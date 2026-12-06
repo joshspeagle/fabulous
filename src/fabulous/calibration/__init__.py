@@ -294,8 +294,9 @@ class Calibrator(BaseEstimator):
         if _projects(settings):
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations its "
-                "values at θ are unknown, so the cutoffs cannot be projected onto them and "
-                "may lose an atom's probability; use fit(theta, x) instead",
+                "values at θ are unknown, so its cutoffs or p-values cannot be placed "
+                "relative to them and the sets may lose part of an atom's probability; use "
+                "fit(theta, x) instead",
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
@@ -306,7 +307,10 @@ class Calibrator(BaseEstimator):
 
         For ``"pvalue"`` it is inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection over the
         range of the calibration statistics, so that λ ≤ ĉ_α(θ) agrees with p̂ > α up
-        to a tie at the cutoff wherever Ĝ is non-increasing in t. With an estimator of
+        to a tie at the cutoff wherever Ĝ is non-increasing in t. With a discrete
+        statistic, p̂ reads Ĝ below each value (spec §7.2), and the critical value is the
+        largest t whose p̂ exceeds α, for values the calibration observations take and
+        values they do not. With an estimator of
         one's own, Ĝ is checked at each θ on 60 quantiles of the calibration
         statistics; an increase confined between two of them goes unseen.
 
@@ -384,7 +388,8 @@ class Calibrator(BaseEstimator):
         Zᵢ = 1{θᵢ ∈ R_α(xᵢ)}, decided at θᵢ itself as `confidence_sets` decides at a
         grid point, so it needs no grid. These are the indicators `fabulous.coverage`
         takes. Costs n evaluations of the statistic, against n · m for sets on a grid of
-        m points.
+        m points, and, for ``"pvalue"`` with a discrete statistic, one per distinct
+        calibration observation and distinct θᵢ.
 
         Parameters
         ----------
@@ -458,7 +463,7 @@ class Calibrator(BaseEstimator):
 
         The statistic is evaluated once for every observation and grid point, and, for
         ``"pvalue"`` with a discrete statistic, once more for every distinct calibration
-        observation and grid point, to read Ĝ below each value (spec §7.2).
+        observation and distinct grid point, to read Ĝ below each value (spec §7.2).
 
         Parameters
         ----------
@@ -679,8 +684,10 @@ class Calibrator(BaseEstimator):
         if self.method_ == "pvalue" and self._observations is not None:
             # a discrete statistic's G(· ∣ θ) jumps at each of its values, where a cutoff
             # drawn at another θ never lands, so the learner averages across the jump;
-            # G(t ∣ θ) = P(Λ ≥ t) is its value just below t (issue #124)
-            points = _left_limits(rows, self._atoms(theta))
+            # G(t ∣ θ) = P(Λ ≥ t) is its value just below t (issue #124). The values are
+            # evaluated once per distinct θ
+            distinct, inverse = _distinct_rows(theta)
+            points = _left_limits(rows, self._atoms(distinct), inverse)
             # with no value below t, P(Λ ≥ t) is 1 as far as the calibration shows
             first = np.isneginf(points)
             rows = np.where(first, rows, points)
@@ -830,24 +837,27 @@ class Calibrator(BaseEstimator):
             )
 
     def _project(self, values: FloatArray, theta: FloatArray) -> FloatArray:
-        # each cutoff (N, k) at θ (N, p) moves to a value of λ(xᵢ; θ) over the distinct
-        # calibration observations, the cutoffs a non-randomized test can use (spec §7.2,
-        # S15): for "quantile", up to the smallest at least as large; for "pvalue", to the
-        # largest whose left-limit point (_left_limits) lies below it, the largest value
-        # its p-values accept. A cutoff above all of them accepts the same observations.
-        # θ in blocks, so that the (distinct, θ, level) comparison stays bounded
+        # each cutoff c (N, k) at θ (N, p) moves relative to the values of λ(xᵢ; θ) over the
+        # distinct calibration observations (spec §7.2, S15), in blocks of θ so that the
+        # values stay bounded. "quantile": up to the smallest value at least c, the cutoffs
+        # a non-randomized test can use. "pvalue": to the largest t whose left-limit point
+        # (_left_limits) is below c, so that λ ≤ ĉ accepts what p̂ > α accepts; with a
+        # the largest value below c and b the next, that is b if b < 2c − a, and otherwise
+        # just below 2c − a. A cutoff above every value, or infinite, stays where it is
         projected = np.empty_like(values)
-        block = max(1, _BLOCK_ENTRIES // (len(self._observations) * values.shape[1]))
+        block = max(1, _BLOCK_ENTRIES // len(self._observations))
         for rows in gen_batches(len(theta), block):
-            atoms = self._atoms(theta[rows])
             cutoffs = values[rows]
+            columns = np.repeat(np.arange(cutoffs.shape[0]), cutoffs.shape[1])
+            below, above = _neighbors(cutoffs.reshape(1, -1), self._atoms(theta[rows]), columns)
+            below, above = below.reshape(cutoffs.shape), above.reshape(cutoffs.shape)
             if self.method_ == "quantile":
-                upper = np.where(atoms[:, :, None] >= cutoffs, atoms[:, :, None], np.inf)
-                moved = upper.min(axis=0)
+                moved = above
             else:
-                points = _left_limits(atoms, atoms)[:, :, None]
-                accepted = (points < cutoffs) & np.isfinite(atoms)[:, :, None]
-                moved = np.where(accepted, atoms[:, :, None], -np.inf).max(axis=0)
+                bound = 2 * cutoffs - below
+                moved = np.where(above < bound, above, np.nextafter(bound, -np.inf))
+                # no value below c: only the smallest value, with p̂ = 1, is accepted
+                moved = np.where(np.isneginf(below), above, moved)
             keep = ~np.isfinite(moved) | np.isposinf(cutoffs)
             projected[rows] = np.where(keep, cutoffs, moved)
         return projected
@@ -880,16 +890,33 @@ def _projects(settings: _Settings) -> bool:
     )
 
 
-def _left_limits(t: FloatArray, atoms: FloatArray) -> FloatArray:
-    # halfway from each t (R, N) down to the largest of the atoms (n_distinct, N) at its
-    # θ below it, the point farthest from both jumps of the step function G(· ∣ θ), or
-    # −inf where none is below; in blocks of rows, so that the comparison stays bounded
-    points = np.empty_like(t)
-    for rows in gen_batches(len(t), max(1, _BLOCK_ENTRIES // atoms.size)):
-        values = t[rows]
-        below = np.where(atoms[:, None] < values, atoms[:, None], -np.inf).max(axis=0)
-        points[rows] = np.where(np.isneginf(below), -np.inf, (values + below) / 2)
-    return points
+def _neighbors(
+    t: FloatArray, atoms: FloatArray, column: npt.NDArray[np.intp]
+) -> tuple[FloatArray, FloatArray]:
+    # for each t (R, M), the largest of the atoms (n, C) of its column column[j] below t
+    # (−inf where none) and the smallest at least t (inf where none), by one search
+    # over the atoms sorted by (column, value): O((nC + RM) log(nC + RM)), where a
+    # comparison of every t with every atom would cost n · R · M
+    n = len(atoms)
+    ordered = np.sort(atoms, axis=0).T.ravel()
+    _, ranks = np.unique(np.concatenate([ordered, t.ravel()]), return_inverse=True)
+    span = ranks.max() + 1
+    keys = np.repeat(np.arange(atoms.shape[1]), n) * span + ranks[: ordered.size]
+    queries = column * span + ranks[ordered.size :].reshape(t.shape)
+    index = np.searchsorted(keys, queries)
+    has_below = (index > 0) & ((index - 1) // n == column)
+    has_above = (index < keys.size) & (index // n == column)
+    below = np.where(has_below, ordered[np.maximum(index - 1, 0)], -np.inf)
+    above = np.where(has_above, ordered[np.minimum(index, keys.size - 1)], np.inf)
+    return below, above
+
+
+def _left_limits(t: FloatArray, atoms: FloatArray, column: npt.NDArray[np.intp]) -> FloatArray:
+    # halfway from each t (R, M) down to the largest of the atoms (n, C) of its column
+    # column[j] below it, the point farthest from both jumps of the step function
+    # G(· ∣ θ), or −inf where none is below
+    below = _neighbors(t, atoms, column)[0]
+    return np.where(np.isneginf(below), -np.inf, (t + below) / 2)
 
 
 def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, dim: int) -> None:
