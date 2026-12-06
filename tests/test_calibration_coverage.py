@@ -162,18 +162,22 @@ def test_split_conformal_under_covers_locally_on_heteroscedastic():
     assert (worst < LEVELS - 10 * np.sqrt(LEVELS * (1 - LEVELS) / n)).all()
 
 
-def _counting_conformal_coverage(n, draws):
-    # per calibration draw, the marginal coverage over Counting's uniform prior of split
-    # conformal with the count itself as the statistic, whose marginal law has atoms at
-    # the integers, non-randomized and randomized at each level, (draws, 2, 3): the
-    # Poisson atoms at 2,000 midpoints of [0, 5], each accepted with probability P_U(p > α)
+def _count(x, theta):
+    return x[:, 0] + 0 * theta[:, 0]
+
+
+def _counting_conformal_coverage(method, n, draws):
+    # per calibration draw, the marginal coverage over Counting's uniform prior of the
+    # count itself as the statistic, whose marginal law has atoms at the integers, at
+    # each level, non-randomized and randomized (one draw of U per draw), (draws, 2, 3):
+    # the Poisson probabilities of the counts at 1,000 midpoints of [0, 5], where the
+    # coverage is smooth in θ, so the midpoint rule's error, below 10⁻⁵, is far below
+    # the tolerance
     model = fab.examples.Counting()
-    theta = (np.arange(2_000)[:, None] + 0.5) / 2_000 * model.theta_max
-    atoms = np.arange(60.0)  # beyond the largest mean, 21, by more than 8 sd
-    pmf = stats.poisson(model.background + model.signal * theta).pmf(atoms)
-    counts = np.tile(atoms, len(theta))
-    repeated = np.repeat(theta, pmf.shape[1], axis=0)
-    alpha = 1 - LEVELS[:, None, None]
+    theta = (np.arange(1_000)[:, None] + 0.5) / 1_000 * model.theta_max
+    counts = np.arange(60.0)[:, None]  # beyond the largest mean, 21, by more than 8 sd
+    pmf = stats.poisson(model.background + model.signal * theta).pmf(counts[:, 0]).T
+    statistic = fab.Statistic(_count, discrete=True)
     rows = []
     for seed in range(draws):
         rng = np.random.default_rng([seed, n])
@@ -181,23 +185,30 @@ def _counting_conformal_coverage(n, draws):
         t = model.simulate(calibration, rng=rng)[:, 0]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", fab.CalibrationWarning)
-            method = fab.Calibrator(method="conformal").fit_statistics(calibration, t)._method
-        at = method.pvalues(counts, repeated).reshape(pmf.shape)
-        beyond = method.pvalues(counts, repeated, strict=True).reshape(pmf.shape)
-        fixed = at > alpha
-        randomized = np.clip((at - alpha) / (at - beyond), 0, 1)
-        rows.append([(pmf * accepted).sum(axis=2).mean(axis=1) for accepted in (fixed, randomized)])
+            calibrator = fab.Calibrator(statistic, method=method)
+            calibrator.fit_statistics(calibration, t, rng=rng)
+        row = []
+        for randomize in (False, True):
+            p = calibrator.pvalues(counts, theta, randomize=randomize, rng=rng).values
+            accepted = p[None] > 1 - LEVELS[:, None, None]
+            row.append((pmf[None] * accepted).sum(axis=1).mean(axis=1))
+        rows.append(row)
     return np.array(rows)
 
 
 @pytest.mark.slow
-def test_randomized_conformal_sets_cover_exactly_on_a_discrete_statistic():
+@pytest.mark.parametrize(("method", "n"), [("conformal", 200), ("partition", 2_000)])
+def test_randomized_conformal_sets_cover_exactly_on_a_discrete_statistic(method, n):
     # the smoothed conformal p-value is uniform over calibration draws, test pair and U
-    # (Vovk, Gammerman & Shafer 2005), so randomized sets cover exactly 1 − α on average,
-    # within three Monte Carlo standard errors of the mean over 200 draws; the
-    # non-randomized sets keep whole atoms and over-cover by more than that
-    coverage = _counting_conformal_coverage(200, DRAWS)
-    margin = 3 * coverage.std(axis=0, ddof=1) / np.sqrt(DRAWS)
+    # (Vovk, Gammerman & Shafer 2005), within each cell for "partition", so randomized
+    # sets cover exactly 1 − α on average over the prior, within four Monte Carlo
+    # standard errors of the mean over 200 draws; the non-randomized sets keep whole
+    # atoms and over-cover by more. Four, not three: the test makes six two-sided
+    # comparisons on each run of CI, and four keeps their joint false alarm below 10⁻³
+    # (DECISIONS #26). Sizes: 200 pairs make the atoms' excess large next to that error;
+    # 2,000 give partition's tree cells of its minimum size, 200 pairs (S8)
+    coverage = _counting_conformal_coverage(method, n, DRAWS)
+    margin = 4 * coverage.std(axis=0, ddof=1) / np.sqrt(DRAWS)
     fixed, randomized = coverage.mean(axis=0) - LEVELS
     assert (np.abs(randomized) <= margin[1]).all()
     assert (fixed > margin[0]).all()

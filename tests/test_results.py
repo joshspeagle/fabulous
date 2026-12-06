@@ -29,7 +29,7 @@ def _fit(method):
         return fab.Calibrator(STATISTIC, method=method, levels=LEVELS).fit(THETA, X, rng=2)
 
 
-@pytest.fixture(scope="module", params=["quantile", "conformal"])
+@pytest.fixture(scope="module", params=["quantile", "conformal", "partition"])
 def calibrator(request):
     return _fit(request.param)
 
@@ -264,30 +264,15 @@ def test_randomized_conformal_pvalues_split_the_ties_with_one_draw_per_observati
     np.testing.assert_allclose(randomized, np.broadcast_to(0.2 + 0.6 * u, (2, 2)))
 
 
-def test_randomized_pvalue_method_takes_the_classifier_at_the_next_atom_above_t():
-    model = fab.examples.Counting()
-    theta = model.prior.sample(2000, rng=0)
-    x = model.simulate(theta, rng=1)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(COUNT, method="pvalue").fit(theta, x, rng=2)
-        p = calibrator.pvalues([[2.0], [3.0]], TWO, randomize=True, rng=3).values
-        at = calibrator.pvalues([[2.0], [3.0]], TWO).values
-        statistics_only = fab.Calibrator(COUNT, method="pvalue").fit_statistics(theta, x[:, 0])
-    # the next count above 2 and 3 among the calibration counts is 3 and 4
-    survival = calibrator._method.pvalues
-    beyond = survival(np.array([3.0, 3.0, 4.0, 4.0]), np.tile(TWO.points, (2, 1))).reshape(2, 2)
-    u = np.random.default_rng(3).random(2)[:, None]
-    np.testing.assert_allclose(p, beyond + u * (at - beyond))
-    with pytest.raises(ValueError, match="calibrate with fit, not fit_statistics"):
-        statistics_only.pvalues([[2.0]], TWO, randomize=True)
+@pytest.mark.parametrize("method", ["quantile", "pvalue"])
+def test_randomize_is_refused_by_the_methods_that_estimate_their_pvalues(method):
+    with pytest.raises(TypeError, match=f'not for "{method}"'):
+        _fit(method).confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
 
 
-def test_a_quantile_calibrator_refuses_randomize(calibrator):
-    if calibrator.method != "quantile":
-        pytest.skip("only a quantile calibrator lacks p-values")
-    with pytest.raises(TypeError, match='use method="pvalue"'):
-        calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
+def test_randomize_must_be_a_bool(calibrator):
+    with pytest.raises(TypeError, match="randomize must be True or False"):
+        calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize="no")
 
 
 def test_randomized_sets_are_reproducible_and_contains_agrees_with_their_mask(calibrator):
