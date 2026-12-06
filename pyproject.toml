@@ -54,6 +54,10 @@ path = "src/fabulous/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/fabulous"]
 
+# the notes, design and inherited docs are not shipped
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
+
 [tool.ruff]
 line-length = 100
 # not linted or formatted: the inherited Sphinx sources and notebooks (rebuilt in Phase 5),

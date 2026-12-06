@@ -1,0 +1,112 @@
+cff-version: 1.2.0
+message: >-
+  If you use fabulous, please cite it and the papers of the methods you use. fabulous
+  redevelops the lf2i package of the papers below.
+title: "fabulous: confidence sets with local frequentist coverage from any simulation-based inference model"
+type: software
+authors:
+  - given-names: Joshua S.
+    family-names: Speagle
+repository-code: "https://github.com/joshspeagle/fabulous"
+license: MIT
+references:
+  - type: software
+    title: lf2i
+    version: 0.4.2
+    repository-code: "https://github.com/lee-group-cmu/lf2i"
+    authors:
+      - given-names: Luca
+        family-names: Masserano
+      - given-names: Niccolò
+        family-names: Dalmasso
+      - given-names: David
+        family-names: Zhao
+      - given-names: Rafael
+        family-names: Izbicki
+      - given-names: James
+        family-names: Carzon
+      - given-names: Joshua D.
+        family-names: Ingram
+      - given-names: Ann B.
+        family-names: Lee
+  - type: article
+    title: "Likelihood-Free Frequentist Inference: Bridging Classical Statistics and Machine Learning for Reliable Simulator-Based Inference"
+    journal: Electronic Journal of Statistics
+    volume: 18
+    issue: 2
+    year: 2024
+    url: "https://arxiv.org/abs/2107.03920"
+    authors:
+      - given-names: Niccolò
+        family-names: Dalmasso
+      - given-names: Luca
+        family-names: Masserano
+      - given-names: David
+        family-names: Zhao
+      - given-names: Rafael
+        family-names: Izbicki
+      - given-names: Ann B.
+        family-names: Lee
+  - type: conference-paper
+    title: "Confidence Sets and Hypothesis Testing in a Likelihood-Free Inference Setting"
+    collection-title: "Proceedings of the 37th International Conference on Machine Learning"
+    volume: 119
+    start: 2323
+    end: 2334
+    year: 2020
+    url: "https://arxiv.org/abs/2002.10399"
+    authors:
+      - given-names: Niccolò
+        family-names: Dalmasso
+      - given-names: Rafael
+        family-names: Izbicki
+      - given-names: Ann B.
+        family-names: Lee
+  - type: conference-paper
+    title: "Simulator-Based Inference with WALDO: Confidence Regions by Leveraging Prediction Algorithms and Posterior Estimators for Inverse Problems"
+    collection-title: "Proceedings of the 26th International Conference on Artificial Intelligence and Statistics"
+    volume: 206
+    start: 2960
+    end: 2974
+    year: 2023
+    url: "https://arxiv.org/abs/2205.15680"
+    authors:
+      - given-names: Luca
+        family-names: Masserano
+      - given-names: Tommaso
+        family-names: Dorigo
+      - given-names: Rafael
+        family-names: Izbicki
+      - given-names: Mikael
+        family-names: Kuusela
+      - given-names: Ann B.
+        family-names: Lee
+  - type: article
+    title: "Trustworthy scientific inference with generative models"
+    journal: "Machine Learning: Science and Technology"
+    volume: 7
+    issue: 3
+    year: 2026
+    doi: 10.1088/2632-2153/ae67cd
+    url: "https://arxiv.org/abs/2508.02602"
+    authors:
+      - given-names: James
+        family-names: Carzon
+      - given-names: Luca
+        family-names: Masserano
+      - given-names: Joshua D.
+        family-names: Ingram
+      - given-names: Alex
+        family-names: Shen
+      - given-names: Antonio Carlos
+        family-names: Herling Ribeiro Junior
+      - given-names: Tommaso
+        family-names: Dorigo
+      - given-names: Michele
+        family-names: Doro
+      - given-names: Joshua S.
+        family-names: Speagle
+      - given-names: Rafael
+        family-names: Izbicki
+      - given-names: Ann B.
+        family-names: Lee
