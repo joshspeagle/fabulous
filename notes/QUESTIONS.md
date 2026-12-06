@@ -9,12 +9,14 @@ CQR (Romano, Patterson and Candès 2019) shifts a `"quantile"` fit from half the
 by a conformal quantile of the scores on the other half. On the exact examples
 (`notes/experiments/2026-12-06-cqr/README.md`):
 
-- It does give mean coverage at the nominal level in finite samples. The uncorrected
-  half fit falls below the 3√(α(1 − α)/n) band in 27 of 180 fit-levels, CQR in 3.
+- It does give mean coverage at the nominal level in finite samples. On the three
+  examples where that measure is sound, the uncorrected half fit falls below the
+  3√(α(1 − α)/n) band in 14 of 135 fit-levels, CQR in 3.
 - It does not lower the worst local deficit, which is what the package's sets are
-  judged by. From 10,000 pairs on it is no better than `"quantile"` on all pairs, and
-  worse on the heteroscedastic examples: at 10,000 pairs, 0.100 against 0.074 and 0.159
-  against 0.111 at 0.90. Its local shape comes from half the data.
+  judged by. From 10,000 pairs on it is never lower than `"quantile"` on all pairs,
+  and higher by more than two paired standard errors in 2 of 6 cells. An example: on
+  "heteroscedastic_2d" at 10,000 pairs, at 0.90, it is 0.159 against 0.111. As an
+  inference, its local shape comes from half the data.
 - Its Mondrian form, a shift per learned cell, does not change this.
 
 The options:

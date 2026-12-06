@@ -23,8 +23,10 @@ score is one-sided: sᵢ = tᵢ − q̂_α(θᵢ). The variants, all in `run.py`
   is the k-th smallest score on half B, k = ⌈(|B| + 1)(1 − α)⌉, the same index as the
   paper's. Its guarantee is marginal over the proposal, as for `"conformal"`.
 - **`mondrian_cqr`.** The shift is computed per cell, by the package's `"partition"`
-  fitted to (θ, s) on half B. That method grows a tree on half of B and takes each
-  cell's conformal quantile on the other half.
+  fitted to (θ, s) on half B, one fit per level (`levels=[level]`). That method grows a
+  tree on half of B and takes each cell's conformal quantile on the other half. Its
+  minimum cell size, max(100, ⌈20/α⌉), is then 100, 201 and 400 pairs at 0.68, 0.90
+  and 0.95. The `"partition"` baseline, fitted without levels, uses 400 at every level.
 - **`quantile_half`.** q̂_α from half A alone, the uncorrected fit that CQR starts from.
 - **`quantile`, `partition`, `conformal`.** The package's methods, fitted on all n pairs.
 
@@ -34,8 +36,8 @@ score is one-sided: sᵢ = tᵢ − q̂_α(θᵢ). The variants, all in `run.py`
 - n = 2,000, 10,000 and 50,000, with seeds 0 to 4;
 - θ and x drawn from `np.random.default_rng([seed, n])`, as in `tests/exact_coverage.py`.
 
-The split and the learners draw from that generator after the simulation, through
-`fit_statistics`. So the package's own methods here do not reproduce the
+The split (`rng.permutation` in `run.py`) and the learners (through `fit_statistics`)
+draw from that generator after the simulation. So the package's own methods here do not reproduce the
 `tests/exact_coverage.py` RECORDED values exactly: those come from `fit`, which spawns
 its generators.
 
@@ -45,7 +47,8 @@ its generators.
 
 `analyze.out` holds every table, with seed standard deviations.
 
-**Setup.** 360 fits on 4 CPUs, one thread each (`OMP_NUM_THREADS=1`), at commit 6a4d529
+**Setup.** 360 fits, four at a time on 4 CPUs, one thread each (`OMP_NUM_THREADS=1`).
+Python 3.13.18, NumPy 2.5.3, scikit-learn 1.9.1, SciPy 1.18.1, at commit 6a4d529
 plus this directory.
 
 **Limit on "counting".** `fit_statistics` is given no statistic, so it does not know
@@ -54,8 +57,12 @@ the statistic is discrete and does not project the cutoffs onto its values. Its
 
 ## Results
 
-**Mean coverage.** The fit-levels whose mean coverage falls below nominal by more than
-3√(α(1 − α)/n), out of 180 per variant:
+**Mean coverage.** The band below is the one of #30's falsification test, 3√(α(1 − α)/n).
+It is three binomial standard deviations of the coverage of one fixed region checked on
+n pairs. It is used here as a common yardstick, not as a test of each method's
+guarantee. For `cqr` and `quantile_half`, which calibrate on n/2 pairs, it is about 2.1
+of their own standard deviations, which makes it stricter for them. The fit-levels
+whose mean coverage falls below nominal by more than that band, out of 180 per variant:
 
 | quantile | partition | conformal | quantile_half | cqr | mondrian_cqr |
 |---|---|---|---|---|---|
@@ -65,15 +72,19 @@ All 20 for `"conformal"` are on "heteroscedastic_2d". There, at 0.68, its mean c
 reads −0.016, −0.013 and −0.012 at the three sizes, with seed standard deviations of
 0.012, 0.004 and 0.003. `"conformal"` is exactly valid marginally, so this is an error
 of the measurement: the 30 × 30 grid, with the edges in it, is used as an equal-weight
-quadrature of the uniform proposal.
+quadrature of the uniform proposal. `quadrature.py` checks this
+(`quadrature.out`). It refits `"conformal"` at 50,000 pairs for seeds 0 to 4 and
+compares two ways of averaging its coverage at 0.68. The grid's equal weights give
+−0.010 to −0.017; the mean over 200,000 θ drawn from the proposal gives −0.004 to
++0.003.
 
-As an inference, the error is largest for a method whose coverage varies most across
-θ, as `"conformal"`'s does. It is small for one whose coverage is flat: `"quantile"`
-reads −0.001 there at 50,000 pairs. So that example's counts are not comparable across
-variants.
+Every variant's mean coverage on that example carries this error. As an inference, the
+error is largest for a method whose coverage varies most across θ, as `"conformal"`'s
+does. So that example's counts are not comparable across variants, and the comparison
+below leaves it out.
 
-The other examples show the correction at work. The uncorrected `quantile_half` falls
-below the band in 14 fit-levels and `cqr` in 3. At 2,000 pairs on the Gaussian at 0.90,
+The other three examples show the correction at work. There, the uncorrected
+`quantile_half` falls below the band in 14 fit-levels of 135 and `cqr` in 3. At 2,000 pairs on the Gaussian at 0.90,
 the mean coverage is −0.015 (seed sd 0.011) for `quantile_half` and +0.008 (0.011) for
 `cqr`.
 
@@ -91,35 +102,44 @@ the mean coverage is −0.015 (seed sd 0.011) for `quantile_half` and +0.008 (0.
 | heteroscedastic_2d | 10,000 | 0.111 (0.017) | 0.170 (0.029) | 0.159 (0.034) | 0.151 (0.027) | 0.184 (0.015) | 0.246 (0.003) |
 | heteroscedastic_2d | 50,000 | 0.072 (0.021) | 0.079 (0.015) | 0.074 (0.012) | 0.103 (0.023) | 0.111 (0.013) | 0.245 (0.002) |
 
-On the continuous examples, the difference cqr − quantile in the worst deficit at 0.90,
-with the standard error of that difference:
+Two variants fitted with the same seed share that seed's simulated pairs, so their
+difference is paired. Below are the paired differences cqr − quantile in the worst
+deficit at 0.90 on the continuous examples (Gaussian, heteroscedastic,
+heteroscedastic_2d), each with its standard error d.std(ddof=1)/√5 over the five seeds:
 
-- At 2,000 pairs: −0.029 (0.023), −0.003 (0.019) and −0.027 (0.024). None is resolved.
-- At 10,000 pairs: +0.009 (0.012), +0.025 (0.012) and +0.048 (0.017).
-- At 50,000 pairs: +0.004 (0.003), +0.023 (0.009) and +0.003 (0.011).
+- At 2,000 pairs: −0.029 (0.026), −0.003 (0.011) and −0.027 (0.016). CQR is lower on
+  all three, but none of the three is resolved.
+- At 10,000 pairs: +0.009 (0.010), +0.025 (0.016) and +0.048 (0.020).
+- At 50,000 pairs: +0.004 (0.002), +0.023 (0.008) and +0.003 (0.011).
 
-So CQR's local deficits follow those of the half-data fit it corrects. A constant shift
-moves every θ alike and cannot repair the shape. From 10,000 pairs on, the full-data
-`"quantile"` does as well or better: by two to three standard errors on the
-heteroscedastic examples at 10,000 pairs and on "heteroscedastic" at 50,000.
+From 10,000 pairs on, CQR is never lower than `"quantile"` on all pairs. It is higher
+by more than two standard errors in 2 of the 6 cells: "heteroscedastic_2d" at 10,000
+and "heteroscedastic" at 50,000.
 
-The Mondrian form, a shift per learned cell, does not lower the worst deficit relative
-to `cqr` consistently. At 10,000 pairs it is lower on two examples and higher on one,
-all within the seed spread. At 50,000 pairs it is higher on the Gaussian and on
-"heteroscedastic_2d", 0.064 against 0.043 and 0.103 against 0.074. Each cell's shift
-rests on a quarter of the pairs.
+As an inference, CQR's local deficits follow those of the half-data fit it corrects:
+`quantile_half` and `cqr` differ by less than a seed standard deviation in every
+row. A constant shift moves every θ alike
+and cannot repair the shape.
 
-A fit at 10,000 pairs took 0.34 s for `cqr` and 0.41 s for `"quantile"`, CPU time in
-the same run.
+The Mondrian form, a shift per learned cell, does not consistently lower the worst
+deficit relative to `cqr`. The paired differences mondrian_cqr − cqr at 10,000 pairs
+are −0.014 (0.011), +0.016 (0.012) and −0.008 (0.009), none resolved. At 50,000 pairs
+they are +0.021 (0.010), +0.006 (0.010) and +0.028 (0.012): higher on all three, by
+more than two standard errors on the Gaussian and "heteroscedastic_2d". All its cells
+together take their shifts from the n/4 pairs of B's conformal half.
+
+A fit at 10,000 pairs took 0.34 s for `cqr` and 0.41 s for `"quantile"`: the mean CPU
+time of 20 fits each (four examples, five seeds), in the same run.
 
 ## What this settles
 
-- **Settled:** CQR adds what it promises: mean coverage at the nominal level in finite
-  samples. The uncorrected half fit misses it in 27 fit-levels, CQR in 3.
+- **Settled:** CQR adds what it promises, mean coverage at the nominal level in finite
+  samples. On the three examples where the measure is sound, the uncorrected half fit
+  misses the band in 14 of 135 fit-levels and CQR in 3.
 - **Settled:** CQR does not lower the local deficits that the package's sets are judged
-  by. From 10,000 pairs on, it is no better than `"quantile"` on all pairs, and worse
-  on the heteroscedastic examples, because its local shape comes from half the data.
-  The Mondrian form does not change this here.
+  by. From 10,000 pairs on, it is never lower than `"quantile"` on all pairs, and it is
+  higher by more than two paired standard errors in 2 of 6 cells. As an inference, its
+  local shape comes from half the data. The Mondrian form does not lower it either.
 - **Not tried:** cross-fitted CQR, with the halves swapped and the two shifted fits
   averaged, which would use all pairs for the shape. Its marginal guarantee would then
   need its own argument.
