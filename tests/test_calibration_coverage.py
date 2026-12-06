@@ -8,7 +8,7 @@ import pytest
 from scipy import stats
 
 import fabulous as fab
-from tests.exact_coverage import LEVELS, SEEDS, SIZES, coverage
+from tests.exact_coverage import LEVELS, RECORDED, SEEDS, SIZES, coverage
 
 
 def worst_deficit(name, method, n):
@@ -27,22 +27,6 @@ CASES = [
     for name in ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
     for method in ("quantile", "pvalue")
 ]
-
-# The worst deficit at n = 10,000 per level (0.68, 0.90, 0.95), mean and standard
-# deviation over the five seeds, as measured for this implementation in
-# notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
-# "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
-# standard deviations. Lower these when a change lowers the measured deficits.
-RECORDED = {
-    ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
-    ("gaussian", "pvalue"): ([0.152, 0.100, 0.073], [0.018, 0.012, 0.013]),
-    ("heteroscedastic", "quantile"): ([0.104, 0.076, 0.049], [0.016, 0.013, 0.003]),
-    ("heteroscedastic", "pvalue"): ([0.191, 0.149, 0.090], [0.034, 0.058, 0.033]),
-    ("heteroscedastic_2d", "quantile"): ([0.153, 0.126, 0.094], [0.021, 0.014, 0.024]),
-    ("heteroscedastic_2d", "pvalue"): ([0.347, 0.285, 0.226], [0.085, 0.074, 0.060]),
-    ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
-    ("counting", "pvalue"): ([0.244, 0.149, 0.092], [0.071, 0.031, 0.017]),
-}
 
 
 @pytest.mark.slow

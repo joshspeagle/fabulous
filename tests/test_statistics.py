@@ -5,6 +5,7 @@ import pytest
 from scipy import special, stats
 
 import fabulous as fab
+from tests.exact_coverage import ExactRatio
 
 MODEL = fab.examples.GaussianMean(2)
 # a 2-D grid that contains the posterior modes of the observations below
@@ -20,26 +21,14 @@ THETA = np.random.default_rng(1).normal(size=(5, 2))
 ROUNDING = 1e-12
 
 
-class _ExactRatio:
-    # the exact log ratio of GaussianMean: log N(x; θ, σ²I) − log N(x; 0, (σ² + τ²)I)
-    def __init__(self, model):
-        self.model = model
-
-    def log_ratio(self, theta, x):
-        x, theta = np.asarray(x), np.asarray(theta)
-        likelihood = stats.norm(theta, self.model.sigma).logpdf(x).sum(axis=1)
-        evidence = stats.norm(0, np.hypot(self.model.sigma, self.model.prior_scale)).logpdf(x)
-        return likelihood - evidence.sum(axis=1)
-
-
 POSTERIOR = MODEL.posterior
 STATISTICS = {
     "fn": fab.Statistic(lambda x, theta: np.sum((x - theta) ** 2, axis=1)),
     "log_posterior": fab.LogPosterior(POSTERIOR),
     "posterior_ratio": fab.PosteriorRatio(POSTERIOR, MODEL.prior),
     "waldo_moments": fab.Waldo.from_moments(POSTERIOR.mean, POSTERIOR.cov),
-    "acore": fab.ACORE(_ExactRatio(MODEL), reference=REFERENCE),
-    "bff": fab.BFF(_ExactRatio(MODEL), reference=REFERENCE),
+    "acore": fab.ACORE(ExactRatio(MODEL), reference=REFERENCE),
+    "bff": fab.BFF(ExactRatio(MODEL), reference=REFERENCE),
 }
 
 
@@ -55,7 +44,7 @@ def test_the_posterior_statistics_match_the_exact_values_of_gaussian_mean():
 
 
 def test_acore_and_bff_take_the_maximum_and_the_log_mean_over_the_reference():
-    ratio = _ExactRatio(MODEL)
+    ratio = ExactRatio(MODEL)
     log_ratio = ratio.log_ratio(THETA, X)
     reference = np.stack(
         [ratio.log_ratio(np.broadcast_to(t, X.shape), X) for t in REFERENCE.points], 1
@@ -69,7 +58,7 @@ def test_acore_and_bff_take_the_maximum_and_the_log_mean_over_the_reference():
 
 
 def test_acore_and_bff_with_one_reference_point_reduce_to_the_log_ratio_difference():
-    ratio, point = _ExactRatio(MODEL), np.array([[0.5, -0.5]])
+    ratio, point = ExactRatio(MODEL), np.array([[0.5, -0.5]])
     expected = ratio.log_ratio(np.repeat(point, 5, 0), X) - ratio.log_ratio(THETA, X)
     for statistic in (fab.ACORE, fab.BFF):
         values = statistic(ratio, reference=point).paired(X, THETA)
@@ -77,7 +66,7 @@ def test_acore_and_bff_with_one_reference_point_reduce_to_the_log_ratio_differen
 
 
 def test_bff_weights_the_reference_by_the_grid_weights():
-    ratio = _ExactRatio(MODEL)
+    ratio = ExactRatio(MODEL)
     points = np.array([[0.0, 0.0], [1.0, 1.0]])
     weighted = fab.BFF(ratio, reference=fab.Grid(points, weights=[3.0, 1.0]))
     reference = np.stack([ratio.log_ratio(np.broadcast_to(p, X.shape), X) for p in points], 1)
@@ -285,7 +274,7 @@ def test_nuisance_references_profile_acore_and_average_bff_over_the_nuisance(wei
     weights = np.linspace(1, 2, 7) if weighted else None
     nuisance = fab.Grid(nu[:, None], weights=weights)
     theta = THETA[:, :1]
-    ratio = _ExactRatio(MODEL)
+    ratio = ExactRatio(MODEL)
     first = np.array([ratio.log_ratio(REFERENCE.points, np.repeat(x[None], 25, 0)) for x in X])
     second = np.array(
         [
@@ -310,7 +299,7 @@ def test_a_nuisance_reference_keeps_each_model_call_within_batch_size():
     # pairs would hold batch_size · g of them
     sizes = []
 
-    class Recording(_ExactRatio):
+    class Recording(ExactRatio):
         def log_ratio(self, theta, x):
             sizes.append(len(theta))
             return super().log_ratio(theta, x)
@@ -325,14 +314,14 @@ def test_a_nuisance_reference_keeps_each_model_call_within_batch_size():
 
 def test_a_nuisance_reference_must_leave_parameters_of_interest():
     with pytest.raises(ValueError, match="must exceed the nuisance_reference"):
-        fab.ACORE(_ExactRatio(MODEL), reference=[0.0, 1.0], nuisance_reference=[0.0, 1.0])
-    statistic = fab.ACORE(_ExactRatio(MODEL), reference=REFERENCE, nuisance_reference=[0.0])
+        fab.ACORE(ExactRatio(MODEL), reference=[0.0, 1.0], nuisance_reference=[0.0, 1.0])
+    statistic = fab.ACORE(ExactRatio(MODEL), reference=REFERENCE, nuisance_reference=[0.0])
     with pytest.raises(ValueError, match="less 1 for the nuisance_reference"):
         statistic.paired(X, THETA)
 
 
 def test_a_reference_of_another_dimension_raises_naming_reference():
-    statistic = fab.ACORE(_ExactRatio(MODEL), reference=[0.0, 1.0])
+    statistic = fab.ACORE(ExactRatio(MODEL), reference=[0.0, 1.0])
     with pytest.raises(ValueError, match="reference has dimension 1"):
         statistic.paired(X, THETA)
     with pytest.raises(ValueError, match="reference has dimension 1"):
