@@ -92,7 +92,7 @@ fabulous makes, and its documentation states, exactly these claims:
 ## 3. Package shape
 
 * Distribution `fabulous-sbi`, import `fabulous`, conventionally `import fabulous as fab`
-  (DECISIONS #6). Python 3.10 to 3.13.
+  (DECISIONS #6). Python 3.10 to 3.14 (DECISIONS #28).
 * Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.5, matplotlib ≥ 3.8
   (DECISIONS #7). Extras: `torch` (PyTorch models and tensors, neural calibrators),
   `sbi` (adapters for `sbi` objects), `catboost` (the CatBoost calibration learner,

@@ -71,7 +71,7 @@ outputs alone.
   a `legacy` extra until 3.8); `scripts/verify.sh`; pre-commit; delete the built HTML
   under `docs/` except `docs/source/` (D-04), `environment_dev.yml`, `setup.py`,
   `setup.cfg` and the dead tests (D-02). `CLAUDE.md` (Commands) documents the gate.
-* **2.3 CI.** `ci.yml`: lint, types, fast tests on Python 3.10 and 3.13 on Linux and
+* **2.3 CI.** `ci.yml`: lint, types, fast tests on Python 3.10 and 3.14 on Linux and
   macOS, a no-extras job, an oldest-dependencies job, slow tests on `main`. A coverage
   floor applies from milestone 3.2 on (before then there is no new code to cover).
 
