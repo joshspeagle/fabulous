@@ -36,7 +36,7 @@ interval at 5σ, for a one-sided assertion that a method under-covers.
 | `GaussianMean(dim, sigma, prior_scale)` | X ~ N(θ, σ²I), prior θ ~ N(0, τ²I) | the conjugate posterior (`posterior`, a `PosteriorModel`); the law of the Waldo and log-posterior statistics under θ, a scaled noncentral χ² with p degrees of freedom, hence exact c_α(θ), G(t ∣ θ) and Neyman sets |
 | `Heteroscedastic(dim)` | X ~ N(θ, diag(σ(θ)²)), σ(θ) = 0.3 + 0.2∣θ∣ | the law of ‖X − θ‖² (a weighted χ² mixture, by numerical inversion with stated error): exact c_α(θ) that varies strongly with θ |
 | `Counting(s, b)` | X ~ Poisson(b + sθ), θ ≥ 0 | the exact distribution of the likelihood-ratio statistic by finite Poisson sums: exact c_α(θ) for a discrete statistic; Feldman–Cousins sets as a reference |
-| `OnOff(s, b, tau)` | the on-off counting model of Dalmasso et al. 2024, signal θ, nuisance ν | exact coverage by Monte Carlo only; the nuisance tests of §5 |
+| `OnOff(s, b, tau)` | the on-off counting model of Dalmasso et al. 2024, signal θ, nuisance ν | the exact law of a statistic at each (θ, ν) by finite Poisson sums over the two counts; the nuisance tests of §4 |
 | `GaussianMixture()` | the two-component location mixture of the inherited tutorials | none closed-form; tutorials and Waldo-versus-posterior comparisons |
 
 The exact functions are themselves tested against Monte Carlo at large sample sizes
@@ -138,11 +138,14 @@ derived, not tuned.
   exactly the nominal level on average over the prior within their Monte Carlo interval,
   with the count as the statistic, while their non-randomized sets over-cover; the projection of spec §7.2 never lowers coverage relative to the
   unprojected estimate; the inequality conventions of spec §1 are exercised at ties.
-* **Nuisances** (spec §9). On `OnOff`, the default `"max"` covers at each (θ, ν) of a
-  grid to the tolerance, with p̂(x; θ) the maximum over the nuisance grid (a regression
-  test for the minimum, which under-covers); `"average"` covers on average over
-  r(ν ∣ θ) at each θ, and the test also records (without asserting) its worst coverage
-  over ν, so the documentation's claim is backed by a number.
+* **Nuisances** (spec §9). On `OnOff`, with the fixed-background statistic whose law
+  moves with ν: the cutoffs and p-values of `"max"` equal the maximum over the nuisance
+  grid of those of the joint calibration on (θ, ν) (a regression test for the minimum);
+  `"max"` and `"average"` cover on average over the proposal, while the minimum
+  under-covers by more than ten standard deviations; the worst local deficit of `"max"`
+  over a (θ, ν) grid does not regress from its recorded value; and the worst deficit of
+  `"average"`, at the largest ν, is recorded (without asserting), so the documentation's
+  claim is backed by a number.
 * **Diagnostics find failure.** `fab.coverage` applied to credible regions of the
   deliberately bad posterior flags the under-covering θ (its upper band below nominal)
   on held-out data (slow).

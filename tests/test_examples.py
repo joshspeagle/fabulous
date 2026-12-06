@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
-from scipy import integrate, stats
+from scipy import integrate, optimize, special, stats
 
 import fabulous as fab
-from fabulous.examples import Counting, GaussianMean, Heteroscedastic
+from fabulous.examples import Counting, GaussianMean, Heteroscedastic, OnOff
 
 
 def test_gaussian_posterior_equals_prior_times_likelihood_normalized_numerically():
@@ -111,6 +111,45 @@ def test_counting_critical_value_is_the_smallest_support_point_reaching_the_leve
     np.testing.assert_allclose(law.sf(cutoff) + law.cdf(below), 1.0)
 
 
+def test_onoff_profile_likelihood_ratio_matches_numerical_maximization():
+    # the closed-form ν̂(θ) and global maximum against bounded numerical optimization,
+    # including the boundaries: no counts, no control count, no signal count, θ = 0
+    model = OnOff(tau=1.7)
+    rng = np.random.default_rng(0)
+    x = model.simulate(model.prior.sample(20, rng=rng), rng=rng)
+    x[:3] = [[0.0, 0.0], [5.0, 0.0], [0.0, 9.0]]
+    theta = rng.uniform(0, 5, (20, 1))
+    theta[3] = 0.0
+
+    def log_likelihood(n, m, theta, nu):
+        on = nu * model.background + theta * model.signal
+        off = nu * model.tau * model.background
+        return special.xlogy(n, on) - on + special.xlogy(m, off) - off
+
+    expected = []
+    for (n, m), (value,) in zip(x, theta, strict=True):
+        profiled = optimize.minimize_scalar(
+            lambda nu, n, m, value: -log_likelihood(n, m, value, nu),
+            args=(n, m, value),
+            bounds=(1e-12, 20),
+            method="bounded",
+            options={"xatol": 1e-12},
+        )
+        best = optimize.minimize(
+            lambda v, n, m: -log_likelihood(n, m, max(v[0], 0), max(v[1], 1e-12)),
+            [
+                max((n - m / model.tau) / model.signal, 0),
+                max(m / (model.tau * model.background), 1e-3),
+            ],
+            args=(n, m),
+            method="Nelder-Mead",
+            options={"xatol": 1e-12, "fatol": 1e-14, "maxiter": 20_000},
+        )
+        expected.append(2 * (profiled.fun - best.fun))
+    # the optimizers' tolerances bound the reference's error near 1e-9
+    np.testing.assert_allclose(model.evaluate(x, theta), expected, atol=1e-7)
+
+
 def test_priors_draw_through_grid_sample_and_have_the_right_log_density():
     gaussian = GaussianMean(2, prior_scale=3.0).prior
     points = fab.Grid.sample(gaussian, 5, rng=0).points
@@ -198,6 +237,11 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
         (lambda: Heteroscedastic(True), TypeError, "dim"),
         (lambda: Counting().critical_value([[1.0]], []), ValueError, "level"),
         (lambda: GaussianMean(1).evaluate([[0.0]], [[0.0], [1.0]]), ValueError, "same number"),
+        (lambda: OnOff(nuisance_range=(1.4, 0.6)), ValueError, "increasing"),
+        (lambda: OnOff().simulate([[1.0, 0.0]]), ValueError, "ν > 0"),
+        (lambda: OnOff().evaluate([[1.0, 2.0]], [[-1.0]]), ValueError, "nonnegative"),
+        (lambda: OnOff().evaluate([[1.5, 2.0]], [[1.0]]), ValueError, "integer counts"),
+        (lambda: OnOff().law([[1.0]]), ValueError, "parameters must"),
     ],
 )
 def test_invalid_inputs_raise_naming_the_argument(call, error, match):
@@ -216,6 +260,8 @@ _CASES = [
     (Heteroscedastic(1), "distance", [[0.0], [-3.0], [4.8]]),
     (Heteroscedastic(2), "distance", [[0.0, 0.0], [3.0, -1.0], [-4.5, 0.2]]),
     (Counting(), "likelihood_ratio", [[0.0], [0.4], [2.5]]),
+    (OnOff(), "profile_likelihood_ratio", [[0.0, 0.6], [2.0, 1.4]]),
+    (OnOff(), "fixed_background", [[0.0, 1.4], [4.0, 0.8]]),
 ]
 
 
@@ -231,8 +277,11 @@ def test_exact_laws_agree_with_simulation():
     for model, statistic, thetas in _CASES:
         for theta in np.asarray(thetas, dtype=np.float64):
             repeated = np.repeat(theta[None], n_simulations, axis=0)
+            # OnOff simulates at (θ, ν) and evaluates at θ, its first column
             values = model.evaluate(
-                model.simulate(repeated, rng=rng), repeated, statistic=statistic
+                model.simulate(repeated, rng=rng),
+                repeated[:, : model.theta_dim],
+                statistic=statistic,
             )
             for level in _LEVELS:
                 law = model.law(theta[None], statistic=statistic)
