@@ -12,12 +12,12 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from fabulous._arrays import (
     BoolArray,
     FloatArray,
+    as_float64,
     as_levels,
     as_parameters,
     as_rng,
     check_paired,
     positive_int,
-    row_hashes,
     user_stacklevel,
 )
 from fabulous.calibration._methods import _BOOSTING
@@ -31,7 +31,6 @@ __all__ = ["CoverageBins", "CoverageReport", "coverage", "coverage_exact", "hpd_
 # The confidence of the Clopper–Pearson intervals and the central probability of the
 # bootstrap bands: two-sided 95%, the convention of a report read by eye (S11)
 _BAND = 0.95
-_MINORITY = 20
 
 
 class CoverageBins(NamedTuple):
@@ -162,7 +161,7 @@ class CoverageReport:
         'nominal 0.900, mean 0.910, minimum 0.910 at θ = [0.], under-covering 0 of 1 (0.0%)'
         """
         theta, minimum = self.worst()
-        under = int((self.upper < self.level).sum())
+        under = len(self.undercovered())
         return (
             f"nominal {self.level:.3f}, mean {self.estimate.mean():.3f}, minimum "
             f"{minimum:.3f} at θ = {np.array2string(theta, precision=3)}, under-covering "
@@ -240,20 +239,12 @@ def coverage(
     generator = as_rng(rng)
     theta_array = as_parameters("theta", theta)
     if isinstance(sets_or_indicators, ConfidenceSets):
-        sets = sets_or_indicators
-        column = _level_column(sets.levels, level)
-        indicators = sets.contains(theta_array, rng=generator)[:, column]
-        level = float(sets.levels[column])
-        _warn_reuse(sets, theta_array)
+        _warn_reuse(sets_or_indicators, theta_array)
+    indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
+    if grid is None:
+        points = theta_array
     else:
-        if level is None:
-            raise ValueError("level is required with indicators: the regions' nominal level")
-        indicators = _indicators(sets_or_indicators, len(theta_array))
-    points = theta_array if grid is None else _as_grid("grid", grid).points
-    if points.shape[1] != theta_array.shape[1]:
-        raise ValueError(
-            f"grid must have dimension {theta_array.shape[1]}, as theta, got {points.shape[1]}"
-        )
+        points = as_parameters("grid", _as_grid("grid", grid).points, dim=theta_array.shape[1])
     n_boot = positive_int("n_boot", n_boot)
     estimate = _classify(theta_array, indicators, points, generator)
     draws = generator.integers(len(theta_array), size=(n_boot, len(theta_array)))
@@ -323,19 +314,14 @@ def coverage_exact(
     n_rep = positive_int("n_rep", n_rep)
     repeated = np.repeat(points, n_rep, axis=0)
     regions = method(simulator(repeated, rng=generator))
-    if isinstance(regions, ConfidenceSets):
-        column = _level_column(regions.levels, level)
-        inside = regions.contains(repeated, rng=generator)[:, column]
-        level = float(regions.levels[column])
-    elif callable(regions):
-        if level is None:
-            raise ValueError("level is required with a membership function: its nominal level")
-        inside = _indicators(regions(repeated), len(repeated))
-    else:
-        raise TypeError(
-            "method(x) must return ConfidenceSets or a membership function contains(theta), "
-            f"got {type(regions).__name__}"
-        )
+    if not isinstance(regions, ConfidenceSets):
+        if not callable(regions):
+            raise TypeError(
+                "method(x) must return ConfidenceSets or a membership function "
+                f"contains(theta), got {type(regions).__name__}"
+            )
+        regions = regions(repeated)
+    inside, level = _inside(regions, repeated, level, generator)
     hits = inside.reshape(len(points), n_rep).sum(axis=1)
     lower, upper = _clopper_pearson(hits, np.full(len(points), n_rep))
     return CoverageReport(points, hits / n_rep, lower, upper, level)
@@ -386,37 +372,40 @@ def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) 
     theta_array = as_parameters("theta", theta, dim=grid.dim)
     log_density = -statistic.grid(x, grid)  # (n, m)
     check_paired(theta_array, log_density)
-    weights = np.full(len(grid), 1 / len(grid)) if grid.weights is None else grid.weights
-    with np.errstate(divide="ignore"):
-        log_mass = log_density + np.log(weights)
-    order = np.argsort(-log_density, axis=1, kind="stable")
+    log_mass = log_density
+    if grid.weights is not None:
+        with np.errstate(divide="ignore"):
+            log_mass = log_density + np.log(grid.weights)
     mass = np.exp(log_mass - special.logsumexp(log_mass, axis=1, keepdims=True))
-    cumulative = np.cumsum(np.take_along_axis(mass, order, axis=1), axis=1)
-    # the first point, in decreasing density, at which the cumulative mass reaches the level
-    last = np.minimum((cumulative < level).sum(axis=1), len(grid) - 1)
-    edge = order[np.arange(len(order)), last]
-    threshold = log_density[np.arange(len(order)), edge]
-    return np.asarray(-statistic.paired(x, theta_array) >= threshold)
+    # θ is in the HPD region when the grid mass of strictly higher density is below the
+    # level: no sort is needed
+    density = -statistic.paired(x, theta_array)
+    above = np.where(log_density > density[:, None], mass, 0.0).sum(axis=1)
+    return above < level
 
 
 def _per_point(name: str, value: Any, k: int) -> FloatArray:
-    array = np.array(value, dtype=np.float64)
+    array = as_float64(name, value)
     if array.shape != (k,):
         raise ValueError(f"{name} must have shape ({k},), one value per θ, got {array.shape}")
     return array
 
 
-def _level_column(levels: FloatArray, level: float | None) -> int:
-    if level is None:
-        if len(levels) > 1:
-            raise ValueError(
-                f"level is required for sets of several levels, one of {levels.tolist()}"
-            )
-        return 0
-    matches = np.flatnonzero(np.isclose(levels, level, rtol=0, atol=1e-12))
-    if not len(matches):
-        raise ValueError(f"level must be one of the sets' levels {levels.tolist()}, got {level}")
-    return int(matches[0])
+def _inside(
+    regions: Any, theta: FloatArray, level: float | None, rng: np.random.Generator
+) -> tuple[BoolArray, float]:
+    # the indicators 1{θᵢ ∈ R(xᵢ)} and their nominal level: of sets, decided at θᵢ itself
+    # at one of their levels; otherwise given, with the level required
+    if not isinstance(regions, ConfidenceSets):
+        if level is None:
+            raise ValueError("level is required with indicators: the regions' nominal level")
+        return _indicators(regions, len(theta)), level
+    if level is None and len(regions.levels) > 1:
+        raise ValueError(
+            f"level is required for sets of several levels, one of {regions.levels.tolist()}"
+        )
+    column = 0 if level is None else regions._level_index(level)
+    return regions.contains(theta, rng=rng)[:, column], float(regions.levels[column])
 
 
 def _indicators(value: Any, n: int) -> BoolArray:
@@ -430,11 +419,9 @@ def _indicators(value: Any, n: int) -> BoolArray:
 
 
 def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
-    calibrator = getattr(sets._membership, "calibrator", None)
-    hashes = getattr(calibrator, "_hashes", None)
-    if hashes is None:
+    if sets._membership is None:
         return
-    shared = int(np.isin(row_hashes(theta), hashes).sum())
+    shared = sets._membership.shared(theta)
     if shared:
         warnings.warn(
             f"{shared} of {len(theta)} diagnostic parameter values are among the "
@@ -448,13 +435,17 @@ def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
 def _classify(
     theta: FloatArray, indicators: BoolArray, points: FloatArray, rng: np.random.Generator
 ) -> FloatArray:
-    # P(Z = 1 | θ) at the points. The classifier's early stopping holds out a stratified
-    # tenth, which needs two of each class; below 20 of the rarer class the overall
-    # fraction is the estimate everywhere, as the data cannot resolve more
-    if min(indicators.sum(), (~indicators).sum()) < _MINORITY:
-        return np.full(len(points), float(indicators.mean()))
+    # P(Z = 1 | θ) at the points; a sample of one class has its fraction everywhere. The
+    # early stopping holds out a stratified tenth, which needs two of each class, so a
+    # rarer class of one, as a bootstrap sample can draw, fits without it
+    covered = int(indicators.sum())
+    if covered in (0, len(indicators)):
+        return np.full(len(points), float(indicators[0]))
     seed = int(rng.integers(2**32))
-    model = HistGradientBoostingClassifier(**_BOOSTING, random_state=seed)
+    early = min(covered, len(indicators) - covered) >= 2
+    model = HistGradientBoostingClassifier(
+        **{**_BOOSTING, "early_stopping": early}, random_state=seed
+    )
     return np.asarray(model.fit(theta, indicators).predict_proba(points)[:, 1], np.float64)
 
 

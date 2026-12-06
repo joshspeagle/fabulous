@@ -32,6 +32,9 @@ class _MembershipRule(Protocol):
 
     def __getitem__(self, rows: Any) -> "_MembershipRule": ...
 
+    # how many rows of θ (n, p) were among the calibration's (the data-reuse check, §11.3)
+    def shared(self, theta: FloatArray) -> int: ...
+
 
 def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
     # p̂ > α, the acceptance rule (spec §1), with α rounded so that p̂ = α is rejected at

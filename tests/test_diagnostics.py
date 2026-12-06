@@ -8,7 +8,7 @@ import pytest
 from scipy import stats
 
 import fabulous as fab
-from fabulous._arrays import row_hashes
+from fabulous import diagnostics
 
 MODEL = fab.examples.GaussianMean()
 STATISTIC = fab.Waldo.from_moments(MODEL.posterior.mean, MODEL.posterior.cov)
@@ -24,13 +24,6 @@ def _calibrator():
 def _fresh(n, seed):
     theta = MODEL.prior.sample(n, rng=seed)
     return theta, MODEL.simulate(theta, rng=seed + 1)
-
-
-def test_row_hashes_match_equal_rows_and_differ_between_distinct_ones():
-    rows = np.array([[0.0, 1.0], [-0.0, 1.0], [1.0, 0.0], [0.0, 1.0 + 1e-15]])
-    h = row_hashes(rows)
-    assert h[0] == h[1]
-    assert len(np.unique(h[[0, 2, 3]])) == 3
 
 
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a three-point grid
@@ -53,7 +46,7 @@ def test_indicators_of_sets_are_decided_at_the_true_theta_not_its_nearest_grid_p
     grid = fab.Grid([[-4.0], [0.0], [4.0]])  # far from most θ, so snapping would differ
     sets = calibrator.confidence_sets(x, grid, 0.9)
     report = fab.coverage(sets, theta, grid=[[0.0]], bins=1, n_boot=2, rng=0)
-    expected = calibrator.confidence_sets(x, grid, 0.9).contains(theta)[:, 0]
+    expected = sets.contains(theta)[:, 0]
     nearest = np.abs(theta - grid.points[:, 0]).argmin(axis=1)
     assert (sets.mask[np.arange(300), 0, nearest] != expected).any()
     assert report.bins.estimate[0] == expected.mean()
@@ -117,7 +110,7 @@ def test_hpd_indicators_match_the_gaussian_posterior_interval():
         (lambda: fab.coverage(np.ones(5), np.zeros((5, 1)), level=0.9), "bool"),
         (
             lambda: fab.coverage(np.ones(5, bool), np.zeros((5, 1)), grid=[[0, 0]], level=0.9),
-            "dimension 1",
+            "grid must have shape \\(n, 1\\)",
         ),
         (lambda: fab.CoverageReport([[0.0]], [1, 2], [0], [1], 0.9), "estimate"),
         (lambda: fab.CoverageReport([[0.0]], [1], [0], [1], 0.9).undercovered(-1), "tol"),
@@ -137,7 +130,6 @@ def _known(theta):
     return 0.9 - 0.3 * theta[:, 0] ** 2
 
 
-@pytest.mark.slow
 def test_binned_intervals_hold_the_exact_cell_averages_at_their_nominal_rate():
     # each 95% interval misses its cell's exact average with probability at most 0.05,
     # independently over the cells of one sample; over 10 cells and 20 samples, the 200
@@ -147,7 +139,7 @@ def test_binned_intervals_hold_the_exact_cell_averages_at_their_nominal_rate():
         rng = np.random.default_rng(seed)
         theta = rng.uniform(-1, 1, size=(4_000, 1))
         indicators = rng.uniform(size=4_000) < _known(theta)
-        bins = fab.coverage(indicators, theta, grid=[[0.0]], level=0.9, n_boot=1, rng=seed).bins
+        bins = diagnostics._binned(theta, indicators, 10)
         edges = np.concatenate([[-1.0], bins.edges[0], [1.0]])
         # the exact average of C over [a, b] under the uniform θ
         average = 0.9 - 0.1 * (edges[1:] ** 3 - edges[:-1] ** 3) / np.diff(edges)
