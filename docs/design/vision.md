@@ -179,7 +179,7 @@ calibrators and benchmark them.
 
 ## 8. Version 1.0 is done when
 
-* It installs with pip on Python 3.10 to 3.13 and CI passes on Linux and macOS.
+* It installs with pip on Python 3.10 to 3.14 and CI passes on Linux and macOS.
 * A user goes from a trained `sbi` posterior to 90% confidence sets and a coverage
   report in under 15 lines by following the quickstart.
 * Every public object has a NumPy-style docstring with an example.

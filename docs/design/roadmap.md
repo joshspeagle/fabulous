@@ -50,7 +50,7 @@ The weeks are a guide for sizing, not a commitment.
 * Merge upstream `lf2i` 0.4.2 (DECISIONS #8), then record its outputs on the example models as
   golden files with a manifest of hashes and tolerances, *before* any refactor.
 * Packaging: `pyproject.toml` (hatchling), dependency groups, extras, Python 3.10 to
-  3.13, the distribution name `fabulous-sbi` (DECISIONS #6).
+  3.14, the distribution name `fabulous-sbi` (DECISIONS #6).
 * Tooling: `scripts/verify.sh` (ruff lint and format, codespell, mypy, fast tests),
   pre-commit, CI on a matrix of Python and operating systems with an oldest-dependencies
   job, slow tests on `main`, a coverage floor.

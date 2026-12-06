@@ -7,11 +7,11 @@ semantic versioning.
 
 ### Added
 
-- `pyproject.toml` for the distribution `fabulous-sbi` (Python 3.10 to 3.13), with extras
+- `pyproject.toml` for the distribution `fabulous-sbi` (Python 3.10 to 3.14), with extras
   `torch`, `sbi`, `catboost` and `legacy`, and the `dev` dependency group (#9).
 - `scripts/verify.sh`, the gate: ruff lint and format check, codespell, mypy, fast tests
   (#9).
-- Continuous integration: the gate on Linux and macOS with Python 3.10 and 3.13, a job
+- Continuous integration: the gate on Linux and macOS with Python 3.10 and 3.14, a job
   without extras, an oldest-dependencies job and slow tests on `main` (#10).
 - Golden outputs of the inherited `lf2i` 0.4.2 code in `tests/golden/` (#8).
 - The new package's first public names: `Grid` (arbitrary, regular and sampled grids of
@@ -48,7 +48,7 @@ semantic versioning.
 ### Changed
 
 - Merged upstream `lf2i` 0.4.2 (#8).
-- An interim README for the redevelopment; Python 3.14 supported and tested in CI (#38).
+- An interim README that describes the redevelopment (#38).
 
 ### Removed
 
