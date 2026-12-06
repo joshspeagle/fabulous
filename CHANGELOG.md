@@ -40,6 +40,9 @@ semantic versioning.
   law, and uses a learner of one's own (#55).
 - A how-to guide on sizing the calibration budget: the budget warning's rule, the local
   error measured against the budget at two levels, and how to spend a small budget (#55).
+- A how-to guide on nuisance parameters: laying out the parameters, choosing the
+  nuisance grid by where the critical value peaks over ν, checking coverage at fixed ν,
+  and the cost of each nuisance (#55).
 
 ### Changed
 
