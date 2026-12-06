@@ -523,8 +523,9 @@ or cutoff by g. The hybrid (profile) construction of LF2I is research track (§1
 ### 10.1 Coverage
 
 ```python
-fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, rng=None) -> fab.CoverageReport
-fab.coverage_exact(method, simulator, theta, *, n_rep, rng=None) -> fab.CoverageReport
+fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, rng=None) -> fab.CoverageReport
+fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.CoverageReport
+fab.hpd_indicators(posterior, x, theta, grid, level) -> bool array (n,)
 ```
 
 * `fab.coverage` takes either `ConfidenceSets` built on held-out pairs (θᵢ, xᵢ), with
@@ -536,14 +537,17 @@ fab.coverage_exact(method, simulator, theta, *, n_rep, rng=None) -> fab.Coverage
   fit moves with the data, and are not confidence bands for C(θ): a smoothing learner
   is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson intervals on
   a partition of θ estimate the average of C(θ) over each bin, exactly, without
-  depending on the learner (S11, fixes D-24).
+  depending on the learner (S11, fixes D-24). The bands are 95% bootstrap percentile
+  bands and the intervals 95% Clopper–Pearson; the bins are equal-count cells,
+  ⌈bins^(1/p)⌉ quantile cuts per axis (DECISIONS #32).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function), and reports the
   empirical coverage with Clopper–Pearson intervals. It is the reference the tests use.
-* Region methods that are not fabulous sets plug in through indicators; helpers in
-  `fab.adapters` compute indicators for highest-posterior-density regions of a
-  `PosteriorModel` on a grid.
+* Region methods that are not fabulous sets plug in through indicators;
+  `fab.hpd_indicators` computes them for highest-posterior-density regions of a
+  `PosteriorModel` on a grid (in `fabulous.diagnostics`, not `fab.adapters`, which the
+  statistics import; DECISIONS #32).
 
 ### 10.2 `CoverageReport`
 

@@ -9,7 +9,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ## Start here
 
-- Read the tracking issue of the current phase on GitHub, now #24 (this line is
+- Read the tracking issue of the current phase on GitHub, now #46 (this line is
   updated when a new phase opens its issue). Its
   State table is the current position, and its last log comments say what the latest
   sessions did. Then read the open items of `notes/QUESTIONS.md`.

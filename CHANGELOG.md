@@ -52,6 +52,11 @@ semantic versioning.
   the nuisance parameters (#36).
 - A quickstart in the README, run by the tests, and end-to-end coverage tests of the
   pipeline (#23).
+- Coverage diagnostics: `fab.coverage`, which estimates C(θ) from held-out sets or any
+  method's indicators with a classifier, bootstrap bands and binned Clopper–Pearson
+  intervals; `fab.coverage_exact`; `fab.hpd_indicators`; `CoverageReport` and
+  `CoverageBins`; and a `DataReuseWarning` when the held-out θ were used to calibrate
+  (#43).
 
 ### Changed
 
