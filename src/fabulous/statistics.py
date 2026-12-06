@@ -92,14 +92,16 @@ class Statistic:
         self.discrete = bool(discrete)
 
     def __repr__(self) -> str:
-        # the constructor's arguments that differ from their defaults, as scikit-learn
-        # shows an estimator; a model by its type, a function by its name
-        parameters = inspect.signature(type(self).__init__).parameters.values()
+        # the constructor's named arguments that differ from their defaults, as
+        # scikit-learn shows an estimator; a model by its type, a function by its name.
+        # A subclass that stores an argument under another name omits it
+        named = (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
         shown = [
-            f"{parameter.name}={_brief(getattr(self, parameter.name))}"
-            for parameter in parameters
-            if parameter.name != "self"
-            and _differs(getattr(self, parameter.name), parameter.default)
+            f"{name}={_brief(value)}"
+            for name, parameter in inspect.signature(type(self).__init__).parameters.items()
+            if name != "self"
+            and parameter.kind in named
+            and _differs(value := getattr(self, name, parameter.default), parameter.default)
         ]
         return f"{type(self).__name__}({', '.join(shown)})"
 
@@ -332,6 +334,11 @@ class Waldo(Statistic):
             raise ValueError("n_samples must be at least 2 to estimate a covariance, got 1")
         self.posterior, self.n_samples = model, n_samples
         self.randomized = True
+
+    def __repr__(self) -> str:
+        if self.randomized:
+            return super().__repr__()
+        return f"Waldo.from_moments(mean={_brief(self.mean)}, cov={_brief(self.cov)})"
 
     @classmethod
     def from_moments(cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any]) -> "Waldo":
@@ -678,8 +685,10 @@ def _inverse_cholesky(cov: FloatArray) -> FloatArray:
 def _brief(value: Any) -> str:
     if value is None or isinstance(value, bool | int | float | str):
         return repr(value)
-    if inspect.isfunction(value) or inspect.ismethod(value) or inspect.isbuiltin(value):
-        return str(value.__qualname__)
+    if callable(value) and not isinstance(value, type):
+        name = getattr(value, "__qualname__", None) or getattr(value, "__name__", None)
+        if name is not None:
+            return str(name)
     return type(value).__name__
 
 

@@ -349,3 +349,29 @@ def test_parameters_set_after_construction_take_effect_at_fit():
     calibrator.set_params(method="conformal").fit(THETA, X)
     assert calibrator.method_ == "conformal"
     assert calibrator.levels_.tolist() == [0.68, 0.9]
+
+
+def test_inference_uses_the_fitted_statistic_and_method_until_the_next_fit():
+    calibrator = _fit("partition")
+    before = calibrator.confidence_sets(X[:5], fab.Grid.regular([-4, 4], 41), 0.9).mask
+    other = fab.Statistic(lambda x, theta: np.zeros(len(x)))
+    calibrator.set_params(statistic=other, method="conformal", levels=0.5)
+    np.testing.assert_array_equal(
+        calibrator.confidence_sets(X[:5], fab.Grid.regular([-4, 4], 41), 0.9).mask, before
+    )
+
+
+def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_was():
+    calibrator = _fit("quantile")
+    before = calibrator.critical_values(INSIDE, [0.68, 0.9])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", fab.CalibrationWarning)
+        with pytest.raises(fab.CalibrationWarning, match="few"):
+            calibrator.fit(THETA[:100], X[:100])
+    assert calibrator.n_calibration_ == len(THETA)
+    np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
+
+
+def test_the_fitted_levels_are_read_only():
+    with pytest.raises(ValueError, match="read-only"):
+        _fit("quantile").levels_[0] = 0.99

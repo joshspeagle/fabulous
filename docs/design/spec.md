@@ -253,8 +253,8 @@ keyword-only.
 * Waldo from a posterior is a randomized statistic. It overrides `grid` to draw
   `n_samples` posterior samples once per observation per call, whatever `batch_size`, and
   caches nothing between calls. Calibration and inference must use the same `Waldo`
-  object (§2.1); the calibrator records the statistic it was fitted with and refuses a
-  different one (§7.1).
+  object (§2.1); the calibrator takes the statistic only as its parameter, and inference
+  uses the one it was fitted with (§7.1).
 
 ## 7. Calibration
 

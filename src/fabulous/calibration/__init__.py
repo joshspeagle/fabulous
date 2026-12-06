@@ -87,6 +87,10 @@ class Calibrator(BaseEstimator):
       proposal's ν given θ. Valid at θ only on average over that ν: at a fixed ν the
       coverage can be far below 1 − α.
 
+    The parameters are checked, and ``"auto"`` resolved, at `fit`, so that the calibrator
+    follows scikit-learn's conventions: `get_params`, `set_params` and
+    `sklearn.base.clone` work, and a clone keeps the same statistic object.
+
     Parameters
     ----------
     statistic : Statistic, optional
@@ -109,14 +113,11 @@ class Calibrator(BaseEstimator):
         The values of ν over which ``"max"`` takes its maximum; required for it. Each
         p-value or cutoff costs g evaluations of the calibration.
 
-    The parameters are checked, and ``"auto"`` resolved, at `fit`, so that the calibrator
-    follows scikit-learn's conventions: `get_params`, `set_params` and
-    `sklearn.base.clone` work, and a clone keeps the same statistic object.
-
     Attributes
     ----------
-    statistic_ : Statistic
-        The statistic the calibration was fitted with.
+    statistic_ : Statistic or None
+        The statistic the calibration was fitted with, which inference uses until the
+        next fit; None after `fit_statistics` on a calibrator without one.
     method_ : str
         The method fitted, ``"auto"`` resolved.
     levels_ : ndarray, shape (k,) or None
@@ -482,7 +483,10 @@ class Calibrator(BaseEstimator):
         if method != "auto" and method not in _methods.METHODS:
             names = ", ".join(["auto", *_methods.METHODS])
             raise ValueError(f"method must be one of {names}, got {method!r}")
-        levels = None if self.levels is None else np.unique(as_levels("levels", self.levels))
+        # read-only, as the learner shares it
+        levels = (
+            None if self.levels is None else read_only(np.unique(as_levels("levels", self.levels)))
+        )
         if method == "auto":
             method = "quantile" if levels is not None else "pvalue"
         if method == "quantile" and levels is None:
@@ -641,6 +645,9 @@ class Calibrator(BaseEstimator):
         distances = neighbors.kneighbors()[0][:, 0]
         dim = theta.shape[1]
         stretch = 2 * (np.log(_FALSE_ALARM) / np.log(1 - _EXTRAPOLATION_QUANTILE)) ** (1 / dim)
+        # before any state is replaced, so that a warning raised as an error leaves the
+        # calibrator as it was
+        _warn_budget(method, settings.levels, len(t), dim)
         self._method, self._scaler, self._neighbors = method, scaler, neighbors
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
         self.statistic_, self.method_ = settings.statistic, settings.method
@@ -649,25 +656,7 @@ class Calibrator(BaseEstimator):
         self._nuisance = nuisance
         # the calibration θ, by row, for the data-reuse check of the diagnostics (§11.3)
         self._rows = np.unique(row_keys(theta[:, :p]))
-        self._warn_budget(len(t), dim)
         return self
-
-    def _warn_budget(self, n: int, dim: int) -> None:
-        # n · α / m < 20: fewer than 20 calibration points beyond the cutoff in each of
-        # the m neighborhoods, where the local coverage error's standard deviation exceeds
-        # about α/4.5 (spec §7.7, S9); checked at the smallest α
-        m = self._method.neighborhoods(dim)
-        level = _DEFAULT_LEVEL if self.levels_ is None else float(self.levels_.max())
-        needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
-        if n < needed:
-            warnings.warn(
-                f"{n} calibration pairs are few for level {level:g} with {m} "
-                f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
-                "beyond the cutoff in each, and the local coverage error grows as the "
-                "number shrinks",
-                CalibrationWarning,
-                stacklevel=user_stacklevel(),
-            )
 
     def _warn_extrapolation(self, points: FloatArray) -> None:
         # points from _with_nuisance: a value of θ extrapolates when any of its g pairs
@@ -712,6 +701,24 @@ def _projects(settings: _Settings) -> bool:
     # whether quantile cutoffs are projected onto the discrete statistic's values (§7.2)
     statistic = settings.statistic
     return settings.method == "quantile" and statistic is not None and statistic.discrete
+
+
+def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, dim: int) -> None:
+    # n · α / m < 20: fewer than 20 calibration points beyond the cutoff in each of
+    # the m neighborhoods, where the local coverage error's standard deviation exceeds
+    # about α/4.5 (spec §7.7, S9); checked at the smallest α
+    m = method.neighborhoods(dim)
+    level = _DEFAULT_LEVEL if levels is None else float(levels.max())
+    needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
+    if n < needed:
+        warnings.warn(
+            f"{n} calibration pairs are few for level {level:g} with {m} "
+            f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
+            "beyond the cutoff in each, and the local coverage error grows as the "
+            "number shrinks",
+            CalibrationWarning,
+            stacklevel=user_stacklevel(),
+        )
 
 
 def _check_randomize(randomize: Any, method: str) -> None:

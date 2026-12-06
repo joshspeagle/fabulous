@@ -392,3 +392,13 @@ def test_a_statistics_repr_names_its_type_and_non_default_arguments():
     assert repr(fab.Statistic(model.evaluate, discrete=True)) == (
         "Statistic(fn=_Example.evaluate, discrete=True)"
     )
+
+
+def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():
+    class Scaled(fab.Statistic):
+        def __init__(self, scale, *args, **options):
+            super().__init__(lambda x, theta: scale * x[:, 0])
+            self._scale = scale
+
+    assert repr(Scaled(2.0)) == "Scaled()"
+    assert repr(fab.Calibrator(Scaled(2.0))) == "Calibrator(statistic=Scaled())"
