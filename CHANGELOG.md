@@ -8,7 +8,7 @@ semantic versioning.
 ### Added
 
 - `pyproject.toml` for the distribution `fabulous-sbi` (Python 3.10 to 3.14), with extras
-  `torch`, `sbi`, `catboost` and `legacy`, and the `dev` dependency group (#9).
+  `torch`, `sbi` and `catboost`, and the `dev` dependency group (#9).
 - `scripts/verify.sh`, the gate: ruff lint and format check, codespell, mypy, fast tests
   (#9).
 - Continuous integration: the gate on Linux and macOS with Python 3.10 and 3.14, a job
@@ -64,3 +64,6 @@ semantic versioning.
 
 - `setup.py`, `setup.cfg`, `environment_dev.yml`, the built HTML under `docs/`, the
   broken inherited tests and the upstream PyPI workflow (#8, #9).
+- The inherited `lf2i` package (`src/lf2i/`), its tests, the `legacy` extra and the code
+  that recorded the golden outputs; the golden tests now read the recorded outputs alone
+  (#23).
