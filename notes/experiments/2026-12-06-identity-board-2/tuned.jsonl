@@ -1,0 +1,8 @@
+{"name": "rose and indigo", "theme": "light", "colors": {"bayes": "#D80F65", "frequentist": "#583BF5", "alert": "#C97A3F"}}
+{"name": "indigo and rose", "theme": "light", "colors": {"bayes": "#583BF5", "frequentist": "#D80F65", "alert": "#C97A3F"}}
+{"name": "rose and indigo", "theme": "dark", "colors": {"bayes": "#FA8EA8", "frequentist": "#AAAEFD", "alert": "#FE613E"}}
+{"name": "indigo and rose", "theme": "dark", "colors": {"bayes": "#AAAEFD", "frequentist": "#FA8EA8", "alert": "#FE613E"}}
+{"name": "rose and slate", "theme": "light", "colors": {"bayes": "#A53759", "frequentist": "#1176AB", "alert": "#E27316"}}
+{"name": "slate and rose", "theme": "light", "colors": {"bayes": "#1176AB", "frequentist": "#A53759", "alert": "#E27316"}}
+{"name": "rose and slate", "theme": "dark", "colors": {"bayes": "#FA8EA8", "frequentist": "#43B6FE", "alert": "#FE613E"}}
+{"name": "slate and rose", "theme": "dark", "colors": {"bayes": "#43B6FE", "frequentist": "#FA8EA8", "alert": "#FE613E"}}
