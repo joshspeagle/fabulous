@@ -414,11 +414,11 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
         counts = np.arange(80.0)[:, None]  # the calibration saw few of them
         pvalues = calibrator.pvalues(counts, grid).values
     t = statistic.grid(counts, grid)
-    at_jump = calibrator._method.pvalues(t.ravel(), np.tile(grid.points, (80, 1)))
+    at_jump = calibrator._method.pvalues(t.ravel(), np.tile(grid.points, (80, 1))).reshape(t.shape)
     # Ĝ is non-increasing, so reading it below t never lowers p̂; read at the jump it
     # would equal it everywhere
-    assert (pvalues >= at_jump.reshape(t.shape)).all()
-    assert (pvalues > at_jump.reshape(t.shape)).any()
+    assert (pvalues >= at_jump).all()
+    assert (pvalues > at_jump).any()
     for j, level in enumerate([0.68, 0.9, 0.95]):
         np.testing.assert_array_equal(pvalues > 1 - level, t <= cutoffs[:, j])
 
