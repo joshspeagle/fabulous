@@ -39,7 +39,7 @@ pip install -e ".[torch,sbi,catboost]" --group dev  # once (pip ≥ 25.1): the p
 pre-commit install                                  # once: runs the gate before each push
 scripts/verify.sh                                   # the gate: ruff lint and format check, codespell, mypy, fast tests
 pytest -m slow                                      # the statistical tests (CI runs them on main)
-sphinx-build -W -b html docs docs_build             # the site, failing on any warning
+sphinx-build -W -b html docs docs_build             # the site (needs --group docs), failing on any warning
 ```
 
 `pyproject.toml` holds every tool's configuration; `.github/workflows/ci.yml` runs the

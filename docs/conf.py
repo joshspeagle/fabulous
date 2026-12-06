@@ -1,7 +1,9 @@
 """Sphinx configuration of fabulous's documentation site (DECISIONS #41)."""
 
 import pathlib
+import re
 import runpy
+from importlib.metadata import metadata
 
 from pygments.formatters import HtmlFormatter
 
@@ -11,17 +13,16 @@ HERE = pathlib.Path(__file__).parent
 STATIC = HERE / "_static/brand"
 
 # the identity's tokens and marks, written from fabulous._brand at every build
-runpy.run_path(str(HERE / "_scripts/brand.py"))["main"](STATIC)
-# code colors for the dark theme, scoped to it; the light theme uses pygments_style
+BRAND = runpy.run_path(str(HERE / "_scripts/brand.py"))
+BRAND["main"](STATIC)
+# code colors for the dark theme, scoped to it; the light theme's are the theme's style
 (STATIC / "pygments-dark.css").write_text(
     HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')
 )
 
 project = "fabulous"
-author = "Joshua S. Speagle"
 copyright = "2026, Joshua S. Speagle"
 release = fabulous.__version__
-version = release
 
 extensions = [
     "myst_nb",
@@ -30,7 +31,7 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.mathjax",
 ]
-exclude_patterns = ["_build", "design", "_scripts", "README.md"]
+exclude_patterns = ["design"]
 templates_path = ["_templates"]
 
 # MyST: $...$ math
@@ -40,7 +41,6 @@ nb_execution_mode = "force"
 nb_execution_raise_on_error = True
 
 autosummary_generate = True
-autosummary_imported_members = True
 autosummary_ignore_module_all = False
 numpydoc_show_class_members = False
 numpydoc_xref_param_type = True
@@ -57,13 +57,25 @@ html_title = "fabulous"
 html_static_path = ["_static"]
 html_favicon = "_static/brand/mark-light.svg"
 html_copy_source = False
-pygments_style = "default"
+html_context = {
+    "font_url": BRAND["FONT_URL"],
+    "underline": BRAND["underline"](),
+    "license": metadata("fabulous-sbi")["License-Expression"],
+}
 
 
-def escape_unpacking(app, what, name, obj, options, lines):
-    # the docstrings write shapes as (n, *event_shape), Python's unpacking, which
-    # reStructuredText would read as the start of emphasis
-    lines[:] = [line.replace("*event_shape", r"\*event_shape") for line in lines]
+# a * or | that would open emphasis or a substitution in reStructuredText; the docstrings
+# use neither, and write shapes as (n, *event_shape) and volumes as |R(X)|
+MARKUP = re.compile(r"(?<![\w\\`*])([*|])(?=[^\s*|])")
+
+
+def escape_markup(app, what, name, obj, options, lines):
+    # outside doctests and ``literals``, which reStructuredText already reads verbatim
+    for i, line in enumerate(lines):
+        if not line.lstrip().startswith((">>>", "...")):
+            parts = line.split("``")
+            parts[::2] = [MARKUP.sub(r"\\\1", part) for part in parts[::2]]
+            lines[i] = "``".join(parts)
 
 
 def skip_sklearn(app, what, name, obj, skip, options):
@@ -72,5 +84,6 @@ def skip_sklearn(app, what, name, obj, skip, options):
 
 
 def setup(app):
-    app.connect("autodoc-process-docstring", escape_unpacking)
+    # before numpydoc, which writes markup of its own
+    app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)

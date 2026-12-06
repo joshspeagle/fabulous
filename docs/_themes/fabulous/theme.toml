@@ -1,5 +1,4 @@
 [theme]
 inherit = "basic"
-stylesheets = ["fabulous.css"]
+stylesheets = ["basic.css", "fabulous.css"]
 pygments_style = { default = "default" }
-sidebars = ["localtoc.html"]

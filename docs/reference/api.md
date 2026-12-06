@@ -64,7 +64,6 @@ Modules
 
 .. autosummary::
    :toctree: generated
-   :recursive:
 
    plot
    examples

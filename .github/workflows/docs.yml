@@ -13,9 +13,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  UV_TORCH_BACKEND: cpu
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +23,8 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      # the API pages import the adapters and backends of these extras
-      - run: uv pip install -e ".[torch,sbi,catboost]" --group docs
+      # the adapters and backends import their extras only when used
+      - run: uv pip install -e . --group docs
       # -W: a warning fails the build, so a broken reference or docstring never ships
       - run: sphinx-build -W --keep-going -b html docs docs_build
       - if: github.ref == 'refs/heads/main'

@@ -1,10 +1,7 @@
 /* fabulous's theme. Colors and fonts are the --fab-* tokens that docs/_scripts/brand.py
    writes from src/fabulous/_brand.py; nothing here names a color of its own. */
-@import url("basic.css");
 
 :root {
-  --fab-measure: 46rem;
-  --fab-side: 14rem;
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -16,18 +13,13 @@ html {
 }
 body {
   margin: 0;
-  background: var(--fab-background);
   color: var(--fab-ink);
   font-family: var(--fab-font-text);
   font-size: 1.0625rem;
   line-height: 1.6;
 }
-div.body p,
-div.body dd,
-div.body li {
-  hyphens: manual;
-}
-a {
+a,
+a:visited {
   color: var(--fab-frequentist);
   text-underline-offset: 0.15em;
 }
@@ -43,7 +35,8 @@ a:hover {
   padding: 0.9rem 1.5rem;
   border-bottom: 1px solid var(--fab-code);
 }
-.fab-wordmark {
+.fab-wordmark,
+.fab-wordmark:visited {
   display: inline-flex;
   flex-direction: column;
   text-decoration: none;
@@ -90,7 +83,8 @@ a:hover {
   padding: 0;
   list-style: none;
 }
-.fab-nav a {
+.fab-nav a,
+.fab-nav a:visited {
   color: var(--fab-muted);
   text-decoration: none;
   font-weight: 600;
@@ -128,60 +122,48 @@ a:hover {
 }
 
 /* the page: a column of text with the page's contents beside it */
-div.document {
+.fab-page {
   display: flex;
   gap: 2.5rem;
-  max-width: calc(var(--fab-measure) + var(--fab-side) + 6rem);
+  max-width: 66rem;
   margin: 0 auto;
   padding: 1.5rem;
 }
-div.documentwrapper {
-  float: none;
+.fab-body {
   flex: 1;
   min-width: 0;
+  max-width: 46rem;
 }
-div.bodywrapper {
-  margin: 0;
-}
-div.body {
-  max-width: var(--fab-measure);
-  min-width: 0;
-  background: none;
-}
-div.sphinxsidebar {
-  float: none;
-  order: 2;
-  width: var(--fab-side);
-  margin: 0;
+.fab-toc {
+  flex: 0 0 14rem;
   font-size: 0.92rem;
 }
-div.sphinxsidebar h3,
-div.sphinxsidebar h3 a {
+.fab-toc > div {
+  position: sticky;
+  top: 1rem;
+}
+.fab-toc h3,
+.fab-toc h3 a {
   font-size: 0.85rem;
   text-decoration: none;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--fab-muted);
 }
-div.sphinxsidebar ul,
-div.sphinxsidebar li {
-  list-style: none;
+.fab-toc ul {
   margin: 0;
   padding: 0;
+  list-style: none;
 }
-div.sphinxsidebar ul ul {
-  padding-left: 0.9rem;
+.fab-toc ul ul {
+  margin-left: 0.9rem;
 }
-div.sphinxsidebar a {
+.fab-toc a {
   text-decoration: none;
 }
-div.sphinxsidebar code.literal {
+.fab-toc code.literal {
   background: none;
   padding: 0;
-}
-div.sphinxsidebarwrapper {
-  position: sticky;
-  top: 1rem;
 }
 
 h1,
@@ -197,17 +179,11 @@ h2 {
   font-size: 1.5rem;
   margin-top: 2.2rem;
 }
-a.headerlink {
+a.headerlink,
+a.headerlink:visited {
   color: var(--fab-muted);
   text-decoration: none;
   margin-left: 0.3em;
-  visibility: hidden;
-}
-h1:hover a.headerlink,
-h2:hover a.headerlink,
-h3:hover a.headerlink,
-dt:hover a.headerlink {
-  visibility: visible;
 }
 
 code,
@@ -221,12 +197,14 @@ code.literal {
   padding: 0.1em 0.3em;
   border-radius: 0.25rem;
 }
+/* the code block's color and corners are its pre's; Pygments colors the div too */
 div.highlight,
+[data-theme="dark"] div.highlight {
+  background: none;
+}
 div.highlight pre {
   background: var(--fab-code);
   border-radius: 0.5rem;
-}
-div.highlight pre {
   padding: 0.9rem 1rem;
   overflow-x: auto;
   line-height: 1.45;
@@ -243,9 +221,7 @@ dl.py > dt {
 dl.py > dd {
   margin-left: 1.2rem;
 }
-table.docutils,
-table.autosummary {
-  border-collapse: collapse;
+table.docutils {
   width: 100%;
 }
 table.docutils td,
@@ -270,7 +246,7 @@ table.docutils th {
 /* narrow screens: W1, the name alone, and the page without its contents column */
 @media (max-width: 52rem) {
   .fab-under,
-  div.sphinxsidebar {
+  .fab-toc {
     display: none;
   }
   .fab-header {

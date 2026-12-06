@@ -1,9 +1,9 @@
 # fabulous
 
-*Bayesian power, frequentist guarantees.*
-
-**F**requentist **a**nd **B**ayes: confidence sets with frequentist coverage at every
-value of the parameters, from any simulation-based inference model.
+```{include} ../README.md
+:start-after: "# fabulous"
+:end-before: "> **Status"
+```
 
 ```{include} ../README.md
 :start-after: "## What it does"
@@ -20,10 +20,8 @@ value of the parameters, from any simulation-based inference model.
 
 ## Credit
 
-```{include} ../README.md
-:start-after: "## Credit"
-:end-before: "## License"
-```
+fabulous builds on `lf2i` and the articles of Lee's group at Carnegie Mellon; see
+[Citing](reference/citing.md).
 
 ```{toctree}
 :hidden:
