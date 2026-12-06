@@ -559,9 +559,19 @@ text table: nominal, mean, minimum, fraction under-covering), `plot(**kwargs)`.
 
 ### 10.3 Power
 
-`fab.power(sets, theta)` and `fab.power_exact(method, simulator, theta, *, n_rep)`
-report the expected set volume as a function of θ, with bootstrap or Monte Carlo
-intervals, as a `PowerReport` with the same shape and methods as `CoverageReport`.
+```python
+fab.power(sets_or_volumes, theta, *, grid=None, level=None, n_boot=100, rng=None) -> fab.PowerReport
+fab.power_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.PowerReport
+```
+
+`fab.power` estimates the expected set volume V(θ) = E[|R(X)| ∣ θ] from the volumes of
+held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
+regression on θ with the learner setting of §7.6 and bootstrap variability bands, as
+`coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ and reports
+the mean volume with a 95% Student t interval. Both return a `PowerReport`: `theta`,
+`estimate`, `lower`, `upper`, `level`, with `worst()` (the θ of largest expected volume)
+and `summary()`; it has no `undercovered` or bins, which belong to coverage
+(DECISIONS #33).
 
 ## 11. Warnings, errors and data hygiene
 

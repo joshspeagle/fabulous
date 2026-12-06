@@ -139,6 +139,45 @@ def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_chec
             fab.coverage(sets, theta[:7], n_boot=2, rng=0)
 
 
+def _interval_sets(x, half, grid):
+    # the sets x ± half on a grid, of one level
+    mask = np.abs(grid.points[:, 0] - np.asarray(x)) <= half
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.GridWarning)
+        return fab.ConfidenceSets(mask[:, None, :], grid, 0.9)
+
+
+def test_power_exact_intervals_hold_the_exact_length_of_a_fixed_width_interval():
+    # x ± zσ has length 2zσ at every θ; on a grid of spacing h ≪ σ its expected cell
+    # volume differs from that by about exp(−2π²σ²/h²) (Poisson summation over the
+    # offset of x), negligible here. Each 95% t interval holds it with probability 0.95,
+    # so all five do with probability 0.95⁵ ≈ 0.77: asserted for at least four, which
+    # fails by chance with probability 1 − 0.95⁵ − 5 · 0.05 · 0.95⁴ ≈ 0.023
+    grid = fab.Grid.regular([-12, 12], 4801)
+    half = stats.norm.ppf(0.95) * MODEL.sigma
+    report = fab.power_exact(
+        lambda x: _interval_sets(x, half, grid),
+        MODEL.simulate,
+        np.linspace(-4, 4, 5)[:, None],
+        n_rep=400,
+        rng=0,
+    )
+    assert ((report.lower <= 2 * half) & (2 * half <= report.upper)).sum() >= 4
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # tail draws at the boundary
+def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
+    calibrator, theta = _calibrator()
+    fresh, x = _fresh(200, 70)
+    mixed = np.vstack([fresh[:195], theta[:5]])
+    sets = calibrator.confidence_sets(x, fab.Grid.regular([-5, 5], 201), [0.68, 0.9])
+    with pytest.warns(fab.DataReuseWarning, match="5 of 200"):
+        report = fab.power(sets, mixed, level=0.68, n_boot=2, rng=0)
+    expected = fab.power(sets.volume[:, 0], mixed, level=0.68, n_boot=2, rng=0)
+    np.testing.assert_array_equal(report.estimate, expected.estimate)
+    assert report.level == 0.68
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [
@@ -158,6 +197,20 @@ def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_chec
         (
             lambda: fab.coverage_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
             "ConfidenceSets or a membership",
+        ),
+        (lambda: fab.power(np.ones(5), np.zeros((5, 1))), "level is required"),
+        (lambda: fab.power(np.ones(4), np.zeros((5, 1)), level=0.9), "shape \\(5,\\)"),
+        (
+            lambda: fab.power(_interval_sets([[0.0]], 1.0, fab.Grid([[0.0]])), np.zeros((2, 1))),
+            "one row per set",
+        ),
+        (
+            lambda: fab.power_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
+            "must return ConfidenceSets",
+        ),
+        (
+            lambda: fab.power_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=1),
+            "at least 2",
         ),
     ],
 )
@@ -204,6 +257,20 @@ def test_the_classifier_recovers_a_known_coverage_function_within_its_bands():
     grid = np.linspace(-0.9, 0.9, 19)[:, None]
     report = fab.coverage(indicators, theta, grid=grid, level=0.9, rng=41)
     truth = _known(grid)
+    misses = ((truth < report.lower) | (truth > report.upper)).sum()
+    assert misses <= _misses_bound(len(grid))
+
+
+@pytest.mark.slow
+def test_the_regression_recovers_a_known_expected_volume_within_its_bands():
+    # volumes 2 + θ² with Gaussian noise: the bands hold V(θ) = 2 + θ² up to the misses
+    # that chance allows
+    rng = np.random.default_rng(42)
+    theta = rng.uniform(-1, 1, size=(10_000, 1))
+    volumes = 2 + theta[:, 0] ** 2 + rng.normal(scale=0.5, size=10_000)
+    grid = np.linspace(-0.9, 0.9, 19)[:, None]
+    report = fab.power(volumes, theta, grid=grid, level=0.9, rng=43)
+    truth = 2 + grid[:, 0] ** 2
     misses = ((truth < report.lower) | (truth > report.upper)).sum()
     assert misses <= _misses_bound(len(grid))
 

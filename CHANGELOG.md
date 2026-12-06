@@ -57,6 +57,8 @@ semantic versioning.
   intervals; `fab.coverage_exact`; `fab.hpd_indicators`; `CoverageReport` and
   `CoverageBins`; and a `DataReuseWarning` when the held-out θ were used to calibrate
   (#43).
+- Power diagnostics: `fab.power`, the expected set volume V(θ) from held-out sets or any
+  method's volumes, with bootstrap bands; `fab.power_exact`; and `PowerReport` (#43).
 
 ### Changed
 
