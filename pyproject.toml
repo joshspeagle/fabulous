@@ -31,7 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 torch = ["torch>=2.1"]
-sbi = ["sbi>=0.25"]
+sbi = ["sbi>=0.25", "torch>=2.1"]
 catboost = ["catboost>=1.2.8"]
 
 [project.urls]

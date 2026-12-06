@@ -16,6 +16,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # PyTorch's CPU wheels: the site never uses a GPU
+      UV_TORCH_BACKEND: cpu
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -23,8 +26,8 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      # the adapters and backends import their extras only when used
-      - run: uv pip install -e . --group docs
+      # the flow-posterior tutorial trains an sbi posterior; the sbi extra brings PyTorch
+      - run: uv pip install -e ".[sbi]" --group docs
       # -W: a warning fails the build, so a broken reference or docstring never ships;
       # -d: the build's cache stays out of the published site
       - run: sphinx-build -W --keep-going -b html -d "$RUNNER_TEMP/doctrees" docs docs_build

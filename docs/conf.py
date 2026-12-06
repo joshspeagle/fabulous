@@ -48,6 +48,8 @@ myst_enable_extensions = ["dollarmath"]
 # notebooks run at every build, and an error fails it
 nb_execution_mode = "force"
 nb_execution_raise_on_error = True
+# a temporary folder, so files a page writes, such as sbi's logs, stay out of the sources
+nb_execution_in_temp = True
 # a whole tutorial is meant to run in under two minutes (implementation plan 5.5), so
 # no cell needs more; the default of 30 s failed a cell on a loaded machine
 nb_execution_timeout = 120
