@@ -28,7 +28,7 @@ semantic versioning.
   statistic of its predictions, on a simulator written in the tutorial (#55).
 - A tutorial that diagnoses the credible region of a two-parameter posterior, and a
   region built by hand, with `fab.coverage`, then calibrates the posterior into
-  confidence sets that cover (#55).
+  confidence sets and measures their coverage against the exact answer (#55).
 
 ### Changed
 
