@@ -41,6 +41,24 @@ def _uniform(n):
     return np.linspace(0, 1, n)[:, None]
 
 
+def test_critical_values_are_learned_once_per_distinct_theta(monkeypatch):
+    calibrator = _fit("quantile")
+    learned = calibrator._method.critical_values
+    rows = []
+
+    def counted(points, levels):
+        rows.append(len(points))
+        return learned(points, levels)
+
+    monkeypatch.setattr(calibrator._method, "critical_values", counted)
+    repeated = INSIDE[[2, 0, 1, 0, 2, 2]]
+    values = calibrator.critical_values(repeated, [0.68, 0.9])
+    assert rows == [len(INSIDE)]
+    np.testing.assert_array_equal(
+        values, calibrator.critical_values(INSIDE, [0.68, 0.9])[[2, 0, 1, 0, 2, 2]]
+    )
+
+
 @pytest.mark.parametrize("method", ["quantile", "pvalue", "conformal", "partition"])
 def test_critical_values_increase_with_the_level_and_have_one_column_per_level(method):
     calibrator = _fit(method)
