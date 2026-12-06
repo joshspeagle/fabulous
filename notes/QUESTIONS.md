@@ -3,6 +3,17 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
+## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI, and who the software's authors are
+
+`release.yml` publishes a tag `v0.5.0` to TestPyPI, but two account settings that only you can change must come first:
+
+1. On TestPyPI, add a pending trusted publisher for the project `fabulous-sbi`: owner `joshspeagle`, repository `fabulous`, workflow `release.yml`, environment `testpypi`.
+2. On GitHub, under Settings, Environments, create `testpypi` with yourself as a required reviewer, so that each publish waits for your approval.
+
+Then push the tag (`git tag v0.5.0 && git push origin v0.5.0` on `main`) and approve the run, or ask an agent to push it. The run installs the package back from TestPyPI, which is the milestone's acceptance.
+
+`CITATION.cff` lists you as the software's author and credits `lf2i` and the LF2I, ACORE, WALDO and FreB papers as references (DECISIONS #35). **Default:** keep it so, since the code is a rewrite; the alternative is to list the `lf2i` authors as co-authors of the software.
+
 ## Q-12 (2026-12-06, #20): should `NeuralQuantile` become the recommended learner for `"quantile"`?
 
 At n = 10,000 the worst local deficit at level 0.90 (mean over five seeds) is
