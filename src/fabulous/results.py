@@ -114,6 +114,17 @@ class PValues:
     def plot(self, i: int = 0, *, ax: Any = None) -> Any:
         """Draw the p-values of observation ``i``: `fabulous.plot.pvalues`.
 
+        Parameters
+        ----------
+        i : int, optional
+            The observation.
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
         Examples
         --------
         >>> import matplotlib
@@ -461,6 +472,18 @@ class ConfidenceSets:
 
     def plot(self, i: int = 0, *, ax: Any = None) -> Any:
         """Draw the sets of observation ``i`` at all their levels: `fabulous.plot.sets`.
+
+        Parameters
+        ----------
+        i : int, optional
+            The observation.
+        ax : matplotlib.axes.Axes or array of Axes, optional
+            Where to draw: an axis for p ≤ 2, a (p, p) array of axes for p > 2; new ones
+            by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes, or a (p, p) array of Axes for p > 2
 
         Examples
         --------

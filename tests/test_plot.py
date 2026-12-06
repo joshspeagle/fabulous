@@ -72,11 +72,52 @@ def test_a_two_dimensional_coverage_report_rings_its_undercovered_theta():
     np.testing.assert_array_equal(ring.get_offsets(), report.undercovered())
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets at the boundary, by design
+def test_compare_on_a_regular_grid_fills_every_cell_of_each_set_even_the_whole_grid():
+    grid = REGULAR[2]
+    edge = (grid.points[:, 0] >= 2)[None, None]
+    methods = {"all": _sets(grid, [10.0], 0.9), "edge": fab.ConfidenceSets(edge, grid, 0.9)}
+    ax = fab.plot.compare(methods)
+    filled = sorted(int(mesh.get_array().count()) for mesh in ax.collections)
+    assert filled == sorted(int(each.mask.sum()) for each in methods.values())
+
+
+def test_compare_on_a_sampled_grid_draws_the_smaller_set_over_the_larger():
+    grid = SAMPLED[2]
+    ax = fab.plot.compare({"narrow": _sets(grid, [1.0], 0.9), "wide": _sets(grid, [2.0], 0.9)})
+    narrow = _sets(grid, [1.0], 0.9).mask.sum()
+    assert len(ax.collections[-1].get_offsets()) == narrow
+
+
+def test_projected_points_of_a_sampled_grid_draw_the_deepest_last():
+    axes = fab.plot.sets(_sets(SAMPLED[3], [1.5, 2.5], [0.68, 0.95]))
+    depth = axes[1, 0].collections[0].get_array()
+    assert (np.diff(depth) >= 0).all()
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # many small sets, by design
+def test_sets_of_many_levels_shade_by_their_full_count():
+    grid = REGULAR[2]
+    levels = np.linspace(0.01, 0.99, 300)
+    sets = fab.PValues(np.exp(-np.sum(grid.points**2, axis=1))[None], grid).sets(levels)
+    ax = sets.plot()
+    assert ax.collections[0].get_array().max() == sets.mask[0].sum(axis=0).max() > 255
+
+
+def test_corner_plots_accept_a_nested_list_of_axes():
+    axes = plt.subplots(3, 3)[1].tolist()
+    fab.plot.sets(_sets(REGULAR[3], [1.0], 0.9), ax=axes)
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [
-        (lambda: fab.plot.pvalues(fab.PValues(np.ones((1, 729)), REGULAR[3])), "one or two"),
+        (
+            lambda: fab.plot.pvalues(fab.PValues(np.ones((1, 729)), REGULAR[3])),
+            "one or two dimensions",
+        ),
         (lambda: fab.plot.compare({}), "at least one"),
+        (lambda: fab.plot.sets(_sets(REGULAR[1], [1.0], 0.9), 1), "one of the 1 observations"),
         (
             lambda: fab.plot.compare({"a": _sets(REGULAR[1], [1, 2], [0.68, 0.95])}),
             "level is required",

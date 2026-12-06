@@ -166,6 +166,15 @@ class CoverageReport(_Report):
     def plot(self, *, ax: Any = None) -> Any:
         """Draw the estimate, its band and the nominal level: `fabulous.plot.coverage`.
 
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
         Examples
         --------
         >>> import matplotlib
@@ -250,6 +259,15 @@ class PowerReport(_Report):
 
     def plot(self, *, ax: Any = None) -> Any:
         """Draw the expected volume and its band: `fabulous.plot.power`.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
 
         Examples
         --------

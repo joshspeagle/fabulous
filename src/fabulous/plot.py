@@ -47,6 +47,7 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
     >>> mask = (abs(grid.points[:, 0]) <= [[1.0], [2.0]])[None]
     >>> ax = fab.plot.sets(fab.ConfidenceSets(mask, grid, [0.68, 0.95]))
     """
+    _observation(i, len(sets))
     grid, k = sets.grid, len(sets.levels)
     labels = [f"{level:g}" for level in sets.levels]
     if grid.dim == 1:
@@ -54,10 +55,13 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
         _levels(ax, grid, 0, sets.mask[i], labels)
         ax.set_ylabel("level")
         return ax
-    depth = sets.mask[i].sum(axis=0, dtype=np.uint8)
+    depth = sets.mask[i].sum(axis=0)
     if grid.dim == 2:
         ax = _axis(ax)
-        _shade(ax, grid, (0, 1), depth, k)
+        shaded = _shade(ax, grid, (0, 1), depth, k)
+        # a cell held by d levels of nested sets is in the set of the d-th largest level
+        key = ax.figure.colorbar(shaded, ax=ax, label="level", ticks=range(1, k + 1))
+        key.set_ticklabels([f"{level:g}" for level in sorted(sets.levels, reverse=True)])
         return ax
     p = grid.dim
     axes = _axis(ax, (p, p))
@@ -93,8 +97,9 @@ def pvalues(pvalues: "PValues", i: int = 0, *, ax: "Axes | None" = None) -> "Axe
     >>> grid = fab.Grid.regular([-3, 3], 61)
     >>> ax = fab.plot.pvalues(fab.PValues(np.exp(-grid.points.T**2), grid))
     """
+    _observation(i, len(pvalues))
     grid, values = pvalues.grid, pvalues.values[i]
-    _at_most_two(grid.dim, "pvalues")
+    _at_most_two(grid.dim, "pvalues' grid")
     ax = _axis(ax)
     if grid.dim == 1:
         order = np.argsort(grid.points[:, 0])
@@ -143,7 +148,9 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
 
 
 def power(report: "PowerReport", *, ax: "Axes | None" = None) -> "Axes":
-    """Draw the expected set volume with its band, for p ≤ 2.
+    """Draw the expected set volume, with its band in one dimension, for p ≤ 2.
+
+    In two dimensions the estimate is drawn as colored points, without its band.
 
     Parameters
     ----------
@@ -210,16 +217,23 @@ def compare(
     if len(dims) > 1:
         raise ValueError(f"methods must have grids of one dimension, got {sorted(dims)}")
     grid = next(iter(chosen.values())).grid
-    _at_most_two(grid.dim, "compare")
+    _at_most_two(grid.dim, "methods' grids")
+    for each in chosen.values():
+        _observation(i, len(each))
     ax = _axis(ax)
-    for row, (name, each) in enumerate(chosen.items()):
-        if grid.dim == 1:
-            _row(ax, each.grid, 0, each.mask[i, 0], row, f"C{row}")
-        else:
-            _outline(ax, each.grid, each.mask[i, 0], f"C{row}", name)
     if grid.dim == 1:
+        for row, each in enumerate(chosen.values()):
+            _row(ax, each.grid, 0, each.mask[i, 0], row, f"C{row}")
         ax.set_yticks(range(len(chosen)), list(chosen))
     else:
+        # translucent cells, the largest set first so that smaller ones show over it
+        colors = {name: f"C{row}" for row, name in enumerate(chosen)}
+        for name in sorted(chosen, key=lambda name: -chosen[name].mask[i, 0].sum()):
+            each, color = chosen[name], colors[name]
+            inside = each.mask[i, 0].astype(np.intp)
+            _image(ax, each.grid, (0, 1), inside, blank=True, cmap=_single(color), alpha=0.4)
+        for name, color in colors.items():
+            ax.fill([], [], color=color, alpha=0.4, label=name)
         ax.legend()
     _names(ax, grid.names, grid.dim, tuple(range(grid.dim)))
     return ax
@@ -233,16 +247,23 @@ def _axis(ax: Any, shape: tuple[int, int] | None = None) -> Any:
         if shape is None:
             return plt.subplots()[1]
         return plt.subplots(*shape, figsize=(2.5 * shape[1], 2.5 * shape[0]), squeeze=False)[1]
-    if shape is not None and np.shape(ax) != shape:
+    if shape is None:
+        return ax
+    if np.shape(ax) != shape:
         raise ValueError(
             f"ax must be a {shape} array of axes for p = {shape[0]}, got {np.shape(ax)}"
         )
-    return ax
+    return np.asarray(ax, dtype=object)
 
 
 def _at_most_two(dim: int, name: str) -> None:
     if dim > 2:
-        raise ValueError(f"{name} draws one or two dimensions, got {dim}; plot projections")
+        raise ValueError(f"{name} must have one or two dimensions to be drawn, got {dim}")
+
+
+def _observation(i: int, n: int) -> None:
+    if not 0 <= i < n:
+        raise ValueError(f"i must index one of the {n} observations, got {i}")
 
 
 def _names(ax: Any, names: tuple[str, ...] | None, p: int, axes: tuple[int, ...]) -> None:
@@ -276,7 +297,7 @@ def _row(ax: Any, grid: "Grid", axis: int, mask: Any, row: int, color: str) -> N
 
 def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str) -> "Axes":
     p = report.theta.shape[1]
-    _at_most_two(p, label)
+    _at_most_two(p, "report")
     ax = cast("Axes", _axis(ax))
     _names(ax, None, p, tuple(range(p)))
     if p == 1:
@@ -285,16 +306,17 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
         ax.fill_between(theta, report.lower[order], report.upper[order], alpha=0.3, label="band")
         ax.plot(theta, report.estimate[order], label="estimate")
         ax.set_ylabel(label)
+        ax.legend()
     else:
         points = ax.scatter(report.theta[:, 0], report.theta[:, 1], c=report.estimate)
         ax.figure.colorbar(points, ax=ax, label=label)
     return ax
 
 
-def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> None:
+def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> Any:
     # the cells shaded by depth, the number of levels whose set holds them; cells of no
     # set are left blank
-    _image(ax, grid, axes, depth, blank=True, cmap="Blues", vmin=0, vmax=k)
+    return _image(ax, grid, axes, depth, blank=True, cmap="Blues", vmin=0, vmax=k)
 
 
 def _image(
@@ -304,9 +326,12 @@ def _image(
     # axes; colored points otherwise; zeros left out when blank
     _names(ax, grid.names, grid.dim, axes)
     if grid.shape is None or grid.spacing is None:
-        shown = values > 0 if blank else slice(None)
-        x, y = grid.points[shown][:, list(axes)].T
-        return ax.scatter(x, y, c=values[shown], **kwargs)
+        # the largest values drawn last, so that overlapping points show the maximum
+        order = np.argsort(values, kind="stable")
+        if blank:
+            order = order[values[order] > 0]
+        x, y = grid.points[order][:, list(axes)].T
+        return ax.scatter(x, y, c=values[order], **kwargs)
     image = _project(grid.shape, values, axes).T
     if blank:
         image = np.ma.masked_equal(image, 0)
@@ -328,11 +353,7 @@ def _edges(grid: "Grid", axis: int) -> FloatArray:
     return np.asarray(np.clip(low + (np.arange(size + 1) - 0.5) * spacing, low, high), np.float64)
 
 
-def _outline(ax: Any, grid: "Grid", inside: Any, color: str, label: str) -> None:
-    # a set's boundary on a regular grid, with a line for the legend; its points otherwise
-    if grid.shape is None or grid.spacing is None:
-        ax.scatter(*grid.points[inside].T, color=color, s=4, label=label)
-        return
-    centers = [grid.bounds[j, 0] + np.arange(grid.shape[j]) * grid.spacing[j] for j in range(2)]
-    ax.contour(*centers, np.asarray(inside).reshape(grid.shape).T, levels=[0.5], colors=color)
-    ax.plot([], [], color=color, label=label)
+def _single(color: str) -> Any:
+    from matplotlib.colors import ListedColormap
+
+    return ListedColormap([color])
