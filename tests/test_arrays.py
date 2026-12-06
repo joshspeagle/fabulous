@@ -1,7 +1,14 @@
 import numpy as np
 import pytest
 
-from fabulous._arrays import as_parameters, as_rng, from_package, positive_int, torch_seeded
+from fabulous._arrays import (
+    as_parameters,
+    as_rng,
+    from_package,
+    positive_int,
+    row_keys,
+    torch_seeded,
+)
 
 
 @pytest.mark.parametrize(
@@ -74,3 +81,8 @@ def test_torch_draws_are_seeded_from_rng_and_leave_the_torch_state_alone():
     assert torch.equal(draw(0), draw(0))
     assert not torch.equal(draw(0), draw(1))
     assert torch.equal(state, torch.random.get_rng_state())
+
+
+def test_row_keys_match_equal_rows_including_signed_zeros_and_no_others():
+    rows = np.array([[0.0, 1.0], [-0.0, 1.0], [1.0, 0.0], [0.0, 1.0 + 1e-15]])
+    np.testing.assert_array_equal(np.isin(row_keys(rows), row_keys(rows[:1])), [1, 1, 0, 0])

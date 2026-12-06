@@ -23,6 +23,7 @@ from fabulous._arrays import (
     miscoverage,
     positive_int,
     read_only,
+    row_keys,
     take,
     user_stacklevel,
     with_nuisance,
@@ -638,6 +639,8 @@ class Calibrator:
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
         self._observations, self._dim, self.n_calibration = observations, p, len(t)
         self._nuisance = nuisance
+        # the calibration θ, by row, for the data-reuse check of the diagnostics (§11.3)
+        self._rows = np.unique(row_keys(theta[:, :p]))
         self._warn_budget(len(t), dim)
         return self
 
@@ -725,6 +728,9 @@ class _Membership:
     def __getitem__(self, rows: Any) -> "_Membership":
         u = None if self.u is None else self.u[rows]
         return _Membership(self.calibrator, take(self.x, rows), self.batch_size, u)
+
+    def shared(self, theta: FloatArray) -> int:
+        return int(np.isin(row_keys(theta), self.calibrator._rows).sum())
 
     def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray:
         statistic = cast(Statistic, self.calibrator.statistic)

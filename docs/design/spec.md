@@ -291,7 +291,7 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
   calibration pairs and the statistic it was fitted with (`fit_statistics` takes it as
   `statistic=` when the calibrator was built without one); from milestone 4.1 it also
-  records per-row hashes of the calibration θ (§11.3). Fitting needs at least two
+  records the distinct rows of the calibration θ (§11.3). Fitting needs at least two
   distinct calibration θ, and a fit that raises leaves a fitted calibrator unchanged. `pvalues` and `confidence_sets` evaluate the recorded statistic,
   so calibration and inference cannot use different ones.
 * Predictions at parameters far from the calibration θ emit a `CalibrationWarning`
@@ -523,8 +523,9 @@ or cutoff by g. The hybrid (profile) construction of LF2I is research track (§1
 ### 10.1 Coverage
 
 ```python
-fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, rng=None) -> fab.CoverageReport
-fab.coverage_exact(method, simulator, theta, *, n_rep, rng=None) -> fab.CoverageReport
+fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, rng=None) -> fab.CoverageReport
+fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.CoverageReport
+fab.hpd_indicators(posterior, x, theta, grid, level) -> bool array (n,)
 ```
 
 * `fab.coverage` takes either `ConfidenceSets` built on held-out pairs (θᵢ, xᵢ), with
@@ -536,14 +537,17 @@ fab.coverage_exact(method, simulator, theta, *, n_rep, rng=None) -> fab.Coverage
   fit moves with the data, and are not confidence bands for C(θ): a smoothing learner
   is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson intervals on
   a partition of θ estimate the average of C(θ) over each bin, exactly, without
-  depending on the learner (S11, fixes D-24).
+  depending on the learner (S11, fixes D-24). The bands are 95% bootstrap percentile
+  bands and the intervals 95% Clopper–Pearson; the bins cut each axis at ⌊bins^(1/p)⌋
+  quantiles, at most `bins` cells (DECISIONS #32).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function), and reports the
   empirical coverage with Clopper–Pearson intervals. It is the reference the tests use.
-* Region methods that are not fabulous sets plug in through indicators; helpers in
-  `fab.adapters` compute indicators for highest-posterior-density regions of a
-  `PosteriorModel` on a grid.
+* Region methods that are not fabulous sets plug in through indicators;
+  `fab.hpd_indicators` computes them for highest-posterior-density regions of a
+  `PosteriorModel` on a grid (in `fabulous.diagnostics`, not `fab.adapters`, which the
+  statistics import; DECISIONS #32).
 
 ### 10.2 `CoverageReport`
 
@@ -574,9 +578,9 @@ passed, through `tqdm` if installed.
 
 ### 11.3 Data reuse
 
-A calibrator stores a 64-bit hash of each row of its calibration θ. `coverage` and
-`power` given `ConfidenceSets` from a calibrator hash each diagnostic θ the same way and
-emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
+A calibrator stores the distinct rows of its calibration θ. `coverage` and `power` given
+`ConfidenceSets` from a calibrator match each diagnostic θ against them exactly
+(DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
 the calibration set is caught as well as reuse of all of it; they cannot detect reuse
 of training data, which the documentation warns about instead.
 

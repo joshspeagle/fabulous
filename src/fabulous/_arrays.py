@@ -126,6 +126,13 @@ def with_nuisance(theta: FloatArray, nuisance: FloatArray) -> FloatArray:
     return np.hstack([np.repeat(theta, g, axis=0), np.tile(nuisance, (len(theta), 1))])
 
 
+def row_keys(array: FloatArray) -> npt.NDArray[np.void]:
+    # each row of float64 as one opaque item, equal exactly when the rows are (−0.0 as
+    # 0.0), for np.isin and np.unique over rows
+    rows = np.ascontiguousarray(array + 0.0, np.float64)
+    return rows.view(np.dtype((np.void, rows.itemsize * rows.shape[1])))[:, 0]
+
+
 def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array

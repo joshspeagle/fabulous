@@ -15,7 +15,8 @@ from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
 from fabulous.warnings import CalibrationWarning
 
 # The reference learners' setting (spec §7.6): the regularized setting of the benchmarks of
-# issue #4, whose minimum leaf size is the smoothing that controls the local error (§2.2)
+# issue #4, whose minimum leaf size is the smoothing that controls the local error (§2.2);
+# the coverage classifier of the diagnostics shares it (§10.1)
 _BOOSTING = {
     "learning_rate": 0.05,
     "max_iter": 500,

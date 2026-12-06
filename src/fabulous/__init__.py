@@ -2,6 +2,13 @@
 
 from fabulous import adapters, examples
 from fabulous.calibration import Calibrator
+from fabulous.diagnostics import (
+    CoverageBins,
+    CoverageReport,
+    coverage,
+    coverage_exact,
+    hpd_indicators,
+)
 from fabulous.grid import Grid
 from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
 from fabulous.results import ConfidenceSets, PValues
@@ -14,6 +21,8 @@ __all__ = [
     "CalibrationWarning",
     "Calibrator",
     "ConfidenceSets",
+    "CoverageBins",
+    "CoverageReport",
     "DataReuseWarning",
     "FabulousWarning",
     "Grid",
@@ -29,7 +38,10 @@ __all__ = [
     "adapters",
     "as_posterior",
     "as_ratio",
+    "coverage",
+    "coverage_exact",
     "examples",
+    "hpd_indicators",
 ]
 
 __version__ = "0.5.0.dev0"
