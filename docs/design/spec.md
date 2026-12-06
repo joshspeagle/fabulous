@@ -291,7 +291,7 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
   calibration pairs and the statistic it was fitted with (`fit_statistics` takes it as
   `statistic=` when the calibrator was built without one); from milestone 4.1 it also
-  records per-row hashes of the calibration θ (§11.3). Fitting needs at least two
+  records the distinct rows of the calibration θ (§11.3). Fitting needs at least two
   distinct calibration θ, and a fit that raises leaves a fitted calibrator unchanged. `pvalues` and `confidence_sets` evaluate the recorded statistic,
   so calibration and inference cannot use different ones.
 * Predictions at parameters far from the calibration θ emit a `CalibrationWarning`
@@ -578,9 +578,9 @@ passed, through `tqdm` if installed.
 
 ### 11.3 Data reuse
 
-A calibrator stores a 64-bit hash of each row of its calibration θ. `coverage` and
-`power` given `ConfidenceSets` from a calibrator hash each diagnostic θ the same way and
-emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
+A calibrator stores the distinct rows of its calibration θ. `coverage` and `power` given
+`ConfidenceSets` from a calibrator match each diagnostic θ against them exactly
+(DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
 the calibration set is caught as well as reuse of all of it; they cannot detect reuse
 of training data, which the documentation warns about instead.
 
