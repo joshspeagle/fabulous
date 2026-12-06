@@ -90,26 +90,34 @@ def test_the_pipeline_covers_as_its_fitted_calibrator_implies(name, dim):
     assert _agrees(_pipeline(calibrator, dim), exact).all()
 
 
+def _bad_coverage(calibrator, model, theta):
+    # P(λ(X; θ) ≤ ĉ(θ)) for the bad posterior's log-posterior statistic, (m, k): with the
+    # posterior N(kx + s√v, w²v), kX − θ + s√v ~ N((k − 1)θ + s√v, kv), so
+    # λ = (1/2) log(2πw²v) + (k/(2w²)) χ²₁(‖(k − 1)θ + s√v‖²/(kv))
+    k, v = model.shrinkage, model.variance
+    cutoffs = calibrator.critical_values(theta, LEVELS)
+    chi2 = stats.ncx2(1, ((k - 1) * theta + SHIFT * np.sqrt(v)) ** 2 / (k * v))
+    return chi2.cdf((cutoffs - 0.5 * np.log(2 * np.pi * WIDEN**2 * v)) * 2 * WIDEN**2 / k)
+
+
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
 def test_a_bad_posterior_gives_larger_sets_that_still_cover_and_credible_regions_that_do_not():
-    # The calibration, not the posterior, makes the sets valid (spec §2.1). With the bad
-    # posterior N(kx + s√v, w²v), kX − θ + s√v ~ N((k − 1)θ + s√v, kv), so
-    # λ = −log π̂(θ ∣ x) = (1/2) log(2πw²v) + (k/(2w²)) χ²₁(‖(k − 1)θ + s√v‖²/(kv))
-    model, theta = MODELS[1], GRIDS[1].points
-    k, v = model.shrinkage, model.variance
+    # The calibration, not the posterior, makes the sets valid (spec §2.1)
+    model = MODELS[1]
     bad = model.misspecified_posterior(shift=SHIFT, widen=WIDEN)
     calibrator = fit(model, fab.LogPosterior(bad), N, 0)
-    cutoffs = calibrator.critical_values(theta, LEVELS)
-    chi2 = stats.ncx2(1, ((k - 1) * theta + SHIFT * np.sqrt(v)) ** 2 / (k * v))
-    exact = chi2.cdf((cutoffs - 0.5 * np.log(2 * np.pi * WIDEN**2 * v)) * 2 * WIDEN**2 / k)
+    exact = _bad_coverage(calibrator, model, GRIDS[1].points)
     assert _agrees(_pipeline(calibrator, 1), exact).all()
 
-    # its worst local deficit is within that recorded for the exact posterior's Waldo
-    # statistic with the same calibrator and budget, mean plus three standard deviations
-    # over seeds, so its validity is that of the calibration alone
+    # its worst local deficit, on the 200 points over which the deficits were recorded,
+    # is within that recorded for the exact posterior's Waldo statistic with the same
+    # calibrator and budget, mean plus three standard deviations over seeds, so its
+    # validity is that of the calibration alone
+    fine = np.linspace(-4, 4, 200)[:, None]
+    deficit = LEVELS - _bad_coverage(calibrator, model, fine).min(axis=0)
     mean, sd = (np.array(values) for values in RECORDED["gaussian", "pvalue"])
-    assert (LEVELS - exact.min(axis=0) <= mean + 3 * sd).all()
+    assert (deficit <= mean + 3 * sd).all()
 
     # the shift costs size: exact Neyman sets of the shifted statistic are about a quarter
     # longer than those of the exact posterior, which a calibrated set's error of a few
@@ -151,7 +159,11 @@ def test_the_statistics_without_an_exact_law_cover_on_average_over_the_prior(nam
     m = 4_000
     rng = np.random.default_rng(5)
     theta = model.prior.sample(m, rng=rng)
-    sets = calibrator.confidence_sets(model.simulate(theta, rng=rng), GRIDS[1], LEVELS)
-    covered = sets.contains(theta, rng=6).mean(axis=0)
+    # membership at each θ itself; the set's grid is irrelevant to it
+    sets = calibrator.confidence_sets(model.simulate(theta, rng=rng), [[0.0]], LEVELS, rng=rng)
+    covered = sets.contains(theta, rng=rng).mean(axis=0)
+    # one-sided, at Šidák confidence 0.999^(1/9) for the nine assertions of the three
+    # statistics, as in _agrees
+    z = stats.norm.ppf(0.999 ** (1 / (len(WITHOUT_LAW) * len(LEVELS))))
     sd = np.sqrt(LEVELS * (1 - LEVELS) * (1 / N + 1 / m))
-    assert (covered >= LEVELS - 3 * sd).all()
+    assert (covered >= LEVELS - z * sd).all()

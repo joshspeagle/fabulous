@@ -41,7 +41,7 @@ model = fab.examples.GaussianMean()  # a simulator whose exact answers are known
 theta = model.prior.sample(5000, rng=0)
 x = model.simulate(theta, rng=1)
 
-statistic = fab.LogPosterior(model.posterior)  # or fab.Waldo, fab.ACORE, fab.Statistic(fn)
+statistic = fab.LogPosterior(model.posterior)  # or fab.Waldo(model.posterior)
 calibrator = fab.Calibrator(statistic).fit(theta, x, rng=2)  # learns F(t | θ), every level
 sets = calibrator.confidence_sets([[0.5]], fab.Grid.regular([-4, 4], 161), 0.9)
 print(sets.intervals()[0, 0, 0])  # lower and upper end
