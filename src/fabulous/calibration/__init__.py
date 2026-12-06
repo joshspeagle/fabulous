@@ -90,7 +90,7 @@ class Calibrator(BaseEstimator):
 
     The parameters are checked, and ``"auto"`` resolved, at `fit`, so that the calibrator
     follows scikit-learn's conventions: `get_params`, `set_params` and
-    `sklearn.base.clone` work, and a clone keeps the same statistic object.
+    `sklearn.base.clone` work, and a clone shares the statistic or posterior.
 
     Parameters
     ----------
@@ -477,8 +477,8 @@ class Calibrator(BaseEstimator):
         )
 
     def __sklearn_clone__(self) -> "Calibrator":
-        # the statistic or posterior is shared, as Statistic.__sklearn_clone__ shares a
-        # statistic: a model may be large, and a randomized statistic must be one object
+        # the statistic or posterior is shared: a model may be large, and a randomized
+        # statistic must be one object at calibration and inference
         parameters = self.get_params(deep=False)
         statistic = parameters.pop("statistic")
         cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
@@ -517,7 +517,9 @@ class Calibrator(BaseEstimator):
         grid = self.nuisance_grid
         grid = None if grid is None else _as_grid("nuisance_grid", grid)
         statistic = self.statistic
-        if isinstance(statistic, PosteriorModel) or from_package(statistic, "sbi"):
+        if not isinstance(statistic, Statistic) and (
+            isinstance(statistic, PosteriorModel) or from_package(statistic, "sbi")
+        ):
             statistic = LogPosterior(statistic)
         if statistic is not None and not isinstance(statistic, Statistic):
             raise TypeError(
