@@ -31,6 +31,20 @@ jobs:
       # -W: a warning fails the build, so a broken reference or docstring never ships;
       # -d: the build's cache stays out of the published site
       - run: sphinx-build -W --keep-going -b html -d "$RUNNER_TEMP/doctrees" docs docs_build
+      # the README's coverage badge: the fast tests' coverage with every extra, as a
+      # shields.io endpoint on the site, green where `coverage report` passes pyproject's
+      # fail_under (the floor of test-plan §1, with its rounding) and red where it fails;
+      # the site deploys whatever the tests do
+      - if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          uv pip install -e ".[torch,sbi,catboost]" --group test
+          pytest -q --cov --cov-fail-under=0
+          total=$(coverage report --format=total)
+          color=$(coverage report > /dev/null && echo brightgreen || echo red)
+          mkdir -p docs_build/badges
+          printf '{"schemaVersion": 1, "label": "coverage", "message": "%s%%", "color": "%s"}' \
+            "$total" "$color" > docs_build/badges/coverage.json
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:

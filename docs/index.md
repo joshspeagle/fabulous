@@ -1,7 +1,15 @@
 # fabulous
 
+```{raw} html
+<div class="fab-hero">
+  <img class="only-light" src="_static/brand/mark-light.svg" alt="">
+  <img class="only-dark" src="_static/brand/mark-dark.svg" alt="">
+  <p>Bayesian power, frequentist guarantees.</p>
+</div>
+```
+
 ```{include} ../README.md
-:start-after: "# fabulous"
+:start-after: "<!-- the site's landing page includes the README from here -->"
 :end-before: "## What it does"
 ```
 

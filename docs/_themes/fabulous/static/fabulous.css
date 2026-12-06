@@ -28,7 +28,7 @@ a:hover {
   color: var(--fab-bayes);
 }
 
-/* the header: word mark W3, the sections, search and the theme switch */
+/* the header: mark B and word mark W3, the sections, search and the theme switch */
 .fab-header {
   display: flex;
   align-items: center;
@@ -36,12 +36,22 @@ a:hover {
   padding: 0.9rem 1.5rem;
   border-bottom: 1px solid var(--fab-code);
 }
-.fab-wordmark,
-.fab-wordmark:visited {
+.fab-home,
+.fab-home:visited {
   display: inline-flex;
-  flex-direction: column;
+  align-items: center;
+  flex: none;
+  gap: 0.6rem;
   text-decoration: none;
   color: var(--fab-ink);
+}
+/* the mark's height is the word mark's: the name, the underline's margin and the underline */
+.fab-mark {
+  height: calc(1.8rem + 0.15rem + 0.6rem);
+}
+.fab-wordmark {
+  display: inline-flex;
+  flex-direction: column;
 }
 .fab-name {
   font-weight: 700;
@@ -79,13 +89,15 @@ a:hover {
 }
 .fab-nav ul {
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .fab-nav a,
 .fab-nav a:visited {
+  white-space: nowrap;
   color: var(--fab-muted);
   text-decoration: none;
   font-weight: 600;
@@ -282,9 +294,26 @@ table.docutils th {
   font-size: 0.9rem;
 }
 
-/* narrow screens: W1, the name alone, and the page without its contents column */
+/* the landing page's opening: mark B and the tagline */
+.fab-hero {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin: 0 0 1.5rem;
+}
+.fab-hero img {
+  height: 5rem;
+}
+.fab-hero p {
+  margin: 0;
+  font-size: 1.5rem;
+  font-style: italic;
+  color: var(--fab-muted);
+}
+
+/* narrow screens: the mark alone, and the page without its contents column */
 @media (max-width: 52rem) {
-  .fab-under,
+  .fab-wordmark,
   .fab-toc {
     display: none;
   }
