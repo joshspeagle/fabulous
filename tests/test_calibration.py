@@ -374,3 +374,23 @@ def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_
 def test_the_fitted_levels_are_read_only():
     with pytest.raises(ValueError, match="read-only"):
         _fit("quantile").levels_[0] = 0.99
+
+
+def test_a_posterior_stands_for_its_log_posterior_statistic():
+    model = fab.examples.GaussianMean()
+    theta = model.prior.sample(2000, rng=0)
+    x = model.simulate(theta, rng=1)
+    grid = fab.Grid.regular([-4, 4], 41)
+    wrapped = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
+    direct = fab.Calibrator(model.posterior, method="conformal").fit(theta, x)
+    assert isinstance(direct.statistic_, fab.LogPosterior)
+    np.testing.assert_array_equal(
+        direct.pvalues(x[:5], grid).values, wrapped.fit(theta, x).pvalues(x[:5], grid).values
+    )
+    assert clone(direct).statistic is model.posterior
+
+
+def test_a_plain_function_is_refused_naming_the_wrappers():
+    calibrator = fab.Calibrator(_squared_distance)
+    with pytest.raises(TypeError, match=r"fab\.Statistic\(fn\).*fab\.LogPosterior\(model\)"):
+        calibrator.fit(THETA, X)

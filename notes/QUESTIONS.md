@@ -31,7 +31,8 @@ workflow should start from the model the user already has, in one line, as in `s
 object recognized as a posterior is wrapped in `LogPosterior`, a statistic is used as it
 is, and anything else raises with a message that names `Statistic(fn)`. The choice of
 statistic still shows in `calibrator.statistic_`. The alternative keeps the statistic
-explicit, so that the choice that sets the power is always written.
+explicit, so that the choice that sets the power is always written. The default is
+implemented in #74 (DECISIONS #46), which waits for your review.
 
 ## Q-13 (2026-12-06, #45): publishing 0.5 to TestPyPI
 

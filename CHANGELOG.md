@@ -18,6 +18,10 @@ semantic versioning.
 
 ### Changed
 
+- `Calibrator` accepts a trained posterior, an `sbi` posterior or any object with
+  `log_prob(theta, x)`, in place of a statistic, and calibrates its log-posterior
+  statistic: `fab.Calibrator(posterior).fit(theta, x)`. A clone shares the posterior
+  (#74).
 - `Calibrator` is a scikit-learn estimator: `get_params`, `set_params` and `clone` work,
   its parameters are checked and `"auto"` resolved at `fit`, the fitted results are
   `statistic_`, `method_`, `levels_` and `n_calibration_` (was `n_calibration`), and an
