@@ -40,22 +40,18 @@ a:hover {
 .fab-home:visited {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 0.6rem;
   text-decoration: none;
   color: var(--fab-ink);
 }
-/* the mark's height is the word mark's, the name and its underline */
+/* the mark's height is the word mark's: the name, the underline's margin and the underline */
 .fab-mark {
-  height: 2.5rem;
+  height: calc(1.8rem + 0.15rem + 0.6rem);
 }
 .fab-wordmark {
   display: inline-flex;
   flex-direction: column;
-}
-/* the mark drawn for the reader's theme */
-[data-theme="light"] .fab-dark,
-[data-theme="dark"] .fab-light {
-  display: none;
 }
 .fab-name {
   font-weight: 700;

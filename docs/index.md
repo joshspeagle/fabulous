@@ -2,8 +2,8 @@
 
 ```{raw} html
 <div class="fab-hero">
-  <img class="fab-light" src="_static/brand/mark-light.svg" alt="">
-  <img class="fab-dark" src="_static/brand/mark-dark.svg" alt="">
+  <img class="only-light" src="_static/brand/mark-light.svg" alt="">
+  <img class="only-dark" src="_static/brand/mark-dark.svg" alt="">
   <p>Bayesian power, frequentist guarantees.</p>
 </div>
 ```
