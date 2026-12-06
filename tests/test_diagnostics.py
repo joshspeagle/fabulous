@@ -102,12 +102,53 @@ def test_hpd_indicators_match_the_gaussian_posterior_interval():
     np.testing.assert_array_equal(inside[clear], distance[clear] <= stats.norm.ppf(0.95))
 
 
+def test_coverage_fits_samples_too_small_for_early_stopping():
+    # a held-out tenth of 8 indicators cannot hold two of each class
+    theta = np.linspace(-1, 1, 8)[:, None]
+    report = fab.coverage(np.arange(8) % 2 == 0, theta, level=0.9, n_boot=5, rng=0)
+    assert np.isfinite(report.estimate).all()
+
+
+def test_binned_cells_stay_within_the_requested_count_in_several_dimensions():
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(size=(400, 3))
+    bins = diagnostics._binned(theta, rng.uniform(size=400) < 0.9, 10)
+    assert len(bins.size) == 8  # ⌊10^(1/3)⌋ = 2 per axis
+
+
+class _Uniform:
+    # the posterior U(0, 1), whatever x
+    def log_prob(self, theta, x):
+        inside = (theta[:, 0] >= 0) & (theta[:, 0] <= 1)
+        return np.where(inside, 0.0, -np.inf)
+
+
+def test_hpd_indicators_raise_when_the_grid_misses_the_posterior_support():
+    grid = fab.Grid.regular([2, 3], 11)
+    with pytest.raises(ValueError, match="no finite, positive mass on the grid"):
+        fab.hpd_indicators(_Uniform(), [[0.0]], [[0.5]], grid, 0.9)
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_check():
+    calibrator, theta = _calibrator()
+    sets = calibrator.confidence_sets(_fresh(5, 60)[1], [[0.0]], 0.9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", fab.DataReuseWarning)
+        with pytest.raises(ValueError, match="theta"):
+            fab.coverage(sets, theta[:7], n_boot=2, rng=0)
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [
         (lambda: fab.coverage(np.ones(5, bool), np.zeros((5, 1))), "level is required"),
         (lambda: fab.coverage(np.ones(4, bool), np.zeros((5, 1)), level=0.9), "shape \\(5,\\)"),
         (lambda: fab.coverage(np.ones(5), np.zeros((5, 1)), level=0.9), "bool"),
+        (
+            lambda: fab.coverage(np.ones(5, bool), np.zeros((5, 1)), level=[0.9, 0.95]),
+            "level must be one number",
+        ),
         (
             lambda: fab.coverage(np.ones(5, bool), np.zeros((5, 1)), grid=[[0, 0]], level=0.9),
             "grid must have shape \\(n, 1\\)",

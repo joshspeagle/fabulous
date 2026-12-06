@@ -538,8 +538,8 @@ fab.hpd_indicators(posterior, x, theta, grid, level) -> bool array (n,)
   is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson intervals on
   a partition of θ estimate the average of C(θ) over each bin, exactly, without
   depending on the learner (S11, fixes D-24). The bands are 95% bootstrap percentile
-  bands and the intervals 95% Clopper–Pearson; the bins are equal-count cells,
-  ⌈bins^(1/p)⌉ quantile cuts per axis (DECISIONS #32).
+  bands and the intervals 95% Clopper–Pearson; the bins cut each axis at ⌊bins^(1/p)⌋
+  quantiles, at most `bins` cells (DECISIONS #32).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function), and reports the

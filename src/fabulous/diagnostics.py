@@ -34,17 +34,29 @@ _BAND = 0.95
 
 
 class CoverageBins(NamedTuple):
-    """The binned estimate of coverage: a partition of θ into cells of equal counts.
+    """The binned estimate of coverage: a partition of θ at quantiles of each axis.
 
     Attributes
     ----------
     edges : tuple of ndarray
-        The inner cell edges along each axis, quantiles of the diagnostic θ.
+        The inner cell edges along each axis, quantiles of the diagnostic θ; in one
+        dimension the cells hold equal counts.
     size : ndarray of int, shape (c,)
         The number of indicators in each cell, in C order over the axes' cells.
     estimate, lower, upper : ndarray, shape (c,)
         The fraction covered and its two-sided 95% Clopper–Pearson interval, an exact
         statement about the average of C(θ) over the cell; NaN for an empty cell.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> rng = np.random.default_rng(0)
+    >>> theta = rng.uniform(-1, 1, size=(1000, 1))
+    >>> covered = rng.uniform(size=1000) < 0.9
+    >>> bins = fab.coverage(covered, theta, level=0.9, bins=4, n_boot=2, rng=1).bins
+    >>> bins.size.tolist()
+    [250, 250, 250, 250]
     """
 
     edges: tuple[FloatArray, ...]
@@ -206,7 +218,7 @@ def coverage(
     n_boot : int, optional
         The number of bootstrap refits of the classifier.
     bins : int, optional
-        The number of cells of the binned estimate, ⌈bins^(1/p)⌉ per axis.
+        The most cells of the binned estimate: ⌊bins^(1/p)⌋ per axis, cut at quantiles.
     rng : numpy.random.Generator, int or None, optional
         The source of the bootstrap draws, the classifier's seed, and the randomness of a
         randomized statistic.
@@ -238,19 +250,22 @@ def coverage(
     """
     generator = as_rng(rng)
     theta_array = as_parameters("theta", theta)
-    if isinstance(sets_or_indicators, ConfidenceSets):
-        _warn_reuse(sets_or_indicators, theta_array)
-    indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
+    level = _as_level(level)
+    n_boot, bins = positive_int("n_boot", n_boot), positive_int("bins", bins)
     if grid is None:
         points = theta_array
     else:
         points = as_parameters("grid", _as_grid("grid", grid).points, dim=theta_array.shape[1])
-    n_boot = positive_int("n_boot", n_boot)
-    estimate = _classify(theta_array, indicators, points, generator)
+    indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
+    if isinstance(sets_or_indicators, ConfidenceSets):
+        _warn_reuse(sets_or_indicators, theta_array)
+    estimate, iterations = _classify(theta_array, indicators, points, generator)
     draws = generator.integers(len(theta_array), size=(n_boot, len(theta_array)))
-    boot = np.array([_classify(theta_array[i], indicators[i], points, generator) for i in draws])
+    boot = np.array(
+        [_classify(theta_array[i], indicators[i], points, generator, iterations)[0] for i in draws]
+    )
     lower, upper = np.quantile(boot, [(1 - _BAND) / 2, (1 + _BAND) / 2], axis=0)
-    binned = _binned(theta_array, indicators, positive_int("bins", bins))
+    binned = _binned(theta_array, indicators, bins)
     return CoverageReport(points, estimate, lower, upper, level, binned)
 
 
@@ -311,7 +326,7 @@ def coverage_exact(
     """
     generator = as_rng(rng)
     points = as_parameters("theta", theta)
-    n_rep = positive_int("n_rep", n_rep)
+    n_rep, level = positive_int("n_rep", n_rep), _as_level(level)
     repeated = np.repeat(points, n_rep, axis=0)
     regions = method(simulator(repeated, rng=generator))
     if not isinstance(regions, ConfidenceSets):
@@ -376,12 +391,28 @@ def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) 
     if grid.weights is not None:
         with np.errstate(divide="ignore"):
             log_mass = log_density + np.log(grid.weights)
-    mass = np.exp(log_mass - special.logsumexp(log_mass, axis=1, keepdims=True))
+    total = special.logsumexp(log_mass, axis=1, keepdims=True)
+    if not np.isfinite(total).all():
+        rows = np.flatnonzero(~np.isfinite(total[:, 0]))
+        raise ValueError(
+            f"the posterior has no finite, positive mass on the grid for observations "
+            f"{rows[:5].tolist()}; a grid that covers its support is needed"
+        )
+    mass = np.exp(log_mass - total)
     # θ is in the HPD region when the grid mass of strictly higher density is below the
     # level: no sort is needed
     density = -statistic.paired(x, theta_array)
     above = np.where(log_density > density[:, None], mass, 0.0).sum(axis=1)
     return above < level
+
+
+def _as_level(level: Any) -> float | None:
+    if level is None:
+        return None
+    levels = as_levels("level", level)
+    if levels.ndim:
+        raise ValueError(f"level must be one number in (0, 1), got {level!r}")
+    return float(levels)
 
 
 def _per_point(name: str, value: Any, k: int) -> FloatArray:
@@ -433,26 +464,34 @@ def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
 
 
 def _classify(
-    theta: FloatArray, indicators: BoolArray, points: FloatArray, rng: np.random.Generator
-) -> FloatArray:
-    # P(Z = 1 | θ) at the points; a sample of one class has its fraction everywhere. The
-    # early stopping holds out a stratified tenth, which needs two of each class, so a
-    # rarer class of one, as a bootstrap sample can draw, fits without it
-    covered = int(indicators.sum())
-    if covered in (0, len(indicators)):
-        return np.full(len(points), float(indicators[0]))
-    seed = int(rng.integers(2**32))
-    early = min(covered, len(indicators) - covered) >= 2
-    model = HistGradientBoostingClassifier(
-        **{**_BOOSTING, "early_stopping": early}, random_state=seed
-    )
-    return np.asarray(model.fit(theta, indicators).predict_proba(points)[:, 1], np.float64)
+    theta: FloatArray,
+    indicators: BoolArray,
+    points: FloatArray,
+    rng: np.random.Generator,
+    iterations: int | None = None,
+) -> tuple[FloatArray, int | None]:
+    # P(Z = 1 | θ) at the points, and the boosting iterations the fit used; a sample of
+    # one class has its fraction everywhere. Without `iterations`, early stopping picks
+    # them on a stratified held-out tenth, which needs two of each class in it; with them,
+    # a bootstrap refit runs as many, since a resample's held-out rows would repeat its
+    # training rows and the refits would be regularized unlike the estimate
+    n, covered = len(indicators), int(indicators.sum())
+    if covered in (0, n):
+        return np.full(len(points), float(indicators[0])), iterations
+    options = {**_BOOSTING, "random_state": int(rng.integers(2**32))}
+    held_out = np.ceil(_BOOSTING["validation_fraction"] * n)
+    if iterations is not None:
+        options.update(early_stopping=False, max_iter=iterations)
+    elif min(covered, n - covered) < 2 or held_out < 2:
+        options["early_stopping"] = False
+    model = HistGradientBoostingClassifier(**options).fit(theta, indicators)
+    return np.asarray(model.predict_proba(points)[:, 1], np.float64), int(model.n_iter_)
 
 
 def _binned(theta: FloatArray, indicators: BoolArray, bins: int) -> CoverageBins:
-    # cells of equal counts along each axis, the fraction covered in each, and its
-    # Clopper–Pearson interval
-    per_axis = int(np.ceil(bins ** (1 / theta.shape[1]) - 1e-9))
+    # cells cut at quantiles of each axis, at most `bins` of them, the fraction covered in
+    # each, and its Clopper–Pearson interval
+    per_axis = int(np.floor(bins ** (1 / theta.shape[1]) + 1e-9))
     quantiles = np.arange(1, per_axis) / per_axis
     edges = tuple(np.quantile(column, quantiles) for column in theta.T)
     pairs = zip(edges, theta.T, strict=True)
