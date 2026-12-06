@@ -25,8 +25,8 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 | Path | What it is |
 |---|---|
-| `src/lf2i/` | the inherited package, to be rebuilt as `src/fabulous/` (roadmap, Phase 3) |
-| `tests/` | the pytest suite; `slow` marks statistical tests |
+| `src/fabulous/` | the package |
+| `tests/` | the pytest suite; `slow` marks statistical tests; `tests/golden/` compares with the recorded outputs of `lf2i` 0.4.2 |
 | `docs/source/` | the inherited Sphinx site (rebuilt in Phase 5); `docs/design/` holds the vision, roadmap, identity brief and, from Phase 1, the spec and plans, read in the repository and not built |
 | `notes/` | decisions, questions, the inventory and experiments; not part of the site |
 | `research_notes/` | the literature survey and the surveys of Josh's other packages behind the process |
@@ -35,17 +35,15 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 ## Commands
 
 ```bash
-pip install -e ".[legacy]" --group dev   # once (pip ≥ 25.1): the package, legacy extra, tools
+pip install -e ".[sbi,catboost]" --group dev  # once (pip ≥ 25.1): the package, extras, tools
 pre-commit install                       # once: runs the gate before each push
 scripts/verify.sh                        # the gate: ruff lint and format check, codespell, mypy, fast tests
 pytest -m slow                           # the statistical tests (CI runs them on main)
-python tests/golden/cases.py             # re-record golden outputs: only with a decision
 ```
 
 `pyproject.toml` holds every tool's configuration; `.github/workflows/ci.yml` runs the
-gate's commands and the slow tests. The inherited `src/lf2i` is excluded from lint and
-type checks until milestone 3.8 removes it; `tests/legacy` and `tests/golden` are skipped
-when the `legacy` extra is not installed.
+gate's commands and the slow tests. The inherited Sphinx sources and notebooks are
+excluded from lint until Phase 5 rebuilds them.
 
 ## Plan
 

@@ -4,9 +4,8 @@
 value of the parameters, from any simulation-based inference model.
 
 > **Status: under active redevelopment.** fabulous is a rebuild of
-> [`lf2i`](https://github.com/lee-group-cmu/lf2i) and is not yet released. The new
-> package is in `src/fabulous/`; the inherited `lf2i` code in `src/lf2i/` stays until
-> the rebuild replaces it. Interfaces can still change.
+> [`lf2i`](https://github.com/lee-group-cmu/lf2i) and is not yet released. Interfaces
+> can still change.
 
 ## What it does
 
@@ -50,9 +49,7 @@ pip install -e .
 ```
 
 The extras `torch`, `sbi` and `catboost` add the PyTorch and `sbi` adapters and the
-neural and CatBoost calibration learners. Every install also ships the inherited `lf2i`
-code, whose import name conflicts with the `lf2i` distribution from PyPI; the extra
-`legacy` adds the dependencies it needs.
+neural and CatBoost calibration learners.
 
 ## Design and progress
 
