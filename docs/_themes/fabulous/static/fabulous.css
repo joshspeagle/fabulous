@@ -1,0 +1,279 @@
+/* fabulous's theme. Colors and fonts are the --fab-* tokens that docs/_scripts/brand.py
+   writes from src/fabulous/_brand.py; nothing here names a color of its own. */
+@import url("basic.css");
+
+:root {
+  --fab-measure: 46rem;
+  --fab-side: 14rem;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--fab-background);
+}
+body {
+  margin: 0;
+  background: var(--fab-background);
+  color: var(--fab-ink);
+  font-family: var(--fab-font-text);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+div.body p,
+div.body dd,
+div.body li {
+  hyphens: manual;
+}
+a {
+  color: var(--fab-frequentist);
+  text-underline-offset: 0.15em;
+}
+a:hover {
+  color: var(--fab-bayes);
+}
+
+/* the header: word mark W3, the sections, search and the theme switch */
+.fab-header {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.9rem 1.5rem;
+  border-bottom: 1px solid var(--fab-code);
+}
+.fab-wordmark {
+  display: inline-flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: var(--fab-ink);
+}
+.fab-name {
+  font-weight: 700;
+  font-size: 1.8rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.fab-f {
+  color: var(--fab-frequentist);
+}
+.fab-b {
+  color: var(--fab-bayes);
+}
+.fab-under {
+  width: 100%;
+  height: 0.6rem;
+  margin-top: 0.15rem;
+  overflow: visible;
+}
+.fab-density {
+  fill: var(--fab-bayes);
+  fill-opacity: var(--fab-fill);
+}
+.fab-curve {
+  fill: none;
+  stroke: var(--fab-bayes);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.fab-interval {
+  fill: none;
+  stroke: var(--fab-frequentist);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.fab-nav ul {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fab-nav a {
+  color: var(--fab-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+.fab-nav a:hover,
+.fab-nav .current > a {
+  color: var(--fab-ink);
+}
+.fab-search {
+  margin-left: auto;
+}
+.fab-search input {
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--fab-muted);
+  border-radius: 0.4rem;
+  background: var(--fab-background);
+  color: var(--fab-ink);
+}
+.fab-theme {
+  display: flex;
+  padding: 0.3rem;
+  border: none;
+  background: none;
+  color: var(--fab-muted);
+  cursor: pointer;
+}
+.fab-theme:hover {
+  color: var(--fab-ink);
+}
+.fab-theme svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+/* the page: a column of text with the page's contents beside it */
+div.document {
+  display: flex;
+  gap: 2.5rem;
+  max-width: calc(var(--fab-measure) + var(--fab-side) + 6rem);
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+div.documentwrapper {
+  float: none;
+  flex: 1;
+  min-width: 0;
+}
+div.bodywrapper {
+  margin: 0;
+}
+div.body {
+  max-width: var(--fab-measure);
+  min-width: 0;
+  background: none;
+}
+div.sphinxsidebar {
+  float: none;
+  order: 2;
+  width: var(--fab-side);
+  margin: 0;
+  font-size: 0.92rem;
+}
+div.sphinxsidebar h3,
+div.sphinxsidebar h3 a {
+  font-size: 0.85rem;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fab-muted);
+}
+div.sphinxsidebar ul,
+div.sphinxsidebar li {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+div.sphinxsidebar ul ul {
+  padding-left: 0.9rem;
+}
+div.sphinxsidebar a {
+  text-decoration: none;
+}
+div.sphinxsidebar code.literal {
+  background: none;
+  padding: 0;
+}
+div.sphinxsidebarwrapper {
+  position: sticky;
+  top: 1rem;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  font-weight: 700;
+}
+h1 {
+  font-size: 2.1rem;
+}
+h2 {
+  font-size: 1.5rem;
+  margin-top: 2.2rem;
+}
+a.headerlink {
+  color: var(--fab-muted);
+  text-decoration: none;
+  margin-left: 0.3em;
+  visibility: hidden;
+}
+h1:hover a.headerlink,
+h2:hover a.headerlink,
+h3:hover a.headerlink,
+dt:hover a.headerlink {
+  visibility: visible;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--fab-font-code);
+  font-size: 0.88em;
+}
+code.literal {
+  background: var(--fab-code);
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+}
+div.highlight,
+div.highlight pre {
+  background: var(--fab-code);
+  border-radius: 0.5rem;
+}
+div.highlight pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+
+/* the API reference */
+dl.py > dt {
+  font-family: var(--fab-font-code);
+  font-size: 0.92rem;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--fab-frequentist);
+  background: var(--fab-code);
+}
+dl.py > dd {
+  margin-left: 1.2rem;
+}
+table.docutils,
+table.autosummary {
+  border-collapse: collapse;
+  width: 100%;
+}
+table.docutils td,
+table.docutils th {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--fab-code);
+  text-align: left;
+  vertical-align: top;
+}
+
+.fab-footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 1.2rem 1.5rem;
+  border-top: 1px solid var(--fab-code);
+  color: var(--fab-muted);
+  font-size: 0.9rem;
+}
+
+/* narrow screens: W1, the name alone, and the page without its contents column */
+@media (max-width: 52rem) {
+  .fab-under,
+  div.sphinxsidebar {
+    display: none;
+  }
+  .fab-header {
+    flex-wrap: wrap;
+  }
+}

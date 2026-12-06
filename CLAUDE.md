@@ -27,7 +27,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 |---|---|
 | `src/fabulous/` | the package |
 | `tests/` | the pytest suite; `slow` marks statistical tests; `tests/golden/` compares with the recorded outputs of `lf2i` 0.4.2 |
-| `docs/source/` | the inherited Sphinx site (rebuilt in Phase 5); `docs/design/` holds the vision, roadmap, identity brief and, from Phase 1, the spec and plans, read in the repository and not built |
+| `docs/` | the site's sources: `conf.py`, the pages in MyST Markdown, the theme in `_themes/fabulous/`, the scripts that write its tokens and figures in `_scripts/`; `docs/design/` holds the vision, roadmap, identity brief, spec and plans, read in the repository and not built |
 | `notes/` | decisions, questions, the inventory and experiments; not part of the site |
 | `research_notes/` | the literature survey and the surveys of Josh's other packages behind the process |
 | `.agents/briefs/` | the briefs of each agent role and the formats of their outputs |
@@ -39,11 +39,12 @@ pip install -e ".[torch,sbi,catboost]" --group dev  # once (pip ≥ 25.1): the p
 pre-commit install                                  # once: runs the gate before each push
 scripts/verify.sh                                   # the gate: ruff lint and format check, codespell, mypy, fast tests
 pytest -m slow                                      # the statistical tests (CI runs them on main)
+sphinx-build -W -b html docs docs_build             # the site, failing on any warning
 ```
 
 `pyproject.toml` holds every tool's configuration; `.github/workflows/ci.yml` runs the
-gate's commands and the slow tests. The inherited Sphinx sources and notebooks are
-excluded from lint until Phase 5 rebuilds them.
+gate's commands and the slow tests, and `docs.yml` builds the site and, on `main`,
+deploys it to GitHub Pages.
 
 ## Plan
 

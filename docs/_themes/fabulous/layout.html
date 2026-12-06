@@ -1,0 +1,48 @@
+{#- fabulous's theme: the header with word mark W3, the theme switch and search
+    (DECISIONS #40, #41) -#}
+{%- extends "basic/layout.html" %}
+
+{%- block extrahead %}
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Source+Sans+3:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="{{ pathto('_static/brand/tokens.css', 1) }}">
+  <link rel="stylesheet" href="{{ pathto('_static/brand/pygments-dark.css', 1) }}">
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem("fab-theme")
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+{%- endblock %}
+
+{%- block relbar1 %}{% endblock %}
+{%- block relbar2 %}{% endblock %}
+
+{%- block header %}
+  <header class="fab-header">
+    <a class="fab-wordmark" href="{{ pathto(root_doc) }}" aria-label="fabulous: home">
+      <span class="fab-name"><span class="fab-f">f</span>a<span class="fab-b">b</span>ulous</span>
+      <svg class="fab-under" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
+        <path class="fab-density" d="M0.0 10.00 L2.5 10.00 L5.0 10.00 L7.5 10.00 L10.0 9.99 L12.5 9.99 L15.0 9.97 L17.5 9.95 L20.0 9.90 L22.5 9.82 L25.0 9.69 L27.5 9.49 L30.0 9.20 L32.5 8.79 L35.0 8.25 L37.5 7.58 L40.0 6.80 L42.5 5.93 L45.0 5.05 L47.5 4.24 L50.0 3.58 L52.5 3.15 L55.0 3.00 L57.5 3.15 L60.0 3.58 L62.5 4.24 L65.0 5.05 L67.5 5.93 L70.0 6.80 L72.5 7.58 L75.0 8.25 L77.5 8.79 L80.0 9.20 L82.5 9.49 L85.0 9.69 L87.5 9.82 L90.0 9.90 L92.5 9.95 L95.0 9.97 L97.5 9.99 L100.0 9.99 L100 10 L0 10 Z"/>
+        <path class="fab-curve" d="M0.0 10.00 L2.5 10.00 L5.0 10.00 L7.5 10.00 L10.0 9.99 L12.5 9.99 L15.0 9.97 L17.5 9.95 L20.0 9.90 L22.5 9.82 L25.0 9.69 L27.5 9.49 L30.0 9.20 L32.5 8.79 L35.0 8.25 L37.5 7.58 L40.0 6.80 L42.5 5.93 L45.0 5.05 L47.5 4.24 L50.0 3.58 L52.5 3.15 L55.0 3.00 L57.5 3.15 L60.0 3.58 L62.5 4.24 L65.0 5.05 L67.5 5.93 L70.0 6.80 L72.5 7.58 L75.0 8.25 L77.5 8.79 L80.0 9.20 L82.5 9.49 L85.0 9.69 L87.5 9.82 L90.0 9.90 L92.5 9.95 L95.0 9.97 L97.5 9.99 L100.0 9.99"/>
+        <path class="fab-interval" d="M33 14 H77 M33 12 V16 M77 12 V16"/>
+      </svg>
+    </a>
+    <nav class="fab-nav" aria-label="Sections">
+      {{ toctree(maxdepth=1, collapse=True, includehidden=True, titles_only=True) }}
+    </nav>
+    <form class="fab-search" action="{{ pathto('search') }}" method="get" role="search">
+      <input type="search" name="q" placeholder="Search" aria-label="Search the documentation">
+    </form>
+    <button class="fab-theme" type="button" aria-label="Switch between light and dark"
+      onclick="const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+               document.documentElement.dataset.theme = t; localStorage.setItem('fab-theme', t);">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2 A8 8 0 0 1 10 18 Z" fill="currentColor"/></svg>
+    </button>
+  </header>
+{%- endblock %}
+
+{%- block footer %}
+  <footer class="fab-footer">
+    <span><em>Bayesian power, frequentist guarantees.</em></span>
+    <span>fabulous {{ release }} · {{ copyright }} · MIT license</span>
+  </footer>
+{%- endblock %}
