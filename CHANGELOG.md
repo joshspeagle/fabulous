@@ -59,6 +59,9 @@ semantic versioning.
   (#43).
 - Power diagnostics: `fab.power`, the expected set volume V(θ) from held-out sets or any
   method's volumes, with bootstrap bands; `fab.power_exact`; and `PowerReport` (#43).
+- Plots: `fab.plot.sets`, `pvalues`, `coverage`, `power` and `compare` on matplotlib axes,
+  and `plot` methods of `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport`
+  (#44).
 
 ### Changed
 

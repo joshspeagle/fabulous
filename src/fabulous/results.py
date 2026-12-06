@@ -5,6 +5,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from fabulous import plot as plotting
 from fabulous._arrays import (
     BoolArray,
     FloatArray,
@@ -109,6 +110,31 @@ class PValues:
         return ConfidenceSets._trusted(
             _above(self.values, levels), self.grid, levels, self, self._membership
         )
+
+    def plot(self, i: int = 0, *, ax: Any = None) -> Any:
+        """Draw the p-values of observation ``i``: `fabulous.plot.pvalues`.
+
+        Parameters
+        ----------
+        i : int, optional
+            The observation.
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> import numpy as np
+        >>> grid = fab.Grid.regular([-3, 3], 61)
+        >>> ax = fab.PValues(np.exp(-grid.points.T**2), grid).plot()
+        """
+        return plotting.pvalues(self, i, ax=ax)
 
     def __len__(self) -> int:
         return len(self.values)
@@ -444,6 +470,31 @@ class ConfidenceSets:
             )
         return self._membership(theta_array, self.levels, rng)
 
+    def plot(self, i: int = 0, *, ax: Any = None) -> Any:
+        """Draw the sets of observation ``i`` at all their levels: `fabulous.plot.sets`.
+
+        Parameters
+        ----------
+        i : int, optional
+            The observation.
+        ax : matplotlib.axes.Axes or array of Axes, optional
+            Where to draw: an axis for p ≤ 2, a (p, p) array of axes for p > 2; new ones
+            by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes, or a (p, p) array of Axes for p > 2
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([-3, 3], 61)
+        >>> ax = fab.ConfidenceSets((abs(grid.points.T) <= 1)[None], grid, 0.9).plot()
+        """
+        return plotting.sets(self, i, ax=ax)
+
     def __getitem__(self, index: Any) -> "ConfidenceSets":
         rows = np.arange(len(self))[index]
         return self._subset(np.atleast_1d(rows), slice(None))
@@ -454,6 +505,16 @@ class ConfidenceSets:
     def __repr__(self) -> str:
         levels = ", ".join(f"{level:g}" for level in self.levels)
         return f"ConfidenceSets(n={len(self)}, levels=[{levels}], grid={self.grid!r})"
+
+    def _one_level(self, level: float | None) -> "ConfidenceSets":
+        # these sets at a level of theirs, or at their only one when none is given
+        if level is None:
+            if len(self.levels) > 1:
+                raise ValueError(
+                    f"level is required for sets of several levels, one of {self.levels.tolist()}"
+                )
+            return self
+        return self.at(level)
 
     def _level_index(self, level: float) -> int:
         matches = np.flatnonzero(np.isclose(self.levels, level, rtol=0, atol=1e-12))
