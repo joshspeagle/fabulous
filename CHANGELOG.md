@@ -29,6 +29,9 @@ semantic versioning.
 - A tutorial that diagnoses the credible region of a two-parameter posterior, and a
   region built by hand, with `fab.coverage`, then calibrates the posterior into
   confidence sets and measures their coverage against the exact answer (#55).
+- A tutorial that trains an `sbi` neural spline flow on a simulator with a two-mode
+  posterior, calibrates it, and counts the coverage of its sets, which can be two
+  intervals (#55).
 
 ### Changed
 

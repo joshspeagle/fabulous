@@ -10,4 +10,5 @@ gaussian-mean
 on-off
 regressor
 credible-region
+flow-posterior
 ```
