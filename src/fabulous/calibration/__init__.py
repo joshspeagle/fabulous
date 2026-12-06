@@ -179,7 +179,9 @@ class Calibrator:
         check_paired(theta_array, x_array)
         statistic_rng, fit_rng = as_rng(rng).spawn(2)
         t = self.statistic.paired(x_array, theta_array, batch_size=batch_size, rng=statistic_rng)
-        keep = self._projects() or self._needs_atoms()
+        # the statistic's values on them are the atoms of a discrete law, for the
+        # projection of "quantile" and the randomized p-values of "pvalue"
+        keep = self._discrete() and self.method in ("quantile", "pvalue")
         observations = _distinct(x_array) if keep else None
         return self._fit(theta_array, t, fit_rng, observations)
 
@@ -234,7 +236,7 @@ class Calibrator:
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
-        if self._projects():
+        if self.method == "quantile" and self._discrete():
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations the "
                 "cutoffs cannot be projected onto its values and may lose an atom's "
@@ -284,8 +286,8 @@ class Calibrator:
         levels = as_levels("level", level)
         values = self._method.critical_values(theta_array, np.atleast_1d(levels))
         self._warn_extrapolation(theta_array)
-        if self._projects() and self._observations is not None:
-            values = self._project(values, theta_array, self._observations)
+        if self.method == "quantile" and self._observations is not None:
+            values = self._project(values, theta_array)
         if np.isposinf(values).any():
             warnings.warn(
                 f"the critical value is infinite at {np.isposinf(values).mean():.1%} of the "
@@ -374,12 +376,7 @@ class Calibrator:
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
         randomize : bool, default False
-            Whether to use the randomized p-value p = P̂(Λ > t ∣ θ) + U · P̂(Λ = t ∣ θ),
-            with one uniform draw U per observation, shared by its grid points and
-            levels; its sets cover exactly where ties or atoms make the default
-            conservative (spec §7.2). Not for ``"quantile"``; with ``"pvalue"`` and a
-            discrete statistic, the atoms are the statistic's values on the calibration
-            observations, so the calibrator must come from `fit`.
+            Whether to use randomized p-values, as in `pvalues`; not for ``"quantile"``.
         rng : numpy.random.Generator, int or None, optional
             The source of randomness of a randomized statistic and of U.
         batch_size : int, optional
@@ -408,20 +405,17 @@ class Calibrator:
                 levels
             )
         if randomize:
-            raise TypeError(
-                'randomize needs p-values, which a "quantile" calibrator does not give; use '
-                'method="pvalue", "conformal" or "partition"'
-            )
+            raise TypeError(_methods.QUANTILE_PVALUES)
         # before the statistic, which may take long, is evaluated
         self._check_fitted()
         cast(_methods.Quantile, self._method).check_levels(levels)
         grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
         return ConfidenceSets._trusted(
-            self._accepts(t, grid_object.points, levels, None),
+            self._accepts(t, grid_object.points, levels),
             grid_object,
             levels,
             None,
-            self._membership(x, batch_size, None),
+            self._membership(x, batch_size),
         )
 
     def __repr__(self) -> str:
@@ -435,8 +429,8 @@ class Calibrator:
     def _pvalues(
         self, x: Any, grid: Any, randomize: bool, rng: Any, batch_size: int | None, name: str
     ) -> PValues:
-        self._check_fitted()
-        if randomize and self._needs_atoms() and self._observations is None:
+        self._check_fitted()  # first, since an unfitted calibrator has no observations
+        if randomize and self._randomizes_atoms() and self._observations is None:
             raise ValueError(
                 'randomize with method "pvalue" and a discrete statistic needs the '
                 "calibration observations, whose values of the statistic are its atoms; "
@@ -452,7 +446,9 @@ class Calibrator:
         pvalues._membership = self._membership(x, batch_size, u)
         return pvalues
 
-    def _membership(self, x: Any, batch_size: int | None, u: FloatArray | None) -> "_Membership":
+    def _membership(
+        self, x: Any, batch_size: int | None, u: FloatArray | None = None
+    ) -> "_Membership":
         # a snapshot: a refit replaces the calibrator's fitted attributes, and the
         # caller may reuse the buffer of x, neither of which may change these sets
         x = as_observations("x", x)
@@ -463,52 +459,53 @@ class Calibrator:
         self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
     ) -> FloatArray:
         # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; with uniform
-        # draws u (..., N), the randomized p = P(Λ > t) + u · P(Λ = t) (spec §7.2). In
+        # draws u of t's shape, the randomized p = P(Λ > t) + u · P(Λ = t) (spec §7.2),
+        # where a continuous statistic of "pvalue" has no atoms and p is unchanged. In
         # blocks of rows, so that the tiled θ stays bounded as the statistic's evaluation
         rows = t.reshape(-1, len(theta))
+        if self.method == "pvalue" and not self._discrete():
+            u = None
         draws = None if u is None else u.reshape(rows.shape)
+        upper = None
+        if draws is not None and self.method == "pvalue":
+            upper = self._atoms_above(rows.T, theta, strict=True).T
         values = np.empty_like(rows)
         for block in gen_batches(len(rows), max(1, _BLOCK_ENTRIES // len(theta))):
             pairs = rows[block]
             tiled = np.tile(theta, (len(pairs), 1))
             p = self._method.pvalues(pairs.ravel(), tiled)
             if draws is not None:
-                beyond = self._strict_pvalues(pairs, theta, tiled)
+                # P̂(Λ > t): the conformal methods count; Ĝ(t) = P̂(Λ ≥ t) of "pvalue"
+                # is taken at the statistic's next atom above t
+                if upper is None:
+                    conformal = cast(_methods.Conformal | _methods.Partition, self._method)
+                    beyond = conformal.pvalues(pairs.ravel(), tiled, strict=True)
+                else:
+                    beyond = self._method.pvalues(upper[block].ravel(), tiled)
                 p = beyond + draws[block].ravel() * (p - beyond)
             values[block] = p.reshape(pairs.shape)
         self._warn_extrapolation(theta)
         return values.reshape(t.shape)
 
-    def _strict_pvalues(self, t: FloatArray, theta: FloatArray, tiled: FloatArray) -> FloatArray:
-        # P̂(Λ > t ∣ θ) for t (r, N) at θ (N, p), flattened: the conformal methods count;
-        # Ĝ(t) = P̂(Λ ≥ t) of "pvalue" is taken at the statistic's next atom above t,
-        # and equals P̂(Λ > t) for a continuous statistic, which has no atoms
-        if self.method != "pvalue":
-            conformal = cast(_methods.Conformal | _methods.Partition, self._method)
-            return conformal.pvalues(t.ravel(), tiled, strict=True)
-        if not self._needs_atoms():
-            return self._method.pvalues(t.ravel(), tiled)
-        return self._method.pvalues(self._next_atoms(t, theta).ravel(), tiled)
-
-    def _next_atoms(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        # for t (r, N) at θ (N, p), the smallest λ(xⱼ; θ) > t over the distinct
-        # calibration observations, +inf above them all (whose p-value is 0); θ in
-        # blocks, so that the (distinct, r, θ) comparison stays bounded
+    def _atoms_above(self, values: FloatArray, theta: FloatArray, *, strict: bool) -> FloatArray:
+        # for values (N, c) at θ (N, p), the smallest λ(xⱼ; θ) ≥ value, or > value if
+        # strict, over the distinct calibration observations, +inf above them all; θ in
+        # blocks, so that the (distinct, θ, c) comparison stays bounded
         statistic = cast(Statistic, self.statistic)
         observations = self._observations
-        upper = np.empty_like(t)
-        block = max(1, _BLOCK_ENTRIES // (len(observations) * len(t)))
-        for columns in gen_batches(len(theta), block):
-            atoms = statistic.grid(observations, theta[columns])[:, None, :]
-            above = np.where(atoms > t[None, :, columns], atoms, np.inf)
-            upper[:, columns] = above.min(axis=0)
+        upper = np.empty_like(values)
+        block = max(1, _BLOCK_ENTRIES // (len(observations) * values.shape[1]))
+        for rows in gen_batches(len(theta), block):
+            atoms = statistic.grid(observations, theta[rows])[:, :, None]
+            above = atoms > values[rows] if strict else atoms >= values[rows]
+            upper[rows] = np.where(above, atoms, np.inf).min(axis=0)
         return upper
 
-    def _needs_atoms(self) -> bool:
-        return self.method == "pvalue" and self.statistic is not None and self.statistic.discrete
+    def _randomizes_atoms(self) -> bool:
+        return self.method == "pvalue" and self._discrete()
 
     def _accepts(
-        self, t: FloatArray, theta: FloatArray, levels: FloatArray, u: FloatArray | None
+        self, t: FloatArray, theta: FloatArray, levels: FloatArray, u: FloatArray | None = None
     ) -> BoolArray:
         # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p), randomized with draws u
         # (..., N) or None: shape (..., k, N)
@@ -535,8 +532,8 @@ class Calibrator:
         t = self.statistic.grid(x, grid_object, batch_size=batch_size, rng=rng)
         return grid_object, t
 
-    def _projects(self) -> bool:
-        return self.method == "quantile" and self.statistic is not None and self.statistic.discrete
+    def _discrete(self) -> bool:
+        return self.statistic is not None and self.statistic.discrete
 
     def _fit(
         self, theta: FloatArray, t: FloatArray, rng: np.random.Generator, observations: Any
@@ -589,21 +586,12 @@ class Calibrator:
                 stacklevel=user_stacklevel(),
             )
 
-    def _project(self, values: FloatArray, theta: FloatArray, observations: Any) -> FloatArray:
+    def _project(self, values: FloatArray, theta: FloatArray) -> FloatArray:
         # each cutoff moves up to the smallest value of λ(xᵢ; θ) at least as large, over
         # the distinct calibration observations: the cutoffs a non-randomized test can
-        # use (spec §7.2, S15); a cutoff above all of them accepts the same observations.
-        # θ in blocks, so that the (distinct, θ, level) comparison stays bounded
-        statistic = cast(Statistic, self.statistic)
-        n_distinct = len(observations)
-        projected = np.empty_like(values)
-        block = max(1, _BLOCK_ENTRIES // (n_distinct * values.shape[1]))
-        for rows in gen_batches(len(theta), block):
-            atoms = statistic.grid(observations, theta[rows])[:, :, None]
-            cutoffs = values[rows]
-            upper = np.where(atoms >= cutoffs, atoms, np.inf).min(axis=0)
-            projected[rows] = np.where(np.isfinite(upper), upper, cutoffs)
-        return projected
+        # use (spec §7.2, S15); a cutoff above all of them accepts the same observations
+        upper = self._atoms_above(values, theta, strict=False)
+        return np.where(np.isfinite(upper), upper, values)
 
 
 def _checked(statistic: Any) -> Statistic | None:

@@ -273,24 +273,26 @@ def test_randomized_pvalue_method_takes_the_classifier_at_the_next_atom_above_t(
         calibrator = fab.Calibrator(COUNT, method="pvalue").fit(theta, x, rng=2)
         p = calibrator.pvalues([[2.0], [3.0]], TWO, randomize=True, rng=3).values
         at = calibrator.pvalues([[2.0], [3.0]], TWO).values
+        statistics_only = fab.Calibrator(COUNT, method="pvalue").fit_statistics(theta, x[:, 0])
     # the next count above 2 and 3 among the calibration counts is 3 and 4
     survival = calibrator._method.pvalues
     beyond = survival(np.array([3.0, 3.0, 4.0, 4.0]), np.tile(TWO.points, (2, 1))).reshape(2, 2)
     u = np.random.default_rng(3).random(2)[:, None]
     np.testing.assert_allclose(p, beyond + u * (at - beyond))
     with pytest.raises(ValueError, match="calibrate with fit, not fit_statistics"):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", fab.CalibrationWarning)
-            fab.Calibrator(COUNT, method="pvalue").fit_statistics(theta, x[:, 0], rng=2).pvalues(
-                [[2.0]], TWO, randomize=True
-            )
+        statistics_only.pvalues([[2.0]], TWO, randomize=True)
+
+
+def test_a_quantile_calibrator_refuses_randomize(calibrator):
+    if calibrator.method != "quantile":
+        pytest.skip("only a quantile calibrator lacks p-values")
+    with pytest.raises(TypeError, match='use method="pvalue"'):
+        calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
 
 
 def test_randomized_sets_are_reproducible_and_contains_agrees_with_their_mask(calibrator):
     if calibrator.method == "quantile":
-        with pytest.raises(TypeError, match="randomize needs p-values"):
-            calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True)
-        return
+        pytest.skip("a quantile calibrator refuses randomize")
     sets = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
     again = calibrator.confidence_sets(OBSERVED, GRID, LEVELS, randomize=True, rng=4)
     np.testing.assert_array_equal(sets.mask, again.mask)
