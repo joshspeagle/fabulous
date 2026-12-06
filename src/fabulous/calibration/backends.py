@@ -1,5 +1,5 @@
-"""Calibration learners: the default gradient boosting, and CatBoost and neural quantile
-regression and a monotone CatBoost classifier behind optional extras."""
+"""Calibration learners: the default gradient boosting, neural quantile regression, and
+CatBoost quantile regression and a monotone classifier behind an optional extra."""
 
 import itertools
 from typing import Any

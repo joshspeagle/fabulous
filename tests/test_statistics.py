@@ -2,6 +2,7 @@ import pickle
 
 import numpy as np
 import pytest
+import torch
 from scipy import special, stats
 
 import fabulous as fab
@@ -149,7 +150,6 @@ def test_a_multivariate_scipy_prior_works_at_a_single_point():
 
 
 def test_a_prior_from_scipy_or_pytorch_gives_the_same_ratio():
-    torch = pytest.importorskip("torch")
     model = fab.examples.GaussianMean()
     x, theta = X[:, :1], THETA[:, :1]
     expected = fab.PosteriorRatio(model.posterior, model.prior).paired(x, theta)
@@ -366,7 +366,6 @@ def test_inputs_are_not_modified(name):
 
 
 def test_tensor_observations_give_the_same_values_as_numpy():
-    torch = pytest.importorskip("torch")
 
     def model(x):
         return torch.distributions.Independent(torch.distributions.Normal(x, 1.0), 1)

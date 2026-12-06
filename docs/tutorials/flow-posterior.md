@@ -8,7 +8,7 @@ kernelspec:
 
 This tutorial trains a neural posterior with `sbi`, calibrates it into confidence sets,
 and checks their coverage. The posterior has two modes, so a confidence set can be two
-separate intervals. The page needs the `sbi` extra, which installs PyTorch with it:
+separate intervals. The page needs the `sbi` extra:
 `pip install -e ".[sbi]"` from a clone of the repository.
 
 The simulator observes θ or −θ with equal probability, plus Gaussian noise of unit

@@ -83,8 +83,8 @@ fabulous needs Python 3.10 or newer. Install it from a clone with
 pip install -e .
 ```
 
-The extras `torch`, `sbi` and `catboost` add the PyTorch and `sbi` adapters and the
-neural and CatBoost calibration learners.
+PyTorch is a core dependency. The extras `sbi` and `catboost` add the `sbi` adapters and
+the CatBoost calibration learners.
 
 ## Design and progress
 

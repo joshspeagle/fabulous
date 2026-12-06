@@ -32,7 +32,9 @@ def import_extra(module: str, name: str, extra: str) -> Any:
 
 
 def import_torch() -> Any:
-    return import_extra("torch", "PyTorch", "torch")
+    # PyTorch is a core dependency, imported on first use so that importing fabulous
+    # stays fast (DECISIONS #61)
+    return importlib.import_module("torch")
 
 
 def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:

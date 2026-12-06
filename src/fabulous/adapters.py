@@ -185,17 +185,16 @@ class DistributionPosterior(_TorchPosterior):
 
     Examples
     --------
-    A Gaussian posterior centered on the observation; the examples need PyTorch, so they
-    are not run with the package's tests (DECISIONS #19), which test this class directly.
+    A Gaussian posterior centered on the observation:
 
-    >>> import torch  # doctest: +SKIP
+    >>> import torch
     >>> import fabulous as fab
     >>> def model(x):
     ...     return torch.distributions.Independent(torch.distributions.Normal(x, 1.0), 1)
-    >>> posterior = fab.adapters.DistributionPosterior(model)  # doctest: +SKIP
-    >>> posterior.log_prob([[0.0], [1.0]], [[0.0], [0.0]]).round(3)  # doctest: +SKIP
+    >>> posterior = fab.adapters.DistributionPosterior(model)
+    >>> posterior.log_prob([[0.0], [1.0]], [[0.0], [0.0]]).round(3)
     array([-0.919, -1.419])
-    >>> posterior.sample(5, [[0.0], [3.0]], rng=0).shape  # doctest: +SKIP
+    >>> posterior.sample(5, [[0.0], [3.0]], rng=0).shape
     (2, 5, 1)
     """
 

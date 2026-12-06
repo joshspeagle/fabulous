@@ -2,6 +2,7 @@ import warnings
 
 import numpy as np
 import pytest
+import torch
 from scipy import special, stats
 
 import fabulous as fab
@@ -87,7 +88,6 @@ def _gaussian(torch):
 
 
 def test_a_distribution_posterior_evaluates_the_distribution_of_each_observation():
-    torch = pytest.importorskip("torch")
     posterior = fab.as_posterior(_gaussian(torch))
     assert isinstance(posterior, DistributionPosterior)
     theta, x = np.array([[0.0], [1.0], [3.0]]), np.array([[0.0], [0.0], [2.0]])
@@ -99,7 +99,6 @@ def test_a_distribution_posterior_evaluates_the_distribution_of_each_observation
 
 
 def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
-    torch = pytest.importorskip("torch")
     posterior = DistributionPosterior(_gaussian(torch))
     x = np.array([[0.0], [100.0]])
     draws = posterior.sample(50, x, rng=0)
@@ -112,7 +111,6 @@ def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
 
 
 def test_a_model_output_of_the_wrong_shape_raises():
-    torch = pytest.importorskip("torch")
 
     def unbatched(x):
         return torch.distributions.Normal(torch.zeros(()), 1.0)
@@ -155,7 +153,6 @@ def _fake_sbi_posterior(torch):
 
 
 def test_an_sbi_posterior_without_batched_methods_uses_its_potential_per_observation():
-    torch = pytest.importorskip("torch")
     fake = _fake_sbi_posterior(torch)
     posterior = fab.as_posterior(fake)
     assert isinstance(posterior, SbiPosterior)
@@ -177,13 +174,11 @@ def test_an_sbi_posterior_without_batched_methods_uses_its_potential_per_observa
     ids=["torch distribution", "sbi density estimator"],
 )
 def test_a_density_that_is_not_a_posterior_raises(make):
-    torch = pytest.importorskip("torch")
     with pytest.raises(TypeError, match="an sbi posterior"):
         fab.as_posterior(make(torch))
 
 
 def test_theta_takes_a_floating_dtype_when_x_holds_integer_counts():
-    torch = pytest.importorskip("torch")
 
     def model(x):
         return torch.distributions.Independent(torch.distributions.Normal(x.float(), 1.0), 1)
@@ -194,7 +189,6 @@ def test_theta_takes_a_floating_dtype_when_x_holds_integer_counts():
 
 
 def test_a_pytorch_posterior_takes_read_only_arrays_without_warning():
-    torch = pytest.importorskip("torch")
     theta, x = np.array([[0.0], [1.0]]), np.array([[0.0], [0.5]])
     theta.flags.writeable = x.flags.writeable = False
     posterior = fab.as_posterior(_gaussian(torch))

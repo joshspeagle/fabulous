@@ -86,7 +86,6 @@ def test_an_unseeded_learner_is_seeded_from_the_rng_and_a_seeded_one_is_kept():
 
 
 def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
-    pytest.importorskip("torch")
     model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
     edge = model.predict(np.array([[THETA.max()], [THETA.max() + 3.0]]))
     assert edge[0] == edge[1]
@@ -113,7 +112,6 @@ def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     ],
 )
 def test_neural_quantile_validates_its_options(options, message):
-    pytest.importorskip("torch")
     with pytest.raises(ValueError, match=message):
         backends.NeuralQuantile(**options).fit(THETA, T)
     with pytest.raises(ValueError, match=r"y must have shape \(2000,\)"):
@@ -121,7 +119,6 @@ def test_neural_quantile_validates_its_options(options, message):
 
 
 def test_neural_quantile_fits_a_read_only_target_without_warning():
-    pytest.importorskip("torch")
     target = T.copy()
     target.flags.writeable = False
     with warnings.catch_warnings():

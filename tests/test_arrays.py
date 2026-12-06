@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import torch
 
 from fabulous._arrays import (
     as_parameters,
@@ -37,7 +38,6 @@ def test_nonnumeric_parameters_raise_type_error_naming_the_argument():
 
 
 def test_tensor_parameters_give_the_same_float64_array_as_numpy():
-    torch = pytest.importorskip("torch")
     value = np.random.default_rng(0).normal(size=(4, 2)).astype(np.float32)
     from_tensor = as_parameters("theta", torch.from_numpy(value))
     assert from_tensor.dtype == np.float64
@@ -45,7 +45,6 @@ def test_tensor_parameters_give_the_same_float64_array_as_numpy():
 
 
 def test_torch_subclasses_from_other_packages_are_recognized():
-    torch = pytest.importorskip("torch")
     # sbi's BoxUniform is a torch.distributions.Independent defined in sbi.utils
     box = type("BoxUniform", (torch.distributions.Independent,), {"__module__": "sbi.utils"})
     prior = box(torch.distributions.Uniform(torch.zeros(2), torch.ones(2)), 1)
@@ -71,7 +70,6 @@ def test_counts_must_be_positive_integers(value, error):
 
 
 def test_torch_draws_are_seeded_from_rng_and_leave_the_torch_state_alone():
-    torch = pytest.importorskip("torch")
     state = torch.random.get_rng_state()
 
     def draw(seed):

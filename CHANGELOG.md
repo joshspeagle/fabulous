@@ -5,6 +5,11 @@ semantic versioning.
 
 ## Unreleased
 
+### Changed
+
+- PyTorch is a core dependency, and the `torch` extra is removed: `pip install
+  fabulous-sbi` installs it. Importing `fabulous` still does not import PyTorch.
+
 ### Added
 
 - The site's header shows the mark beside the word mark, and the mark alone on narrow
