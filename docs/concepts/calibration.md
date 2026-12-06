@@ -28,3 +28,9 @@ probability scale. It is largest where the proposal puts few points, at the edge
 support, and where the statistic's law changes quickly with θ, and it shrinks as the
 calibration budget grows. fabulous warns when the budget is small for the level, and its
 [diagnostics](coverage.md) measure the coverage that results.
+
+(calibration-levels)=
+When the levels are known, name them: `"auto"` then picks `"quantile"`, whose local
+error is about half that of `"pvalue"` or less. On four exact examples at level 0.90 with
+10,000 pairs, the worst local deficit averaged over five seeds was 0.028 to 0.126 for
+`"quantile"` against 0.100 to 0.285 for `"pvalue"`.

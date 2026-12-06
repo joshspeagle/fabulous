@@ -6,18 +6,18 @@ the item moves to `DECISIONS.md`.
 ## Q-19 (2026-12-06, #55): should the simplest call get the quantile calibrator?
 
 Without `levels`, `"auto"` picks `"pvalue"`, which learns the statistic's distribution
-at every level at once. Experiment e3 measured it against `"quantile"`, which learns one
-critical value per level: at level 0.90 and n = 10,000, the worst local deficit on
-`GaussianMean` is 0.100 for `"pvalue"` against 0.061 for `"quantile"`, and the mean
-coverage of `"pvalue"` is 0.004 to 0.025 below nominal across the four examples, where
-that of `"quantile"` is nominal. The tutorial measured the same gap at n = 5,000: local
-coverage of 0.71 to 0.76 at the worst points without `levels`, 0.82 or more with them.
-So `fab.Calibrator(posterior).fit(theta, x)`, the shortest call, gets the weaker method.
-**Default:** keep `"auto"` as it is, and pass `levels` in the README and every tutorial,
-with a sentence saying why. The alternative gives `levels` a default, such as 0.68, 0.9
-and 0.95, so that `"auto"` always picks `"quantile"`, and `confidence_sets` at any other
-level raises with a message naming `levels`; the cost is that a level not chosen at fit
-needs a refit.
+at every level at once; with them it picks `"quantile"`, which learns one critical value
+per level. In experiment e3 (`notes/experiments/2026-12-05-calibrators/`, five seeds,
+level 0.90, n = 10,000), the worst local deficit of `"pvalue"` was 1.6 to 5.3 times that
+of `"quantile"` on each of four exact examples (0.100 against 0.061 on `GaussianMean`),
+and its mean coverage was 0.007 to 0.012 below nominal (`e3/summary.out`). So
+`fab.Calibrator(statistic).fit(theta, x)`, the shortest call, gets the weaker method.
+**Default:** keep `"auto"` as it is, and pass `levels` in the README and the tutorials,
+which link to the Calibration page, where the comparison is stated once. The alternative
+gives `levels` a default, such as 0.68, 0.9 and 0.95, so that `"auto"` always picks
+`"quantile"`, and `confidence_sets` at any other level raises with a message naming
+`levels`; a fit then costs one quantile regression per level, and a level not chosen at
+fit needs a refit.
 
 ## Q-16 (2026-12-06, #70): one order for (θ, x) pairs?
 
