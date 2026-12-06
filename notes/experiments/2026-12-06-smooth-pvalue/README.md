@@ -103,7 +103,54 @@ over five seeds is tighter.
   needs PyTorch; #30), rearrangement of the MLP's Ĝ in τ, tuning of any learner, or the
   smooth learners at steps in the law (#117's question 3).
 
-## Recommendation (to Josh, Q-20)
+## Josh's ruling on Q-20, and the monotone network
+
+Josh ruled (2026-12-06): the smooth learners are to be built on an autodiff framework,
+PyTorch (or JAX), for its gradients and for GPUs, and not on scikit-learn's MLP, which is
+slow. The package already uses PyTorch (`NeuralQuantile`, the `torch` extra), so
+`monotone.py` measured e1's `MonotoneNet`, unchanged, on the same runs
+(`monotone.jsonl`, 60 fits, commit 09ffa81, same setup). A second candidate, the MLP
+rearranged in τ, was stopped when Josh ruled and its partial records discarded.
+
+Worst deficit at 0.68 / 0.90 / 0.95, mean over five seeds, for the network:
+
+| example | 2k | 10k | 50k |
+|---|---|---|---|
+| Gaussian | .085 / .057 / .033 | .032 / .017 / .006 | .025 / .010 / .003 |
+| Heteroscedastic | .119 / .096 / .056 | .057 / .042 / .033 | .045 / .025 / .018 |
+| Heteroscedastic 2-D | .208 / .152 / .094 | .134 / .102 / .073 | .082 / .057 / .042 |
+| Counting | .074 / .075 / .059 | .084 / .051 / .039 | .056 / .023 / .009 |
+
+- **It is monotone.** None of its 60 fits had critical values refused. Its 1-D sets are
+  connected but for 0.2% on Heteroscedastic at 2k and 0.95, and at most 3% on Counting
+  (seed means; one Counting fit reaches 14%).
+- **It errs less than the default on the continuous models at 10k and 50k,** at 0.09 to
+  0.81 of the default's worst deficit (median 0.61). At 10k and 50k it errs less than the MLP
+  on Gaussian and on Heteroscedastic at 0.90 and 0.95, and more on the 2-D model (1.5 to
+  2.1 times the MLP's).
+- **Its mean coverage at 0.68 is below nominal on every continuous case,** by 0.008 to
+  0.015, and below the band of one fit on Gaussian, Heteroscedastic and the 2-D model at
+  50k. At 0.95 it is above nominal in every continuous case but Gaussian at 2k (−0.0001).
+  The sign is the same in all nine cases, so it is a bias, not seed noise. A set accepts
+  where Ĝ > α, and Ĝ is the survival function P(Λ ≥ t), so the inference is that Ĝ is
+  too low near the law's 68th percentile and too high near its 95th. Ĝ itself was not
+  recorded, and an error that varies with θ could also give these averages.
+- **Cost:** median CPU seconds per fit at 2k / 10k / 50k are 0.91 / 2.1 / 9.5, against
+  0.14 / 0.55 / 2.7 for the default. That is one thread on a CPU; the network does not
+  use a GPU here. The network ran after the other variants, on the same shared machine.
+  Its times at 2k fall in groups (about 0.3 s, about 0.85 s, and five fits at 2.8 to
+  3.6 s), which suggests load or start-up overhead. Its ratio to the default at 2k
+  (19 times on Gaussian, in `analyze.out`) should not be read as its cost.
+
+Josh then ruled on Q-21: PyTorch becomes a core dependency (DECISIONS #60).
+
+The network is the right family, but not yet a default. Its bias at 0.68 must be found
+and removed first (#30). Untested hypotheses for its cause: the fixed knot width; the
+knots at the 2% to 98% quantiles of z only; the clip of the empirical CDF of τ at
+5 × 10⁻⁴ and 1 − 5 × 10⁻⁴ before Gaussianizing; and its early stopping on the last 10% of
+rows.
+
+## Recommendation before the ruling (Q-20)
 
 Keep the boosting default for now. The next step is a smooth learner that is monotone in
 τ by construction, measured on these same runs before any default changes. Either:
