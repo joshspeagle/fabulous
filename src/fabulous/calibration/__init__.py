@@ -21,6 +21,7 @@ from fabulous._arrays import (
     from_package,
     import_torch,
     miscoverage,
+    positive_int,
     read_only,
     take,
     user_stacklevel,
@@ -70,6 +71,18 @@ class Calibrator:
     the values the statistic takes at the calibration observations, so that an estimate
     just below an atom of Λ_θ does not lose the atom's probability (spec §7.2).
 
+    With nuisance parameters ν, the calibration parameters are (θ, ν), the statistic
+    depends on θ alone, and `fit` is told the number p of parameters of interest by
+    ``theta_dim`` (spec §9). Two strategies:
+
+    - ``"max"``: calibrate on (θ, ν), then p̂(x; θ) = max over the nuisance grid of
+      p̂(x; θ, ν) and ĉ_α(θ) = max over the grid of ĉ_α(θ, ν), the supremum p-value of
+      the composite null θ = θ₀. Locally valid in (θ, ν) up to the calibration error
+      and the grid's resolution, and conservative elsewhere;
+    - ``"average"``: calibrate on θ alone, so that Λ_θ's law is averaged over the
+      proposal's ν given θ. Valid at θ only on average over that ν: at a fixed ν the
+      coverage can be far below 1 − α.
+
     Parameters
     ----------
     statistic : Statistic, optional
@@ -85,6 +98,11 @@ class Calibrator:
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier with
         ``predict_proba``, which should be non-increasing in its first feature, the
         cutoff τ. By default, scikit-learn's histogram gradient boosting (spec §7.6).
+    nuisance : {"max", "average"}, default "max"
+        The strategy for nuisance parameters, used when `fit` is given ``theta_dim``.
+    nuisance_grid : Grid or array_like, shape (g, q), optional
+        The values of ν over which ``"max"`` takes its maximum; required for it. Each
+        p-value or cutoff costs g evaluations of the calibration.
 
     Attributes
     ----------
@@ -115,6 +133,8 @@ class Calibrator:
         method: str = "auto",
         levels: Any = None,
         estimator: Any = None,
+        nuisance: str = "max",
+        nuisance_grid: Any = None,
     ):
         if method != "auto" and method not in _methods.METHODS:
             names = ", ".join(["auto", *_methods.METHODS])
@@ -124,6 +144,21 @@ class Calibrator:
             method = "quantile" if levels_array is not None else "pvalue"
         if method == "quantile" and levels_array is None:
             raise ValueError('method="quantile" needs levels, the confidence levels to fit')
+        if nuisance not in ("max", "average"):
+            raise ValueError(f'nuisance must be "max" or "average", got {nuisance!r}')
+        if nuisance == "average" and nuisance_grid is not None:
+            raise ValueError('nuisance_grid is for nuisance="max"; "average" takes no grid')
+        if method == "conformal" and nuisance_grid is not None:
+            # its calibration does not depend on the parameters, so the maximum over ν
+            # would return the marginal result at g times the cost
+            raise ValueError(
+                'nuisance_grid has no effect with method "conformal", whose cutoff is the '
+                'same at every parameter; use "partition", "quantile" or "pvalue"'
+            )
+        self.nuisance = nuisance
+        self.nuisance_grid = (
+            None if nuisance_grid is None else _as_grid("nuisance_grid", nuisance_grid)
+        )
         self.statistic = _checked(statistic)
         self.method = method
         self.levels = levels_array
@@ -138,6 +173,7 @@ class Calibrator:
         theta: Any,
         x: Any,
         *,
+        theta_dim: int | None = None,
         rng: np.random.Generator | int | None = None,
         batch_size: int | None = None,
     ) -> "Calibrator":
@@ -145,10 +181,15 @@ class Calibrator:
 
         Parameters
         ----------
-        theta : array_like, shape (n, p)
-            The calibration parameters, drawn from the proposal r(θ).
+        theta : array_like, shape (n, p) or (n, p + q)
+            The calibration parameters, drawn from the proposal r(θ), followed by the
+            nuisance parameters ν if there are any.
         x : array_like or tensor, shape (n, *event_shape)
-            One observation simulated at each θᵢ.
+            One observation simulated at each θᵢ, or at each (θᵢ, νᵢ).
+        theta_dim : int, optional
+            The number p of parameters of interest, the first columns of ``theta``; the
+            remaining q are nuisances, handled by the calibrator's ``nuisance``
+            strategy. By default, every column is a parameter of interest.
         rng : numpy.random.Generator, int or None, optional
             The source of randomness of a randomized statistic and of the learner.
         batch_size : int, optional
@@ -168,6 +209,18 @@ class Calibrator:
         >>> calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
         >>> calibrator.fit(theta, x, rng=2).n_calibration
         500
+
+        With a nuisance ν, the second column of the parameters of `OnOff`:
+
+        >>> model = fab.examples.OnOff()
+        >>> parameters = model.prior.sample(4000, rng=0)
+        >>> x = model.simulate(parameters, rng=1)
+        >>> statistic = fab.Statistic(model.evaluate, discrete=True)
+        >>> nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
+        >>> calibrator = fab.Calibrator(statistic, method="partition", nuisance_grid=nuisance_grid)
+        >>> calibrator = calibrator.fit(parameters, x, theta_dim=1, rng=2)
+        >>> calibrator.critical_values([[0.0], [2.5]], 0.9).shape
+        (2,)
         """
         if self.statistic is None:
             raise TypeError(
@@ -177,10 +230,13 @@ class Calibrator:
         theta_array = as_parameters("theta", theta)
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
+        p = self._split(theta_array, theta_dim)
         statistic_rng, fit_rng = as_rng(rng).spawn(2)
-        t = self.statistic.paired(x_array, theta_array, batch_size=batch_size, rng=statistic_rng)
+        t = self.statistic.paired(
+            x_array, theta_array[:, :p], batch_size=batch_size, rng=statistic_rng
+        )
         observations = _distinct(x_array) if self._projects() else None
-        return self._fit(theta_array, t, fit_rng, observations)
+        return self._fit(theta_array, p, t, fit_rng, observations)
 
     def fit_statistics(
         self,
@@ -188,19 +244,22 @@ class Calibrator:
         t: Any,
         *,
         statistic: Statistic | None = None,
+        theta_dim: int | None = None,
         rng: np.random.Generator | int | None = None,
     ) -> "Calibrator":
         """Fit the calibration on statistics tᵢ = λ(xᵢ; θᵢ) computed elsewhere.
 
         Parameters
         ----------
-        theta : array_like, shape (n, p)
-            The calibration parameters.
+        theta : array_like, shape (n, p) or (n, p + q)
+            The calibration parameters, followed by the nuisance parameters if any.
         t : array_like, shape (n,)
             The statistic at each calibration pair. NaN and −inf raise; +inf is kept.
         statistic : Statistic, optional
             The statistic that computed ``t``, required when the calibrator has none; it
             must be the calibrator's own when it has one.
+        theta_dim : int, optional
+            The number p of parameters of interest, as in `fit`.
         rng : numpy.random.Generator, int or None, optional
             The source of randomness of the learner.
 
@@ -233,6 +292,7 @@ class Calibrator:
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
+        p = self._split(theta_array, theta_dim)
         if self._projects():
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations the "
@@ -241,7 +301,7 @@ class Calibrator:
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        return self._fit(theta_array, t_array, as_rng(rng), None)
+        return self._fit(theta_array, p, t_array, as_rng(rng), None)
 
     def critical_values(self, theta: Any, level: Any) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
@@ -281,8 +341,10 @@ class Calibrator:
         self._check_fitted()
         theta_array = as_parameters("theta", theta, dim=self._dim)
         levels = as_levels("level", level)
-        values = self._method.critical_values(theta_array, np.atleast_1d(levels))
-        self._warn_extrapolation(theta_array)
+        pairs = self._with_nuisance(theta_array)
+        values = self._method.critical_values(pairs, np.atleast_1d(levels))
+        values = values.reshape(len(theta_array), -1, values.shape[1]).max(axis=1)
+        self._warn_extrapolation(pairs)
         if self._observations is not None:
             values = self._project(values, theta_array, self._observations)
         if np.isposinf(values).any():
@@ -319,6 +381,8 @@ class Calibrator:
             exactly 1 − α on average over calibration sets, or within each cell for
             ``"partition"``, where ties or a discrete statistic make the default sets
             conservative (spec §7.2). For ``"conformal"`` and ``"partition"`` only.
+            With a nuisance grid, the maximum over the grid of these p-values is valid
+            but no longer exact.
         rng : numpy.random.Generator, int or None, optional
             The source of randomness of a randomized statistic and of U.
         batch_size : int, optional
@@ -460,21 +524,24 @@ class Calibrator:
         self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
     ) -> FloatArray:
         # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; with uniform
-        # draws u of t's shape, the smoothed conformal p = P̂(Λ > t) + u · P̂(Λ = t). In
-        # blocks of rows, so that the tiled θ stays bounded as the statistic's evaluation
+        # draws u of t's shape, the smoothed conformal p = P̂(Λ > t) + u · P̂(Λ = t); the
+        # maximum over the nuisance grid, of size g, at each θ. In blocks of rows, so
+        # that the tiled parameters stay bounded, as in the statistic's evaluation
         rows = t.reshape(-1, len(theta))
         draws = None if u is None else u.reshape(rows.shape)
+        points = self._with_nuisance(theta)
+        g = len(points) // len(theta)
         values = np.empty_like(rows)
-        for block in gen_batches(len(rows), max(1, _BLOCK_ENTRIES // len(theta))):
-            pairs = rows[block]
-            tiled = np.tile(theta, (len(pairs), 1))
-            p = self._method.pvalues(pairs.ravel(), tiled)
+        for block in gen_batches(len(rows), max(1, _BLOCK_ENTRIES // len(points))):
+            pairs = np.repeat(rows[block], g, axis=1).ravel()
+            tiled = np.tile(points, (block.stop - block.start, 1))
+            p = self._method.pvalues(pairs, tiled)
             if draws is not None:
                 conformal = cast(_methods.Conformal | _methods.Partition, self._method)
-                beyond = conformal.pvalues(pairs.ravel(), tiled, strict=True)
-                p = beyond + draws[block].ravel() * (p - beyond)
-            values[block] = p.reshape(pairs.shape)
-        self._warn_extrapolation(theta)
+                beyond = conformal.pvalues(pairs, tiled, strict=True)
+                p = beyond + np.repeat(draws[block], g, axis=1).ravel() * (p - beyond)
+            values[block] = p.reshape(-1, len(theta), g).max(axis=2)
+        self._warn_extrapolation(points)
         return values.reshape(t.shape)
 
     def _accepts(
@@ -508,9 +575,52 @@ class Calibrator:
     def _projects(self) -> bool:
         return self.method == "quantile" and self.statistic is not None and self.statistic.discrete
 
+    def _split(self, theta: FloatArray, theta_dim: int | None) -> int:
+        # the number p of parameters of interest, checked against the nuisance strategy
+        d = theta.shape[1]
+        if theta_dim is None:
+            if self.nuisance_grid is not None:
+                raise ValueError(
+                    "nuisance_grid is given, so the fit needs theta_dim, the number of "
+                    "parameters of interest among the columns of theta"
+                )
+            return int(d)
+        p = positive_int("theta_dim", theta_dim)
+        if p > d:
+            raise ValueError(f"theta_dim must be at most {d}, the columns of theta, got {p}")
+        q = d - p
+        if self.nuisance == "max" and q > 0 and self.nuisance_grid is None:
+            raise ValueError(
+                f'nuisance="max" needs nuisance_grid, the values of the {q} nuisance '
+                'parameters over which the maximum is taken; or use nuisance="average"'
+            )
+        if self.nuisance_grid is not None and self.nuisance_grid.dim != q:
+            raise ValueError(
+                f"nuisance_grid has dimension {self.nuisance_grid.dim}, but theta has {q} "
+                f"nuisance columns beyond theta_dim={p}"
+            )
+        return p
+
+    def _with_nuisance(self, theta: FloatArray) -> FloatArray:
+        # the calibration's parameters at θ (N, p): each θ paired with every point of
+        # the nuisance grid, θ-major, (N · g, p + q); without nuisances the grid is one
+        # point of dimension 0, and the pairs are θ itself
+        g = len(self._nuisance)
+        return np.hstack([np.repeat(theta, g, axis=0), np.tile(self._nuisance, (len(theta), 1))])
+
     def _fit(
-        self, theta: FloatArray, t: FloatArray, rng: np.random.Generator, observations: Any
+        self,
+        theta: FloatArray,
+        p: int,
+        t: FloatArray,
+        rng: np.random.Generator,
+        observations: Any,
     ) -> "Calibrator":
+        # "max" calibrates on (θ, ν), "average" on θ alone; the nuisance grid is a
+        # snapshot, so that a later change of nuisance_grid leaves the fit as it was
+        grid = self.nuisance_grid
+        nuisance = np.empty((1, 0)) if grid is None else grid.points.copy()
+        theta = theta[:, : p + nuisance.shape[1]]
         scaler = StandardScaler().fit(theta)
         distinct = np.unique(scaler.transform(theta), axis=0)
         if len(distinct) < 2:
@@ -526,15 +636,16 @@ class Calibrator:
         stretch = 2 * (np.log(_FALSE_ALARM) / np.log(1 - _EXTRAPOLATION_QUANTILE)) ** (1 / dim)
         self._method, self._scaler, self._neighbors = method, scaler, neighbors
         self._reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
-        self._observations, self._dim, self.n_calibration = observations, dim, len(t)
-        self._warn_budget(len(t))
+        self._observations, self._dim, self.n_calibration = observations, p, len(t)
+        self._nuisance = nuisance
+        self._warn_budget(len(t), dim)
         return self
 
-    def _warn_budget(self, n: int) -> None:
+    def _warn_budget(self, n: int, dim: int) -> None:
         # n · α / m < 20: fewer than 20 calibration points beyond the cutoff in each of
         # the m neighborhoods, where the local coverage error's standard deviation exceeds
         # about α/4.5 (spec §7.7, S9); checked at the smallest α
-        m = self._method.neighborhoods(self._dim)
+        m = self._method.neighborhoods(dim)
         level = float(self._levels.max())
         needed = int(np.ceil(_BEYOND_CUTOFF * m / miscoverage(level)))
         if n < needed:
@@ -547,12 +658,14 @@ class Calibrator:
                 stacklevel=user_stacklevel(),
             )
 
-    def _warn_extrapolation(self, theta: FloatArray) -> None:
-        distances = self._neighbors.kneighbors(self._scaler.transform(theta))[0][:, 0]
-        far = distances > self._reach
+    def _warn_extrapolation(self, points: FloatArray) -> None:
+        # points from _with_nuisance: a value of θ extrapolates when any of its g pairs
+        # with the nuisance grid does
+        distances = self._neighbors.kneighbors(self._scaler.transform(points))[0][:, 0]
+        far = (distances > self._reach).reshape(-1, len(self._nuisance)).any(axis=1)
         if far.any():
             warnings.warn(
-                f"{far.sum()} of {len(theta)} parameter values lie in a gap of the "
+                f"{far.sum()} of {len(far)} parameter values lie in a gap of the "
                 "calibration parameters or outside them, so the calibration extrapolates "
                 "there; simulate calibration pairs that cover them",
                 CalibrationWarning,
