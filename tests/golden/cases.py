@@ -6,27 +6,22 @@ tolerance and the recorded differences of fabulous, each with its decision. They
 frozen: the code that recorded them is in the history, at the commit that recorded them.
 """
 
-import hashlib
+import json
 import pathlib
 
 import numpy as np
 
 HERE = pathlib.Path(__file__).parent
-OUTPUTS, MANIFEST = HERE / "legacy_outputs.npz", HERE / "manifest.json"
-SEED = 20261205
+OUTPUTS = HERE / "legacy_outputs.npz"
+MANIFEST = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))
 # relative and absolute, for float outputs: deterministic float64 arithmetic (test-plan §5)
-TOLERANCE = 1e-12
+TOLERANCE = MANIFEST["tolerance"]
 PRIOR_SCALE, NOISE = 2.0, 0.5
-
-
-def digest(array):
-    header = f"{array.dtype.str}{array.shape}".encode()
-    return hashlib.sha256(header + np.ascontiguousarray(array).tobytes()).hexdigest()
 
 
 def inputs():
     """Return a dict of the seeded inputs of every recorded computation, in draw order."""
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(MANIFEST["seed"])
     data = {"grid_1d": np.linspace(-3, 3, 61).reshape(-1, 1)}
     data["mean_1d"], data["var_1d"] = rng.normal(size=8), rng.uniform(0.2, 2.0, size=8)
     data["theta_1d"] = rng.normal(size=8)

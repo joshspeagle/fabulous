@@ -51,7 +51,7 @@ jobs:
           activate-environment: true
           enable-cache: true
       # the coverage floor applies with every extra the tests exercise
-      - run: uv pip install -e ".[sbi,catboost]" --group test
+      - run: uv pip install -e ".[torch,sbi,catboost]" --group test
       - run: pytest -q --cov
 
   no-extras:
@@ -89,5 +89,5 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      - run: uv pip install -e ".[sbi,catboost]" --group test
+      - run: uv pip install -e ".[torch,sbi,catboost]" --group test
       - run: pytest -q -m slow

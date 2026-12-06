@@ -104,4 +104,4 @@ markers = ["slow: statistical tests with many replicates or longer than 5 s"]
 
 [tool.codespell]
 skip = "*.ipynb,*.npz,*.json"
-ignore-words-list = "nd,whis"  # "F**r**equentist a**nd**" in prose; matplotlib's `whis`
+ignore-words-list = "nd,whis"  # "F**r**equentist a**nd**" in prose; matplotlib's `whis` in DECISIONS

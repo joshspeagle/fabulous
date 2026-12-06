@@ -35,10 +35,10 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 ## Commands
 
 ```bash
-pip install -e ".[sbi,catboost]" --group dev  # once (pip ≥ 25.1): the package, extras, tools
-pre-commit install                       # once: runs the gate before each push
-scripts/verify.sh                        # the gate: ruff lint and format check, codespell, mypy, fast tests
-pytest -m slow                           # the statistical tests (CI runs them on main)
+pip install -e ".[torch,sbi,catboost]" --group dev  # once (pip ≥ 25.1): the package, extras, tools
+pre-commit install                                  # once: runs the gate before each push
+scripts/verify.sh                                   # the gate: ruff lint and format check, codespell, mypy, fast tests
+pytest -m slow                                      # the statistical tests (CI runs them on main)
 ```
 
 `pyproject.toml` holds every tool's configuration; `.github/workflows/ci.yml` runs the
