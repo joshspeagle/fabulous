@@ -218,7 +218,11 @@ def test_acore_with_a_nuisance_reference_covers_on_average_over_the_proposal_wit
     # ACORE profiled over the nuisance grid, calibrated with "max" on 10,000 pairs: on
     # average over the proposal a quantile calibration covers at least 1 − α up to the
     # sampling error √(α(1 − α)/n) of its fitted fraction (see the test above), here
-    # estimated on 4,000 fresh pairs, whose binomial error √(α(1 − α)/m) adds to it
+    # estimated on 4,000 fresh pairs, whose binomial error √(α(1 − α)/m) adds to it.
+    # This checks that the statistic runs through the calibration end to end; the
+    # reduction over ν itself is checked against a direct computation in
+    # tests/test_statistics.py. The reference halves the nuisance grid's spacing in ν
+    # (0.05) and uses 0.125 in θ, a fraction of the signal's resolution, about 1/s
     statistic = fab.ACORE(
         _OnOffRatio(),
         reference=fab.Grid.regular([[0, MODEL.theta_max], MODEL.nuisance_range], [41, 17]),

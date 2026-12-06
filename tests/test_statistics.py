@@ -305,6 +305,24 @@ def test_nuisance_references_profile_acore_and_average_bff_over_the_nuisance(wei
         np.testing.assert_allclose(np.diag(on_grid), value, rtol=ROUNDING, atol=ROUNDING)
 
 
+def test_a_nuisance_reference_keeps_each_model_call_within_batch_size():
+    # each pair costs one ratio evaluation per nuisance point, so a call of batch_size
+    # pairs would hold batch_size · g of them
+    sizes = []
+
+    class Recording(_ExactRatio):
+        def log_ratio(self, theta, x):
+            sizes.append(len(theta))
+            return super().log_ratio(theta, x)
+
+    statistic = fab.ACORE(
+        Recording(MODEL), reference=REFERENCE, nuisance_reference=np.linspace(-1, 1, 10)
+    )
+    statistic.paired(np.repeat(X, 10, axis=0), np.repeat(THETA[:, :1], 10, axis=0), batch_size=40)
+    statistic.grid(X, np.linspace(-1, 1, 9), batch_size=40)
+    assert max(sizes) <= 40
+
+
 def test_a_nuisance_reference_must_leave_parameters_of_interest():
     with pytest.raises(ValueError, match="must exceed the nuisance_reference"):
         fab.ACORE(_ExactRatio(MODEL), reference=[0.0, 1.0], nuisance_reference=[0.0, 1.0])

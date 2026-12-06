@@ -18,6 +18,7 @@ from fabulous._arrays import (
     positive_int,
     squared_norm,
     take,
+    with_nuisance,
 )
 from fabulous.grid import Grid, _as_grid
 from fabulous.models import _Prior, as_posterior, as_ratio
@@ -413,19 +414,15 @@ class _ReferenceStatistic(Statistic, ABC):
     def __init__(self, ratio: Any, *, reference: Any, nuisance_reference: Any = None):
         self.ratio = as_ratio(ratio)
         self.reference = _as_grid("reference", reference)
-        self.nuisance_reference = (
-            None
-            if nuisance_reference is None
-            else _as_grid("nuisance_reference", nuisance_reference)
-        )
-        if (
-            self.nuisance_reference is not None
-            and self.nuisance_reference.dim >= self.reference.dim
-        ):
-            raise ValueError(
-                f"reference has dimension {self.reference.dim}, which must exceed the "
-                f"nuisance_reference's {self.nuisance_reference.dim}: its points are (θ′, ν′)"
-            )
+        self.nuisance_reference = None
+        if nuisance_reference is not None:
+            self.nuisance_reference = _as_grid("nuisance_reference", nuisance_reference)
+            if self.nuisance_reference.dim >= self.reference.dim:
+                raise ValueError(
+                    f"reference has dimension {self.reference.dim}, which must exceed the "
+                    f"nuisance_reference's {self.nuisance_reference.dim}: its points are "
+                    "(θ′, ν′)"
+                )
 
     @abstractmethod
     def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray: ...
@@ -433,19 +430,17 @@ class _ReferenceStatistic(Statistic, ABC):
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
         nuisance = self.nuisance_reference
         if nuisance is None:
-            return -_values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
-        # each θ paired with every ν of the nuisance reference, θ-major
+            return -self._log_ratio(x, theta)
         n, g = len(theta), len(nuisance)
-        pairs = np.hstack([np.repeat(theta, g, axis=0), np.tile(nuisance.points, (n, 1))])
         repeated = take(x, np.repeat(np.arange(n), g))
-        log_ratio = _values("log_ratio", self.ratio.log_ratio(pairs, repeated), n * g)
+        log_ratio = self._log_ratio(repeated, with_nuisance(theta, nuisance.points))
         return -self._reduce(log_ratio.reshape(n, g), nuisance)
 
     def _paired(
         self, x: Any, theta: FloatArray, batch: int, rng: np.random.Generator
     ) -> FloatArray:
         self._check_dim(theta)
-        return super()._paired(x, theta, batch, rng)
+        return super()._paired(x, theta, self._pairs_per_call(batch), rng)
 
     def _offset(self, x: Any, batch: int) -> FloatArray:
         # reduced block by block, so that the (n, k) values never exist at once
@@ -459,14 +454,19 @@ class _ReferenceStatistic(Statistic, ABC):
 
     def _grid(self, x: Any, points: FloatArray, batch: int, rng: np.random.Generator) -> FloatArray:
         self._check_dim(points)
+        # never with nuisances, whose reference has more columns than the grid
         if not np.array_equal(points, self.reference.points):
-            return super()._grid(x, points, batch, rng)
+            return super()._grid(x, points, self._pairs_per_call(batch), rng)
         # the grid is the reference: its log ratios serve both terms
-        log_ratio = -_cross(self._evaluate, x, points, batch)
+        log_ratio = _cross(self._log_ratio, x, points, batch)
         return self._reduce(log_ratio, self.reference)[:, None] - log_ratio
 
+    def _pairs_per_call(self, batch: int) -> int:
+        # each pair costs g ratio evaluations, so a model call stays near batch pairs
+        g = 1 if self.nuisance_reference is None else len(self.nuisance_reference)
+        return max(1, batch // g)
+
     def _log_ratio(self, x: Any, theta: FloatArray) -> FloatArray:
-        # log r̂(x; θ′, ν′) at the reference's points, which carry the nuisances
         return _values("log_ratio", self.ratio.log_ratio(theta, x), len(theta))
 
     def _check_dim(self, theta: FloatArray) -> None:
@@ -539,8 +539,8 @@ class BFF(_ReferenceStatistic):
         The points over which the mean is taken, weighted by the grid's weights if it has
         any, and equally otherwise, with their nuisances if any.
     nuisance_reference : Grid or array_like, shape (g, q), optional
-        The values of ν over which the second term is averaged, weighted as the
-        reference is.
+        The values of ν over which the second term is averaged, weighted by its own
+        grid weights if it has any, and equally otherwise.
 
     Examples
     --------

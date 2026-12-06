@@ -120,6 +120,12 @@ def user_stacklevel() -> int:
     return level
 
 
+def with_nuisance(theta: FloatArray, nuisance: FloatArray) -> FloatArray:
+    # each θ (N, p) paired with every nuisance point (g, q), θ-major: (N · g, p + q)
+    g = len(nuisance)
+    return np.hstack([np.repeat(theta, g, axis=0), np.tile(nuisance, (len(theta), 1))])
+
+
 def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array
