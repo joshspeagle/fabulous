@@ -83,7 +83,8 @@ def run(case: tuple[str, str, int, int]) -> dict[str, object]:
     if method == "pvalue" and estimator is not None:
         estimator = estimator()
     start = time.perf_counter()
-    covered, weights = cases.coverage(name, method, n, seed, estimator)
+    # uncached: each case is run once, and a CatBoost estimator is not hashable
+    covered, weights = cases.coverage.__wrapped__(name, method, n, seed, estimator)
     seconds = time.perf_counter() - start
     return {
         "example": name,
