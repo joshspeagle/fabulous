@@ -34,10 +34,12 @@ def calibrator(request):
     return _fit(request.param)
 
 
-def _sets(mask, grid=LINE, levels=0.9, **options):
+def _sets(mask, grid=LINE):
+    # one set at level 0.9, or (n, 1, m) sets, from a mask
+    mask = np.asarray(mask)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.GridWarning)
-        return fab.ConfidenceSets(np.asarray(mask)[None, None, :], grid, levels, **options)
+        return fab.ConfidenceSets(mask.reshape(-1, 1, mask.shape[-1]), grid, 0.9)
 
 
 def _between(low, high, grid=LINE):
@@ -86,9 +88,11 @@ def test_contains_evaluates_the_calibrator_at_theta_not_at_the_nearest_grid_poin
     assert (inside != nearest).any()  # the set's edges fall between grid points
 
 
-def test_pvalues_of_a_quantile_calibrator_raise_naming_the_methods_that_give_them():
+def test_pvalues_of_a_quantile_calibrator_raise_naming_the_methods_that_give_them(calibrator):
+    if calibrator.method != "quantile":
+        pytest.skip("only a quantile calibrator lacks p-values")
     with pytest.raises(TypeError, match='use method="pvalue"'):
-        _fit("quantile").pvalues(OBSERVED, GRID)
+        calibrator.pvalues(OBSERVED, GRID)
 
 
 def test_contains_needs_sets_from_a_calibrator_and_one_theta_per_observation(calibrator):
@@ -100,10 +104,7 @@ def test_contains_needs_sets_from_a_calibrator_and_one_theta_per_observation(cal
 
 
 def test_volume_empty_and_full_of_hand_built_masks():
-    mask = np.stack([_between(5, 25), np.zeros(31, bool), np.ones(31, bool)])
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", fab.GridWarning)
-        sets = fab.ConfidenceSets(mask[:, None, :], LINE, 0.9)
+    sets = _sets(np.stack([_between(5, 25), np.zeros(31, bool), np.ones(31, bool)]))
     # a share of the points times the length of the bounds, 30
     np.testing.assert_allclose(sets.volume[:, 0], [21 / 31 * 30, 0, 30])
     np.testing.assert_array_equal(sets.empty[:, 0], [False, True, False])

@@ -23,7 +23,7 @@ from fabulous._arrays import (
 )
 from fabulous.calibration import _methods
 from fabulous.grid import Grid, _as_grid
-from fabulous.results import ConfidenceSets, PValues
+from fabulous.results import BoolArray, ConfidenceSets, PValues, above
 from fabulous.statistics import Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
 
@@ -274,8 +274,7 @@ class Calibrator:
         array([[499., 899.],
                [499., 899.]])
         """
-        if self.n_calibration is None:
-            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
+        self._check_fitted()
         theta_array = as_parameters("theta", theta, dim=self._dim)
         levels = as_levels("level", level)
         values = self._method.critical_values(theta_array, np.atleast_1d(levels))
@@ -334,13 +333,9 @@ class Calibrator:
         >>> calibrator.pvalues(x[:3], fab.Grid.regular([-4, 4], 81)).values.shape
         (3, 81)
         """
-        grid_object, t = self._statistic_on(x, grid, rng, batch_size, "pvalues")
-        points = grid_object.points
-        values = self._method.pvalues(t.ravel(), np.tile(points, (len(t), 1)))
-        self._warn_extrapolation(points)
-        pvalues = PValues(values.reshape(t.shape), grid_object)
-        pvalues._membership = _Membership(self, as_observations("x", x), batch_size)
-        return pvalues
+        if self.method == "quantile":
+            raise TypeError(_methods.QUANTILE_PVALUES)
+        return self._pvalues(x, grid, rng, batch_size, "pvalues")
 
     def confidence_sets(
         self,
@@ -386,13 +381,12 @@ class Calibrator:
         >>> sets.mask.shape
         (1, 1, 161)
         """
-        levels = np.atleast_1d(as_levels("level", level))
+        levels = np.atleast_1d(as_levels("level", level)).copy()
         if self.method != "quantile":
-            return self.pvalues(x, grid, rng=rng, batch_size=batch_size).sets(levels)
+            return self._pvalues(x, grid, rng, batch_size, "confidence_sets").sets(levels)
         grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
-        cutoffs = self.critical_values(grid_object.points, levels)
-        return ConfidenceSets._built(
-            t[:, None, :] <= cutoffs.T[None],
+        return ConfidenceSets._trusted(
+            self._accepts(t, grid_object.points, levels),
             grid_object,
             levels,
             None,
@@ -403,21 +397,44 @@ class Calibrator:
         fitted = "unfitted" if self.n_calibration is None else f"n={self.n_calibration}"
         return f"Calibrator(method={self.method!r}, {fitted})"
 
+    def _check_fitted(self) -> None:
+        if self.n_calibration is None:
+            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
+
+    def _pvalues(self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str) -> PValues:
+        grid_object, t = self._statistic_on(x, grid, rng, batch_size, name)
+        pvalues = PValues(self._pvalues_at(t, grid_object.points), grid_object)
+        pvalues._membership = _Membership(self, as_observations("x", x), batch_size)
+        return pvalues
+
+    def _pvalues_at(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+        # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes
+        values = self._method.pvalues(t.ravel(), np.tile(theta, (t.size // len(theta), 1)))
+        self._warn_extrapolation(theta)
+        return values.reshape(t.shape)
+
+    def _accepts(self, t: FloatArray, theta: FloatArray, levels: FloatArray) -> BoolArray:
+        # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p): shape (..., k, N)
+        if self.method != "quantile":
+            return above(self._pvalues_at(t, theta), levels)
+        return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
+
     def _statistic_on(
         self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
     ) -> tuple[Grid, FloatArray]:
         # λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
-        if self.n_calibration is None:
-            raise RuntimeError("the calibrator is not fitted; call fit or fit_statistics first")
+        self._check_fitted()
         if self.statistic is None:
             raise TypeError(
                 f"{name} evaluates the statistic, and this calibrator has none; pass it to "
                 "fit_statistics(theta, t, statistic=...)"
             )
-        if name == "pvalues" and self.method == "quantile":
-            raise TypeError(_methods.QUANTILE_PVALUES)
         grid_object = _as_grid("grid", grid)
-        as_parameters("grid", grid_object.points, dim=self._dim)
+        if grid_object.dim != self._dim:
+            raise ValueError(
+                f"grid must have {self._dim} parameters, as in the calibration, "
+                f"got {grid_object.dim}"
+            )
         t = self.statistic.grid(x, grid_object, batch_size=batch_size, rng=rng)
         return grid_object, t
 
@@ -510,11 +527,10 @@ class _Membership:
     def __init__(self, calibrator: Calibrator, x: Any, batch_size: int | None):
         self.calibrator, self.x, self.batch_size = calibrator, x, batch_size
 
-    def __call__(self, rows: Any, theta: FloatArray, levels: FloatArray, rng: Any) -> Any:
-        calibrator = self.calibrator
-        statistic = cast(Statistic, calibrator.statistic)
-        t = statistic.paired(take(self.x, rows), theta, batch_size=self.batch_size, rng=rng)
-        if calibrator.method == "quantile":
-            return t[:, None] <= calibrator.critical_values(theta, levels)
-        calibrator._warn_extrapolation(theta)
-        return calibrator._method.pvalues(t, theta)[:, None] > 1 - levels[None, :]
+    def __getitem__(self, rows: Any) -> "_Membership":
+        return _Membership(self.calibrator, take(self.x, rows), self.batch_size)
+
+    def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray:
+        statistic = cast(Statistic, self.calibrator.statistic)
+        t = statistic.paired(self.x, theta, batch_size=self.batch_size, rng=rng)
+        return self.calibrator._accepts(t, theta, levels).T

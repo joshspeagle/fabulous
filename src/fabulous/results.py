@@ -1,8 +1,7 @@
 """Confidence sets and p-values on a grid, the results of Neyman inversion."""
 
 import warnings
-from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -25,9 +24,19 @@ __all__ = ["ConfidenceSets", "PValues"]
 _MIN_SPACINGS = 10
 
 BoolArray = npt.NDArray[np.bool_]
-# the membership of θ (n, p) for each observation at each level, (n, k), from the
-# observations' own statistic and calibrator: (observation indices, θ, levels, rng)
-Membership = Callable[[Any, FloatArray, FloatArray, Any], BoolArray]
+
+
+class Membership(Protocol):
+    # whether θᵢ (n, p) is in the set of observation i at each level, (n, k), decided by
+    # the observations' own statistic and calibrator; indexing selects observations
+    def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray: ...
+
+    def __getitem__(self, rows: Any) -> "Membership": ...
+
+
+def above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
+    # p̂ > α, the acceptance rule (spec §1): p̂ of shape (..., m) gives (..., k, m)
+    return np.asarray(pvalues[..., None, :] > (1 - levels)[:, None])
 
 
 class PValues:
@@ -67,7 +76,7 @@ class PValues:
                 f"values must have shape (n, {len(self.grid)}), one column per grid point, "
                 f"got {array.shape}"
             )
-        if not ((array >= 0) & (array <= 1)).all():
+        if not (array.min() >= 0 and array.max() <= 1):
             raise ValueError("values must be p-values in [0, 1]")
         self.values = read_only(array)
         self._membership: Membership | None = None
@@ -85,12 +94,13 @@ class PValues:
         ConfidenceSets
             With ``mask`` of shape (n, k), k the number of levels, by m.
         """
-        levels = np.atleast_1d(as_levels("level", level))
-        mask = self.values[:, None, :] > (1 - levels)[None, :, None]
-        return ConfidenceSets._built(mask, self.grid, levels, self, self._membership)
+        levels = np.atleast_1d(as_levels("level", level)).copy()
+        return ConfidenceSets._trusted(
+            above(self.values, levels), self.grid, levels, self, self._membership
+        )
 
     def __len__(self) -> int:
-        return int(self.values.shape[0])
+        return len(self.values)
 
     def __repr__(self) -> str:
         return f"PValues(n={len(self)}, grid={self.grid!r})"
@@ -138,49 +148,50 @@ class ConfidenceSets:
     """
 
     def __init__(self, mask: Any, grid: Any, levels: Any, *, pvalues: PValues | None = None):
-        self._set(mask, grid, levels, pvalues, None)
+        grid = _as_grid("grid", grid)
+        levels = np.atleast_1d(as_levels("levels", levels)).copy()
+        array = np.array(mask, dtype=bool)
+        expected = (len(levels), len(grid))
+        if array.ndim != 3 or array.shape[1:] != expected:
+            raise ValueError(
+                f"mask must have shape (n, {expected[0]}, {expected[1]}), one level per "
+                f"level and one column per grid point, got {array.shape}"
+            )
+        self._assign(array, grid, levels, pvalues, None)
         self._warn()
 
     @classmethod
-    def _built(
+    def _trusted(
         cls,
         mask: BoolArray,
         grid: Grid,
         levels: FloatArray,
         pvalues: PValues | None,
         membership: Membership | None,
+        *,
+        warn: bool = True,
     ) -> "ConfidenceSets":
+        # from arrays fabulous built, owned by the new sets and already checked
         sets = cls.__new__(cls)
-        sets._set(mask, grid, levels, pvalues, membership)
-        sets._warn()
+        sets._assign(mask, grid, levels, pvalues, membership)
+        if warn:
+            sets._warn()
         return sets
 
-    def _set(
+    def _assign(
         self,
-        mask: Any,
-        grid: Any,
-        levels: Any,
+        mask: BoolArray,
+        grid: Grid,
+        levels: FloatArray,
         pvalues: PValues | None,
         membership: Membership | None,
     ) -> None:
-        self.grid = _as_grid("grid", grid)
-        self.levels = read_only(np.atleast_1d(as_levels("levels", levels)).copy())
-        array = np.array(mask, dtype=bool)
-        expected = (len(self.levels), len(self.grid))
-        if array.ndim != 3 or array.shape[1:] != expected:
-            raise ValueError(
-                f"mask must have shape (n, {expected[0]}, {expected[1]}), one level per "
-                f"level and one column per grid point, got {array.shape}"
-            )
-        self.mask = read_only(array)
-        self.pvalues = pvalues
-        self._membership = membership
-        self._observations = np.arange(len(array))
+        self.mask, self.grid, self.levels = read_only(mask), grid, read_only(levels)
+        self.pvalues, self._membership = pvalues, membership
 
     def _warn(self) -> None:
         full = self.full
-        boundary = _on_boundary(self.grid)
-        touching = (self.mask & boundary).any(axis=-1) & ~full
+        touching = self.mask[..., _on_boundary(self.grid)].any(axis=-1) & ~full
         for count, message in (
             (touching.sum(), "touch the grid's boundary and may be truncated there"),
             (full.sum(), "cover the whole grid, which may be truncating them"),
@@ -196,12 +207,11 @@ class ConfidenceSets:
 
     def _coarse(self) -> BoolArray:
         coarse = np.zeros(self.mask.shape[:2], dtype=bool)
-        if self.grid.spacing is None or self.grid.shape is None:
+        if self.grid.spacing is None:
             return coarse
-        for axis, (size, step) in enumerate(zip(self.grid.shape, self.grid.spacing, strict=True)):
-            if size > 1:
-                low, high = _extent(self.mask, self.grid.points[:, axis])
-                coarse |= (high - low) / step < _MIN_SPACINGS
+        for axis, step in enumerate(self.grid.spacing):
+            low, high = _extent(self.mask, self.grid.points[:, axis])
+            coarse |= (high - low) / step < _MIN_SPACINGS
         return coarse
 
     @property
@@ -223,7 +233,7 @@ class ConfidenceSets:
         """
         weights = self.grid.weights
         share = self.mask.mean(axis=-1) if weights is None else self.mask @ weights
-        if self.grid.shape is not None:
+        if self.grid.spacing is not None:
             share = share * np.prod(np.diff(self.grid.bounds, axis=1))
         return np.asarray(share, np.float64)
 
@@ -264,7 +274,7 @@ class ConfidenceSets:
 
     def at(self, level: float) -> "ConfidenceSets":
         """The sets at one level: ``mask`` of shape (n, 1, m)."""
-        return self._subset(slice(None), [self._level_index(level)])
+        return self._subset(None, [self._level_index(level)])
 
     def contains(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> BoolArray:
         """Whether θᵢ is in the set of observation i at each level, shape (n, k).
@@ -298,7 +308,7 @@ class ConfidenceSets:
             raise ValueError(
                 f"theta must have one row per observation, {len(self)}, got {len(theta_array)}"
             )
-        return self._membership(self._observations, theta_array, self.levels, rng)
+        return self._membership(theta_array, self.levels, rng)
 
     def __getitem__(self, index: Any) -> "ConfidenceSets":
         rows = np.arange(len(self))[index]
@@ -319,16 +329,21 @@ class ConfidenceSets:
         return int(matches[0])
 
     def _subset(self, rows: Any, columns: Any) -> "ConfidenceSets":
-        sets = ConfidenceSets.__new__(ConfidenceSets)
-        sets.grid, sets._membership = self.grid, self._membership
-        sets.levels = read_only(self.levels[columns].copy())
-        sets.mask = read_only(self.mask[rows][:, columns].copy())
-        sets.pvalues = None
-        if self.pvalues is not None:
-            sets.pvalues = PValues(self.pvalues.values[rows], self.grid)
-            sets.pvalues._membership = self._membership
-        sets._observations = self._observations[rows]
-        return sets
+        # rows None keeps every observation, and the membership as it is
+        membership, pvalues = self._membership, self.pvalues
+        if rows is not None:
+            membership = None if membership is None else membership[rows]
+            if pvalues is not None:
+                pvalues = PValues(pvalues.values[rows], self.grid)
+                pvalues._membership = membership
+        return ConfidenceSets._trusted(
+            self.mask[slice(None) if rows is None else rows][:, columns],
+            self.grid,
+            self.levels[columns],
+            pvalues,
+            membership,
+            warn=False,
+        )
 
 
 def _on_boundary(grid: Grid) -> BoolArray:
@@ -339,8 +354,8 @@ def _on_boundary(grid: Grid) -> BoolArray:
 
 def _extent(mask: BoolArray, coordinate: FloatArray) -> tuple[FloatArray, FloatArray]:
     # the smallest and largest coordinate over each set's points, NaN for an empty set
-    with np.errstate(invalid="ignore"):
-        low = np.where(mask, coordinate, np.inf).min(axis=-1)
-        high = np.where(mask, coordinate, -np.inf).max(axis=-1)
-    empty = ~mask.any(axis=-1)
+    values = np.broadcast_to(coordinate, mask.shape)
+    low = np.min(values, axis=-1, where=mask, initial=np.inf)
+    high = np.max(values, axis=-1, where=mask, initial=-np.inf)
+    empty = np.isinf(low)
     return np.where(empty, np.nan, low), np.where(empty, np.nan, high)
