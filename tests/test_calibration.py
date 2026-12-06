@@ -129,7 +129,7 @@ class _Leaves:
 
     def fit(self, theta, t):
         ordered = np.sort(t)
-        self.cut = ordered[-self.above - 1 : -self.above + 1 or None].mean()
+        self.cut = ordered[[-self.above - 1, -self.above]].mean()
         self.top = ordered[-2:].mean()
         return self
 

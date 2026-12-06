@@ -10,7 +10,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
+from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
 from fabulous.calibration.backends import boosting_monotone, boosting_quantile
 from fabulous.warnings import CalibrationWarning
 
@@ -77,21 +77,18 @@ class Quantile(_Method):
         # quantiles are equivariant under increasing affine maps, q_α(m + sT) = m + s q_α(T),
         # so the learners fit standardized statistics and the cutoffs are mapped back; a
         # learner's tolerances and float32 labels then do not depend on the scale (#101)
-        finite = t[np.isfinite(t)]
-        if not finite.size:
+        finite = np.isfinite(t)
+        if not finite.any():
             raise ValueError("calibration needs at least one finite statistic")
-        self.center = float(np.median(finite))
-        spread = np.subtract(*np.quantile(finite, [0.75, 0.25]))
-        if spread <= 0:
-            spread = np.ptp(finite) or abs(self.center) or 1.0
-        self.spread = float(spread)
+        self.center = float(np.median(t[finite]))
+        self.spread = float(stats.iqr(t[finite]) or np.ptp(t[finite]) or abs(self.center) or 1.0)
         z = (t - self.center) / self.spread
         # an infinite zᵢ becomes the largest finite one plus one: it still exceeds every
         # cutoff the regression could place among the finite values (spec §4)
-        target = np.where(np.isfinite(z), z, z[np.isfinite(z)].max() + 1)
+        target = np.where(finite, z, z[finite].max() + 1)
         self.models = [_seeded(model, rng).fit(theta, target) for model in self.models]
         if self.given:
-            _check_quantiles(self.models, self.levels, theta, z, target)
+            _check_quantiles(self.models, self.levels, theta, finite, target)
         return self
 
     def check_levels(self, levels: FloatArray) -> None:
@@ -124,7 +121,11 @@ class Quantile(_Method):
 
 
 def _check_quantiles(
-    models: list[Any], levels: FloatArray, theta: FloatArray, t: FloatArray, target: FloatArray
+    models: list[Any],
+    levels: FloatArray,
+    theta: FloatArray,
+    finite: BoolArray,
+    target: FloatArray,
 ) -> None:
     fitted = np.stack(
         [np.asarray(model.predict(theta), np.float64).reshape(len(target)) for model in models]
@@ -138,8 +139,7 @@ def _check_quantiles(
     # median size for atoms at 0, so that one large statistic does not widen it elsewhere
     floor = max(float(np.median(np.abs(target))), np.finfo(np.float64).tiny)
     size = np.maximum(np.maximum(np.abs(target), np.abs(fitted)), floor)
-    finite = np.isfinite(t)
-    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= t[finite].max()))
+    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= target[finite].max()))
     above = target > fitted
     lower, upper = np.mean(above & ~ties, axis=1), np.mean(above | ties, axis=1)
     alpha = miscoverage(levels)
