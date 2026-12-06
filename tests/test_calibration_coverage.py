@@ -33,9 +33,10 @@ def _example(name):
 
 
 @functools.cache
-def coverage(name, method, n, seed):
+def coverage(name, method, n, seed, estimator=None):
     # the exact coverage at each grid point and level, (m, 3), and the grid's weights
-    # under the proposal, (m,); notes/experiments/2026-12-05-calibrators/e3 records them
+    # under the proposal, (m,); notes/experiments/2026-12-05-calibrators/e3 records them,
+    # and benchmarks/calibrators compares learners with them
     model, statistic_name, grid = _example(name)
     rng = np.random.default_rng([seed, n])
     theta = model.prior.sample(n, rng=rng)
@@ -48,7 +49,8 @@ def coverage(name, method, n, seed):
     levels = LEVELS if method == "quantile" else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # budget, at 2,000 pairs
-        calibrator = fab.Calibrator(statistic, method=method, levels=levels).fit(theta, x, rng=rng)
+        calibrator = fab.Calibrator(statistic, method=method, levels=levels, estimator=estimator)
+        calibrator = calibrator.fit(theta, x, rng=rng)
         law = model.law(grid, statistic=statistic_name)
         if method == "pvalue" and name == "counting":
             # the accepted atoms are those with p̂ > α; p-values become public in 3.6

@@ -1,0 +1,110 @@
+"""Compare calibration learners by their exact local coverage (spec §7.6).
+
+Each candidate is fitted on the calibration sets of the slow coverage tests
+(`tests/test_calibration_coverage.py`): four examples whose statistic has a closed-form
+law, five seeds per calibration size, levels 0.68, 0.90 and 0.95. Its coverage at each
+point of an evaluation grid is then exact, so the worst deficit over the grid and the
+mean coverage over the proposal carry only the calibration set's randomness. A case's
+seconds are the wall-clock time of the whole case: simulation, the statistic, the fit,
+prediction and the exact evaluation, of which the fit is most for the learned methods.
+
+Run from the repository root, with one thread per fit:
+
+    OMP_NUM_THREADS=1 PYTHONPATH=. python benchmarks/calibrators/run.py --sizes 10000 --workers 3
+
+It appends one JSON line per (example, candidate, n, seed) to the output file, after a
+first line that records the commit, machine, thread setting and library versions.
+"""
+
+import argparse
+import importlib.metadata
+import json
+import os
+import platform
+import subprocess
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+from fabulous.calibration import backends
+from tests import test_calibration_coverage as cases
+
+CANDIDATES = {
+    "hgb_quantile": ("quantile", None),
+    "hgb_pvalue": ("pvalue", None),
+    "conformal": ("conformal", None),
+    "partition": ("partition", None),
+    "catboost_quantile": ("quantile", backends.CatBoostQuantile),
+    "catboost_pvalue": ("pvalue", backends.CatBoostMonotone()),
+    "neural_quantile": ("quantile", backends.NeuralQuantile),
+}
+EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
+PACKAGES = ("numpy", "scipy", "scikit-learn", "catboost", "torch", "fabulous-sbi")
+
+
+def processor() -> str:
+    # the CPU model on Linux, where platform.processor() gives only the architecture
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        for line in cpuinfo.read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    return platform.processor() or platform.machine()
+
+
+def setup() -> dict[str, object]:
+    commit = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    return {
+        "commit": commit,
+        "python": platform.python_version(),
+        "machine": f"{processor()}, {os.cpu_count()} logical CPUs",
+        "threads": os.environ.get("OMP_NUM_THREADS", "unset"),
+        "versions": {name: importlib.metadata.version(name) for name in PACKAGES},
+    }
+
+
+def run(case: tuple[str, str, int, int]) -> dict[str, object]:
+    name, candidate, n, seed = case
+    method, estimator = CANDIDATES[candidate]
+    start = time.perf_counter()
+    covered, weights = cases.coverage(name, method, n, seed, estimator)
+    seconds = time.perf_counter() - start
+    return {
+        "example": name,
+        "candidate": candidate,
+        "n": n,
+        "seed": seed,
+        "worst": (cases.LEVELS - covered.min(axis=0)).tolist(),
+        "mean": (weights @ covered - cases.LEVELS).tolist(),
+        "seconds": seconds,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--candidates", nargs="+", default=list(CANDIDATES))
+    parser.add_argument("--examples", nargs="+", default=list(EXAMPLES))
+    parser.add_argument("--sizes", nargs="+", type=int, default=list(cases.SIZES))
+    parser.add_argument("--seeds", type=int, default=len(cases.SEEDS))
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--output", type=Path, default=Path("calibrators.jsonl"))
+    arguments = parser.parse_args()
+    grid = [
+        (name, candidate, n, seed)
+        for name in arguments.examples
+        for candidate in arguments.candidates
+        for n in arguments.sizes
+        for seed in range(arguments.seeds)
+    ]
+    with open(arguments.output, "a") as file:
+        file.write(json.dumps({"setup": setup()}) + "\n")
+        with Pool(arguments.workers) as pool:
+            for record in pool.imap_unordered(run, grid):
+                file.write(json.dumps(record) + "\n")
+                file.flush()
+
+
+if __name__ == "__main__":
+    main()
