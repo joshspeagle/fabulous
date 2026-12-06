@@ -114,6 +114,25 @@ outputs alone.
 
 **Gate:** diagnostics recover known miscoverage; 0.5 installs from TestPyPI.
 
+### Phase 5: documentation and identity
+
+* **5.1 Identity board.** The options of `brand.md` rendered, with contrast and
+  color-vision measurements, in `notes/experiments/`; Josh picks.
+* **5.2 Identity.** `docs/_scripts/brand.py` writes the chosen marks, palette, CSS tokens
+  and matplotlib style; CI checks contrast and color-vision separation; `plot.py` takes the
+  style; `brand.md` records the choice.
+* **5.3 Documentation site.** The stack, chosen for the design and recorded as a decision;
+  the sections of `brand.md` §5; the API reference; a strict build in CI (`docs.yml`)
+  deployed to GitHub Pages; the inherited `docs/source` and notebooks removed.
+* **5.4 Concepts and theory.** Those pages, with the schematic figures of `brand.md` §5
+  from `docs/_scripts/figures.py`, checked for staleness in CI.
+* **5.5 Tutorials and how-to guides.** Executed at build, each in under two minutes.
+* **5.6 Landing page and gallery.** The landing page, quickstart and gallery; the README
+  points to the site.
+
+**Gate:** a strict documentation build in CI; every tutorial runs in under two minutes;
+Josh signs off the landing page and quickstart.
+
 ## 4. Inventory
 
 Every item of `notes/inventory.md` is resolved by a milestone or a decision:
