@@ -335,7 +335,7 @@ class GaussianMean(_Example):
 
 
 class Heteroscedastic(_Example):
-    """A Gaussian whose noise grows away from θ = 0, so the statistic's law varies strongly.
+    """A Gaussian whose noise grows with |θ|, so the law of the statistic varies strongly.
 
     X ∣ θ ~ N(θ, diag σ(θ)²) with σ(θ) = 0.3 + 0.2|θ| on each axis, θ uniform on
     [−5, 5]^p, and the statistic λ(x; θ) = ‖x − θ‖². Under θ it is the weighted sum
