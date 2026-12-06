@@ -130,22 +130,8 @@ number of calibration pairs grows ({doc}`../concepts/calibration`). The classifi
 estimate errs more near the ends of the test range, where it has fewer neighbors, so its
 lowest point there is lower than the exact check's.
 
-A 90% credible region from the same posterior does not cover locally
-({doc}`../concepts/coverage`): it over-covers near zero and under-covers in the tails,
-where the prior shrinks it away from the true θ.
-
-```{code-cell} python
----
-mystnb:
-  figure:
-    caption: Estimated local coverage of the posterior's 90% credible region on the same held-out pairs.
-  image:
-    alt: A coverage estimate shaped like a hump, above 0.9 near θ = 0 and falling to about 0.75 at θ = ±5.
----
-credible = fab.hpd_indicators(model.posterior, x_test, theta_test, grid, 0.9)
-fab.coverage(credible, theta_test, level=0.9, rng=rng).plot();
-```
-
 The calibrated sets cover close to 90% at each θ checked, within the local error of a
-calibration learned from 20,000 simulations, and the credible region from the same
-posterior does not.
+calibration learned from 20,000 simulations. A credible region does not, in general,
+cover locally ({doc}`../concepts/coverage`); the tutorial on
+{doc}`diagnosing a credible region <credible-region>` shows where one fails, on a
+two-parameter Gaussian mean.
