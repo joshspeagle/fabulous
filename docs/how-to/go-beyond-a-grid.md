@@ -61,19 +61,19 @@ set's bounding box, and a fine grid over that box, widened by one coarse spacing
 side, resolves it. The coarse grid here has 21 points per axis over [−8, 8], 4 prior
 standard deviations on each side. The outer shell of that cube lies far from the
 calibration parameters, where the calibrator warns that it extrapolates; the set does
-not reach it, so that warning is silenced for this grid.
+not reach it, so that warning is silenced for the rest of the page.
 
 ```{code-cell} python
+warnings.filterwarnings(
+    "ignore", ".*gap of the calibration parameters", fab.CalibrationWarning
+)
 coarse = fab.Grid.regular([[-8, 8]] * 3, 21)
 with warnings.catch_warnings(record=True) as caught:
-    warnings.simplefilter("always")
-    warnings.filterwarnings(
-        "ignore", ".*gap of the calibration parameters", fab.CalibrationWarning
-    )
+    warnings.simplefilter("always", fab.GridWarning)
     coarse_sets = calibrator.confidence_sets(x_obs, coarse, 0.9)
 print(caught[0].message)
 box = coarse_sets.intervals()[0, 0] + coarse.spacing[:, None] * [-1, 1]
-fine = fab.Grid.regular(box.tolist(), 41)
+fine = fab.Grid.regular(box, 41)
 sets = calibrator.confidence_sets(x_obs, fine, 0.9)
 full = np.prod(np.floor(16 / fine.spacing) + 1)  # the fine spacing over all of [-8, 8]³
 print(f"{len(coarse) + len(fine):,} points, against {full:,.0f}")
@@ -102,16 +102,12 @@ posterior with several modes, zoom on each piece or use a finer coarse grid.
 A grid drawn from a distribution, `fab.Grid.sample`, puts its points where that
 distribution puts its mass. On such a grid, `volume` is the set's share of the points,
 an estimate of the probability the distribution gives the set, not its volume in θ. Here
-the grid is 50,000 draws from the model's prior, whose tails also reach past the
-calibration parameters, so the extrapolation warning is silenced again:
+the grid is 50,000 draws from the model's prior. Its tails also reach past the
+calibration parameters, and the filter set above keeps the extrapolation warning silent:
 
 ```{code-cell} python
 sampled = fab.Grid.sample(model.prior, 50_000, rng=1)
-with warnings.catch_warnings():
-    warnings.filterwarnings(
-        "ignore", ".*gap of the calibration parameters", fab.CalibrationWarning
-    )
-    prior_sets = calibrator.confidence_sets(x_obs, sampled, 0.9)
+prior_sets = calibrator.confidence_sets(x_obs, sampled, 0.9)
 print(f"prior probability of the set: {prior_sets.volume[0, 0]:.3f}")
 ```
 
