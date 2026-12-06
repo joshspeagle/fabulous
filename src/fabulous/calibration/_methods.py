@@ -253,6 +253,9 @@ class PValue(_Method):
             self.model = _seeded(model, rng).fit(features, labels)
         else:
             rows = np.repeat(held, _CUTOFFS)
+            # stopping was decided on all rows; scikit-learn would decide "auto" again on
+            # the training rows alone, and ignore X_val just above 10,000 of them
+            model.set_params(early_stopping=True)
             self.model = _seeded(model, rng).fit(
                 features[~rows], labels[~rows], X_val=features[rows], y_val=labels[rows]
             )
@@ -432,7 +435,7 @@ def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray | Non
     share = model.validation_fraction
     stopping = model.early_stopping
     if stopping == "auto":
-        # scikit-learn's rule, on the rows it would see
+        # scikit-learn's rule, on all the rows
         stopping = n * _CUTOFFS > 10_000
     if not stopping or share is None:
         return None

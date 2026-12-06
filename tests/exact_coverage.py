@@ -25,8 +25,10 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
 # "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
 # standard deviations. Lower these when a change lowers the measured deficits; those of
-# "pvalue" were lowered when it began to early-stop on held-out pairs (#120) and, on
-# "counting", to read Ĝ below each value (#124).
+# "pvalue" were lowered to the values this file measures (the five seeds' mean and
+# standard deviation of worst_deficit in tests/test_calibration_coverage.py at 10,000
+# pairs) when it began to early-stop on held-out pairs (#120) and, on "counting", to
+# read Ĝ below each value (#124).
 RECORDED = {
     ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
     ("gaussian", "pvalue"): ([0.079, 0.055, 0.038], [0.032, 0.019, 0.016]),

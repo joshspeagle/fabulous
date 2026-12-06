@@ -92,7 +92,11 @@ def boosting_monotone(dim: int, **options: Any) -> HistGradientBoostingClassifie
     on τ, so the sets are nested in the level, in the setting of `boosting_quantile`.
     scikit-learn places the constraint by column, so it needs the number of columns of
     the calibration parameters: p, or p + q with q nuisances under ``nuisance="max"``,
-    which a calibrator checks before it evaluates the statistic.
+    which a calibrator checks before it evaluates the statistic. A calibrator holds out
+    its early-stopping share of whole calibration pairs, drawn from its rng, and passes
+    them as ``X_val`` and ``y_val``, for this learner and for any unwrapped
+    ``HistGradientBoostingClassifier`` given as ``estimator``: each pair gives several
+    rows that share its statistic, so a split of rows would leak (spec §7.6).
 
     Parameters
     ----------
