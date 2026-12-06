@@ -8,8 +8,9 @@ kernelspec:
 
 This tutorial starts from a point predictor: a scikit-learn regressor trained to predict
 θ from simulated data. It turns the regressor's predictions into a test statistic,
-calibrates it, and checks the coverage of the resulting sets, on a simulator written
-here rather than taken from `fab.examples`, so no exact answer is available.
+calibrates it, and checks the coverage of the resulting sets. The simulator is written
+here rather than taken from `fab.examples`, and the exact confidence sets of this
+statistic are unknown, so coverage is checked by simulation.
 
 The simulator observes an exponential decay, exp(−θt), at 20 times t between 0 and 4,
 each with Gaussian noise of standard deviation 0.05. The parameter is the decay rate
@@ -54,7 +55,8 @@ simulated pairs.
 ```{code-cell} python
 theta_train = draw(20_000, rng)
 x_train = simulate(theta_train, rng)
-regressor = HistGradientBoostingRegressor(random_state=0).fit(x_train, theta_train[:, 0])
+regressor = HistGradientBoostingRegressor(random_state=int(rng.integers(2**31)))
+regressor.fit(x_train, theta_train[:, 0])
 ```
 
 ## Calibrate its statistic
@@ -63,7 +65,7 @@ The Waldo statistic measures how far the prediction μ̂(x) lies from θ, in uni
 variance σ̂²(x): λ(x; θ) = (μ̂(x) − θ)² / σ̂²(x). A point predictor gives no variance, so
 σ̂² = 1 here. The calibration then learns, at each θ, how far the prediction usually
 lies from θ, so the variance changes only the statistic's power, never the validity of
-the sets.
+the sets ({doc}`../concepts/statistics`).
 
 The calibration pairs must be new simulations: pairs the regressor was trained on would
 make its errors look smaller than they are.
@@ -91,16 +93,19 @@ warnings.filterwarnings("ignore", message=".*touch the grid's boundary", categor
 theta_true = np.array([[0.3], [1.5], [2.7]])
 x_obs = simulate(theta_true, rng)
 sets = calibrator.confidence_sets(x_obs, grid, 0.9)
-sets.intervals()[:, 0]  # 90% intervals for observations at θ = 0.3, 1.5 and 2.7
+sets.intervals()[:, 0]  # the span of each set, for observations at θ = 0.3, 1.5 and 2.7
 ```
 
 The sets widen with θ, as the information in the data falls: the calibration learned
-that the regressor's errors grow there.
+that the regressor's errors grow there. A set need not be one interval: where the
+learned critical value falls as θ grows, it can split into pieces, and `intervals()`
+gives the span from its smallest to its largest θ.
 
 ## Diagnose coverage
 
 A third set of simulations, disjoint from the training and calibration pairs, checks
-the coverage as a function of θ:
+the coverage as a function of θ. On the calibration pairs, to which the critical values
+were fitted, coverage would look closer to 90% than it is:
 
 ```{code-cell} python
 ---
@@ -108,7 +113,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the 90% sets from the calibrated regressor, with its band, against the nominal level.
   image:
-    alt: A coverage estimate that stays close to the dashed nominal line at 0.9 over θ from 0.1 to 3, with a band around it.
+    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.85 and 0.97, with a band around it.
 ---
 theta_test = draw(5_000, rng)
 x_test = simulate(theta_test, rng)
@@ -117,22 +122,32 @@ report.plot()
 print(report.summary())
 ```
 
-Because this simulator can be run at any chosen θ, the coverage can also be counted
-directly, with 1,000 simulations at each of 15 values:
+The estimate is smoothed over θ by a classifier trained on these 5,000 pairs, and has
+errors of its own. Because this simulator can be run at any chosen θ, the coverage can
+also be counted directly, with 1,000 simulations at each of 30 values that include both
+ends of the range:
 
 ```{code-cell} python
+theta_check = np.linspace(0.1, 3, 30)[:, None]
 check = fab.coverage_exact(
     lambda x: calibrator.confidence_sets(x, grid, 0.9),
     simulate,
-    np.linspace(0.2, 2.9, 15)[:, None],
+    theta_check,
     n_rep=1_000,
     rng=rng,
 )
 print(check.summary())
+print("at θ = 0.1 and 3:", check.estimate[[0, -1]])
 ```
 
-Coverage averages 90%, with no model of the regressor's errors: the calibration learns
-them from simulations. At single values of θ it departs from 90% by a few points either
-way. That is the local error of the learned critical value, which shrinks as the number
-of calibration pairs grows ({doc}`../concepts/calibration`); the check above measures it
-for the budget used here.
+With 1,000 simulations, each count has a Monte Carlo standard error of about 0.01, so
+departures of a point or two from 90% are noise. Coverage averages close to 90% with no
+model of the regressor's errors: the calibration learns them from simulations. The
+departures beyond the noise are errors of the learned critical value. At a few values
+inside the range they reach about six points; they shrink as the number of calibration
+pairs grows ({doc}`../concepts/calibration`). At the lower end of the range, θ = 0.1,
+coverage falls far below 90%. There the regressor's predictions are biased toward the
+inside of the range, the statistic's law changes quickly with θ, and the calibrator
+cannot follow it: a learned critical value is least accurate at the edges of the
+proposal. The smoothed estimate above misses it, so a check at the ends of the range,
+where one is possible, is worth its cost.
