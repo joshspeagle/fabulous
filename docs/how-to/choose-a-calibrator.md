@@ -203,9 +203,13 @@ loss shows only in the coverage, except with few pairs beyond the cutoff.
 A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
 unless the callable sets it. `functools.partial` sets the options of the level
 callables in `fab.calibration.backends`, such as `partial(NeuralQuantile, epochs=50)`.
+The default learner is `fab.calibration.backends.boosting_quantile`, so
+`partial(boosting_quantile, min_samples_leaf=500)` changes one of its settings and keeps
+the rest.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
-features are the cutoff τ followed by θ, and which should be non-increasing in τ, as
-`fab.calibration.backends.catboost_monotone()` or a scikit-learn classifier with
-`monotonic_cst=[-1, 0, ...]` is. fabulous warns when a fitted classifier is not, and
+features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
+should be non-increasing in τ, as `fab.calibration.backends.catboost_monotone()` or
+`fab.calibration.backends.boosting_monotone(k)`, the default for k calibration
+parameter columns (p, or p + q under `"max"`), is. fabulous warns when a fitted classifier is not, and
 the calibrator's `critical_values` raises when asked at a θ where it is not, since the
 sets there are not threshold sets in λ.

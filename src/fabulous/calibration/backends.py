@@ -1,11 +1,12 @@
-"""Calibration learners behind optional extras: CatBoost and neural quantile regression and a
-monotone CatBoost classifier."""
+"""Calibration learners: the default gradient boosting, and CatBoost and neural quantile
+regression and a monotone CatBoost classifier behind optional extras."""
 
 import itertools
 from typing import Any
 
 import numpy as np
 from sklearn.base import BaseEstimator, RegressorMixin
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.preprocessing import MinMaxScaler
 
 from fabulous._arrays import (
@@ -16,13 +17,107 @@ from fabulous._arrays import (
     as_rng,
     import_extra,
     import_torch,
+    positive_int,
     torch_seeded,
 )
 
-__all__ = ["NeuralQuantile", "catboost_monotone", "catboost_quantile"]
+__all__ = [
+    "NeuralQuantile",
+    "boosting_monotone",
+    "boosting_quantile",
+    "catboost_monotone",
+    "catboost_quantile",
+]
+
+# The reference learners' setting (spec §7.6): the regularized setting of the benchmarks of
+# issue #4, whose minimum leaf size is the smoothing that controls the local error (§2.2);
+# the coverage classifier of the diagnostics shares it (§10.1)
+_BOOSTING = {
+    "learning_rate": 0.05,
+    "max_iter": 500,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 50,
+    "early_stopping": True,
+    "n_iter_no_change": 20,
+    "validation_fraction": 0.1,
+}
 
 # CatBoost's names for its logging option, of which it accepts only one
 _LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
+
+
+def boosting_quantile(level: float, **options: Any) -> HistGradientBoostingRegressor:
+    """The default ``"quantile"`` learner, scikit-learn's gradient boosting quantile regression.
+
+    An unfitted ``HistGradientBoostingRegressor`` minimizing the pinball loss
+    ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)) at q = ``level``, with learning rate
+    0.05, at most 500 iterations with early stopping (20 rounds, 10% validation), at most
+    15 leaves and at least 50 samples per leaf. It is itself the callable
+    ``Calibrator(estimator=...)`` takes; `functools.partial` sets options.
+
+    Parameters
+    ----------
+    level : float
+        The level q in (0, 1).
+    **options
+        Options of ``HistGradientBoostingRegressor``, which replace the setting above,
+        the loss and the level included. A calibrator seeds the learner from its ``rng``
+        unless ``random_state`` is given.
+
+    Returns
+    -------
+    sklearn.ensemble.HistGradientBoostingRegressor
+        The unfitted regressor.
+
+    Examples
+    --------
+    >>> from functools import partial
+    >>> import fabulous as fab
+    >>> from fabulous.calibration.backends import boosting_quantile
+    >>> smoother = partial(boosting_quantile, min_samples_leaf=500)
+    >>> calibrator = fab.Calibrator(levels=0.9, estimator=smoother)
+    """
+    if np.ndim(level) != 0:
+        raise ValueError(f"level must be one number in (0, 1), got {level!r}")
+    level = float(as_levels("level", level))
+    options = {"loss": "quantile", "quantile": level, **_BOOSTING, **options}
+    return HistGradientBoostingRegressor(**options)
+
+
+def boosting_monotone(dim: int, **options: Any) -> HistGradientBoostingClassifier:
+    """The default ``"pvalue"`` learner, a gradient boosting classifier monotone in τ.
+
+    An unfitted ``HistGradientBoostingClassifier`` that estimates
+    Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) from the features (τ, θ), with the monotone constraint −1
+    on τ, so the sets are nested in the level, in the setting of `boosting_quantile`.
+    scikit-learn places the constraint by column, so it needs the number of columns of
+    the calibration parameters: p, or p + q with q nuisances under ``nuisance="max"``,
+    which a calibrator checks before it evaluates the statistic.
+
+    Parameters
+    ----------
+    dim : int
+        The number of columns of the calibration parameters, at least 1.
+    **options
+        Options of ``HistGradientBoostingClassifier``, which replace the setting above,
+        the constraint included. A calibrator seeds the learner from its ``rng`` unless
+        ``random_state`` is given.
+
+    Returns
+    -------
+    sklearn.ensemble.HistGradientBoostingClassifier
+        The unfitted classifier.
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> from fabulous.calibration.backends import boosting_monotone
+    >>> estimator = boosting_monotone(1, min_samples_leaf=200)
+    >>> calibrator = fab.Calibrator(method="pvalue", estimator=estimator)
+    """
+    dim = positive_int("dim", dim)
+    options = {"monotonic_cst": [-1] + [0] * dim, **_BOOSTING, **options}
+    return HistGradientBoostingClassifier(**options)
 
 
 def _catboost_options(options: dict[str, Any]) -> dict[str, Any]:

@@ -410,7 +410,11 @@ regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier f
   validation), at most 15 leaves and at least 50 samples per leaf; for `"pvalue"`,
   `HistGradientBoostingClassifier` with a monotonic constraint in τ. The minimum leaf
   size is the smoothing that §2.2 says controls the variance of the local error. Neither
-  is searched at fit time.
+  is searched at fit time. Both are public in `fab.calibration.backends`, as
+  `boosting_quantile(level, **options)` and `boosting_monotone(dim, **options)`,
+  whose options replace the setting (DECISIONS #50); `dim` counts the calibration
+  parameter columns, p, or p + q under `nuisance="max"`, and a constraint of another
+  length is refused at `fit` before the statistic runs.
 * Extensions, in `fab.calibration.backends`, each behind its extra:
   `catboost_quantile(level, **options)` and `catboost_monotone(**options)`, which return
   a CatBoost quantile regressor and a CatBoost classifier with a monotone constraint in

@@ -6,26 +6,14 @@ from typing import Any
 import numpy as np
 from scipy import stats
 from sklearn.base import clone
-from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
+from fabulous.calibration.backends import boosting_monotone, boosting_quantile
 from fabulous.warnings import CalibrationWarning
 
-# The reference learners' setting (spec §7.6): the regularized setting of the benchmarks of
-# issue #4, whose minimum leaf size is the smoothing that controls the local error (§2.2);
-# the coverage classifier of the diagnostics shares it (§10.1)
-_BOOSTING = {
-    "learning_rate": 0.05,
-    "max_iter": 500,
-    "max_leaf_nodes": 15,
-    "min_samples_leaf": 50,
-    "early_stopping": True,
-    "n_iter_no_change": 20,
-    "validation_fraction": 0.1,
-}
 # "pvalue" draws each pair's cutoffs among its 50 nearest neighbors in θ (spec S13), five
 # per pair (S7)
 _NEIGHBORS = 50
@@ -172,7 +160,7 @@ def _check_quantiles(
 
 def _quantile_learner(estimator: Any, level: float) -> Any:
     if estimator is None:
-        return HistGradientBoostingRegressor(loss="quantile", quantile=level, **_BOOSTING)
+        return boosting_quantile(level)
     expected = 'estimator for "quantile" must be a callable level -> unfitted regressor'
     if not callable(estimator):
         raise TypeError(f"{expected}, got {type(estimator).__name__}")
@@ -202,15 +190,23 @@ class PValue(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
         self.estimator = None if estimator is None else _cloned(estimator)
 
+    def check_columns(self, columns: int) -> None:
+        # scikit-learn places a monotone constraint by column and fails only at fit
+        constraint = getattr(self.estimator, "monotonic_cst", None)
+        if constraint is not None and not isinstance(constraint, dict):
+            if len(constraint) != 1 + columns:
+                raise ValueError(
+                    f"the estimator's monotonic_cst has {len(constraint)} entries, but its "
+                    f"features are the cutoff and {columns} calibration parameter columns; "
+                    f"boosting_monotone({columns}) builds the default for them"
+                )
+
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
         cutoffs = augment(theta, t, rng)
         features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])
         labels = (t[:, None] >= t[cutoffs]).ravel().astype(np.int64)
         if self.estimator is None:
-            # Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) is non-increasing in τ, the first feature
-            model = HistGradientBoostingClassifier(
-                monotonic_cst=[-1] + [0] * theta.shape[1], **_BOOSTING
-            )
+            model = boosting_monotone(theta.shape[1])
         else:
             model = clone(self.estimator)
         self.model = _seeded(model, rng).fit(features, labels)
