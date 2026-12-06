@@ -25,9 +25,10 @@ def style(theme: str = "light") -> dict[str, Any]:
     The color cycle is the frequentist color, the Bayes color, a neutral and the alert
         color. The plots of this module draw sets, calibration and coverage in ``C0`` and
         under-coverage in ``C3``, and ``compare`` gives its methods the cycle's other
-        colors in order, so that the alert means only under-coverage. The nominal level is drawn in the axes' edge color, and maps of values run
-        from a tint of ``C0`` over the axes' background to ``C0``, in the style in force when
-        a plot is called. Fonts are left to the user's setup.
+        colors in order, so that the alert means only under-coverage. The nominal level is
+        drawn in the axes' edge color, and maps of values run from a tint of ``C0`` over the
+        axes' background to ``C0``, in the style in force when a plot is called.
+        Fonts are left to the user's setup.
 
         Parameters
         ----------
