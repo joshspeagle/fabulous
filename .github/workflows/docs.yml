@@ -26,7 +26,7 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      # the flow-posterior tutorial trains an sbi posterior; the sbi extra brings PyTorch
+      # the flow-posterior tutorial trains an sbi posterior
       - run: uv pip install -e ".[sbi]" --group docs
       # -W: a warning fails the build, so a broken reference or docstring never ships;
       # -d: the build's cache stays out of the published site

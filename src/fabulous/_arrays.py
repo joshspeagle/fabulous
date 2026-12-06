@@ -17,8 +17,9 @@ ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 
 
 def from_package(value: object, package: str) -> bool:
-    # detects an object of an optional extra (torch, sbi) without importing it; through the
-    # MRO, so that subclasses from other packages (sbi's priors are torch's) are included
+    # detects an object of a package not imported yet (PyTorch, imported on first use, or
+    # an extra such as sbi) without importing it; through the MRO, so that subclasses
+    # from other packages (sbi's priors are torch's) are included
     return any(cls.__module__.split(".")[0] == package for cls in type(value).__mro__)
 
 

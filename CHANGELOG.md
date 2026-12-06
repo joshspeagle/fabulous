@@ -5,11 +5,6 @@ semantic versioning.
 
 ## Unreleased
 
-### Changed
-
-- PyTorch is a core dependency, and the `torch` extra is removed: `pip install
-  fabulous-sbi` installs it. Importing `fabulous` still does not import PyTorch.
-
 ### Added
 
 - The site's header shows the mark beside the word mark, and the mark alone on narrow
@@ -75,8 +70,10 @@ semantic versioning.
   median and s their interquartile range, and its predictions are mapped back by
   m + s·ĉ (#101). A learner that assumes non-negative or raw-scale targets, or whose
   fit ignores its targets, must be adapted.
-- The `sbi` extra also requires `torch>=2.1`, the floor of the `torch` extra, since
-  `sbi` alone admits older versions (#87).
+- PyTorch ≥ 2.1 is a core dependency, and the `torch` extra is removed: `pip install
+  fabulous-sbi` installs it, and the `sbi` extra relies on its floor, since `sbi` alone
+  admits older versions (#87, #128). Importing `fabulous` still does not import
+  PyTorch.
 - `Calibrator.critical_values` evaluates each distinct θ once, so `fab.coverage_exact`,
   which repeats each θ for every replicate, runs about 15 times faster on the on-off
   model, with identical results; the extrapolation warning counts distinct values of θ
