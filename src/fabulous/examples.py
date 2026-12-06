@@ -259,19 +259,22 @@ class GaussianMean(_Example):
             "log_posterior": (self._log_posterior, self._log_posterior_law),
         }
 
-    def misspecified_posterior(self, *, shift: float = 1.0, widen: float = 2.0) -> Any:
+    def misspecified_posterior(self, *, shift: float = 1.0, widen: float = 0.5) -> Any:
         """A deliberately wrong posterior: N(kx + shift·√v, (widen²·v) I).
 
         The exact posterior moved by ``shift`` posterior standard deviations along every
-        axis and widened by the factor ``widen``. Confidence sets built from it with a
-        calibrated statistic still cover; credible regions from it do not.
+        axis, with its standard deviation multiplied by ``widen``. The default is biased
+        and twice too narrow, the overconfidence of a poorly trained neural posterior:
+        confidence sets built from it with a calibrated statistic still cover, while its
+        credible regions do not (as little as 0.11 at 0.9 in one dimension, at θ = −4).
 
         Parameters
         ----------
         shift : float
             The offset of the mean, in posterior standard deviations.
         widen : float
-            The factor applied to the posterior standard deviation, positive.
+            The factor applied to the posterior standard deviation, positive; below 1
+            the posterior is too narrow.
 
         Returns
         -------
