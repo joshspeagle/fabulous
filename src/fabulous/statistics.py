@@ -1,5 +1,6 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
+import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any
@@ -89,6 +90,24 @@ class Statistic:
         self.fn = fn
         self.larger_means = larger_means
         self.discrete = bool(discrete)
+
+    def __repr__(self) -> str:
+        # the constructor's arguments that differ from their defaults, as scikit-learn
+        # shows an estimator; a model by its type, a function by its name
+        parameters = inspect.signature(type(self).__init__).parameters.values()
+        shown = [
+            f"{parameter.name}={_brief(getattr(self, parameter.name))}"
+            for parameter in parameters
+            if parameter.name != "self"
+            and hasattr(self, parameter.name)
+            and _differs(getattr(self, parameter.name), parameter.default)
+        ]
+        return f"{type(self).__name__}({', '.join(shown)})"
+
+    def __sklearn_clone__(self) -> "Statistic":
+        # a clone of a calibrator keeps its statistic: a randomized statistic must be the
+        # same object at calibration and at inference, and a model may be large
+        return self
 
     def paired(
         self,
@@ -655,3 +674,17 @@ def _inverse_cholesky(cov: FloatArray) -> FloatArray:
         raise
     identity = np.broadcast_to(np.eye(cov.shape[1]), cov.shape)
     return np.linalg.solve(factor, identity)
+
+
+def _brief(value: Any) -> str:
+    if value is None or isinstance(value, bool | int | float | str):
+        return repr(value)
+    if inspect.isfunction(value) or inspect.ismethod(value) or inspect.isbuiltin(value):
+        return str(value.__qualname__)
+    return type(value).__name__
+
+
+def _differs(value: Any, default: Any) -> bool:
+    if isinstance(value, bool | int | float | str) and isinstance(default, type(value)):
+        return bool(value != default)
+    return value is not default

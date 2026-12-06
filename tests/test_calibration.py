@@ -4,7 +4,14 @@ import warnings
 import numpy as np
 import pytest
 from scipy import special
-from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, clone
+from sklearn.exceptions import NotFittedError
+from sklearn.utils.estimator_checks import (
+    check_get_params_invariance,
+    check_no_attributes_set_in_init,
+    check_parameters_default_constructible,
+    check_set_params,
+)
 
 import fabulous as fab
 from fabulous.calibration import _methods
@@ -44,8 +51,8 @@ def test_critical_values_increase_with_the_level_and_have_one_column_per_level(m
 
 
 def test_auto_is_quantile_with_levels_and_pvalue_without():
-    assert fab.Calibrator(STATISTIC, levels=0.9).method == "quantile"
-    assert fab.Calibrator(STATISTIC).method == "pvalue"
+    assert fab.Calibrator(STATISTIC, levels=0.9).fit(THETA, X).method_ == "quantile"
+    assert fab.Calibrator(STATISTIC).fit(THETA, X).method_ == "pvalue"
 
 
 def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
@@ -250,15 +257,16 @@ def test_a_calibrator_refuses_a_statistic_other_than_its_own():
         ({"estimator": object()}, TypeError, "unfitted classifier"),
     ],
 )
-def test_invalid_options_raise_naming_them(arguments, error, message):
+def test_invalid_options_raise_at_fit_naming_them(arguments, error, message):
+    calibrator = fab.Calibrator(STATISTIC, **arguments)
     with pytest.raises(error, match=message):
-        fab.Calibrator(STATISTIC, **arguments)
+        calibrator.fit(THETA, X)
 
 
 def test_fit_and_inputs_are_validated():
     with pytest.raises(TypeError, match="no statistic"):
         fab.Calibrator(method="conformal").fit(THETA, X)
-    with pytest.raises(RuntimeError, match="not fitted"):
+    with pytest.raises(NotFittedError, match="not fitted"):
         fab.Calibrator(STATISTIC).critical_values(INSIDE, 0.9)
     with pytest.raises(ValueError, match=r"t must have shape \(4000,\)"):
         fab.Calibrator(STATISTIC).fit_statistics(THETA, X)
@@ -281,7 +289,7 @@ def test_a_refit_that_fails_leaves_the_fitted_calibrator_as_it_was():
     with pytest.raises(RuntimeError, match="the estimator failed"):
         calibrator.fit(THETA[:100], X[:100])
     np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
-    assert calibrator.n_calibration == len(THETA)
+    assert calibrator.n_calibration_ == len(THETA)
 
 
 def test_extrapolation_does_not_warn_at_repeated_calibration_theta_nor_at_corners():
@@ -316,3 +324,35 @@ def test_fits_with_one_seed_are_identical():
     np.testing.assert_array_equal(
         first.critical_values(INSIDE, 0.9), second.critical_values(INSIDE, 0.9)
     )
+
+
+def test_the_calibrator_follows_scikit_learns_parameter_conventions():
+    calibrator = fab.Calibrator(STATISTIC, levels=0.9)
+    for check in (
+        check_get_params_invariance,
+        check_no_attributes_set_in_init,
+        check_parameters_default_constructible,
+        check_set_params,
+    ):
+        check("Calibrator", calibrator)
+
+
+def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
+    # a randomized statistic must be the same object at calibration and at inference, so
+    # a clone that copied it would refuse its own statistic
+    model = fab.examples.GaussianMean()
+    waldo = fab.Waldo(model.posterior, n_samples=50)
+    calibrator = fab.Calibrator(waldo, method="conformal")
+    copy = clone(calibrator).set_params(method="partition")
+    assert copy.statistic is waldo
+    theta = model.prior.sample(1000, rng=0)
+    t = waldo.paired(model.simulate(theta, rng=1), theta, rng=2)
+    assert copy.fit_statistics(theta, t, statistic=waldo).method_ == "partition"
+    assert not hasattr(calibrator, "method_")
+
+
+def test_parameters_set_after_construction_take_effect_at_fit():
+    calibrator = _fit("quantile")
+    calibrator.set_params(method="conformal").fit(THETA, X)
+    assert calibrator.method_ == "conformal"
+    assert calibrator.levels_.tolist() == [0.68, 0.9]
