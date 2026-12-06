@@ -289,8 +289,10 @@ cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.Confide
   `"quantile"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
-  calibration pairs and the statistic it was fitted with, which is always its
-  `statistic` parameter, so that `get_params` and `clone` carry it (DECISIONS #44); from milestone 4.1 it also
+  calibration pairs and the statistic it was fitted with, `statistic_`, which comes from
+  its `statistic` parameter, so that `get_params` and `clone` carry it (DECISIONS #44): the
+  parameter itself, or `LogPosterior` of a posterior given in its place, an `sbi`
+  posterior or an object with `log_prob(theta, x)` (DECISIONS #46); from milestone 4.1 it also
   records the distinct rows of the calibration θ (§11.3). Fitting needs at least two
   distinct calibration θ, and a fit that raises leaves a fitted calibrator unchanged. `pvalues` and `confidence_sets` evaluate the recorded statistic,
   so calibration and inference cannot use different ones.

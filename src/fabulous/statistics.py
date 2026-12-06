@@ -105,6 +105,11 @@ class Statistic:
         ]
         return f"{type(self).__name__}({', '.join(shown)})"
 
+    def __sklearn_clone__(self) -> "Statistic":
+        # a clone of a calibrator keeps its statistic: a randomized statistic must be the
+        # same object at calibration and at inference, and a model may be large
+        return self
+
     def paired(
         self,
         x: Any,

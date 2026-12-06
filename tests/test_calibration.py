@@ -405,3 +405,10 @@ def test_a_clone_shares_a_posterior_without_copying_it():
 
     posterior = Uncopyable()
     assert clone(fab.Calibrator(posterior, levels=0.9)).statistic is posterior
+
+
+def test_an_unconditional_distribution_is_refused_with_the_calibrators_message():
+    torch = pytest.importorskip("torch")
+    calibrator = fab.Calibrator(torch.distributions.Normal(0.0, 1.0))
+    with pytest.raises(TypeError, match=r"statistic must be.*got Normal"):
+        calibrator.fit(THETA, X)

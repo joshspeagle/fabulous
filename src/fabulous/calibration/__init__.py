@@ -1,5 +1,6 @@
 """Calibration of a test statistic's critical values or p-values as functions of θ."""
 
+import contextlib
 import copy
 import warnings
 from typing import Any, NamedTuple, cast
@@ -477,12 +478,12 @@ class Calibrator(BaseEstimator):
         )
 
     def __sklearn_clone__(self) -> "Calibrator":
-        # the statistic or posterior is shared: a model may be large, and a randomized
-        # statistic must be one object at calibration and inference
+        # a posterior is shared, as Statistic.__sklearn_clone__ shares a statistic: a
+        # model may be large, and may not be copyable
         parameters = self.get_params(deep=False)
         statistic = parameters.pop("statistic")
         cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
-        return type(self)(statistic, **cloned)
+        return type(self)(statistic=statistic, **cloned)
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
@@ -520,7 +521,9 @@ class Calibrator(BaseEstimator):
         if not isinstance(statistic, Statistic) and (
             isinstance(statistic, PosteriorModel) or from_package(statistic, "sbi")
         ):
-            statistic = LogPosterior(statistic)
+            # an unconditional distribution or an sbi trainer gets the message below
+            with contextlib.suppress(TypeError):
+                statistic = LogPosterior(statistic)
         if statistic is not None and not isinstance(statistic, Statistic):
             raise TypeError(
                 "statistic must be a fab.Statistic or a posterior with log_prob(theta, x), "
