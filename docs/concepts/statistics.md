@@ -4,14 +4,17 @@ The statistic λ(x; θ) measures how badly x agrees with θ. The Neyman construc
 valid for any statistic, so the choice affects only power: how small the sets are. A
 good statistic is one that a trained inference model already provides.
 
-| Statistic | λ(x; θ) | From |
-|---|---|---|
-| `fab.LogPosterior` | −log π̂(θ ∣ x) | a posterior density, such as a trained `sbi` posterior |
-| `fab.PosteriorRatio` | −[log π̂(θ ∣ x) − log π(θ)] | a posterior density and its prior |
-| `fab.Waldo` | (μ̂(x) − θ)ᵀ Σ̂(x)⁻¹ (μ̂(x) − θ) | posterior samples, or a predictor of the mean and its covariance |
-| `fab.ACORE` | max over θ′ of log r̂(x; θ′) − log r̂(x; θ) | a likelihood-to-evidence ratio |
-| `fab.BFF` | log mean over θ′ of r̂(x; θ′) − log r̂(x; θ) | a likelihood-to-evidence ratio |
-| `fab.Statistic(fn)` | any function `fn(x, theta)` | anything |
+Each statistic's formula is in {ref}`Theory <theory-statistics>` and in its entry of
+the API reference.
+
+| Statistic | From |
+|---|---|
+| {class}`fab.LogPosterior <fabulous.LogPosterior>` | a posterior density, such as a trained `sbi` posterior |
+| {class}`fab.PosteriorRatio <fabulous.PosteriorRatio>` | a posterior density and its prior |
+| {class}`fab.Waldo <fabulous.Waldo>` | posterior samples, or a predictor of the mean and its covariance |
+| {class}`fab.ACORE <fabulous.ACORE>` | a likelihood-to-evidence ratio |
+| {class}`fab.BFF <fabulous.BFF>` | a likelihood-to-evidence ratio |
+| {class}`fab.Statistic(fn) <fabulous.Statistic>` | any function `fn(x, theta)` |
 
 A posterior-based statistic turns a Bayesian model into a frequentist procedure. The
 model's beliefs shape the sets, and so their power, while the calibration makes them

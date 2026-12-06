@@ -229,7 +229,8 @@ aside.sidebar {
   border-color: var(--fab-muted);
 }
 
-/* figures: each in its theme's colors, and only that theme's shown */
+/* figures: each in its theme's colors, and only that theme's shown (the fab-figure
+   directive of docs/conf.py) */
 .fab-body img {
   max-width: 100%;
   height: auto;
@@ -237,6 +238,14 @@ aside.sidebar {
 [data-theme="dark"] img.only-light,
 [data-theme="light"] img.only-dark {
   display: none;
+}
+.fab-body figure {
+  margin: 1.5rem 0;
+}
+.fab-body figcaption {
+  text-align: left;
+  color: var(--fab-muted);
+  font-size: 0.95rem;
 }
 
 /* the API reference */

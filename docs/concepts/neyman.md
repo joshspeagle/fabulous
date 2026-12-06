@@ -11,17 +11,12 @@ come from θ. The test at θ accepts x when λ(x; θ) ≤ $c_\alpha(\theta)$. Dr
 the accepted x form a band, the *confidence belt*. For an observed x, the confidence set
 is every θ whose test accepts it: the shadow on the θ axis of the belt cut along x.
 
-```{image} /_static/figures/belt-light.svg
-:class: only-light
+```{fab-figure} belt
 :alt: A band rising across the plane of θ and x, the x accepted at each θ. A horizontal line at the observed x crosses it; the θ where the line lies inside the band form an interval, the confidence set, drawn on the θ axis.
-```
-```{image} /_static/figures/belt-dark.svg
-:class: only-dark
-:alt: A band rising across the plane of θ and x, the x accepted at each θ. A horizontal line at the observed x crosses it; the θ where the line lies inside the band form an interval, the confidence set, drawn on the θ axis.
-```
 
-*The 90% belt of the Waldo statistic for the mean of a Gaussian
-(`fab.examples.GaussianMean`), and the set of one observation.*
+The 90% belt of the Waldo statistic for the mean of a Gaussian
+(`fab.examples.GaussianMean`), and the set of one observation.
+```
 
 Coverage follows in one line. Whatever the true θ, the set contains it exactly when the
 test at θ accepts the data, which happens with probability 1 − α by the choice of
@@ -36,15 +31,10 @@ function, from simulated pairs (θᵢ, xᵢ), as a smooth function of θ, and in
 calibrated test on a grid. This is the likelihood-free frequentist inference (LF2I)
 framework of Dalmasso, Masserano, Zhao, Izbicki and Lee.
 
-```{image} /_static/figures/pipeline-light.svg
-:class: only-light
+```{fab-figure} pipeline
 :alt: Four boxes in a row joined by arrows, simulations, statistic, calibration and confidence set, with a diagnostics box fed by the confidence sets.
-```
-```{image} /_static/figures/pipeline-dark.svg
-:class: only-dark
-:alt: Four boxes in a row joined by arrows, simulations, statistic, calibration and confidence set, with a diagnostics box fed by the confidence sets.
-```
 
-*The three steps, each usable alone: a [statistic](statistics.md) from your model, its
+The three steps, each usable alone: a [statistic](statistics.md) from your model, its
 [calibration](calibration.md) on simulations, and the inversion into sets, with
-[diagnostics](coverage.md) that check the result on held-out simulations.*
+[diagnostics](coverage.md) that check the result on held-out simulations.
+```

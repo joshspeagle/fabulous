@@ -6,18 +6,13 @@ simulated at θᵢ, so that each pair gives one value λ(xᵢ; θᵢ) of the sta
 θᵢ. A regression across θ then pools neighboring pairs, so one simulation per θ is
 enough.
 
-```{image} /_static/figures/critical-value-light.svg
-:class: only-light
+```{fab-figure} critical-value
 :alt: A cloud of calibration statistics against θ, rising toward both ends. The exact 90% critical value is a dashed curve through the cloud, and the learned critical value follows it closely, with small wiggles that grow at the ends of the range.
-```
-```{image} /_static/figures/critical-value-dark.svg
-:class: only-dark
-:alt: A cloud of calibration statistics against θ, rising toward both ends. The exact 90% critical value is a dashed curve through the cloud, and the learned critical value follows it closely, with small wiggles that grow at the ends of the range.
-```
 
-*Calibration statistics of a Gaussian whose noise grows away from θ = 0
+Calibration statistics of a Gaussian whose noise grows away from θ = 0
 (`fab.examples.Heteroscedastic`), the exact 90% critical value and the one learned by
-`fab.Calibrator` from 20,000 pairs.*
+`fab.Calibrator` from 20,000 pairs.
+```
 
 `fab.Calibrator` offers four methods:
 

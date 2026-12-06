@@ -68,7 +68,9 @@ $\theta$ (roughly $n\, r(\theta)$ times the volume of its neighborhood) has an e
 with standard deviation about $\sqrt{\alpha(1 - \alpha)/m(\theta)}$, plus a bias that
 grows with the neighborhood's size and with how fast $c_\alpha(\theta)$ changes inside
 it. The error is largest where $r(\theta)$ is thin and where the law of $\Lambda_\theta$
-changes quickly, and it shrinks as $n$ grows. Averaged over $r(\theta)$ the errors nearly
+changes quickly, and it shrinks as $n$ grows. The worst point of a grid of $G$ roughly
+independent neighborhoods sits about $\sqrt{2 \log G}$ standard deviations below the
+typical one. Averaged over $r(\theta)$ the errors nearly
 cancel. The package estimates the local error with its diagnostics and warns when the
 budget makes it large. Calibration pairs reused from training make $\hat c_\alpha$ too
 small, which no diagnostic can detect.
@@ -101,6 +103,7 @@ wherever sets are built. A prior used by a statistic affects power only.
 points. Every summary that reaches between grid points is built to contain the set, and
 every coverage indicator is computed at the true $\theta$ itself.
 
+(theory-statistics)=
 ## Statistics
 
 | Statistic | $\lambda(x; \theta)$ |

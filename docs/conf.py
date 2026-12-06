@@ -4,10 +4,15 @@ import pathlib
 import re
 import runpy
 from importlib.metadata import metadata
+from typing import ClassVar
 
+from docutils import nodes
+from docutils.parsers.rst import directives
 from pygments.formatters import HtmlFormatter
+from sphinx.util.docutils import SphinxDirective
 
 import fabulous
+from fabulous._brand import THEMES
 
 HERE = pathlib.Path(__file__).parent
 STATIC = HERE / "_static/brand"
@@ -16,7 +21,8 @@ STATIC = HERE / "_static/brand"
 BRAND = runpy.run_path(str(HERE / "_scripts/brand.py"))
 BRAND["main"](STATIC)
 # the Concepts pages' figures, drawn from the package as it is at every build
-runpy.run_path(str(HERE / "_scripts/figures.py"))["main"](HERE / "_static/figures")
+FIGURES = runpy.run_path(str(HERE / "_scripts/figures.py"))
+FIGURES["main"](HERE / "_figures")
 # code colors for the dark theme, scoped to it; the light theme's are the theme's style
 (STATIC / "pygments-dark.css").write_text(
     HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')
@@ -104,7 +110,36 @@ def skip_sklearn(app, what, name, obj, skip, options):
     return skip or (getattr(obj, "__module__", None) or "").startswith("sklearn")
 
 
+class Figure(SphinxDirective):
+    """A figure of docs/_scripts/figures.py in each theme, the hidden theme's never loaded.
+
+    The argument is the figure's name, ``:alt:`` its text alternative, and the content its
+    caption.
+    """
+
+    required_arguments = 1
+    option_spec: ClassVar = {"alt": directives.unchanged_required}
+    has_content = True
+
+    def run(self):
+        name = self.arguments[0]
+        if name not in FIGURES["FIGURES"]:
+            raise self.error(f"no figure {name!r} in docs/_scripts/figures.py")
+        figure = nodes.figure()
+        for theme in THEMES:
+            figure += nodes.image(
+                uri=f"/_figures/{name}-{theme}.svg",
+                alt=self.options["alt"],
+                classes=[f"only-{theme}"],
+                loading="lazy",
+            )
+        (paragraph,) = self.parse_content_to_nodes()
+        figure += nodes.caption(paragraph.rawsource, "", *paragraph.children)
+        return [figure]
+
+
 def setup(app):
+    app.add_directive("fab-figure", Figure)
     # before numpydoc, which writes markup of its own
     app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)
