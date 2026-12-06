@@ -80,6 +80,11 @@ def test_max_sets_agree_with_their_cutoffs_and_with_contains():
     np.testing.assert_array_equal(inside[:, 0], sets.mask[:, 0, 2])
 
 
+def test_the_extrapolation_warning_counts_values_of_theta_not_pairs_with_the_nuisance():
+    with pytest.warns(fab.CalibrationWarning, match="2 of 3 parameter values"):
+        _fit(2_000, 0).critical_values([[1.0], [8.0], [9.0]], 0.9)
+
+
 def test_average_calibrates_on_the_parameters_of_interest_alone():
     parameters, x = _pairs(2_000, 0)
     alone = fab.Calibrator(STATISTIC, method="partition").fit(parameters[:, :1], x, rng=0)
@@ -94,6 +99,12 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
     [
         (lambda: fab.Calibrator(nuisance="min"), None, ValueError, "nuisance must"),
         (
+            lambda: fab.Calibrator(method="conformal", nuisance_grid=NUISANCE_GRID),
+            None,
+            ValueError,
+            "no effect",
+        ),
+        (
             lambda: fab.Calibrator(nuisance="average", nuisance_grid=NUISANCE_GRID),
             None,
             ValueError,
@@ -101,13 +112,13 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
         ),
         (lambda: fab.Calibrator(method="conformal"), {"theta_dim": 1}, ValueError, "nuisance_grid"),
         (
-            lambda: fab.Calibrator(method="conformal", nuisance_grid=NUISANCE_GRID),
+            lambda: fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID),
             {},
             ValueError,
             "needs theta_dim",
         ),
         (
-            lambda: fab.Calibrator(method="conformal", nuisance_grid=[[0.0, 1.0]]),
+            lambda: fab.Calibrator(method="partition", nuisance_grid=[[0.0, 1.0]]),
             {"theta_dim": 1},
             ValueError,
             "dimension 2",

@@ -148,6 +148,13 @@ class Calibrator:
             raise ValueError(f'nuisance must be "max" or "average", got {nuisance!r}')
         if nuisance == "average" and nuisance_grid is not None:
             raise ValueError('nuisance_grid is for nuisance="max"; "average" takes no grid')
+        if method == "conformal" and nuisance_grid is not None:
+            # its calibration does not depend on the parameters, so the maximum over ν
+            # would return the marginal result at g times the cost
+            raise ValueError(
+                'nuisance_grid has no effect with method "conformal", whose cutoff is the '
+                'same at every parameter; use "partition", "quantile" or "pvalue"'
+            )
         self.nuisance = nuisance
         self.nuisance_grid = (
             None if nuisance_grid is None else _as_grid("nuisance_grid", nuisance_grid)
@@ -374,6 +381,8 @@ class Calibrator:
             exactly 1 − α on average over calibration sets, or within each cell for
             ``"partition"``, where ties or a discrete statistic make the default sets
             conservative (spec §7.2). For ``"conformal"`` and ``"partition"`` only.
+            With a nuisance grid, the maximum over the grid of these p-values is valid
+            but no longer exact.
         rng : numpy.random.Generator, int or None, optional
             The source of randomness of a randomized statistic and of U.
         batch_size : int, optional
@@ -649,12 +658,14 @@ class Calibrator:
                 stacklevel=user_stacklevel(),
             )
 
-    def _warn_extrapolation(self, theta: FloatArray) -> None:
-        distances = self._neighbors.kneighbors(self._scaler.transform(theta))[0][:, 0]
-        far = distances > self._reach
+    def _warn_extrapolation(self, points: FloatArray) -> None:
+        # points from _with_nuisance: a value of θ extrapolates when any of its g pairs
+        # with the nuisance grid does
+        distances = self._neighbors.kneighbors(self._scaler.transform(points))[0][:, 0]
+        far = (distances > self._reach).reshape(-1, len(self._nuisance)).any(axis=1)
         if far.any():
             warnings.warn(
-                f"{far.sum()} of {len(theta)} parameter values lie in a gap of the "
+                f"{far.sum()} of {len(far)} parameter values lie in a gap of the "
                 "calibration parameters or outside them, so the calibration extrapolates "
                 "there; simulate calibration pairs that cover them",
                 CalibrationWarning,

@@ -504,7 +504,8 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
 
     Exact laws are finite sums of Poisson probabilities over the two counts, each from
     the smallest count to the largest whose tail probability, at any of the given
-    parameters, exceeds 1e-13.
+    parameters, exceeds 1e-15, as for `Counting`: the probability left out is below
+    4e-15, far below any coverage tolerance.
 
     Parameters
     ----------
@@ -550,7 +551,10 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         self.background = _positive("background", background)
         self.tau = _positive("tau", tau)
         self.theta_max = _positive("theta_max", theta_max)
-        low, high = (_positive("nuisance_range", value) for value in nuisance_range)
+        bounds = np.asarray(nuisance_range, dtype=object)
+        if bounds.shape != (2,):
+            raise ValueError(f"nuisance_range must be a pair (low, high), got {nuisance_range!r}")
+        low, high = (_positive("nuisance_range", value) for value in bounds)
         if not low < high:
             raise ValueError(f"nuisance_range must be increasing, got {nuisance_range!r}")
         self.nuisance_range = (low, high)
@@ -646,8 +650,8 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         means = self._means(parameters_array)  # (n, 2)
         ranges = [
             np.arange(
-                np.min(stats.poisson(means[:, j]).ppf(1e-13)),
-                np.max(stats.poisson(means[:, j]).isf(1e-13)) + 1,
+                np.min(stats.poisson(means[:, j]).ppf(1e-15)),
+                np.max(stats.poisson(means[:, j]).isf(1e-15)) + 1,
             )
             for j in range(2)
         ]

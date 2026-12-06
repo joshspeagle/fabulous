@@ -238,6 +238,7 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
         (lambda: Counting().critical_value([[1.0]], []), ValueError, "level"),
         (lambda: GaussianMean(1).evaluate([[0.0]], [[0.0], [1.0]]), ValueError, "same number"),
         (lambda: OnOff(nuisance_range=(1.4, 0.6)), ValueError, "increasing"),
+        (lambda: OnOff(nuisance_range=1.0), ValueError, "a pair"),
         (lambda: OnOff().simulate([[1.0, 0.0]]), ValueError, "ν > 0"),
         (lambda: OnOff().evaluate([[1.0, 2.0]], [[-1.0]]), ValueError, "nonnegative"),
         (lambda: OnOff().evaluate([[1.5, 2.0]], [[1.0]]), ValueError, "integer counts"),
