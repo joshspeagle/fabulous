@@ -410,7 +410,9 @@ Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
 The critical value at level 1 − α is ĉ_α(θ) = inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection
 over the range of the finite calibration statistics, and +inf where Ĝ exceeds α at the
-top of that range. It describes the sets only where Ĝ is non-increasing in τ. For an
+top of that range. With the default network the bisection evaluates its θ layers once
+at each θ and only its terms in z at each step (DECISIONS #75). It describes the sets
+only where Ĝ is non-increasing in τ. For an
 estimator other than the default, which is monotone by its constraint, `critical_values`
 evaluates Ĝ at each requested θ on 60 quantiles of the finite calibration statistics,
 as many points as the bisection has steps, and raises `ValueError` if Ĝ increases
@@ -487,7 +489,7 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   was below the boosting classifier's in all twelve cells. Its evaluation runs in blocks
   of 512 rows, zero-padded, because a matrix product's rounding depends on its shape.
   On macOS CI a row's value still changed by 1 ulp with the other rows of its block, so
-  the blocks narrow this dependence and do not remove it (#152). Neither default is
+  the blocks narrow this dependence and do not remove it (DECISIONS #75). Neither default is
   searched at fit time. A `"pvalue"` learner's held-out share is drawn as whole pairs: a
   pair's five rows share its statistic, so for any learner whose `fit` takes `X_val` and
   that has a `validation_fraction`, such as `NeuralMonotone` and a

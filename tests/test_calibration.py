@@ -402,6 +402,15 @@ def test_pvalues_are_zero_for_an_infinite_statistic_and_non_increasing_in_it():
     assert (np.diff(values) <= 0).all()
 
 
+def test_pvalue_critical_values_do_not_change_with_the_blocks_they_are_bisected_in(monkeypatch):
+    calibrator = _fit("pvalue", levels=None)
+    whole = calibrator.critical_values(INSIDE, [0.68, 0.9])
+    monkeypatch.setattr(_methods, "_BISECTED_ROWS", 2)  # one θ per block
+    # not bitwise: on some BLAS a row's network output changes by 1 ulp with the rows
+    # evaluated beside it (#152)
+    np.testing.assert_allclose(calibrator.critical_values(INSIDE, [0.68, 0.9]), whole, rtol=1e-9)
+
+
 class _Increasing(ClassifierMixin, BaseEstimator):
     # a survival function that increases with the cutoff, the first feature
     def fit(self, features, labels):
