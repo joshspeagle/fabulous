@@ -384,7 +384,7 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
     p = report.theta.shape[1]
     _at_most_two(p, "report")
     ax = cast("Axes", _axis(ax))
-    _names(ax, None, p, tuple(range(p)))
+    _names(ax, report._labels(), p, tuple(range(p)))
     if p == 1:
         order = np.argsort(report.theta[:, 0])
         theta = report.theta[order, 0]

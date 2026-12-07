@@ -585,7 +585,7 @@ or cutoff by g. The hybrid (profile) construction of LF2I is research track (§1
 ### 10.1 Coverage
 
 ```python
-fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, rng=None) -> fab.CoverageReport
+fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, axes=None, rng=None) -> fab.CoverageReport
 fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.CoverageReport
 fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,)
 ```
@@ -600,8 +600,11 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,)
   is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson intervals on
   a partition of θ estimate the average of C(θ) over each bin, exactly, without
   depending on the learner (S11, fixes D-24). The bands are 95% bootstrap percentile
-  bands and the intervals 95% Clopper–Pearson; the bins cut each axis at ⌊bins^(1/p)⌋
-  quantiles, at most `bins` cells (DECISIONS #32).
+  bands and the intervals 95% Clopper–Pearson; the bins cut each axis at ⌊bins^(1/d)⌋
+  quantiles, d the number of columns fitted, at most `bins` cells (DECISIONS #32). With
+  `axes`, distinct columns of θ, the fit, the grid and the cells use those columns
+  alone, and estimate coverage averaged over the others under the held-out distribution
+  of θ (DECISIONS #63).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function), and reports the
@@ -613,7 +616,9 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,)
 
 ### 10.2 `CoverageReport`
 
-Holds `theta` (k, p), `estimate`, `lower`, `upper` (k,), `level` (nominal), and for the
+Holds `theta` (k, d), `estimate`, `lower`, `upper` (k,), `level` (nominal), `axes` (the
+d columns of the parameter that `theta`'s are, which name them in `plot` and `summary`;
+all p in order by default), and for the
 binned estimate `bins`. Methods: `undercovered(tol=0)` (the θ whose upper band is below
 the nominal level minus `tol`; a screening flag for where to look, not a test with a
 stated error rate), `worst()` (θ and its estimate), `summary()` (a short
@@ -622,16 +627,16 @@ text table: nominal, mean, minimum, fraction under-covering), `plot(*, ax=None)`
 ### 10.3 Power
 
 ```python
-fab.power(sets_or_volumes, theta, *, grid=None, level=None, n_boot=100, rng=None) -> fab.PowerReport
+fab.power(sets_or_volumes, theta, *, grid=None, level=None, n_boot=100, axes=None, rng=None) -> fab.PowerReport
 fab.power_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.PowerReport
 ```
 
 `fab.power` estimates the expected set volume V(θ) = E[|R(X)| ∣ θ] from the volumes of
 held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
-regression on θ with the learner setting of §7.6 and bootstrap variability bands, as
-`coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ and reports
-the mean volume with a 95% Student t interval. Both return a `PowerReport`: `theta`,
-`estimate`, `lower`, `upper`, `level`, with `worst()` (the θ of largest expected volume)
+regression on θ with the learner setting of §7.6, bootstrap variability bands and
+`axes`, as `coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ
+and reports the mean volume with a 95% Student t interval. Both return a `PowerReport`:
+`theta`, `estimate`, `lower`, `upper`, `level`, `axes`, with `worst()` (the θ of largest expected volume)
 and `summary()`; it has no `undercovered` or bins, which belong to coverage
 (DECISIONS #33).
 
