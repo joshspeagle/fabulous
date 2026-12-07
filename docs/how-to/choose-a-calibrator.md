@@ -93,7 +93,7 @@ mystnb:
   figure:
     caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
   image:
-    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The quantile curve, from the default network, is smooth, with a peak of about 0.94 at θ = 0, and elsewhere stays within about 0.015 of the line; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the boosting quantile curve jumps between about 0.82 and 0.95.
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The quantile curve, from the default network, is smooth, with a peak of about 0.92 at θ = 0, and elsewhere stays within about 0.025 of the line; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the boosting quantile curve jumps between about 0.82 and 0.95.
 ---
 fig, ax = plt.subplots()
 for name in ["quantile", "pvalue", "quantile, boosting"]:

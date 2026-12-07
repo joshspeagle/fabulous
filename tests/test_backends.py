@@ -168,6 +168,15 @@ def test_neural_quantile_leaves_its_level_of_the_training_statistics_at_or_below
     assert np.mean(T < fitted) - slack <= 0.9 <= np.mean(T <= fitted) + slack
 
 
+@pytest.mark.parametrize(("n", "batch_size"), [(2000, 64), (3000, 94)])
+def test_neural_quantile_takes_minibatches_of_at_least_64_and_at_most_32_per_epoch(n, batch_size):
+    # the default is lf2i's network up to 2,048 pairs, and ⌈n / 32⌉ beyond (DECISIONS #79)
+    theta, t = np.resize(THETA, (n, 1)), np.resize(T, n)
+    default = backends.NeuralQuantile(0.9, epochs=1, random_state=0).fit(theta, t)
+    fixed = backends.NeuralQuantile(0.9, epochs=1, batch_size=batch_size, random_state=0)
+    np.testing.assert_array_equal(default.predict(THETA), fixed.fit(theta, t).predict(THETA))
+
+
 def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     pytest.importorskip("catboost")
     # CatBoost refuses two synonyms of one option, so the defaults must not add one

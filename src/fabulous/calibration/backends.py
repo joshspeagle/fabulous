@@ -248,10 +248,11 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     Notes
     -----
     The cost is epochs · n / batch_size steps per level, each of cost
-    O(batch_size · Σ widths²), and (k − 1) times that with k ``folds``. The cost is
-    mostly the overhead of each step, so with the default ``batch_size``, at most 3,200
-    steps, it grows slowly with n. Five folds lowered the worst coverage deficit a
-    little, at 3.1 to 3.9 times the cost (DECISIONS #73).
+    O(batch_size · Σ widths²), and about (k − 1) times that with k ``folds``. The
+    overhead of each step is most of it, so at the default ``batch_size``, at most 3,200
+    steps, one CPU thread took about 3 s per level at n = 2,000, 4 s at 10,000 and 10 s
+    at 50,000 (#163). Five folds lowered the worst coverage deficit a little, at 3.1 to
+    3.9 times the cost (DECISIONS #73).
 
     Examples
     --------
