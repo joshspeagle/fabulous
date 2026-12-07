@@ -81,7 +81,7 @@ for level in [0.9, 0.99]:
             theta_calibration = model.prior.sample(n, rng=rng)
             x_calibration = model.simulate(theta_calibration, rng=rng)
             calibrator = fab.Calibrator(
-                statistic, levels=level, estimator=fab.calibration.backends.boosting_quantile
+                statistic, levels=level, estimator=fab.calibration.backends.boosting_quantile()
             )
             calibrator.fit(theta_calibration, x_calibration, rng=rng)
             coverage = law.cdf(calibrator.critical_values(theta_check, level))

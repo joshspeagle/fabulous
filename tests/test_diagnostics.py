@@ -15,7 +15,7 @@ MODEL = fab.examples.GaussianMean()
 STATISTIC = fab.Waldo.from_moments(MODEL.posterior.mean, MODEL.posterior.cov)
 # the default network in a twentieth of its steps: the diagnostics, not the learner, are
 # under test
-QUICK = functools.partial(NeuralQuantile, epochs=5)
+QUICK = NeuralQuantile(epochs=5)
 
 
 @functools.cache

@@ -91,6 +91,11 @@ semantic versioning.
 - `NeuralQuantile`'s minibatch grows with the number of pairs n beyond 2,048, to
   ⌈n / 32⌉, so that an epoch takes at most 32 steps; its `batch_size` defaults to None
   for this, and 64 gives the former network (#163, DECISIONS #79).
+- `estimator=` for `"quantile"` and `"quantile_conformal"` takes one unfitted quantile
+  regressor, which the calibrator clones for each level, setting its `quantile`, its
+  `alpha` beside a quantile loss, or CatBoost's quantile loss; `get_params` and `clone`
+  now see into it. `boosting_quantile(**options)` and `catboost_quantile(**options)`
+  take no level, and `NeuralQuantile` is passed as an instance (#73).
 - A statistic's attributes cannot be rebound or deleted once it is constructed: doing
   so raises `AttributeError`, since calibrators and their clones share it (#73).
 - A calibrator with `nuisance_grid` infers `theta_dim` as the columns of θ less the

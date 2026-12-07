@@ -1,4 +1,3 @@
-import functools
 import pickle
 import warnings
 
@@ -8,8 +7,16 @@ import torch
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
+from sklearn.ensemble import (
+    GradientBoostingRegressor,
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+    VotingRegressor,
+)
 from sklearn.exceptions import NotFittedError
+from sklearn.linear_model import QuantileRegressor
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.utils.estimator_checks import (
     check_get_params_invariance,
     check_no_attributes_set_in_init,
@@ -39,7 +46,7 @@ X = MODEL.simulate(THETA, rng=1)
 INSIDE = np.array([[-3.0], [0.0], [2.5]])
 # the default network in a twentieth of its steps: the calibrator's mechanics, not the
 # learner's accuracy, are under test where it is used
-QUICK = functools.partial(NeuralQuantile, epochs=5)
+QUICK = NeuralQuantile(epochs=5)
 
 
 def _fit(method, levels=(0.68, 0.9), **options):
@@ -92,18 +99,15 @@ def test_auto_is_quantile_with_levels_and_pvalue_without():
 
 
 def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
-    class Reversed:
+    class Reversed(_Level):
         # predicts a cutoff that decreases with the level at θ > 0: crossed at half the θ
-        def __init__(self, level):
-            self.level = level
-
         def fit(self, theta, t):
             return self
 
         def predict(self, theta):
-            return np.where(theta[:, 0] > 0, 1 - self.level, self.level)
+            return np.where(theta[:, 0] > 0, 1 - self.quantile, self.quantile)
 
-    calibrator = fab.Calibrator(method="quantile", levels=[0.5, 0.9], estimator=Reversed)
+    calibrator = fab.Calibrator(method="quantile", levels=[0.5, 0.9], estimator=Reversed())
     with pytest.warns(
         fab.CalibrationWarning,
         match=r"leaves 0\.0% of the calibration statistics above its fit at level 0\.5",
@@ -121,24 +125,39 @@ def _check_warnings(calibrator, theta, t):
     return [str(w.message) for w in caught if "the estimator" in str(w.message)]
 
 
-@pytest.mark.parametrize(("loss", "warns"), [("squared_error", True), ("quantile", False)])
-def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(loss, warns):
-    # squared loss fits the mean, which leaves about a third of these statistics above
-    # it; the pinball loss leaves about α
-    def estimator(level):
-        return GradientBoostingRegressor(loss=loss, alpha=level, max_depth=2)
+class _Level(BaseEstimator):
+    # a test learner whose level a calibrator sets through its parameter quantile
+    def __init__(self, quantile=0.5):
+        self.quantile = quantile
 
+
+class _Mean(_Level):
+    # a learner that takes a level and fits the mean whatever it is
+    def fit(self, theta, t):
+        self.mean = t.mean()
+        return self
+
+    def predict(self, theta):
+        return np.full(len(theta), self.mean)
+
+
+@pytest.mark.parametrize(
+    ("estimator", "warns"), [(_Mean(), True), (DummyRegressor(strategy="quantile"), False)]
+)
+def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(estimator, warns):
+    # the mean leaves about a third of these statistics above it; the quantile leaves α
     calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
     found = _check_warnings(calibrator, THETA, STATISTIC.paired(THETA, X))
     assert bool(found) == warns
 
 
-class _Leaves:
+class _Leaves(_Level):
     # leaves `above` of distinct statistics strictly above its fit, and predicts, as a
     # column, half a unit below the largest where θ > 0: below the stand-in of an infinite
     # statistic, which is one unit above every finite one, and above all of those;
-    # midpoints, as the calibrator fits standardized statistics
-    def __init__(self, above):
+    # midpoints, as the calibrator fits standardized statistics; whatever its level
+    def __init__(self, above=0, quantile=0.5):
+        super().__init__(quantile)
         self.above = above
 
     def fit(self, theta, t):
@@ -151,7 +170,7 @@ class _Leaves:
         return np.where(theta > 0, self.top, self.cut)
 
 
-class _NaN:
+class _NaN(_Level):
     def fit(self, theta, t):
         return self
 
@@ -163,7 +182,7 @@ class _NaN:
 def test_the_quantile_check_warns_exactly_outside_its_band(above, warns):
     # level 0.99, n = 10,000: the odds band [α/2, 2α] in odds is [0.0050, 0.0198] in
     # probability, widened by 4 √(α(1 − α)/n) = 0.0040 to [0.00105, 0.0238]
-    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(above))
+    calibrator = fab.Calibrator(levels=0.99, estimator=_Leaves(above))
     found = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
     assert bool(found) == warns
 
@@ -175,11 +194,11 @@ def test_infinite_statistics_are_ties_only_where_the_fit_reaches_them(sign, warn
     # is 0.9% to 10.9%, which holds α = 1%; where it fits below them, it is 10.9%
     theta = np.vstack([-_uniform(9_000), sign * (_uniform(1_000) + 1)])
     t = np.concatenate([np.arange(9_000.0), np.full(1_000, np.inf)])
-    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Leaves(1_090))
+    calibrator = fab.Calibrator(levels=0.99, estimator=_Leaves(1_090))
     assert bool(_check_warnings(calibrator, theta, t)) == warns
 
 
-class _Column:
+class _Column(_Level):
     # fits each statistic plus 0.5, or minus 0.5 for the top 1%, as a column
     def fit(self, theta, t):
         self.values = np.where(t >= np.quantile(t, 0.99), t - 0.5, t + 0.5)[:, None]
@@ -191,33 +210,30 @@ class _Column:
 
 def test_a_learner_that_predicts_a_column_is_checked_row_by_row():
     # 1% above, as level 0.99 asks; compared across rows, about half would be
-    calibrator = fab.Calibrator(levels=0.99, estimator=lambda level: _Column())
+    calibrator = fab.Calibrator(levels=0.99, estimator=_Column())
     assert _check_warnings(calibrator, _uniform(10_000), np.arange(10_000.0)) == []
 
 
-class _Constant:
-    def __init__(self, value):
-        self.value = value
-
+class _Zero(_Level):
     def fit(self, theta, t):
         return self
 
     def predict(self, theta):
-        return np.full(len(theta), self.value)
+        return np.zeros(len(theta))
 
 
 def test_a_level_learner_that_ignores_its_level_warns_unless_its_fit_is_an_atom():
-    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=lambda level: _Leaves(700))
+    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=_Leaves(700))
     (found,) = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
     assert "same values at levels 0.9, 0.95" in found
     # an atom at 0 of mass 0.97 is the quantile at both levels
-    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=lambda level: _Constant(0.0))
+    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=_Zero())
     t = np.concatenate([np.zeros(9_700), np.arange(1.0, 301.0)])
     assert _check_warnings(calibrator, -_uniform(10_000), t) == []
 
 
 def test_a_level_learner_that_predicts_nan_raises_naming_the_level():
-    calibrator = fab.Calibrator(levels=0.9, estimator=lambda level: _NaN())
+    calibrator = fab.Calibrator(levels=0.9, estimator=_NaN())
     with pytest.raises(ValueError, match=r"level 0\.9 predicts NaN"):
         calibrator.fit_statistics(_uniform(100), np.arange(100.0))
 
@@ -249,20 +265,17 @@ def test_a_quantile_calibrator_refuses_unfitted_levels_and_pvalues(method):
         calibrator.pvalues(fab.Grid.regular([-4, 4], 9), X[:2])
 
 
-class _Crossing:
+class _Crossing(_Level):
     # a quantile learner of a standard normal statistic whose fits decrease steeply with
     # the level at θ > 0.9, where few pairs lie, so that CV+'s shift leaves them crossed
-    def __init__(self, level):
-        self.level = level
-
     def fit(self, theta, t):
         return self
 
     def predict(self, theta):
-        return np.where(theta[:, 0] > 0.9, 10 * (1 - self.level), special.ndtri(self.level))
+        return np.where(theta[:, 0] > 0.9, 10 * (1 - self.quantile), special.ndtri(self.quantile))
 
 
-@pytest.mark.parametrize("estimator", [QUICK, _Crossing])
+@pytest.mark.parametrize("estimator", [QUICK, _Crossing()], ids=["network", "crossing"])
 def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_level(estimator):
     # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
     # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
@@ -284,7 +297,7 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
     assert [len(scores) for scores in method.scores] == [400] * 5
     ranks = np.ceil(np.round((2000 + 1) * np.array(levels), 9)).astype(int)
     exact = np.sort(shifted, axis=1)[:, ranks - 1, np.arange(len(levels))]
-    if estimator is _Crossing:
+    if isinstance(estimator, _Crossing):
         assert (np.diff(exact, axis=1) < 0).any()  # the running maximum is exercised
     expected = np.maximum.accumulate(exact, axis=1)
     values = calibrator.critical_values(INSIDE, levels)
@@ -297,21 +310,31 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
     np.testing.assert_allclose(values, expected, rtol=0, atol=17 * np.finfo(float).eps * scale)
 
 
-def test_quantile_conformal_folds_fit_their_own_copy_of_a_shared_learner():
-    # a callable that returns one object per level, as a dict's __getitem__ does, must
-    # not leave the five folds sharing the last fold's fit
-    def fitted(estimator):
-        calibrator = fab.Calibrator(method="quantile_conformal", levels=0.9, estimator=estimator)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", fab.CalibrationWarning)
-            calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2, rng=0)
-        return calibrator.critical_values(INSIDE, 0.9)
-
-    def fresh(level):
-        return GradientBoostingRegressor(loss="quantile", alpha=level, n_estimators=20)
-
-    shared = {0.9: fresh(0.9)}
-    np.testing.assert_array_equal(fitted(shared.__getitem__), fitted(fresh))
+@pytest.mark.parametrize(
+    ("estimator", "name"),
+    [
+        (GradientBoostingRegressor(loss="quantile", n_estimators=20), "alpha"),
+        (QuantileRegressor(alpha=0.0), "quantile"),
+        (DummyRegressor(strategy="quantile"), "quantile"),
+        (
+            make_pipeline(StandardScaler(), QuantileRegressor(alpha=0.0)),
+            "quantileregressor__quantile",
+        ),
+    ],
+)
+def test_each_fold_fits_its_own_clone_with_its_level_set(estimator, name):
+    # the given regressor is left unfitted, and each of the five folds' learners is a
+    # distinct object at the level, under the parameter its library names it by
+    calibrator = fab.Calibrator(method="quantile_conformal", levels=0.68, estimator=estimator)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2, rng=0)
+    models = [fit.models[0] for fit in calibrator._method.fits]
+    assert len({id(model) for model in models}) == 5
+    assert all(model.get_params()[name] == 0.68 for model in models)
+    assert estimator.get_params()[name] != 0.68
+    with pytest.raises(NotFittedError):
+        estimator.predict(THETA[:1])
 
 
 def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infinities():
@@ -609,11 +632,35 @@ def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_v
             ValueError,
             "estimator applies .* not 'marginal_conformal'",
         ),
-        ({"levels": 0.9, "estimator": object()}, TypeError, "callable level"),
+        ({"levels": 0.9, "estimator": object()}, TypeError, "regressor instance, got object"),
         ({"estimator": object()}, TypeError, "classifier instance, got object"),
         ({"estimator": HistGradientBoostingClassifier}, TypeError, "got HistGradientBoosting"),
-        ({"levels": 0.9, "estimator": GradientBoostingRegressor}, TypeError, "level 0.9 failed"),
-        ({"levels": 0.9, "estimator": lambda level: None}, TypeError, "NoneType, which has no"),
+        ({"levels": 0.9, "estimator": NeuralQuantile}, TypeError, "got NeuralQuantile"),
+        (
+            {"levels": 0.9, "estimator": GradientBoostingRegressor()},
+            TypeError,
+            'alpha with loss="quantile".*got GradientBoostingRegressor',
+        ),
+        (
+            {"levels": 0.9, "estimator": HistGradientBoostingRegressor()},
+            TypeError,
+            "must be the quantile one; got HistGradientBoostingRegressor",
+        ),
+        (
+            {"levels": 0.9, "estimator": DummyRegressor(strategy="median")},
+            TypeError,
+            "got DummyRegressor",
+        ),
+        (
+            {
+                "levels": 0.9,
+                "estimator": VotingRegressor(
+                    [("a", QuantileRegressor()), ("b", QuantileRegressor())]
+                ),
+            },
+            TypeError,
+            "got VotingRegressor, which holds several",
+        ),
     ],
 )
 def test_invalid_options_raise_at_fit_before_the_statistic_runs(arguments, error, message):
@@ -637,10 +684,7 @@ def test_fit_and_inputs_are_validated():
         fab.Calibrator(method="marginal_conformal").fit_statistics([[0.5], [0.5]], [1.0, 2.0])
 
 
-class _Failing:
-    def __init__(self, level):
-        self.level = level
-
+class _Failing(_Level):
     def fit(self, theta, t):
         raise RuntimeError("the estimator failed")
 
@@ -648,7 +692,7 @@ class _Failing:
 def test_a_refit_that_fails_leaves_the_fitted_calibrator_as_it_was():
     calibrator = _fit("quantile")
     before = calibrator.critical_values(INSIDE, [0.68, 0.9])
-    calibrator.estimator = _Failing
+    calibrator.estimator = _Failing()
     with pytest.raises(RuntimeError, match="the estimator failed"):
         calibrator.fit(THETA[:100], X[:100])
     np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
@@ -755,7 +799,7 @@ def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_
         with pytest.raises(fab.CalibrationWarning, match="few"):
             # the default network, which fits 100 pairs in its 100 epochs where the quick
             # one's 10 steps would leave too many above its fit and warn of that first
-            calibrator.set_params(estimator=NeuralQuantile).fit(THETA[:100], X[:100])
+            calibrator.set_params(estimator=NeuralQuantile()).fit(THETA[:100], X[:100])
     assert calibrator.n_calibration_ == len(THETA)
     np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
 
@@ -802,13 +846,10 @@ def test_an_unconditional_distribution_is_refused_with_the_calibrators_message()
         calibrator.fit(THETA, X)
 
 
-class _EmpiricalQuantile:
+class _EmpiricalQuantile(_Level):
     # an exact sample quantile, which places its cutoff on an atom of the statistic
-    def __init__(self, level):
-        self.level = level
-
     def fit(self, theta, t):
-        self.value = np.quantile(t, self.level, method="inverted_cdf")
+        self.value = np.quantile(t, self.quantile, method="inverted_cdf")
         return self
 
     def predict(self, theta):
@@ -822,7 +863,7 @@ def test_a_quantile_fitted_at_an_atom_is_not_mapped_back_below_it():
     levels = np.linspace(0.5, 0.99, 50)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(levels=levels, estimator=_EmpiricalQuantile)
+        calibrator = fab.Calibrator(levels=levels, estimator=_EmpiricalQuantile())
         values = calibrator.fit_statistics(_uniform(500), t).critical_values([[0.5]], levels)
     assert (values[0] >= np.quantile(t, levels, method="inverted_cdf")).all()
 
@@ -837,15 +878,12 @@ def test_statistics_whose_interquartile_range_overflows_them_are_scaled_by_their
         # a constant quantile, so that the cutoff tests the scaling, not a learner's fit
         calibrator = fab.Calibrator(
             levels=0.95,
-            estimator=lambda level: DummyRegressor(strategy="quantile", quantile=level),
+            estimator=DummyRegressor(strategy="quantile"),
         ).fit_statistics(_uniform(100), t)
     assert calibrator.critical_values([[0.5]], 0.95)[0] > 1e9
 
 
-class _Recording:
-    def __init__(self, level):
-        pass
-
+class _Recording(_Level):
     def fit(self, theta, t):
         self.target = t.copy()
         return self
@@ -865,7 +903,7 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         for a, b in [(0.0, 1.0), (0.0, 1e-8), (1e8, 1e4), (-3.0, 1e8)]:
-            calibrator = fab.Calibrator(levels=0.9, estimator=_Recording)
+            calibrator = fab.Calibrator(levels=0.9, estimator=_Recording())
             calibrator.fit_statistics(_uniform(110), a + b * t)
             targets.append(calibrator._method.models[0].target)
     for other in targets[1:]:
