@@ -31,7 +31,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-sbi = ["sbi>=0.25"]
+sbi = ["sbi>=0.28"]
 catboost = ["catboost>=1.2.8"]
 
 [project.urls]

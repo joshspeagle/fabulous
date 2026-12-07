@@ -89,6 +89,15 @@ def test_expected_coverage_of_sets_is_the_fraction_covered_at_each_of_their_leve
     assert report.n == 300
 
 
+def test_expected_coverage_takes_one_level_of_indicators_as_a_vector_or_a_column():
+    covered = np.arange(40) < 31
+    vector = fab.expected_coverage(covered, np.zeros((40, 1)), levels=0.9)
+    column = fab.expected_coverage(covered[:, None], np.zeros((40, 1)), levels=[0.9])
+    np.testing.assert_array_equal(vector.estimate, [31 / 40])
+    for name in ("estimate", "lower", "upper"):
+        np.testing.assert_array_equal(getattr(vector, name), getattr(column, name))
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a one-point grid
 def test_coverage_exact_decides_membership_of_sets_at_the_true_theta():
     calibrator, _ = _calibrator()
@@ -276,6 +285,10 @@ def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check
             "levels applies to indicators",
         ),
         (lambda: fab.ExpectedCoverageReport([0.9], [1, 2], [0], [1], 5), "estimate"),
+        (
+            lambda: fab.ExpectedCoverageReport([0.9], [0.95], [0.96], [0.97], 100),
+            "lower <= estimate <= upper",
+        ),
         (lambda: fab.power(np.ones(5), np.zeros((5, 1))), "level is required"),
         (lambda: fab.power(np.ones(4), np.zeros((5, 1)), level=0.9), "shape \\(5,\\)"),
         (

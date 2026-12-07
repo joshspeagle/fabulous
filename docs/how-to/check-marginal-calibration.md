@@ -62,8 +62,8 @@ among its posterior draws: for a calibrated posterior the ranks are uniform, and
 `check_sbc` gives a Kolmogorov–Smirnov p-value of that uniformity, and a classifier's
 accuracy (C2ST) at telling the ranks from uniform ones, near 0.5 when they are. TARP
 compares the distance of θᵢ and of the draws to a random reference point, and gives the
-area between its coverage curve and the diagonal, near 0 for a calibrated posterior,
-with a p-value. `sbi` runs them as they are; fabulous does not re-implement them.
+signed area between its coverage curve and the diagonal over levels above 0.5, near 0
+for a calibrated posterior and also when deviations cancel, with a p-value. `sbi` runs them as they are; fabulous does not re-implement them.
 
 ```{code-cell} python
 :tags: [remove-stderr]
@@ -83,9 +83,9 @@ print(f"SBC: KS p-value {float(sbc['ks_pvals'][0]):.3f}, C2ST {float(sbc['c2st_r
 print(f"TARP: area {area:.3f}, p-value {p_tarp:.3f}")
 ```
 
-TARP's area is near zero and its p-value large. SBC's classifier is near 0.5, and its
-Kolmogorov–Smirnov test rejects uniformity at the 5% level: the flow is close to
-calibrated on average, with a small departure that the next check places.
+TARP's area is near zero and SBC's classifier near 0.5: the flow is close to calibrated
+on average. SBC's Kolmogorov–Smirnov p-value is small enough to hint at a small
+departure, which the next check places.
 
 ## Expected coverage
 
@@ -104,6 +104,10 @@ credible = fab.hpd_indicators(posterior, theta_test, x_test, grid, levels)  # (2
 theta_calibration = model.prior.sample(20_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
 calibrator = fab.Calibrator(posterior).fit(theta_calibration, x_calibration, rng=rng)
+# the grid reaches |θ| = 5, past the calibration pairs (the prior's sd is 1), where the
+# critical values are extrapolated: few sets reach there, and the few held-out θ beyond
+# the pairs are among the 2,000 that the coverage estimates average over
+warnings.simplefilter("ignore", fab.CalibrationWarning)
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", fab.GridWarning)  # sets at the grid's edge are whole
     sets = calibrator.confidence_sets(grid, x_test, levels)
@@ -130,9 +134,9 @@ for ax, (name, report) in zip(axes, marginal.items(), strict=True):
     ax.set_title(name)
 ```
 
-The calibrated sets lie within their intervals of the diagonal at every level. The
-credible regions do too from 0.68 to 0.95, and fall slightly below it at 0.5, the small
-departure that SBC detects; at 0.9 they cover at their level on average.
+Both lie close to the diagonal: on average over the prior, each covers at about its
+level. The summaries name any level whose interval lies wholly below it, such as a small
+departure of the credible regions at a low level, where SBC hinted at one.
 
 ## Local coverage
 
@@ -163,10 +167,11 @@ for name, report in local.items():
 The credible regions cover more than 0.9 in the inner bins of θ and about 0.7 in the
 two outer ones, where the posterior's shrinkage pulls them toward zero, away from the
 true θ. Over the prior the excess and the deficit cancel, so TARP and the expected
-coverage at 0.9 show nothing, and SBC shows only the small departure at 0.5. The
+coverage at 0.9 show nothing, and SBC at most a small departure. The
 calibrated sets cover between about 0.84 and 0.94 in the ten bins. Each interval is
 exact for its own bin alone: it falls below a true 0.9 with probability at most 0.025,
-so at least one of ten does with probability up to 1 − 0.975¹⁰ ≈ 0.22, and the same
-holds across the five levels of the expected coverage. A marginal check is necessary and not
+so at least one of the ten disjoint bins does with probability up to
+1 − 0.975¹⁰ ≈ 0.22. The five levels of the expected coverage share their pairs, and by
+the union bound at least one falls below with probability at most 5 × 0.025 = 0.125. A marginal check is necessary and not
 sufficient for coverage at each θ: run `fab.coverage` as well, and read its binned
 intervals, which are exact for the average over each bin.

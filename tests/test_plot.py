@@ -104,6 +104,19 @@ def test_coverage_draws_each_role_in_the_theme_of_the_axes_background_whatever_t
     assert colors["background"] not in map(tuple, points.get_facecolors())
 
 
+def test_expected_coverage_draws_the_levels_below_their_interval_in_the_alert_color():
+    report = fab.ExpectedCoverageReport([0.5, 0.9], [0.5, 0.85], [0.45, 0.82], [0.55, 0.88], 500)
+    ax = report.plot()
+    colors = {role: matplotlib.colors.to_rgba(hex) for role, hex in THEMES["light"].items()}
+    drawn = {
+        matplotlib.colors.to_rgba(container.lines[0].get_color()): container.lines[0].get_xdata()
+        for container in ax.containers
+    }
+    assert drawn.keys() == {colors["frequentist"], colors["alert"]}
+    np.testing.assert_array_equal(drawn[colors["alert"]], report.undercovered())
+    np.testing.assert_array_equal(drawn[colors["frequentist"]], [0.5])
+
+
 def test_maps_on_given_axes_start_from_those_axes_background():
     with matplotlib.rc_context(fab.plot.style("dark")):
         ax = plt.subplots()[1]

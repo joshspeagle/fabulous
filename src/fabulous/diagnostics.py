@@ -385,6 +385,16 @@ class ExpectedCoverageReport:
             for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
         )
         self.n = positive_int("n", n)
+        if (
+            not (
+                (0 <= self.lower) & (self.lower <= self.estimate) & (self.estimate <= self.upper)
+            ).all()
+            or not (self.upper <= 1).all()
+        ):
+            raise ValueError(
+                "estimate, lower and upper must satisfy 0 <= lower <= estimate <= upper <= 1 "
+                "at each level"
+            )
 
     def undercovered(self) -> FloatArray:
         """The levels whose interval lies wholly below them, shape (u,).
@@ -866,7 +876,7 @@ def power_exact(
 
 
 def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) -> BoolArray:
-    """Whether θᵢ is in the highest-posterior-density region of xᵢ at a level, shape (n,).
+    """Whether θᵢ is in the highest-posterior-density region of xᵢ, at one or more levels.
 
     The region is the smallest set of grid points, by density, whose posterior mass
     reaches the level: {θ : π̂(θ ∣ x) ≥ π̂(θ_(j) ∣ x)}, with the points ordered by
@@ -886,11 +896,13 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) ->
     grid : Grid or array_like, shape (m, p)
         Points that cover the posterior's mass; equally spaced or weighted by cell volume.
     level : float or array_like, shape (L,)
-        The credible level, in (0, 1), or several, which share the density evaluations.
+        The credible level, in (0, 1), or a sequence of levels, which share the density
+        evaluations.
 
     Returns
     -------
-    ndarray of bool, shape (n,), or (n, L) for several levels
+    ndarray of bool, shape (n,) for one level, or (n, L) for any sequence of L levels,
+    one included
 
     Notes
     -----
