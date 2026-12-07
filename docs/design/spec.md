@@ -476,8 +476,9 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
 * The default learners. For `"quantile"` and `"quantile_conformal"`, `NeuralQuantile`
   per level (DECISIONS #69): `lf2i`'s network, two ReLU layers of 64 on θ scaled to
   [0, 1] by the training range and clipped there at prediction, the pinball loss, Adam
-  at 10⁻³, minibatches of max(64, ⌈n / 32⌉) for n pairs, so at most 32 steps an epoch
-  (DECISIONS #79), 100 epochs, in float64, whose fitted weights are the
+  at 10⁻³, minibatches of 64, 100 epochs, beyond 2,048 pairs minibatches of ⌈n / 32⌉
+  for n pairs, so 32 steps an epoch, at a rate √(⌈n / 32⌉ / 64) times 10⁻³ (DECISIONS
+  #79), in float64, whose fitted weights are the
   moving average below with decay 0.99, and whose output is then shifted by the
   q-quantile of its residuals over all the pairs, the shift's exact pinball minimizer,
   which restores the first-order condition the averaged weights miss (DECISIONS #74). In

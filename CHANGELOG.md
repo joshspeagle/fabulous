@@ -89,8 +89,9 @@ semantic versioning.
 ### Changed
 
 - `NeuralQuantile`'s minibatch grows with the number of pairs n beyond 2,048, to
-  ⌈n / 32⌉, so that an epoch takes at most 32 steps; its `batch_size` defaults to None
-  for this, and 64 gives the former network (#163, DECISIONS #79).
+  b = ⌈n / 32⌉, so that an epoch takes at most 32 steps, and its learning rate by
+  √(b / 64); its `batch_size` defaults to None for this, and 64 gives the former
+  network (#163, DECISIONS #79).
 - `estimator=` for `"quantile"` and `"quantile_conformal"` takes one unfitted quantile
   regressor, which the calibrator clones for each level, setting its `quantile`, its
   `alpha` beside a quantile loss, or CatBoost's quantile loss; `get_params` and `clone`
