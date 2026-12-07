@@ -22,6 +22,10 @@ _CUTOFFS = 5
 # bisection steps for a critical value of "pvalue": 2⁻⁶⁰ of the range of the statistic,
 # below float64 resolution
 _BISECTIONS = 60
+# "quantile_conformal" fits on all but one of 5 folds: CV+ with K = 5, as in the
+# experiment that compared it (notes/experiments/2026-12-07-crossfit-cqr); its coverage
+# bound 1 − 2α − √(2/n) does not depend on K (Barber et al. 2021, Theorem 4)
+_FOLDS = 5
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
 _CHECKS = 60
@@ -40,8 +44,9 @@ _TIE = 1e-9
 
 
 QUANTILE_PVALUES = (
-    'a "quantile" calibrator gives critical values at its fitted levels, not p-values; '
-    'use method="pvalue", "conformal" or "partition" for p-values'
+    'a "quantile" or "quantile_conformal" calibrator gives critical values at its fitted '
+    "levels, not p-values; "
+    'use method="pvalue", "marginal_conformal" or "partition" for p-values'
 )
 
 
@@ -50,7 +55,8 @@ class _Method(ABC):
     def __init__(self, levels: FloatArray, estimator: Any):
         if estimator is not None:
             raise ValueError(
-                f'estimator applies to "quantile" and "pvalue", not {type(self).__name__.lower()!r}'
+                'estimator applies to "quantile", "quantile_conformal" and "pvalue", not '
+                f"{type(self).__name__.lower()!r}"
             )
 
     @abstractmethod
@@ -343,6 +349,46 @@ def _refuse_increasing(survival_of: Any, checked: FloatArray, theta: FloatArray)
         )
 
 
+class QuantileConformal(Quantile):
+    # CV+ (Barber, Candès, Ramdas & Tibshirani 2021, Eq. 11, one-sided as in their
+    # Appendix A): q̂₋ₖ is "quantile" fitted without fold k, sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), and
+    # ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs
+    def __init__(self, levels: FloatArray, estimator: Any):
+        super().__init__(levels, estimator)
+        self.estimator = estimator
+
+    def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Quantile":
+        if len(t) < _FOLDS:
+            raise ValueError(
+                f'method "quantile_conformal" needs at least {_FOLDS} calibration pairs, '
+                f"one per fold, got {len(t)}"
+            )
+        self.n = len(t)
+        self.fits, self.scores = [], []
+        for fold in np.array_split(rng.permutation(self.n), _FOLDS):
+            rest = np.ones(self.n, dtype=bool)
+            rest[fold] = False
+            fitted = Quantile(self.levels, self.estimator).fit(theta[rest], t[rest], rng)
+            self.fits.append(fitted)
+            scores = t[fold, None] - fitted.critical_values(theta[fold], self.levels)
+            self.scores.append(np.sort(scores, axis=0))
+        return self
+
+    def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
+        self.check_levels(levels)
+        columns = np.searchsorted(self.levels, levels)
+        fitted = [each.critical_values(theta, self.levels) for each in self.fits]
+        ranks = np.ceil(np.round((self.n + 1) * self.levels, 9)).astype(np.intp)
+        values = np.column_stack(
+            [
+                _kth_of_shifted([f[:, j] for f in fitted], [s[:, j] for s in self.scores], ranks[j])
+                for j in range(len(self.levels))
+            ]
+        )
+        # rearranged across the levels, as "quantile"'s cutoffs are
+        return np.sort(values, axis=1)[:, columns]
+
+
 class Conformal(_Method):
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Conformal":
         self.sorted = np.sort(t)
@@ -418,7 +464,8 @@ class Partition(_Method):
 METHODS: dict[str, type[_Method]] = {
     "quantile": Quantile,
     "pvalue": PValue,
-    "conformal": Conformal,
+    "quantile_conformal": QuantileConformal,
+    "marginal_conformal": Conformal,
     "partition": Partition,
 }
 
@@ -462,6 +509,47 @@ def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.nd
     neighbors = neighbors[~own].reshape(len(t), k - 1)
     picks = rng.integers(0, k - 1, size=(len(t), _CUTOFFS))
     return np.take_along_axis(neighbors, picks, axis=1)
+
+
+def _kth_of_shifted(
+    shifts: list[FloatArray], sorted_values: list[FloatArray], k: int
+) -> FloatArray:
+    # at each of m points, the k-th smallest of {shifts[f][point] + v : v in
+    # sorted_values[f]} over the groups f, ±inf where it is infinite. The count of
+    # values at most c, by searchsorted of c − shift, brackets it, and the bisection
+    # closes the bracket to 2⁻⁶⁰ of its width: O(groups · m · log n) per step, against
+    # the O(m · n) of sorting each point's values. The upper end is returned, so a
+    # cutoff errs only upward, by that width and the rounding margin
+    m = len(shifts[0])
+    finite = [values[np.isfinite(values)] for values in sorted_values]
+    if not any(len(values) for values in finite):
+        lowest = sum(int(np.isneginf(values).sum()) for values in sorted_values)
+        return np.full(m, -np.inf if lowest >= k else np.inf)
+
+    def count(at: FloatArray) -> np.ndarray:
+        return np.sum(
+            [
+                np.searchsorted(values, at - shift, side="right")
+                for shift, values in zip(shifts, sorted_values, strict=True)
+            ],
+            axis=0,
+        )
+
+    pairs = [(shift, v) for shift, v in zip(shifts, finite, strict=True) if len(v)]
+    smallest = np.min([shift + v[0] for shift, v in pairs], axis=0)
+    largest = np.max([shift + v[-1] for shift, v in pairs], axis=0)
+    # beyond the rounding of shift + v and of c − shift, so that the bracket holds them
+    scale = np.max([np.abs(shift) + max(abs(v[0]), abs(v[-1])) for shift, v in pairs], axis=0)
+    margin = 8 * np.finfo(np.float64).eps * scale + np.finfo(np.float64).tiny
+    low, high = smallest - margin, largest + margin
+    reach, below = count(high) >= k, count(low) >= k
+    for _ in range(_BISECTIONS):
+        middle = low + (high - low) / 2
+        enough = count(middle) >= k
+        low, high = np.where(enough, low, middle), np.where(enough, middle, high)
+    # raised by the margin, so that rounding never puts the cutoff below the value it
+    # stands for, as at an atom of the statistic (as "quantile" does, #103)
+    return np.where(below, -np.inf, np.where(reach, high + margin, np.inf))
 
 
 def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:

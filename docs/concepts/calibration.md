@@ -15,11 +15,12 @@ Calibration statistics of a Gaussian whose noise grows away from θ = 0
 most at the edges, where the calibrator pools the fewest pairs.
 ```
 
-`fab.Calibrator` offers four methods:
+`fab.Calibrator` offers five methods:
 
 - **`"quantile"`** fits the critical value $\hat c_\alpha(\theta)$ at each requested level by quantile regression of λ on θ.
 - **`"pvalue"`** fits the survival function G(t ∣ θ) = P(λ ≥ t ∣ θ) at all levels at once, with a classifier that is monotone in the cutoff t; its p-values give every level from one fit. This is the default when no levels are given.
-- **`"conformal"`** uses one cutoff for every θ: split conformal prediction. It covers on average over r(θ), not at each θ, and serves as a baseline.
+- **`"quantile_conformal"`** fits `"quantile"` five times, each without one fifth of the pairs, and shifts the five fits by the scores of the pairs each did not see (CV+, a cross-fitted form of conformalized quantile regression). Its coverage on average over r(θ) is at least 1 − 2α − √(2/n) for any number n of exchangeable pairs; at each θ it follows the learned shape, as `"quantile"` does.
+- **`"marginal_conformal"`** uses one cutoff for every θ: split conformal prediction. It covers on average over r(θ), not at each θ, and serves as a baseline.
 - **`"partition"`** applies split conformal within the cells of a regression tree on θ, a middle ground between the two.
 
 A learned critical value is an estimate, so the coverage it gives at θ is close to

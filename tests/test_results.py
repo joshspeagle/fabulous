@@ -29,7 +29,7 @@ def _fit(method):
         return fab.Calibrator(STATISTIC, method=method, levels=LEVELS).fit(THETA, X, rng=2)
 
 
-@pytest.fixture(scope="module", params=["quantile", "conformal", "partition"])
+@pytest.fixture(scope="module", params=["quantile", "marginal_conformal", "partition"])
 def calibrator(request):
     return _fit(request.param)
 
@@ -253,7 +253,7 @@ TWO = fab.Grid([[0.0], [1.0]])
 
 def test_randomized_conformal_pvalues_split_the_ties_with_one_draw_per_observation():
     # t = 1, 2, 2, 3: at 2, #{tᵢ > 2} = 1 and 1 + #{tᵢ ≥ 2} = 4, out of n + 1 = 5
-    calibrator = fab.Calibrator(COUNT, method="conformal")
+    calibrator = fab.Calibrator(COUNT, method="marginal_conformal")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator.fit_statistics(np.linspace(0, 1, 4), np.array([1.0, 2.0, 2.0, 3.0]))

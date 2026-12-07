@@ -28,7 +28,8 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # "pvalue" were lowered to the values this file measures (the five seeds' mean and
 # standard deviation of worst_deficit in tests/test_calibration_coverage.py at 10,000
 # pairs) when it began to early-stop on held-out pairs (#120) and, on "counting", to
-# read Ĝ below each value (#124).
+# read Ĝ below each value (#124). Those of "quantile_conformal" were measured by this
+# file when the method was added (#107), at the commit that added it.
 RECORDED = {
     ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
     ("gaussian", "pvalue"): ([0.079, 0.055, 0.038], [0.032, 0.019, 0.016]),
@@ -38,6 +39,10 @@ RECORDED = {
     ("heteroscedastic_2d", "pvalue"): ([0.167, 0.126, 0.100], [0.038, 0.028, 0.022]),
     ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
     ("counting", "pvalue"): ([0.057, 0.049, 0.030], [0.041, 0.030, 0.016]),
+    ("gaussian", "quantile_conformal"): ([0.080, 0.049, 0.041], [0.015, 0.013, 0.007]),
+    ("heteroscedastic", "quantile_conformal"): ([0.081, 0.054, 0.039], [0.019, 0.010, 0.004]),
+    ("heteroscedastic_2d", "quantile_conformal"): ([0.122, 0.086, 0.066], [0.019, 0.017, 0.020]),
+    ("counting", "quantile_conformal"): ([0.021, 0.016, 0.017], [0.008, 0.004, 0.013]),
 }
 
 
@@ -78,7 +83,7 @@ def coverage(name, method, n, seed, estimator=None):
         return model.evaluate(theta, x, statistic=statistic_name)
 
     statistic = fab.Statistic(evaluate, discrete=name == "counting")
-    levels = LEVELS if method == "quantile" else None
+    levels = LEVELS if method in ("quantile", "quantile_conformal") else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # budget, at 2,000 pairs
         calibrator = fit(
