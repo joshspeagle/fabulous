@@ -43,8 +43,8 @@ Given a posterior, the calibrator uses the negative log-posterior as its statist
 theta = rng.uniform(-10, 10, size=(20_000, 1))
 x = model.simulate(theta, rng=rng)
 
-calibrator = fab.Calibrator(model.posterior, levels=0.9)
-calibrator.fit(theta, x, rng=rng);
+calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=rng)
+calibrator.fit(theta, x);
 ```
 
 ## Build confidence sets

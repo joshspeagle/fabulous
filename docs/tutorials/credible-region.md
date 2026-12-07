@@ -116,9 +116,12 @@ default network, which takes over two minutes for them
 theta_calibration = rng.uniform(-7, 7, size=(120_000, 2))
 x_calibration = model.simulate(theta_calibration, rng=rng)
 calibrator = fab.Calibrator(
-    model.posterior, levels=0.9, estimator=fab.calibration.backends.boosting_quantile()
+    model.posterior,
+    levels=0.9,
+    estimator=fab.calibration.backends.boosting_quantile(),
+    random_state=rng,
 )
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.fit(theta_calibration, x_calibration)
 
 warnings.filterwarnings(
     "ignore", message=".*touch the grid's boundary", category=fab.GridWarning

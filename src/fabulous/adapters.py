@@ -90,7 +90,7 @@ class _TorchPosterior(ABC):
 
         n = positive_int("n", n)
         x_tensor = _observations(x, self._network)
-        with torch_seeded(as_rng(rng)), torch.no_grad():
+        with torch_seeded(as_rng("rng", rng)), torch.no_grad():
             draws = self._draws(n, x_tensor)
         if draws.ndim != 3 or tuple(draws.shape[:2]) != (n, len(x_tensor)):
             raise ValueError(

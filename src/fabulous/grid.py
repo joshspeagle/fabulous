@@ -176,7 +176,7 @@ class Grid:
         (100, 1)
         """
         m = positive_int("m", m)
-        generator = as_rng(rng)
+        generator = as_rng("rng", rng)
         if from_package(dist_or_callable, "torch") and hasattr(dist_or_callable, "sample"):
             with torch_seeded(generator):
                 drawn = dist_or_callable.sample((m,))

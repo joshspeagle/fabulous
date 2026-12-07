@@ -26,7 +26,7 @@ theta = model.prior.sample(20_000, rng=rng)
 x = model.simulate(theta, rng=rng)
 
 statistic = fab.Statistic(model.evaluate, discrete=True)  # the likelihood ratio
-calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng).fit(theta, x)
 
 grid = fab.Grid.regular([0, model.theta_max], 1501)
 counts = np.arange(11.0)[:, None]

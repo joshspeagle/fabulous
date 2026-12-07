@@ -140,6 +140,11 @@ class Calibrator(BaseEstimator):
     nuisance_grid : Grid or array_like, shape (g, q), optional
         The values of ν over which ``"max"`` takes its maximum; required for it. Each
         p-value or cutoff costs g evaluations of the calibration.
+    random_state : numpy.random.Generator, int or None, optional
+        The source of randomness of a fit: of a randomized statistic in `fit`, and of the
+        learner. An integer gives the same fit each time; a `Generator` changes with each
+        fit, so successive fits differ, and its clones each start from a copy of it. A
+        legacy ``numpy.random.RandomState`` is refused.
 
     Attributes
     ----------
@@ -161,7 +166,7 @@ class Calibrator(BaseEstimator):
     >>> theta = model.prior.sample(2000, rng=0)
     >>> x = model.simulate(theta, rng=1)
     >>> statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
-    >>> calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
+    >>> calibrator = fab.Calibrator(statistic, levels=0.9, random_state=2).fit(theta, x)
     >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
     >>> model.critical_value([[0.0], [4.0]], 0.9).round(2)  # the exact ones
     array([0.24, 3.27])
@@ -180,6 +185,7 @@ class Calibrator(BaseEstimator):
         estimator: Any = None,
         nuisance: str = "max",
         nuisance_grid: Any = None,
+        random_state: np.random.Generator | int | None = None,
     ):
         self.statistic = statistic
         self.method = method
@@ -187,6 +193,7 @@ class Calibrator(BaseEstimator):
         self.estimator = estimator
         self.nuisance = nuisance
         self.nuisance_grid = nuisance_grid
+        self.random_state = random_state
 
     def fit(
         self,
@@ -194,7 +201,6 @@ class Calibrator(BaseEstimator):
         x: Any,
         *,
         theta_dim: int | None = None,
-        rng: np.random.Generator | int | None = None,
         batch_size: int | None = None,
     ) -> "Calibrator":
         """Evaluate tᵢ = λ(xᵢ; θᵢ) on the calibration pairs, then fit the calibration.
@@ -211,8 +217,6 @@ class Calibrator(BaseEstimator):
             remaining q are nuisances, handled by the calibrator's ``nuisance``
             strategy. By default, all but the q columns of ``nuisance_grid`` when it is
             given, and every column otherwise.
-        rng : numpy.random.Generator, int or None, optional
-            The source of randomness of a randomized statistic and of the learner.
         batch_size : int, optional
             Passed to `Statistic.paired`.
 
@@ -228,8 +232,8 @@ class Calibrator(BaseEstimator):
         >>> theta = model.prior.sample(500, rng=0)
         >>> x = model.simulate(theta, rng=1)
         >>> statistic = fab.LogPosterior(model.posterior)
-        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal")
-        >>> calibrator.fit(theta, x, rng=2).n_calibration_
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal", random_state=2)
+        >>> calibrator.fit(theta, x).n_calibration_
         500
 
         With a nuisance ν, the second column of the parameters of `OnOff`:
@@ -239,8 +243,10 @@ class Calibrator(BaseEstimator):
         >>> x = model.simulate(parameters, rng=1)
         >>> statistic = fab.Statistic(model.evaluate, discrete=True)
         >>> nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
-        >>> calibrator = fab.Calibrator(statistic, method="partition", nuisance_grid=nuisance_grid)
-        >>> calibrator = calibrator.fit(parameters, x, theta_dim=1, rng=2)
+        >>> calibrator = fab.Calibrator(
+        ...     statistic, method="partition", nuisance_grid=nuisance_grid, random_state=2
+        ... )
+        >>> calibrator = calibrator.fit(parameters, x, theta_dim=1)
         >>> calibrator.critical_values([[0.0], [2.5]], 0.9).shape
         (2,)
         """
@@ -254,7 +260,7 @@ class Calibrator(BaseEstimator):
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
         p = self._split(theta_array, theta_dim, settings)
-        statistic_rng, fit_rng = as_rng(rng).spawn(2)
+        statistic_rng, fit_rng = settings.rng.spawn(2)
         t = settings.statistic.paired(
             theta_array[:, :p], x_array, batch_size=batch_size, rng=statistic_rng
         )
@@ -267,7 +273,6 @@ class Calibrator(BaseEstimator):
         t: Any,
         *,
         theta_dim: int | None = None,
-        rng: np.random.Generator | int | None = None,
     ) -> "Calibrator":
         """Fit the calibration on statistics tᵢ = λ(xᵢ; θᵢ) computed elsewhere.
 
@@ -279,8 +284,6 @@ class Calibrator(BaseEstimator):
             The statistic at each calibration pair. NaN and −inf raise; +inf is kept.
         theta_dim : int, optional
             The number p of parameters of interest, as in `fit`.
-        rng : numpy.random.Generator, int or None, optional
-            The source of randomness of the learner.
 
         Returns
         -------
@@ -315,7 +318,7 @@ class Calibrator(BaseEstimator):
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        return self._fit(settings, theta_array, p, t_array, as_rng(rng), None)
+        return self._fit(settings, theta_array, p, t_array, settings.rng, None)
 
     def critical_values(self, theta: Any, level: Any) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
@@ -439,8 +442,8 @@ class Calibrator(BaseEstimator):
         >>> model = fab.examples.GaussianMean()
         >>> theta = model.prior.sample(3000, rng=0)
         >>> x = model.simulate(theta, rng=1)
-        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
-        >>> calibrator = calibrator.fit(theta[:2000], x[:2000], rng=2)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9, random_state=2)
+        >>> calibrator = calibrator.fit(theta[:2000], x[:2000])
         >>> inside = calibrator.contains(theta[2000:], x[2000:], 0.9)
         >>> inside.shape
         (1000,)
@@ -460,7 +463,7 @@ class Calibrator(BaseEstimator):
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
         warn_reuse(self._shared(theta_array), len(theta_array))
-        generator = as_rng(rng)
+        generator = as_rng("rng", rng)
         t = statistic.paired(theta_array, x_array, batch_size=batch_size, rng=generator)
         # after the statistic's draws, so that randomize leaves the statistic as it is
         u = generator.random(len(theta_array)) if randomize else None
@@ -520,8 +523,8 @@ class Calibrator(BaseEstimator):
         >>> theta = model.prior.sample(2000, rng=0)
         >>> x = model.simulate(theta, rng=1)
         >>> statistic = fab.LogPosterior(model.posterior)
-        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal")
-        >>> calibrator = calibrator.fit(theta, x, rng=2)
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal", random_state=2)
+        >>> calibrator = calibrator.fit(theta, x)
         >>> calibrator.pvalues(fab.Grid.regular([-4, 4], 81), x[:3]).values.shape
         (3, 81)
         """
@@ -582,8 +585,8 @@ class Calibrator(BaseEstimator):
         >>> model = fab.examples.GaussianMean()
         >>> theta = model.prior.sample(2000, rng=0)
         >>> x = model.simulate(theta, rng=1)
-        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
-        >>> calibrator = calibrator.fit(theta, x, rng=2)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9, random_state=2)
+        >>> calibrator = calibrator.fit(theta, x)
         >>> sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.0]], 0.9)
         >>> sets.mask.shape
         (1, 1, 161)
@@ -667,13 +670,14 @@ class Calibrator(BaseEstimator):
         # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
         budget = levels if levels is not None else np.array([_DEFAULT_LEVEL])
         learner = _methods.METHODS[method](budget, self.estimator)
-        return _Settings(statistic, method, levels, grid, learner)
+        rng = as_rng("random_state", self.random_state)
+        return _Settings(statistic, method, levels, grid, learner, rng)
 
     def _pvalues(
         self, x: Any, grid: Any, randomize: bool, rng: Any, batch_size: int | None, name: str
     ) -> PValues:
         _check_randomize(randomize, self.method_)
-        generator = as_rng(rng)
+        generator = as_rng("rng", rng)
         grid_object, t = self._statistic_on(x, grid, generator, batch_size, name)
         # one uniform draw per observation, after the statistic's, so that randomize=False
         # leaves the statistic's draws as they were
@@ -895,6 +899,7 @@ class _Settings(NamedTuple):
     levels: FloatArray | None
     nuisance_grid: Grid | None
     learner: _methods._Method
+    rng: np.random.Generator
 
 
 def _distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]:

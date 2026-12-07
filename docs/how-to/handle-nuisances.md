@@ -53,9 +53,13 @@ statistic = fab.Statistic(lambda theta, x: ((x - theta[:, :1]) ** 2)[:, 0])
 
 learner = fab.calibration.backends.boosting_quantile()
 calibrator = fab.Calibrator(
-    statistic, levels=0.9, nuisance_grid=fab.Grid.regular([-1, 1], 9), estimator=learner
+    statistic,
+    levels=0.9,
+    nuisance_grid=fab.Grid.regular([-1, 1], 9),
+    estimator=learner,
+    random_state=rng,
 )
-calibrator.fit(parameters, x, rng=rng)
+calibrator.fit(parameters, x)
 grid = fab.Grid.regular([-5, 5], 201)
 calibrator.confidence_sets(grid, [[0.0]], 0.9).intervals()[0, 0, 0]
 ```
@@ -75,8 +79,8 @@ critical value along ν at a few values of θ. The statistic reads only the firs
 so it also accepts the (θ, ν) rows of this calibration.
 
 ```{code-cell} python
-joint = fab.Calibrator(statistic, levels=0.9, estimator=learner)
-joint.fit(parameters, x, rng=rng)
+joint = fab.Calibrator(statistic, levels=0.9, estimator=learner, random_state=rng)
+joint.fit(parameters, x)
 nu = np.linspace(-1, 1, 9)
 print("ν:          ", nu.round(2))
 for theta in [-3.0, 0.0, 3.0]:
@@ -115,8 +119,9 @@ for points in [2, 3, 9, 17]:
         levels=0.9,
         nuisance_grid=fab.Grid.regular([-1, 1], points),
         estimator=learner,
+        random_state=rng,
     )
-    calibrator.fit(parameters, x, rng=rng)
+    calibrator.fit(parameters, x)
     print(
         f"{points:2} grid points: coverage {coverage_at(calibrator, 0.3):.3f} at ν = 0.3, "
         f"{coverage_at(calibrator, 1.0):.3f} at ν = 1"
