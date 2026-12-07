@@ -46,14 +46,14 @@ def simulate(parameters, rng):  # columns θ and ν
 rng = np.random.default_rng(0)
 parameters = np.column_stack([rng.uniform(-5, 5, 40_000), rng.uniform(-1, 1, 40_000)])
 x = simulate(parameters, rng)
-statistic = fab.Statistic(lambda x, theta: ((x - theta[:, :1]) ** 2)[:, 0])
+statistic = fab.Statistic(lambda theta, x: ((x - theta[:, :1]) ** 2)[:, 0])
 
 calibrator = fab.Calibrator(
     statistic, levels=0.9, nuisance_grid=fab.Grid.regular([-1, 1], 9)
 )
 calibrator.fit(parameters, x, theta_dim=1, rng=rng)
 grid = fab.Grid.regular([-5, 5], 201)
-calibrator.confidence_sets([[0.0]], grid, 0.9).intervals()[0, 0, 0]
+calibrator.confidence_sets(grid, [[0.0]], 0.9).intervals()[0, 0, 0]
 ```
 
 The output is the span of the 90% set for x = 0, built to cover θ whatever ν is, up
@@ -96,7 +96,7 @@ def coverage_at(calibrator, nu):
         return simulate(np.hstack([theta, np.full_like(theta, nu)]), rng)
 
     def contains(x):
-        return lambda theta: calibrator.contains(x, theta, 0.9)
+        return lambda theta: calibrator.contains(theta, x, 0.9)
 
     check = fab.coverage_exact(
         contains, simulate_at, theta_check, n_rep=1_000, level=0.9, rng=1

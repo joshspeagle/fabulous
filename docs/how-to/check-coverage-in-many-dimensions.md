@@ -32,7 +32,7 @@ def simulate(theta, rng):  # noise that grows with |θ| on each axis
     return theta + (0.3 + 0.2 * np.abs(theta)) * rng.standard_normal(theta.shape)
 
 
-statistic = fab.Statistic(lambda x, theta: np.sum((x - theta) ** 2, axis=1))
+statistic = fab.Statistic(lambda theta, x: np.sum((x - theta) ** 2, axis=1))
 theta = rng.uniform(-5, 5, size=(20_000, 3))
 calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, simulate(theta, rng), rng=rng)
 ```
@@ -56,12 +56,12 @@ the edge of the range are the least reliable.
 ```{code-cell} python
 held_out = rng.uniform(-5, 5, size=(5_000, 3))
 x = simulate(held_out, rng)
-covered = calibrator.contains(x, held_out, 0.9)
+covered = calibrator.contains(held_out, x, 0.9)
 
 grid = fab.Grid.regular([[-9, 9]] * 3, 73)
 with warnings.catch_warnings():  # the smallest sets span 6 cells: their volumes are rough
     warnings.filterwarnings("ignore", message=".*fewer than 10 grid spacings")
-    sets = calibrator.confidence_sets(x[:300], grid, 0.9)
+    sets = calibrator.confidence_sets(grid, x[:300], 0.9)
 ```
 
 ## Coverage and volume over each pair of parameters

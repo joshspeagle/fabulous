@@ -36,7 +36,7 @@ statistic.
 simulations, with uncertainty bands, and says where coverage falls short:
 
 ```python
-sets = calibrator.confidence_sets(x_test, grid, 0.9)
+sets = calibrator.confidence_sets(grid, x_test, 0.9)
 report = fab.coverage(sets, theta_test)
 report.plot()
 ```

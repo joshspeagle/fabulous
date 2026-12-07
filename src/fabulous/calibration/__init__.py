@@ -147,7 +147,7 @@ class Calibrator(BaseEstimator):
     >>> model = fab.examples.Heteroscedastic(1)
     >>> theta = model.prior.sample(2000, rng=0)
     >>> x = model.simulate(theta, rng=1)
-    >>> statistic = fab.Statistic(lambda x, theta: ((x - theta) ** 2)[:, 0])
+    >>> statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
     >>> calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
     >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
     >>> exact = model.critical_value([[0.0], [4.0]], 0.9)
@@ -240,7 +240,7 @@ class Calibrator(BaseEstimator):
         p = self._split(theta_array, theta_dim, settings)
         statistic_rng, fit_rng = as_rng(rng).spawn(2)
         t = settings.statistic.paired(
-            x_array, theta_array[:, :p], batch_size=batch_size, rng=statistic_rng
+            theta_array[:, :p], x_array, batch_size=batch_size, rng=statistic_rng
         )
         observations = _distinct(x_array) if _projects(settings) else None
         return self._fit(settings, theta_array, p, t, fit_rng, observations)
@@ -374,8 +374,8 @@ class Calibrator(BaseEstimator):
 
     def contains(
         self,
-        x: Any,
         theta: Any,
+        x: Any,
         level: Any,
         *,
         randomize: bool = False,
@@ -392,10 +392,10 @@ class Calibrator(BaseEstimator):
 
         Parameters
         ----------
-        x : array_like or tensor, shape (n, *event_shape)
         theta : array_like, shape (n, p)
             The parameters of interest the observations were simulated at: the first
             ``theta_dim`` columns when the calibration had nuisance parameters.
+        x : array_like or tensor, shape (n, *event_shape)
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
         randomize : bool, default False
@@ -423,7 +423,7 @@ class Calibrator(BaseEstimator):
         >>> x = model.simulate(theta, rng=1)
         >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
         >>> calibrator = calibrator.fit(theta[:2000], x[:2000], rng=2)
-        >>> inside = calibrator.contains(x[2000:], theta[2000:], 0.9)
+        >>> inside = calibrator.contains(theta[2000:], x[2000:], 0.9)
         >>> inside.shape
         (1000,)
         >>> inside.dtype
@@ -443,7 +443,7 @@ class Calibrator(BaseEstimator):
         check_paired(theta_array, x_array)
         warn_reuse(self._shared(theta_array), len(theta_array))
         generator = as_rng(rng)
-        t = statistic.paired(x_array, theta_array, batch_size=batch_size, rng=generator)
+        t = statistic.paired(theta_array, x_array, batch_size=batch_size, rng=generator)
         # after the statistic's draws, so that randomize leaves the statistic as it is
         u = generator.random(len(theta_array)) if randomize else None
         inside = self._accepts(t, theta_array, requested, u).T
@@ -451,8 +451,8 @@ class Calibrator(BaseEstimator):
 
     def pvalues(
         self,
-        x: Any,
         grid: Any,
+        x: Any,
         *,
         randomize: bool = False,
         rng: np.random.Generator | int | None = None,
@@ -466,8 +466,8 @@ class Calibrator(BaseEstimator):
 
         Parameters
         ----------
-        x : array_like or tensor, shape (n, *event_shape)
         grid : Grid or array_like, shape (m, p)
+        x : array_like or tensor, shape (n, *event_shape)
         randomize : bool, default False
             Whether to use the smoothed conformal p-value p = P̂(Λ > t) + U · P̂(Λ = t),
             with the ties of the calibration statistics counted and one uniform draw U
@@ -502,7 +502,7 @@ class Calibrator(BaseEstimator):
         >>> x = model.simulate(theta, rng=1)
         >>> calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
         >>> calibrator = calibrator.fit(theta, x, rng=2)
-        >>> calibrator.pvalues(x[:3], fab.Grid.regular([-4, 4], 81)).values.shape
+        >>> calibrator.pvalues(fab.Grid.regular([-4, 4], 81), x[:3]).values.shape
         (3, 81)
         """
         self._check_fitted()
@@ -512,8 +512,8 @@ class Calibrator(BaseEstimator):
 
     def confidence_sets(
         self,
-        x: Any,
         grid: Any,
+        x: Any,
         level: Any,
         *,
         randomize: bool = False,
@@ -529,8 +529,8 @@ class Calibrator(BaseEstimator):
 
         Parameters
         ----------
-        x : array_like or tensor, shape (n, *event_shape)
         grid : Grid or array_like, shape (m, p)
+        x : array_like or tensor, shape (n, *event_shape)
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
         randomize : bool, default False
@@ -562,7 +562,7 @@ class Calibrator(BaseEstimator):
         >>> x = model.simulate(theta, rng=1)
         >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
         >>> calibrator = calibrator.fit(theta, x, rng=2)
-        >>> sets = calibrator.confidence_sets([[0.0]], fab.Grid.regular([-4, 4], 161), 0.9)
+        >>> sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.0]], 0.9)
         >>> sets.mask.shape
         (1, 1, 161)
         """
@@ -638,7 +638,7 @@ class Calibrator(BaseEstimator):
         if statistic is not None and not isinstance(statistic, Statistic):
             raise TypeError(
                 "statistic must be a fab.Statistic or a posterior with log_prob(theta, x), "
-                f"got {type(statistic).__name__}; wrap a function fn(x, theta) as "
+                f"got {type(statistic).__name__}; wrap a function fn(theta, x) as "
                 "fab.Statistic(fn), and a conditional distribution as fab.LogPosterior(model)"
             )
         # the learner is checked here, before the statistic is evaluated; without levels,
@@ -722,7 +722,7 @@ class Calibrator(BaseEstimator):
                 f"grid must have {self._dim} parameters, as in the calibration, "
                 f"got {grid_object.dim}"
             )
-        t = statistic.grid(x, grid_object, batch_size=batch_size, rng=rng)
+        t = statistic.grid(grid_object, x, batch_size=batch_size, rng=rng)
         return grid_object, t
 
     def _check_statistic(self, name: str) -> Statistic:
@@ -861,7 +861,7 @@ class Calibrator(BaseEstimator):
     def _atoms(self, theta: FloatArray) -> FloatArray:
         # λ(xᵢ; θ) over the distinct calibration observations, (n_distinct, N)
         statistic = cast(Statistic, self.statistic_)
-        return statistic.grid(self._observations, theta)
+        return statistic.grid(theta, self._observations)
 
 
 class _Settings(NamedTuple):
@@ -969,5 +969,5 @@ class _Membership:
 
     def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray:
         statistic = cast(Statistic, self.calibrator.statistic_)
-        t = statistic.paired(self.x, theta, batch_size=self.batch_size, rng=rng)
+        t = statistic.paired(theta, self.x, batch_size=self.batch_size, rng=rng)
         return self.calibrator._accepts(t, theta, levels, self.u).T

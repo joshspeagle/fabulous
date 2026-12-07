@@ -204,8 +204,8 @@ writes one vectorized method.
 
 ```python
 class Statistic:
-    def paired(self, x, theta, *, batch_size=None, rng=None) -> np.ndarray:   # (n,)
-    def grid(self, x, grid, *, batch_size=None, rng=None) -> np.ndarray:      # (n_obs, n_grid)
+    def paired(self, theta, x, *, batch_size=None, rng=None) -> np.ndarray:   # (n,)
+    def grid(self, grid, x, *, batch_size=None, rng=None) -> np.ndarray:      # (n_obs, n_grid)
 ```
 
 * Oriented by S1: larger means less agreement.
@@ -216,7 +216,7 @@ class Statistic:
 * A statistic is stateless apart from the model it wraps and its options, and is
   picklable when its model is.
 * `fab.Statistic(fn, *, larger_means="disagreement", discrete=False)` wraps a user
-  callable `fn(x, theta) -> (n,)` evaluated paired; `larger_means="agreement"` negates
+  callable `fn(theta, x) -> (n,)` evaluated paired (DECISIONS #62); `larger_means="agreement"` negates
   it, and `discrete=True` declares a discrete law (§7.2).
 * Every statistic has the attributes `discrete`, whether it takes values in a discrete
   set (False for every built-in; read by §7.2), and `randomized`, whether it draws
@@ -265,9 +265,9 @@ cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=No
 cal.fit(theta, x, *, rng=None, batch_size=None)          # evaluates λ(xᵢ; θᵢ), then fits
 cal.fit_statistics(theta, t, *, rng=None)                # when λ was computed elsewhere
 cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
-cal.pvalues(x, grid, *, rng=None, batch_size=None) -> fab.PValues
-cal.confidence_sets(x, grid, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
-cal.contains(x, theta, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
+cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
+cal.confidence_sets(grid, x, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
+cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
@@ -518,7 +518,7 @@ grids, `shape` and `spacing`. It is immutable and cheap to pass around.
 
 ### 8.2 Construction
 
-`cal.confidence_sets(x, grid, level)` evaluates `statistic.grid(x, grid)` once and
+`cal.confidence_sets(grid, x, level)` evaluates `statistic.grid(grid, x)` once and
 compares it with ĉ_α on the grid (or p̂ with α) for each level. `level` may be a
 sequence; sets at several levels share the one evaluation.
 
@@ -587,7 +587,7 @@ or cutoff by g. The hybrid (profile) construction of LF2I is research track (§1
 ```python
 fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, axes=None, rng=None) -> fab.CoverageReport
 fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.CoverageReport
-fab.hpd_indicators(posterior, x, theta, grid, level) -> bool array (n,)
+fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,)
 ```
 
 * `fab.coverage` takes either `ConfidenceSets` built on held-out pairs (θᵢ, xᵢ), with

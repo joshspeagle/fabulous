@@ -55,7 +55,7 @@ past every set and be fine enough to resolve each one.
 ```{code-cell} python
 grid = fab.Grid.regular([-10, 10], 401)
 x_obs = np.array([[0.0], [2.0], [5.0]])
-sets = calibrator.confidence_sets(x_obs, grid, 0.9)
+sets = calibrator.confidence_sets(grid, x_obs, 0.9)
 sets.intervals()[:, 0]  # each observation's 90% interval
 ```
 
@@ -63,7 +63,7 @@ The exact Neyman sets of the same statistic use its exact critical value at each
 They agree with the calibrated sets to within a few grid spacings of 0.05:
 
 ```{code-cell} python
-exact_mask = model.confidence_sets(x_obs, grid, [0.9], statistic="log_posterior")
+exact_mask = model.confidence_sets(grid, x_obs, [0.9], statistic="log_posterior")
 exact = fab.ConfidenceSets(exact_mask, grid, 0.9)
 exact.intervals()[:, 0]
 ```
@@ -102,7 +102,7 @@ mystnb:
 theta_test = rng.uniform(-5, 5, size=(5_000, 1))
 x_test = model.simulate(theta_test, rng=rng)
 
-inside = calibrator.contains(x_test, theta_test, 0.9)
+inside = calibrator.contains(theta_test, x_test, 0.9)
 report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
 report.plot()
 print(report.summary())
@@ -114,7 +114,7 @@ each θ:
 
 ```{code-cell} python
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x, 0.9),
     model.simulate,
     np.linspace(-5, 5, 21)[:, None],
     n_rep=1_000,

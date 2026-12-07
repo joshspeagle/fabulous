@@ -94,7 +94,7 @@ def test_counting_sets_reproduce_the_feldman_cousins_intervals(background, count
     # statistic and are left out.
     model = Counting(signal=1.0, background=background, theta_max=10.0)
     grid = fab.Grid.regular([0, 10], n=10_001)
-    inside = model.confidence_sets([[float(count)]], grid, 0.9)[0]
+    inside = model.confidence_sets(grid, [[float(count)]], 0.9)[0]
     lower, upper = grid.points[inside, 0].min(), grid.points[inside, 0].max()
     np.testing.assert_allclose([lower, upper], interval, atol=0.005 + 1e-3)
 
@@ -147,7 +147,7 @@ def test_onoff_profile_likelihood_ratio_matches_numerical_maximization():
         )
         expected.append(2 * (profiled.fun - best.fun))
     # the optimizers' tolerances bound the reference's error near 1e-9
-    np.testing.assert_allclose(model.evaluate(x, theta), expected, atol=1e-7)
+    np.testing.assert_allclose(model.evaluate(theta, x), expected, atol=1e-7)
 
 
 def test_priors_draw_through_grid_sample_and_have_the_right_log_density():
@@ -183,9 +183,9 @@ def test_several_levels_give_the_columns_of_single_levels(model):
         np.testing.assert_array_equal(together[:, column], model.critical_value(theta, level))
     x = model.simulate(theta, rng=1)
     grid = fab.Grid(model.prior.sample(30, rng=2))
-    sets = model.confidence_sets(x, grid, [0.68, 0.95])
+    sets = model.confidence_sets(grid, x, [0.68, 0.95])
     assert sets.shape == (5, 2, 30)
-    np.testing.assert_array_equal(sets[:, 1], model.confidence_sets(x, grid, 0.95))
+    np.testing.assert_array_equal(sets[:, 1], model.confidence_sets(grid, x, 0.95))
     assert (sets[:, 0] <= sets[:, 1]).all()
 
 
@@ -195,10 +195,10 @@ def test_confidence_sets_equal_the_paired_comparison_whatever_the_block_size(mon
     model = GaussianMean(2)
     x = model.simulate(np.zeros((7, 2)), rng=0)
     grid = fab.Grid.regular([[-3, 3], [-3, 3]], n=9)
-    expected = model.confidence_sets(x, grid, 0.9)
+    expected = model.confidence_sets(grid, x, 0.9)
     monkeypatch.setattr(examples, "_BLOCK", 100)  # blocks of one observation
-    np.testing.assert_array_equal(model.confidence_sets(x, grid, 0.9), expected)
-    pairs = model.evaluate(np.repeat(x, len(grid), axis=0), np.tile(grid.points, (7, 1)))
+    np.testing.assert_array_equal(model.confidence_sets(grid, x, 0.9), expected)
+    pairs = model.evaluate(np.tile(grid.points, (7, 1)), np.repeat(x, len(grid), axis=0))
     cutoffs = model.critical_value(grid.points, 0.9)
     np.testing.assert_array_equal(expected, pairs.reshape(7, -1) <= cutoffs)
 
@@ -209,7 +209,7 @@ def test_the_waldo_statistic_uses_the_posterior_moments():
     theta = model.prior.sample(4, rng=1)
     mean, variance = model.posterior.mean(x), model.posterior.cov(x)
     expected = (((mean - theta) ** 2) / variance).sum(axis=1)
-    np.testing.assert_allclose(model.evaluate(x, theta, statistic="waldo"), expected)
+    np.testing.assert_allclose(model.evaluate(theta, x, statistic="waldo"), expected)
 
 
 def test_the_misspecified_posterior_is_shifted_and_widened():
@@ -229,19 +229,19 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
         (lambda: Heteroscedastic(3), ValueError, "dim must be 1 or 2"),
         (lambda: Counting(signal=0.0), ValueError, "signal"),
         (lambda: Counting().simulate([[-1.0]]), ValueError, "nonnegative"),
-        (lambda: Counting().evaluate([[0.5]], [[1.0]]), ValueError, "integer counts"),
-        (lambda: GaussianMean(2).evaluate([[1.0], [2.0]], np.zeros((2, 2))), ValueError, "x must"),
-        (lambda: GaussianMean(2).evaluate([[np.nan, 0.0]], [[0.0, 0.0]]), ValueError, "finite"),
+        (lambda: Counting().evaluate([[1.0]], [[0.5]]), ValueError, "integer counts"),
+        (lambda: GaussianMean(2).evaluate(np.zeros((2, 2)), [[1.0], [2.0]]), ValueError, "x must"),
+        (lambda: GaussianMean(2).evaluate([[0.0, 0.0]], [[np.nan, 0.0]]), ValueError, "finite"),
         (lambda: GaussianMean(2).prior.log_prob([[0.0]]), ValueError, "theta must"),
         (lambda: GaussianMean(1).misspecified_posterior(shift=np.nan), ValueError, "shift"),
         (lambda: Heteroscedastic(True), TypeError, "dim"),
         (lambda: Counting().critical_value([[1.0]], []), ValueError, "level"),
-        (lambda: GaussianMean(1).evaluate([[0.0]], [[0.0], [1.0]]), ValueError, "same number"),
+        (lambda: GaussianMean(1).evaluate([[0.0], [1.0]], [[0.0]]), ValueError, "same number"),
         (lambda: OnOff(nuisance_range=(1.4, 0.6)), ValueError, "increasing"),
         (lambda: OnOff(nuisance_range=1.0), ValueError, "a pair"),
         (lambda: OnOff().simulate([[1.0, 0.0]]), ValueError, "ν > 0"),
-        (lambda: OnOff().evaluate([[1.0, 2.0]], [[-1.0]]), ValueError, "nonnegative"),
-        (lambda: OnOff().evaluate([[1.5, 2.0]], [[1.0]]), ValueError, "integer counts"),
+        (lambda: OnOff().evaluate([[-1.0]], [[1.0, 2.0]]), ValueError, "nonnegative"),
+        (lambda: OnOff().evaluate([[1.0]], [[1.5, 2.0]]), ValueError, "integer counts"),
         (lambda: OnOff().law([[1.0]]), ValueError, "parameters must"),
     ],
 )
@@ -280,8 +280,8 @@ def test_exact_laws_agree_with_simulation():
             repeated = np.repeat(theta[None], n_simulations, axis=0)
             # OnOff simulates at (θ, ν) and evaluates at θ, its first column
             values = model.evaluate(
-                model.simulate(repeated, rng=rng),
                 repeated[:, : model.theta_dim],
+                model.simulate(repeated, rng=rng),
                 statistic=statistic,
             )
             law = model.law(theta[None], statistic=statistic)
