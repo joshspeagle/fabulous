@@ -1,6 +1,7 @@
 import inspect
 import warnings
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -10,6 +11,7 @@ from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
+from sklearn.utils import gen_batches
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
 from fabulous.calibration.backends import NeuralMonotone, NeuralQuantile
@@ -26,6 +28,10 @@ _BISECTIONS = 60
 # experiment that compared it (notes/experiments/2026-12-07-crossfit-cqr); its coverage
 # bound 1 − 2α − √(2/n) does not depend on K (Barber et al. 2021, Theorem 4)
 _FOLDS = 5
+# rows of (θ, level) that the bisection of "pvalue" holds at once: for NeuralMonotone's
+# default 16 knots, about 2¹⁶ rows × 8 B × (18 outputs + 16 softplus terms + 4 temporary
+# arrays of 16 terms in z) = 51 MB
+_BISECTED_ROWS = 2**16
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
 _CHECKS = 60
@@ -287,19 +293,26 @@ class PValue(_Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         if self.checked is not None:
             _refuse_increasing(self._survival, self.checked, theta)
+        # in blocks of θ, which bound the memory of the network's outputs at every row
+        step = max(1, _BISECTED_ROWS // len(levels))
+        return np.concatenate(
+            [self._bisect(theta[rows], levels) for rows in gen_batches(len(theta), step)]
+        )
+
+    def _bisect(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
         # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
         alpha = np.tile(miscoverage(levels), len(theta))
-        repeated = np.repeat(theta, len(levels), axis=0)
+        survival = self._curve(np.repeat(theta, len(levels), axis=0))
         below, above = np.full(len(alpha), self.range[0]), np.full(len(alpha), self.range[1])
         for _ in range(_BISECTIONS):
             middle = (below + above) / 2
-            accepted = self._survival(middle, repeated) > alpha
+            accepted = survival(middle) > alpha
             below = np.where(accepted, middle, below)
             above = np.where(accepted, above, middle)
         # beyond the range Ĝ is extrapolated; where even the largest value is accepted, so
         # is every value
-        values = np.where(self._survival(above, repeated) > alpha, np.inf, below)
+        values = np.where(survival(above) > alpha, np.inf, below)
         return values.reshape(len(theta), len(levels))
 
     def discrete_cutoffs(
@@ -324,6 +337,14 @@ class PValue(_Method):
         infinite = np.isposinf(t)
         values = self._survival(np.where(infinite, self.range[1], t), theta)
         return np.where(infinite, 0.0, values)
+
+    def _curve(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
+        # Ĝ(· ∣ θ) at each row of θ as a function of the cutoffs; a NeuralMonotone
+        # evaluates its θ layers once, for all the cutoffs of the bisection (#152); not a
+        # subclass, whose predict_proba may differ
+        if type(self.model) is NeuralMonotone:
+            return self.model._survival_function(theta)
+        return lambda t: self._survival(t, theta)
 
     def _survival(self, t: FloatArray, theta: FloatArray) -> FloatArray:
         probability = self.model.predict_proba(np.column_stack([t, theta]))
