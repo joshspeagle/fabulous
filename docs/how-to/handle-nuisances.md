@@ -50,7 +50,7 @@ parameters = np.column_stack([rng.uniform(-5, 5, 40_000), rng.uniform(-1, 1, 40_
 x = simulate(parameters, rng)
 statistic = fab.Statistic(lambda theta, x: ((x - theta[:, :1]) ** 2)[:, 0])
 
-learner = fab.calibration.backends.boosting_quantile
+learner = fab.calibration.backends.boosting_quantile()
 calibrator = fab.Calibrator(
     statistic, levels=0.9, nuisance_grid=fab.Grid.regular([-1, 1], 9), estimator=learner
 )

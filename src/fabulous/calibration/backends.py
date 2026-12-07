@@ -57,41 +57,35 @@ _CUTOFF_LEVELS = np.linspace(0, 1, 1001)
 _LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
 
 
-def boosting_quantile(level: float, **options: Any) -> HistGradientBoostingRegressor:
+def boosting_quantile(**options: Any) -> HistGradientBoostingRegressor:
     """Scikit-learn's gradient boosting quantile regression, a fast ``"quantile"`` learner.
 
     An unfitted ``HistGradientBoostingRegressor`` minimizing the pinball loss
-    ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)) at q = ``level``, with learning rate
-    0.05, at most 500 iterations with early stopping (20 rounds, 10% validation), at most
-    15 leaves and at least 50 samples per leaf. It is itself the callable
-    ``Calibrator(estimator=...)`` takes; `functools.partial` sets options.
+    ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)), with learning rate 0.05, at most 500
+    iterations with early stopping (20 rounds, 10% validation), at most 15 leaves and at
+    least 50 samples per leaf. A calibrator clones it for each of its levels and sets
+    q, its ``quantile``, to the level.
 
     Parameters
     ----------
-    level : float
-        The level q in (0, 1).
     **options
         Options of ``HistGradientBoostingRegressor``, which replace the setting above,
-        the loss and the level included. A calibrator seeds the learner from its ``rng``
-        unless ``random_state`` is given.
+        the loss included. A calibrator seeds the learner from its ``rng`` unless
+        ``random_state`` is given.
 
     Returns
     -------
     sklearn.ensemble.HistGradientBoostingRegressor
-        The unfitted regressor.
+        The unfitted regressor, at q = 0.5 until a calibrator sets its level.
 
     Examples
     --------
-    >>> from functools import partial
     >>> import fabulous as fab
     >>> from fabulous.calibration.backends import boosting_quantile
-    >>> smoother = partial(boosting_quantile, min_samples_leaf=500)
+    >>> smoother = boosting_quantile(min_samples_leaf=500)
     >>> calibrator = fab.Calibrator(levels=0.9, estimator=smoother)
     """
-    if np.ndim(level) != 0:
-        raise ValueError(f"level must be one number in (0, 1), got {level!r}")
-    level = float(as_levels("level", level))
-    options = {"loss": "quantile", "quantile": level, **_BOOSTING, **options}
+    options = {"loss": "quantile", "quantile": 0.5, **_BOOSTING, **options}
     return HistGradientBoostingRegressor(**options)
 
 
@@ -142,23 +136,20 @@ def _catboost_options(options: dict[str, Any]) -> dict[str, Any]:
     return {"allow_writing_files": False, **quiet, **options}
 
 
-def catboost_quantile(level: float, **options: Any) -> Any:
+def catboost_quantile(**options: Any) -> Any:
     """CatBoost quantile regression of the statistic on θ, for ``method="quantile"``.
 
     An unfitted ``catboost.CatBoostRegressor`` minimizing the pinball loss
-    ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)) at q = ``level`` over oblivious
-    trees. The function is the callable from a level to an unfitted regressor that
-    ``Calibrator(estimator=...)`` takes for ``"quantile"``; `functools.partial` sets
-    options.
+    ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)) over oblivious trees, its loss
+    ``"Quantile:alpha=0.5"`` until a calibrator, which clones it for each of its levels,
+    sets q to the level.
 
     Parameters
     ----------
-    level : float
-        The level q in (0, 1).
     **options
         CatBoost's options, which replace its defaults (1,000 iterations, depth 6) and
-        the silent logging and the loss or constraint set here. A calibrator seeds the
-        learner from its ``rng`` unless ``random_state`` or ``random_seed`` is given.
+        the silent logging set here. A calibrator seeds the learner from its ``rng``
+        unless ``random_state`` or ``random_seed`` is given.
 
     Returns
     -------
@@ -168,10 +159,10 @@ def catboost_quantile(level: float, **options: Any) -> Any:
     --------
     >>> import fabulous as fab
     >>> from fabulous.calibration.backends import catboost_quantile
-    >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=catboost_quantile)
+    >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=catboost_quantile())
     """
     catboost = import_extra("catboost", "CatBoost", "catboost")
-    options = {"loss_function": f"Quantile:alpha={level}", **options}
+    options = {"loss_function": "Quantile:alpha=0.5", **options}
     return catboost.CatBoostRegressor(**_catboost_options(options))
 
 
@@ -221,8 +212,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     q-quantile of the residuals t − f(θ) over all the pairs, its exact minimizer, so that
     a fraction q of the statistics lie at or below the fit, as the pinball loss's
     first-order condition requires and the averaged weights alone do not ensure
-    (DECISIONS #74). The class is a callable from a level to an unfitted regressor, as
-    ``Calibrator(estimator=...)`` takes for ``"quantile"``.
+    (DECISIONS #74). A calibrator clones it for each of its levels and sets
+    ``quantile`` to the level.
 
     Parameters
     ----------
@@ -259,7 +250,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     --------
     >>> import fabulous as fab
     >>> from fabulous.calibration.backends import NeuralQuantile
-    >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=NeuralQuantile)
+    >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=NeuralQuantile(folds=5))
     """
 
     def __init__(

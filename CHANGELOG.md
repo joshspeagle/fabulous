@@ -88,6 +88,11 @@ semantic versioning.
 
 ### Changed
 
+- `estimator=` for `"quantile"` and `"quantile_conformal"` takes one unfitted quantile
+  regressor, which the calibrator clones for each level, setting its `quantile`, its
+  `alpha` beside a quantile loss, or CatBoost's quantile loss; `get_params` and `clone`
+  now see into it. `boosting_quantile(**options)` and `catboost_quantile(**options)`
+  take no level, and `NeuralQuantile` is passed as an instance (#73).
 - `"pvalue"`'s critical values with a `NeuralMonotone` learner evaluate its θ layers
   once instead of at each of the bisection's 60 steps, with the same values:
   377 ms against 31 ms on 1,000 points at three levels (#152, DECISIONS #75).

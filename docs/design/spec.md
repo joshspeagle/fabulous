@@ -285,8 +285,11 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   be monotone non-increasing in τ so that sets are nested across levels and each is a
   threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
   (τ, θ) where it is not, checked at fit on the augmented (τ, θ) of §7.3, and `critical_values` raises
-  `ValueError` at θ where it is not (§7.3); for `"quantile"` and `"quantile_conformal"`, a callable `level -> regressor`
-  that returns an unfitted scikit-learn-compatible quantile regressor for that level.
+  `ValueError` at θ where it is not (§7.3); for `"quantile"` and `"quantile_conformal"`, an unfitted
+  scikit-learn-compatible quantile regressor, cloned for each level with the level set
+  where its library keeps it: the parameter `quantile`, `alpha` beside `loss="quantile"`
+  or `objective="quantile"`, or CatBoost's `loss_function="Quantile"`; any other is
+  refused at `fit` before the statistic runs (DECISIONS #78).
   `None` takes the default of §7.6.
 * `levels` is required for `"quantile"` and `"quantile_conformal"` (a float or a sequence). For the other methods
   it is optional and sets the level of the budget warning (§7.7) and, for
@@ -496,10 +499,9 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   `HistGradientBoostingClassifier` that early-stops (one inside a pipeline keeps its own
   row split), the calibrator holds out that share of pairs and passes their rows as
   `X_val` and `y_val` (DECISIONS #58).
-* Public in `fab.calibration.backends`: `NeuralQuantile(level, **options)`, the
-  `"quantile"` default, whose class takes the level first and is itself the callable
-  `estimator=` takes; `NeuralMonotone(**options)`, the `"pvalue"` default;
-  `boosting_quantile(level, **options)`, `HistGradientBoostingRegressor(loss="quantile")`
+* Public in `fab.calibration.backends`: `NeuralQuantile(quantile=0.5, **options)`, the
+  `"quantile"` default; `NeuralMonotone(**options)`, the `"pvalue"` default;
+  `boosting_quantile(**options)`, `HistGradientBoostingRegressor(loss="quantile")`
   with learning rate 0.05, at most 500 iterations with early stopping (20 rounds, 10%
   validation), at most 15 leaves and at least 50 samples per leaf, the `"quantile"`
   default before DECISIONS #69, which fits three levels on 50,000 pairs in under 1.5 s
@@ -510,14 +512,14 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   calibration parameter columns, p, or p + q under `nuisance="max"`, and a constraint
   of another length is refused at `fit` before the statistic runs.
 * Extensions, in `fab.calibration.backends`:
-  `catboost_quantile(level, **options)` and `catboost_monotone(**options)`, which return
+  `catboost_quantile(**options)` and `catboost_monotone(**options)`, which return
   a CatBoost quantile regressor and a CatBoost classifier with a monotone constraint in
   τ, with `lf2i`'s setting without a search, behind the `catboost` extra.
-  `catboost_quantile` is itself a callable `estimator=` takes for `"quantile"`. The inherited
+  The inherited
   parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
   statistics and under-covers (D-28); `NeuralMonotone`'s sum of steps in z has no such
   fixed form, and entered with its evidence (DECISIONS #24, #68).
-* The learners a level callable returns are checked after their fit (DECISIONS #49). A
+* The clones of a quantile learner are checked after their fit (DECISIONS #49). A
   learner of level 1 − α leaves at most α of the calibration statistics strictly above
   its fitted values and at least α at or above them, counting as ties the fitted values
   within 10⁻⁹ of a standardized statistic relative to their size, and the infinite

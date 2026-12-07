@@ -220,24 +220,30 @@ def _check_quantiles(
 
 
 def _quantile_learner(estimator: Any, level: float) -> Any:
+    # a copy of the one regressor given, its quantile parameter set to the level: named
+    # quantile in NeuralQuantile, HistGradientBoostingRegressor and QuantileRegressor,
+    # alpha beside loss or objective "quantile" in GradientBoostingRegressor and
+    # LightGBM, and part of CatBoost's loss_function string (DECISIONS #78)
     if estimator is None:
         return NeuralQuantile(level)
-    expected = (
-        'estimator for "quantile" and "quantile_conformal" must be a callable level -> '
-        "unfitted regressor"
+    model = _cloned(estimator, '"quantile" and "quantile_conformal"', "regressor")
+    params = model.get_params(deep=False)
+    if "quantile" in params:
+        return model.set_params(quantile=level)
+    if "alpha" in params and "quantile" in (params.get("loss"), params.get("objective")):
+        return model.set_params(alpha=level)
+    if str(params.get("loss_function", "")).startswith("Quantile"):
+        return model.set_params(loss_function=f"Quantile:alpha={level!r}")
+    raise TypeError(
+        'estimator for "quantile" and "quantile_conformal" must be a quantile regressor '
+        "whose level the calibrator can set: a parameter quantile, as NeuralQuantile, "
+        'HistGradientBoostingRegressor and QuantileRegressor have; alpha with loss="quantile" '
+        'or objective="quantile", as in GradientBoostingRegressor and LightGBM; or '
+        f'CatBoost\'s loss_function="Quantile"; got {type(model).__name__}'
     )
-    if not callable(estimator):
-        raise TypeError(f"{expected}, got {type(estimator).__name__}")
-    try:
-        model = estimator(level)
-    except Exception as error:
-        raise TypeError(f"{expected}; calling it with level {level:g} failed") from error
-    if not hasattr(model, "fit"):
-        raise TypeError(f"{expected}; it returned {type(model).__name__}, which has no fit")
-    return model
 
 
-def _cloned(estimator: Any) -> Any:
+def _cloned(estimator: Any, method: str = '"pvalue"', kind: str = "classifier") -> Any:
     # scikit-learn's clone refuses a class and an object without get_params, which
     # would otherwise fail only in fit, after the statistic is evaluated
     try:
@@ -245,7 +251,7 @@ def _cloned(estimator: Any) -> Any:
     except TypeError as error:
         name = estimator.__name__ if isinstance(estimator, type) else type(estimator).__name__
         raise TypeError(
-            'estimator for "pvalue" must be an unfitted scikit-learn-compatible classifier '
+            f"estimator for {method} must be an unfitted scikit-learn-compatible {kind} "
             f"instance, got {name}"
         ) from error
 
@@ -390,11 +396,8 @@ class QuantileConformal(AtLevels):
     # new one are still exchangeable given them, and n becomes K⌊n/K⌋
     def __init__(self, levels: FloatArray, estimator: Any):
         self.levels = levels
+        # each fold clones the learner afresh, so the folds share no fit
         self.fits = [Quantile(levels, estimator) for _ in range(_FOLDS)]
-        # a learner callable may return one object for every call: each fold gets its
-        # own copy, or the folds would share the last fold's fit
-        for fitted in self.fits:
-            fitted.models = [clone(model, safe=False) for model in fitted.models]
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "AtLevels":
         if len(t) < _FOLDS:

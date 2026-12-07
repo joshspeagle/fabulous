@@ -15,9 +15,9 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
-| a fit in seconds, or a critical value that follows a law that jumps in θ | `estimator=boosting_quantile`, gradient boosting |
-| a little less local error from the default network, at about 3.5 times its cost | `estimator=partial(NeuralQuantile, folds=5)` |
-| a learner of your own | `estimator=` a callable from a level to an unfitted quantile regressor |
+| a fit in seconds, or a critical value that follows a law that jumps in θ | `estimator=boosting_quantile()`, gradient boosting |
+| a little less local error from the default network, at about 3.5 times its cost | `estimator=NeuralQuantile(folds=5)` |
+| a learner of your own | `estimator=` an unfitted quantile regressor |
 
 {doc}`../concepts/calibration` describes the five methods, including `"marginal_conformal"`, a
 baseline that covers only on average over the proposal. This guide measures how closely
@@ -68,7 +68,7 @@ choices = {
     "marginal_conformal": fab.Calibrator(statistic, method="marginal_conformal", levels=0.9),
     "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
     "quantile, boosting": fab.Calibrator(
-        statistic, levels=0.9, estimator=boosting_quantile
+        statistic, levels=0.9, estimator=boosting_quantile()
     ),
 }
 coverage = {}
@@ -146,7 +146,7 @@ for name, calibrator in {
     "quantile": fab.Calibrator(statistic, levels=0.9),
     "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
     "quantile, boosting": fab.Calibrator(
-        statistic, levels=0.9, estimator=boosting_quantile
+        statistic, levels=0.9, estimator=boosting_quantile()
     ),
 }.items():
     calibrator.fit(theta_calibration, x_calibration, rng=rng)
@@ -169,9 +169,13 @@ with a smoothing error of its own.
 
 ## Use another learner
 
-For `"quantile"`, `estimator=` takes a callable from a level to an unfitted quantile
-regressor fitted at that level, with scikit-learn's `fit(X, y)` and `predict(X)`; the
-calibrator fits one per level on θ and the standardized statistics (t − m)/s, with m
+For `"quantile"`, `estimator=` takes an unfitted quantile regressor with
+scikit-learn's `get_params`, `fit(X, y)` and `predict(X)`. The calibrator clones it for
+each level and sets the level where its library keeps it: the parameter `quantile`, as
+in `NeuralQuantile`, `HistGradientBoostingRegressor` and `QuantileRegressor`; `alpha`
+beside `loss="quantile"` or `objective="quantile"`, as in `GradientBoostingRegressor`
+and LightGBM; or CatBoost's `loss_function="Quantile"`. It fits each clone on θ and the
+standardized statistics (t − m)/s, with m
 their median and s their interquartile range, and maps its predictions back by
 m + s·ĉ, so a learner's own tolerances need not suit the statistic's scale, and its
 targets are negative about half the time. A learner of your own starts from
@@ -183,10 +187,7 @@ heteroscedastic model:
 from sklearn.ensemble import GradientBoostingRegressor
 
 
-def gradient_boosting(level):
-    return GradientBoostingRegressor(loss="quantile", alpha=level, max_depth=2)
-
-
+gradient_boosting = GradientBoostingRegressor(loss="quantile", max_depth=2)
 statistic = fab.Statistic(model.evaluate)
 theta_calibration = model.prior.sample(10_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
@@ -205,11 +206,9 @@ its level. The check catches mainly the wrong loss or level; a poor fit with the
 loss shows only in the coverage, except with few pairs beyond the cutoff.
 
 A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
-unless the callable sets it. `functools.partial` sets the options of the level
-callables in `fab.calibration.backends`. The default learner is
-`fab.calibration.backends.NeuralQuantile`, so `partial(NeuralQuantile, folds=5)` changes
-one of its settings and keeps the rest, and `partial(boosting_quantile,
-min_samples_leaf=500)` does the same for the trees.
+unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,
+so `NeuralQuantile(folds=5)` changes one of its settings and keeps the rest, and
+`boosting_quantile(min_samples_leaf=500)` does the same for the trees.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
 features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
 should be non-increasing in τ, as the default, `fab.calibration.backends.NeuralMonotone()`,
