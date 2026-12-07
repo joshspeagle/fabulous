@@ -148,6 +148,9 @@ semantic versioning.
 
 ### Fixed
 
+- `fab.plot.sets` on a two-dimensional grid keys one color per level, each labeled at
+  its center, without an undrawn band (#134).
+
 - `"pvalue"` with a discrete statistic reads its learned survival function halfway
   below each value of the statistic, where the step function is flat, rather than at
   its jump, where the learner averaged the two sides into about the mid-p-value. On

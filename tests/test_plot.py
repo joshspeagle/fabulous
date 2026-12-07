@@ -189,6 +189,15 @@ def test_projected_points_of_a_sampled_grid_draw_the_deepest_last():
     assert (np.diff(depth) >= 0).all()
 
 
+def test_two_dimensional_sets_key_one_labeled_color_per_level_at_its_center():
+    ax = _sets(REGULAR[2], [1.0, 2.0, 2.5], [0.68, 0.95, 0.99]).plot()
+    key = ax.collections[0].colorbar
+    edges = key.norm.boundaries
+    assert key.cmap.N == len(edges) - 1 == 3
+    np.testing.assert_allclose(key.get_ticks(), (edges[:-1] + edges[1:]) / 2)
+    assert [label.get_text() for label in key.ax.get_yticklabels()] == ["0.99", "0.95", "0.68"]
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # many small sets, by design
 def test_sets_of_many_levels_shade_by_their_full_count():
     grid = REGULAR[2]

@@ -539,9 +539,14 @@ def _ring(ax: Any, points: FloatArray) -> None:
 
 
 def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> Any:
-    # the cells shaded by depth, the number of levels whose set holds them; cells of no
-    # set are left blank
-    shaded = _image(ax, grid, axes, depth, blank=True, cmap=_sequential(ax), vmin=0, vmax=k)
+    # the cells shaded by depth, the number of levels whose set holds them, one color per
+    # depth 1..k centered on its integer so that a colorbar labels each; cells of no set
+    # are left blank
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+
+    cmap = ListedColormap(_sequential(ax)(np.arange(1, k + 1) / k))
+    norm = BoundaryNorm(np.arange(k + 1) + 0.5, k)
+    shaded = _image(ax, grid, axes, depth, blank=True, cmap=cmap, norm=norm)
     _outline(ax, grid, axes, depth, _theme(ax)[0]["frequentist"])
     return shaded
 
