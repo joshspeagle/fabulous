@@ -203,6 +203,34 @@ def test_corner_plots_accept_a_nested_list_of_axes():
     fab.plot.sets(_sets(REGULAR[3], [1.0], 0.9), ax=axes)
 
 
+def _report(kind, axes, level=0.9):
+    # a report over the given axes at three points, with its coordinates distinct per column
+    theta = np.arange(3.0)[:, None] + 10 * np.arange(len(axes))
+    report = fab.CoverageReport if kind == "coverage" else fab.PowerReport
+    return report(theta, [0.95, 0.8, 0.9], [0.9, 0.7, 0.85], [1.0, 0.85, 0.95], level, axes=axes)
+
+
+def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
+    coverage = [_report("coverage", [2, 0]), _report("coverage", [1])]
+    power = [_report("power", [0, 2])]
+    axes = fab.plot.pairs(report for report in coverage + power)
+    # below the diagonal at (θ3, θ1), drawn with θ1 across: the report's second column
+    lower = axes[2, 0].collections[0].get_offsets()
+    np.testing.assert_array_equal(lower, coverage[0].theta[:, [1, 0]])
+    # above the diagonal at (θ1, θ3), with θ3 across: the report's second column
+    upper = axes[0, 2].collections[0].get_offsets()
+    np.testing.assert_array_equal(upper, power[0].theta[:, [1, 0]])
+    assert axes[1, 1].lines[0].get_ydata().tolist() == [0.95, 0.8, 0.9]
+    drawn = {(i, j) for (i, j), ax in np.ndenumerate(axes) if ax.axison}
+    assert drawn == {(2, 0), (0, 2), (1, 1)}
+    labels = {(i, j): (axes[i, j].get_xlabel(), axes[i, j].get_ylabel()) for i, j in drawn}
+    assert labels == {
+        (2, 0): ("θ1", "θ3"),
+        (0, 2): ("θ3", "θ1"),
+        (1, 1): ("θ2", "coverage"),
+    }
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [
@@ -211,6 +239,19 @@ def test_corner_plots_accept_a_nested_list_of_axes():
             "one or two dimensions",
         ),
         (lambda: fab.plot.compare({}), "at least one"),
+        (lambda: fab.plot.pairs([]), "at least one"),
+        (
+            lambda: fab.plot.pairs([_report("coverage", [0]), _report("coverage", [1], 0.68)]),
+            "one level",
+        ),
+        (
+            lambda: fab.plot.pairs([_report("coverage", [0, 1]), _report("coverage", [1, 0])]),
+            "one per panel",
+        ),
+        (
+            lambda: fab.plot.pairs([_report("coverage", [0]), _report("power", [1])]),
+            "PowerReport must be over 2 axes",
+        ),
         (lambda: fab.plot.sets(_sets(REGULAR[1], [1.0], 0.9), 1), "one of the 1 observations"),
         (
             lambda: fab.plot.compare({"a": _sets(REGULAR[1], [1, 2], [0.68, 0.95])}),
@@ -233,3 +274,15 @@ def test_corner_plots_accept_a_nested_list_of_axes():
 def test_invalid_plot_inputs_raise_naming_the_argument(call, match):
     with pytest.raises(ValueError, match=match):
         call()
+
+
+@pytest.mark.parametrize(
+    ("reports", "match"),
+    [
+        ([_sets(REGULAR[1], [1.0], 0.9)], "CoverageReport and PowerReport, got ConfidenceSets"),
+        (_report("coverage", [0]), "a sequence of reports, got one report"),
+    ],
+)
+def test_pairs_refuse_what_is_not_a_sequence_of_reports(reports, match):
+    with pytest.raises(TypeError, match=match):
+        fab.plot.pairs(reports)

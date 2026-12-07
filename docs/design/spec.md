@@ -665,17 +665,19 @@ of training data, which the documentation warns about instead.
 ## 12. Plotting (`fab.plot`)
 
 Functions that draw on a given or new matplotlib axis and return it: `sets` (1-D
-intervals, 2-D filled regions, corner plots for p > 2, several levels nested),
-`pvalues` (a p-value map), `coverage` (estimate, bands, nominal level), `power`, and
-`compare` (several region methods for one observation). `style(theme)` returns the
-identity's matplotlib settings for `matplotlib.rc_context`; each plot draws its roles in
-the identity's colors whatever the style, in the theme whose background is nearer the
-one behind the axes, with nested sets as a gradient of the frequentist color by level
-and under-coverage marked in the alert color (DECISIONS #37, #56). `seaborn`,
-`alphashape` and `descartes` are not used (D-03). `ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have
-`plot` methods that call these. Two-dimensional maps draw the cells of a regular grid
-and colored points otherwise; p-value maps, reports and `compare` draw p ≤ 2, and
-`sets` draws a corner plot of projections for p > 2 (DECISIONS #34).
+intervals, 2-D filled regions, corner plots for p > 2, several levels nested), `pvalues`
+(a p-value map), `coverage` (estimate, bands, nominal level), `power`, `compare`
+(several region methods for one observation), and `pairs` (a corner of coverage and
+power reports over chosen axes, each in the panel named by its `axes` and its class;
+DECISIONS #64). `style(theme)` returns the identity's matplotlib settings for
+`matplotlib.rc_context`; each plot draws its roles in the identity's colors whatever the
+style, in the theme whose background is nearer the one behind the axes, with nested sets
+as a gradient of the frequentist color by level and under-coverage marked in the alert
+color (DECISIONS #37, #56). `seaborn`, `alphashape` and `descartes` are not used (D-03).
+`ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have `plot` methods that
+call these. Two-dimensional maps draw the cells of a regular grid and colored points
+otherwise; p-value maps, reports and `compare` draw p ≤ 2, and `sets` draws a corner
+plot of projections for p > 2 (DECISIONS #34).
 
 ## 13. Out of scope for v1 (research track)
 

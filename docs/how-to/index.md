@@ -11,4 +11,5 @@ choose-a-calibrator
 size-the-budget
 handle-nuisances
 go-beyond-a-grid
+check-coverage-in-many-dimensions
 ```

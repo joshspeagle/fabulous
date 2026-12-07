@@ -1,7 +1,7 @@
 """Plots of confidence sets, p-values and diagnostics on matplotlib axes (spec §12)."""
 
 import itertools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from fabulous.grid import Grid
     from fabulous.results import ConfidenceSets, PValues
 
-__all__ = ["compare", "coverage", "power", "pvalues", "sets", "style"]
+__all__ = ["compare", "coverage", "pairs", "power", "pvalues", "sets", "style"]
 
 
 # compare's colors: the identity's other than the alert, which marks under-coverage
@@ -195,19 +195,11 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
     >>> ax = fab.plot.coverage(report)
     """
     ax = _band(report, ax, "coverage")
-    colors, _ = _theme(ax)
-    below = report._below(0.0)
     if report.theta.shape[1] == 1:
-        ax.axhline(report.level, color=colors["nominal"], linestyle="--", label="nominal")
-        if below.any():
-            theta, estimate = report.theta[below, 0], report.estimate[below]
-            ax.scatter(
-                theta, estimate, color=colors["alert"], s=16, zorder=3, label="below nominal"
-            )
+        _nominal(ax, report)
         ax.legend()
     else:
-        ring = report.theta[below]
-        ax.scatter(ring[:, 0], ring[:, 1], facecolors="none", edgecolors=colors["alert"], s=80)
+        _ring(ax, report.theta[report._below(0.0)])
     return ax
 
 
@@ -235,6 +227,119 @@ def power(report: "PowerReport", *, ax: "Axes | None" = None) -> "Axes":
     >>> ax = fab.plot.power(report)
     """
     return _band(report, ax, "expected volume")
+
+
+def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) -> Any:
+    """Draw coverage and expected volume over the axes of θ as a corner of panels.
+
+    Each report, made by `fabulous.coverage` or `fabulous.power` with ``axes``, goes in
+    the panel its axes name. Coverage over one axis θᵢ is drawn on the diagonal, with its
+    band, the nominal level and the estimates whose band is below it in the alert color.
+    Coverage over (θᵢ, θⱼ) is drawn below the diagonal and expected volume over them
+    above it, as points colored on one scale per quantity shared by its panels, with a
+    ring in the alert color around under-covering points. Panels without a report are
+    hidden. A method that covers by being large shows its volume beside its coverage.
+
+    Parameters
+    ----------
+    reports : sequence of CoverageReport and PowerReport
+        Coverage over one or two axes and expected volume over two, at one nominal level,
+        one report per panel.
+    ax : (p, p) array of matplotlib.axes.Axes, optional
+        Where to draw, with p one more than the largest axis named; a new figure by
+        default.
+
+    Returns
+    -------
+    ndarray of matplotlib.axes.Axes, shape (p, p)
+
+    Examples
+    --------
+    >>> import matplotlib
+    >>> matplotlib.use("Agg")
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> rng = np.random.default_rng(0)
+    >>> theta = rng.uniform(-1, 1, size=(500, 3))
+    >>> covered = rng.uniform(size=500) < 0.9
+    >>> reports = [
+    ...     fab.coverage(covered, theta, level=0.9, axes=axes, n_boot=5, rng=1)
+    ...     for axes in [(0,), (1,), (2,), (0, 1), (0, 2), (1, 2)]
+    ... ]
+    >>> fab.plot.pairs(reports).shape
+    (3, 3)
+    """
+    from fabulous.diagnostics import CoverageReport, PowerReport
+
+    if isinstance(reports, CoverageReport | PowerReport):
+        raise TypeError("reports must be a sequence of reports, got one report")
+    reports = list(reports)
+    if not reports:
+        raise ValueError("reports must hold at least one report")
+    for report in reports:
+        if not isinstance(report, CoverageReport | PowerReport):
+            raise TypeError(
+                f"reports must hold CoverageReport and PowerReport, got {type(report).__name__}"
+            )
+    levels = sorted({report.level for report in reports})
+    if len(levels) > 1:
+        raise ValueError(f"reports must be of one level, got levels {levels}")
+    panels: dict[tuple[int, int], Any] = {}
+    for report in reports:
+        coverage = isinstance(report, CoverageReport)
+        sizes = (1, 2) if coverage else (2,)
+        if len(report.axes) not in sizes:
+            raise ValueError(
+                f"a {type(report).__name__} must be over {' or '.join(map(str, sizes))} "
+                f"axes to be drawn, got one over axes {report.axes}"
+            )
+        low, high = min(report.axes), max(report.axes)
+        panel = (high, low) if coverage else (low, high)
+        if panel in panels:
+            raise ValueError(f"reports must hold one per panel, got two for axes {report.axes}")
+        panels[panel] = report
+    p = 1 + max(map(max, panels))
+    grid = _axis(ax, (p, p))
+    # coverage in the frequentist color; volume, which has no role of its own, in the
+    # other color, so that the two triangles read apart (DECISIONS #64)
+    # keyed by whether a report is a coverage
+    kinds = {
+        True: ("coverage", _sequential(grid[0, 0])),
+        False: ("expected volume", _sequential(grid[0, 0], "other")),
+    }
+    limits: dict[bool, tuple[float, float]] = {}
+    for (i, j), shown in panels.items():
+        if i != j:
+            kind = isinstance(shown, CoverageReport)
+            bottom, top = limits.get(kind, (np.inf, -np.inf))
+            limits[kind] = min(bottom, shown.estimate.min()), max(top, shown.estimate.max())
+    names = tuple(f"θ{j + 1}" for j in range(p))
+    keys = {}
+    for (i, j), each in np.ndenumerate(grid):
+        drawn = panels.get((i, j))
+        if drawn is None:
+            each.set_axis_off()
+            continue
+        if i == j:
+            _curve(each, drawn)
+            _nominal(each, drawn)
+        else:
+            columns = [drawn.axes.index(j), drawn.axes.index(i)]
+            theta = drawn.theta[:, columns]
+            kind = isinstance(drawn, CoverageReport)
+            label, cmap = kinds[kind]
+            vmin, vmax = limits[kind]
+            keys[label] = each.scatter(
+                *theta.T, c=drawn.estimate, cmap=cmap, vmin=vmin, vmax=vmax, s=12
+            )
+            if kind:
+                _ring(each, theta[drawn._below(0.0)])
+        each.set_xlabel(names[j])
+        each.set_ylabel("coverage" if i == j else names[i])
+    figure = grid[0, 0].figure
+    for label, points in keys.items():
+        figure.colorbar(points, ax=list(grid.ravel()), label=label, shrink=0.6)
+    return grid
 
 
 def compare(
@@ -323,7 +428,9 @@ def _axis(ax: Any, shape: tuple[int, int] | None = None) -> Any:
 
         if shape is None:
             return plt.subplots()[1]
-        return plt.subplots(*shape, figsize=(2.5 * shape[1], 2.5 * shape[0]), squeeze=False)[1]
+        # a corner: every panel keeps its tick labels, so the layout makes room for them
+        size = (3 * shape[1], 3 * shape[0])
+        return plt.subplots(*shape, figsize=size, squeeze=False, layout="constrained")[1]
     if shape is None:
         return ax
     if np.shape(ax) != shape:
@@ -386,20 +493,7 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
     ax = cast("Axes", _axis(ax))
     _names(ax, report._labels(), p, tuple(range(p)))
     if p == 1:
-        order = np.argsort(report.theta[:, 0])
-        theta = report.theta[order, 0]
-        # a translucent band outlined in its solid color (DECISIONS #36)
-        color = _theme(ax)[0]["frequentist"]
-        ax.fill_between(
-            theta,
-            report.lower[order],
-            report.upper[order],
-            facecolor=(color, FILL),
-            edgecolor=color,
-            linewidth=0.8,
-            label="band",
-        )
-        ax.plot(theta, report.estimate[order], color=color, label="estimate")
+        _curve(ax, report)
         ax.set_ylabel(label)
         ax.legend()
     else:
@@ -408,6 +502,40 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
         )
         ax.figure.colorbar(points, ax=ax, label=label)
     return ax
+
+
+def _curve(ax: Any, report: "CoverageReport | PowerReport") -> None:
+    # a one-dimensional estimate over θ, in a translucent band outlined in its solid color
+    # (DECISIONS #36)
+    order = np.argsort(report.theta[:, 0])
+    theta = report.theta[order, 0]
+    color = _theme(ax)[0]["frequentist"]
+    ax.fill_between(
+        theta,
+        report.lower[order],
+        report.upper[order],
+        facecolor=(color, FILL),
+        edgecolor=color,
+        linewidth=0.8,
+        label="band",
+    )
+    ax.plot(theta, report.estimate[order], color=color, label="estimate")
+
+
+def _nominal(ax: Any, report: "CoverageReport") -> None:
+    # the nominal level of a one-dimensional coverage, and the estimates below it in the
+    # alert color
+    colors, _ = _theme(ax)
+    ax.axhline(report.level, color=colors["nominal"], linestyle="--", label="nominal")
+    below = report._below(0.0)
+    if below.any():
+        theta, estimate = report.theta[below, 0], report.estimate[below]
+        ax.scatter(theta, estimate, color=colors["alert"], s=16, zorder=3, label="below nominal")
+
+
+def _ring(ax: Any, points: FloatArray) -> None:
+    # a ring in the alert color around each under-covering point of a two-dimensional map
+    ax.scatter(*points.T, facecolors="none", edgecolors=_theme(ax)[0]["alert"], s=80)
 
 
 def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> Any:
@@ -473,15 +601,15 @@ def _theme(ax: Any) -> tuple[dict[str, Any], FloatArray]:
     return {role: to_rgba(color) for role, color in THEMES[name].items()}, shown
 
 
-def _sequential(ax: Any) -> Any:
-    # from a region's tint over the axes' background to the frequentist color, so that a
+def _sequential(ax: Any, role: str = "frequentist") -> Any:
+    # from a region's tint over the axes' background to the role's color, so that a
     # deeper or more plausible cell is drawn stronger, and the lowest value stays visible
     from matplotlib.colors import LinearSegmentedColormap, to_rgb
 
     colors, background = _theme(ax)
-    color = np.asarray(to_rgb(colors["frequentist"]))
+    color = np.asarray(to_rgb(colors[role]))
     tint = FILL * color + (1 - FILL) * background
-    return LinearSegmentedColormap.from_list("frequentist", [tint, color])
+    return LinearSegmentedColormap.from_list(role, [tint, color])
 
 
 def _outline(ax: Any, grid: "Grid", axes: tuple[int, int], values: Any, color: Any) -> None:
