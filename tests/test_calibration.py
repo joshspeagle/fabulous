@@ -581,8 +581,9 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
 def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_values(levels):
     # "quantile" with levels, "pvalue" without
     statistic = fab.Statistic(lambda theta, x: x[:, 0], discrete=True)
+    calibrator = fab.Calibrator(statistic, levels=levels, estimator=QUICK if levels else None)
     with pytest.warns(fab.CalibrationWarning, match="cannot be placed relative to them"):
-        fab.Calibrator(statistic, levels=levels).fit_statistics(THETA, X[:, 0])
+        calibrator.fit_statistics(THETA, X[:, 0])
 
 
 @pytest.mark.parametrize(

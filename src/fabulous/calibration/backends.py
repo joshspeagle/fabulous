@@ -213,8 +213,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     10⁻³), whose local coverage error was the lowest of the general learners of issue
     #4, in float64. The fitted weights are an exponential moving average of the trained
     ones, w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``,
-    (1 + t)/(10 + t)), which divided the spread of the coverage over initializations by
-    2.6 to 4.2 (DECISIONS #69). With ``folds`` k > 1, k such networks are each fitted on
+    (1 + t)/(10 + t)), which narrows the spread of the coverage over initializations
+    (DECISIONS #74). With ``folds`` k > 1, k such networks are each fitted on
     all but one of k random folds of the pairs, and f is their mean. The class is a
     callable from a level to an unfitted regressor, as ``Calibrator(estimator=...)``
     takes for ``"quantile"``.
@@ -247,8 +247,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     thread, about 2 s per level at n = 2,000, 11 s at 10,000 and 57 s at 50,000
     (``notes/experiments/2026-12-07-quantile-net-averaging``, three levels per fit),
     mostly the overhead of each step, so a larger ``batch_size`` is the main lever on
-    the cost. Five folds lowered the worst coverage deficit by 0.0035 on average, at
-    3.1 to 3.9 times the cost (DECISIONS #73).
+    the cost. Five folds lowered the worst coverage deficit a little, at 3.1 to 3.9 times
+    the cost (DECISIONS #73).
 
     Examples
     --------
@@ -319,22 +319,12 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         import torch
 
         scaled = self.scaler_.transform(as_float64("X", X, copy=False))
-        # in blocks of one size, zero-padded, as NeuralMonotone evaluates: a matrix
-        # product's rounding depends on its shape, so a row's value would otherwise
-        # change with the rows evaluated beside it
-        n = len(scaled)
-        padded = torch.from_numpy(np.pad(scaled, ((0, -n % _BLOCK_ROWS), (0, 0))))
-        with torch.no_grad():
-            values = [
-                torch.cat(
-                    [
-                        network(padded[start : start + _BLOCK_ROWS])[:, 0]
-                        for start in range(0, len(padded), _BLOCK_ROWS)
-                    ]
-                )[:n].numpy()
-                for network in self.networks_
-            ]
-        return np.asarray(np.mean(values, axis=0), np.float64)
+
+        def evaluate(rows: FloatArray) -> Any:
+            inputs = torch.from_numpy(rows)
+            return torch.cat([network(inputs) for network in self.networks_], dim=1)
+
+        return np.asarray(_in_blocks(evaluate, scaled).mean(axis=1), np.float64)
 
     def _train(self, inputs: Any, targets: Any) -> Any:
         import torch
@@ -591,25 +581,10 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         """
         import torch
 
-        features = as_parameters("X", X)
-        # in blocks of one size, zero-padded: a matrix product's rounding depends on its
-        # shape, so a row's Ĝ would otherwise change with the rows evaluated beside it
-        n = len(features)
-        z, theta = self._inputs(np.pad(features, ((0, -n % _BLOCK_ROWS), (0, 0))))
-        with torch.no_grad():
-            g = torch.cat(
-                [
-                    torch.sigmoid(
-                        self._logit(
-                            self.network_,
-                            z[start : start + _BLOCK_ROWS],
-                            theta[start : start + _BLOCK_ROWS],
-                        )
-                    )
-                    for start in range(0, len(z), _BLOCK_ROWS)
-                ]
-            )
-        survival = g[:n].numpy()
+        survival = _in_blocks(
+            lambda rows: torch.sigmoid(self._logit(self.network_, *self._inputs(rows))),
+            as_parameters("X", X),
+        )
         return np.column_stack([1 - survival, survival])
 
     def _data(self, x_name: str, X: Any, y_name: str, y: Any) -> tuple[FloatArray, FloatArray]:
@@ -655,6 +630,23 @@ def _average(averaged: Any, trained: Any, decay: float, step: int) -> None:
     import torch
 
     rate = min(decay, (1 + step) / (10 + step))
+    means, weights = list(averaged.parameters()), list(trained.parameters())
     with torch.no_grad():
-        for mean, weights in zip(averaged.parameters(), trained.parameters(), strict=True):
-            mean.mul_(rate).add_(weights, alpha=1 - rate)
+        # one fused update over every tensor, which a Python loop over them made slow
+        torch._foreach_mul_(means, rate)
+        torch._foreach_add_(means, weights, alpha=1 - rate)
+
+
+def _in_blocks(evaluate: Any, rows: FloatArray) -> FloatArray:
+    # in blocks of one size, zero-padded: a matrix product's rounding depends on its
+    # shape, so a row's value would otherwise change with the rows evaluated beside it
+    import torch
+
+    n = len(rows)
+    padded = np.pad(rows, ((0, -n % _BLOCK_ROWS), (0, 0)))
+    with torch.no_grad():
+        blocks = [
+            evaluate(padded[start : start + _BLOCK_ROWS])
+            for start in range(0, len(padded), _BLOCK_ROWS)
+        ]
+    return np.asarray(torch.cat(blocks)[:n].numpy(), np.float64)
