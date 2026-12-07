@@ -88,8 +88,6 @@ semantic versioning.
 
 ### Changed
 
-- The `sbi` extra requires `sbi>=0.28`, up from 0.25, for TARP's calibration p-value
-  (#157, DECISIONS #76).
 - `"pvalue"`'s critical values with a `NeuralMonotone` learner evaluate its θ layers
   once instead of at each of the bisection's 60 steps, with the same values:
   377 ms against 31 ms on 1,000 points at three levels (#152, DECISIONS #75).

@@ -63,7 +63,7 @@ among its posterior draws: for a calibrated posterior the ranks are uniform, and
 accuracy (C2ST) at telling the ranks from uniform ones, near 0.5 when they are. TARP
 compares the distance of θᵢ and of the draws to a random reference point, and gives the
 signed area between its coverage curve and the diagonal over levels above 0.5, near 0
-for a calibrated posterior and also when deviations cancel, with a p-value. `sbi` runs them as they are; fabulous does not re-implement them.
+for a calibrated posterior and also when deviations cancel. `sbi` runs them as they are; fabulous does not re-implement them.
 
 ```{code-cell} python
 :tags: [remove-stderr]
@@ -78,9 +78,9 @@ sbc = check_sbc(ranks, thetas, draws, num_posterior_samples=1_000)
 tarp_coverage, alpha = run_tarp(
     thetas, xs, posterior, num_posterior_samples=1_000, show_progress_bar=False
 )
-area, p_tarp = check_tarp(tarp_coverage, alpha, num_tarp_samples=len(thetas))
+area = check_tarp(tarp_coverage, alpha)[0]  # its p-value's test varies with sbi's version
 print(f"SBC: KS p-value {float(sbc['ks_pvals'][0]):.3f}, C2ST {float(sbc['c2st_ranks'][0]):.3f}")
-print(f"TARP: area {area:.3f}, p-value {p_tarp:.3f}")
+print(f"TARP: area {area:.3f}")
 ```
 
 TARP's area is near zero and SBC's classifier near 0.5: the flow is close to calibrated
