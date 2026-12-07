@@ -14,10 +14,11 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
 | p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose local error at a given level is about the same on a continuous statistic and larger on a discrete one |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
+| the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
 | a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` |
 | a learner of your own | `estimator=` a callable from a level to an unfitted quantile regressor |
 
-{doc}`../concepts/calibration` describes the four methods, including `"conformal"`, a
+{doc}`../concepts/calibration` describes the five methods, including `"marginal_conformal"`, a
 baseline that covers only on average over the proposal. This guide measures how closely
 each choice reaches the nominal level on two models, and shows how to use another
 learner. Every comparison in this guide is at the level 0.9.
@@ -62,7 +63,8 @@ def report(name, calibrator):
 choices = {
     "quantile": fab.Calibrator(statistic, levels=0.9),
     "pvalue": fab.Calibrator(statistic),
-    "conformal": fab.Calibrator(statistic, method="conformal", levels=0.9),
+    "quantile_conformal": fab.Calibrator(statistic, method="quantile_conformal", levels=0.9),
+    "marginal_conformal": fab.Calibrator(statistic, method="marginal_conformal", levels=0.9),
     "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
     "quantile, NeuralQuantile": fab.Calibrator(
         statistic, levels=0.9, estimator=NeuralQuantile
@@ -106,7 +108,7 @@ from one θ to the next, with its lowest values at isolated θ. `"pvalue"` errs 
 much at this one level, as the five-seed comparison of
 {ref}`the calibration page <calibration-levels>` also finds on continuous statistics.
 `"partition"` errs about as much as `"quantile"` on this model, and
-`"conformal"`, with one cutoff for every θ, is far from 90% wherever the statistic's
+`"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the statistic's
 law differs from its average. `NeuralQuantile` fits a smooth function of θ, and its
 lowest coverage is the highest here. Its cost is `epochs · n / batch_size` gradient
 steps per level, about 15,600 at its defaults on these 10,000 pairs, against seconds

@@ -70,7 +70,11 @@ class Calibrator(BaseEstimator):
       ĉ_α(θ) = inf{t : P(Λ_θ ≤ t) ≥ 1 − α};
     - ``"pvalue"``: a classifier, monotone in the cutoff τ, of 1{tᵢ ≥ τ} on (τ, θᵢ), which
       estimates the survival function G(τ ∣ θ) = P(Λ_θ ≥ τ) at all levels at once;
-    - ``"conformal"``: split conformal, one cutoff for every θ, valid marginally over r;
+    - ``"quantile_conformal"``: ``"quantile"`` cross-fitted on 5 folds and shifted by the
+      out-of-fold scores (CV+), whose mean coverage over r is at least 1 − 2α − √(2/n)
+      in finite samples, at five fits' cost;
+    - ``"marginal_conformal"``: split conformal, one cutoff for every θ, valid
+      marginally over r;
     - ``"partition"``: split conformal within the cells of a regression tree on θ;
     - ``"auto"``: ``"quantile"`` when ``levels`` is given, ``"pvalue"`` otherwise.
 
@@ -104,15 +108,19 @@ class Calibrator(BaseEstimator):
         log-posterior statistic, `LogPosterior` (λ(x; θ) = −log π̂(θ ∣ x)). Wrap a
         function as `Statistic` and a conditional distribution as `LogPosterior`.
         `fit_statistics` needs a statistic only for inference that evaluates it.
-    method : {"auto", "pvalue", "quantile", "conformal", "partition"}, optional
+    method : str, default "auto"
+        One of ``"auto"``, ``"pvalue"``, ``"quantile"``, ``"quantile_conformal"``,
+        ``"marginal_conformal"`` and ``"partition"``.
     levels : float or sequence of float, optional
-        Confidence levels 1 − α in (0, 1). Required for ``"quantile"``, which fits one
-        regression per level. For the other methods they set the budget warning's level
-        and, for ``"partition"``, the cells' minimum size.
+        Confidence levels 1 − α in (0, 1). Required for ``"quantile"`` and
+        ``"quantile_conformal"``, which fit one regression per level. For the other
+        methods they set the budget warning's level and, for ``"partition"``, the
+        cells' minimum size.
     estimator : optional
-        The calibration learner. For ``"quantile"``, a callable ``level -> regressor``
-        that returns an unfitted scikit-learn-compatible quantile regressor, checked
-        after its fit for the share of statistics it leaves above it; it is fitted to
+        The calibration learner. For ``"quantile"`` and ``"quantile_conformal"``, a
+        callable ``level -> regressor`` that returns an unfitted scikit-learn-compatible
+        quantile regressor, checked after its fit for the share of statistics it leaves
+        above it; it is fitted to
         the standardized statistics (t − m)/s, m their median and s their
         interquartile range, and its predictions are mapped back, so it must not assume
         non-negative or raw-scale targets, and a learner whose fit ignores its targets
@@ -213,7 +221,8 @@ class Calibrator(BaseEstimator):
         >>> model = fab.examples.GaussianMean()
         >>> theta = model.prior.sample(500, rng=0)
         >>> x = model.simulate(theta, rng=1)
-        >>> calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
+        >>> statistic = fab.LogPosterior(model.posterior)
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal")
         >>> calibrator.fit(theta, x, rng=2).n_calibration_
         500
 
@@ -277,7 +286,7 @@ class Calibrator(BaseEstimator):
         >>> import numpy as np
         >>> import fabulous as fab
         >>> theta = np.linspace(0, 1, 999)[:, None]
-        >>> calibrator = fab.Calibrator(method="conformal")
+        >>> calibrator = fab.Calibrator(method="marginal_conformal")
         >>> calibrator.fit_statistics(theta, np.arange(999.0)).critical_values([[0.5]], 0.9)
         array([899.])
         """
@@ -322,8 +331,8 @@ class Calibrator(BaseEstimator):
         ----------
         theta : array_like, shape (n, p)
         level : float or sequence of float
-            Confidence levels 1 − α in (0, 1); for ``"quantile"``, among the fitted
-            levels.
+            Confidence levels 1 − α in (0, 1); for ``"quantile"`` and
+            ``"quantile_conformal"``, among the fitted levels.
 
         Returns
         -------
@@ -333,17 +342,17 @@ class Calibrator(BaseEstimator):
         Raises
         ------
         ValueError
-            For a level a ``"quantile"`` calibrator was not fitted at, listing the
-            fitted levels; for a ``"pvalue"`` calibrator whose estimator's survival
-            function increases in the cutoff at any of the θ, even where the cutoff
-            there would be correct.
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, listing the fitted levels; for a ``"pvalue"`` calibrator whose
+            estimator's survival function increases in the cutoff at any of the θ, even
+            where the cutoff there would be correct.
 
         Examples
         --------
         >>> import numpy as np
         >>> import fabulous as fab
         >>> theta = np.linspace(0, 1, 999)[:, None]
-        >>> calibrator = fab.Calibrator(method="conformal", levels=[0.5, 0.9])
+        >>> calibrator = fab.Calibrator(method="marginal_conformal", levels=[0.5, 0.9])
         >>> calibrator = calibrator.fit_statistics(theta, np.arange(999.0))
         >>> calibrator.critical_values([[0.0], [1.0]], [0.5, 0.9])
         array([[499., 899.],
@@ -352,8 +361,8 @@ class Calibrator(BaseEstimator):
         self._check_fitted()
         levels = as_levels("level", level)
         requested = np.atleast_1d(levels)
-        if self.method_ != "quantile":
-            # "quantile" accepts only its fitted levels, checked at fit
+        if not isinstance(self._method, _methods.AtLevels):
+            # the quantile methods accept only their fitted levels, checked at fit
             self._warn_budget(requested)
         theta_array, inverse = _distinct_rows(as_parameters("theta", theta, dim=self._dim))
         pairs = self._with_nuisance(theta_array)
@@ -398,7 +407,8 @@ class Calibrator(BaseEstimator):
             ``theta_dim`` columns when the calibration had nuisance parameters.
         x : array_like or tensor, shape (n, *event_shape)
         level : float or sequence of float
-            Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
+            Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
+            among the fitted levels.
         randomize : bool, default False
             Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
@@ -434,8 +444,8 @@ class Calibrator(BaseEstimator):
         requested = np.atleast_1d(levels)
         self._check_fitted()
         _check_randomize(randomize, self.method_)
-        if self.method_ == "quantile":
-            cast(_methods.Quantile, self._method).check_levels(requested)
+        if isinstance(self._method, _methods.AtLevels):
+            self._method.check_levels(requested)
         else:
             self._warn_budget(requested)
         statistic = self._check_statistic("contains")
@@ -475,7 +485,7 @@ class Calibrator(BaseEstimator):
             per observation, shared by its grid points and levels. Its sets cover
             exactly 1 − α on average over calibration sets, or within each cell for
             ``"partition"``, where ties or a discrete statistic make the default sets
-            conservative (spec §7.2). For ``"conformal"`` and ``"partition"`` only.
+            conservative (spec §7.2). For ``"marginal_conformal"`` and ``"partition"`` only.
             With a nuisance grid, the maximum over the grid of these p-values is valid
             but no longer exact.
         rng : numpy.random.Generator, int or None, optional
@@ -491,8 +501,9 @@ class Calibrator(BaseEstimator):
         Raises
         ------
         TypeError
-            For ``"quantile"``, which gives critical values at its fitted levels only,
-            and with ``randomize`` for a method other than ``"conformal"`` and
+            For ``"quantile"`` and ``"quantile_conformal"``, which give critical values at their
+            fitted levels only,
+            and with ``randomize`` for a method other than ``"marginal_conformal"`` and
             ``"partition"``.
 
         Examples
@@ -501,13 +512,14 @@ class Calibrator(BaseEstimator):
         >>> model = fab.examples.GaussianMean()
         >>> theta = model.prior.sample(2000, rng=0)
         >>> x = model.simulate(theta, rng=1)
-        >>> calibrator = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
+        >>> statistic = fab.LogPosterior(model.posterior)
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal")
         >>> calibrator = calibrator.fit(theta, x, rng=2)
         >>> calibrator.pvalues(fab.Grid.regular([-4, 4], 81), x[:3]).values.shape
         (3, 81)
         """
         self._check_fitted()
-        if self.method_ == "quantile":
+        if isinstance(self._method, _methods.AtLevels):
             raise TypeError(_methods.QUANTILE_PVALUES)
         return self._pvalues(x, grid, randomize, rng, batch_size, "pvalues")
 
@@ -523,7 +535,8 @@ class Calibrator(BaseEstimator):
     ) -> ConfidenceSets:
         """The confidence sets R_α(xᵢ) on a grid, at one or several levels 1 − α.
 
-        A grid point θⱼ is in the set when λ(xᵢ; θⱼ) ≤ ĉ_α(θⱼ) for ``"quantile"``, and
+        A grid point θⱼ is in the set when λ(xᵢ; θⱼ) ≤ ĉ_α(θⱼ) for ``"quantile"`` and
+        ``"quantile_conformal"``, and
         when p̂(xᵢ; θⱼ) > α for the other methods, whose sets keep their `PValues`. The
         statistic is evaluated once for all levels, so the sets of several levels are
         nested.
@@ -533,7 +546,8 @@ class Calibrator(BaseEstimator):
         grid : Grid or array_like, shape (m, p)
         x : array_like or tensor, shape (n, *event_shape)
         level : float or sequence of float
-            Confidence levels in (0, 1); for ``"quantile"``, among the fitted levels.
+            Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
+            among the fitted levels.
         randomize : bool, default False
             Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
@@ -549,10 +563,10 @@ class Calibrator(BaseEstimator):
         Raises
         ------
         ValueError
-            For a level a ``"quantile"`` calibrator was not fitted at, before the
-            statistic is evaluated.
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, before the statistic is evaluated.
         TypeError
-            With ``randomize`` for a method other than ``"conformal"`` and
+            With ``randomize`` for a method other than ``"marginal_conformal"`` and
             ``"partition"``.
 
         Examples
@@ -570,12 +584,12 @@ class Calibrator(BaseEstimator):
         levels = np.atleast_1d(as_levels("level", level)).copy()
         self._check_fitted()
         _check_randomize(randomize, self.method_)
-        if self.method_ != "quantile":
+        if not isinstance(self._method, _methods.AtLevels):
             return self._pvalues(x, grid, randomize, rng, batch_size, "confidence_sets").sets(
                 levels
             )
         # before the statistic, which may take long, is evaluated
-        cast(_methods.Quantile, self._method).check_levels(levels)
+        self._method.check_levels(levels)
         grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
         return ConfidenceSets._trusted(
             self._accepts(t, grid_object.points, levels),
@@ -614,18 +628,18 @@ class Calibrator(BaseEstimator):
         )
         if method == "auto":
             method = "quantile" if levels is not None else "pvalue"
-        if method == "quantile" and levels is None:
-            raise ValueError('method="quantile" needs levels, the confidence levels to fit')
+        if issubclass(_methods.METHODS[method], _methods.AtLevels) and levels is None:
+            raise ValueError(f"method={method!r} needs levels, the confidence levels to fit")
         if self.nuisance not in ("max", "average"):
             raise ValueError(f'nuisance must be "max" or "average", got {self.nuisance!r}')
         if self.nuisance == "average" and self.nuisance_grid is not None:
             raise ValueError('nuisance_grid is for nuisance="max"; "average" takes no grid')
-        if method == "conformal" and self.nuisance_grid is not None:
+        if method == "marginal_conformal" and self.nuisance_grid is not None:
             # its calibration does not depend on the parameters, so the maximum over ν
             # would return the marginal result at g times the cost
             raise ValueError(
-                'nuisance_grid has no effect with method "conformal", whose cutoff is the '
-                'same at every parameter; use "partition", "quantile" or "pvalue"'
+                'nuisance_grid has no effect with method "marginal_conformal", whose cutoff '
+                'is the same at every parameter; use "partition", "quantile" or "pvalue"'
             )
         grid = self.nuisance_grid
         grid = None if grid is None else _as_grid("nuisance_grid", grid)
@@ -708,7 +722,7 @@ class Calibrator(BaseEstimator):
     ) -> BoolArray:
         # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p), randomized with draws u of t's
         # shape: shape (..., k, N)
-        if self.method_ != "quantile":
+        if not isinstance(self._method, _methods.AtLevels):
             return _above(self._pvalues_at(t, theta, u), levels)
         return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
 
@@ -837,7 +851,7 @@ class Calibrator(BaseEstimator):
         # value, or infinite, stays where it is
         cutoffs = values.T
         below, above = self._around(cutoffs, theta)
-        method = cast(_methods.Quantile | _methods.PValue, self._method)
+        method = cast(_methods.AtLevels | _methods.PValue, self._method)
         moved = method.discrete_cutoffs(cutoffs, below, above)
         keep = ~np.isfinite(moved) | np.isposinf(cutoffs)
         return np.where(keep, cutoffs, moved).T
@@ -883,7 +897,9 @@ def _projects(settings: _Settings) -> bool:
     # whether the cutoffs or p-values use the discrete statistic's values (§7.2)
     statistic = settings.statistic
     return (
-        settings.method in ("quantile", "pvalue") and statistic is not None and statistic.discrete
+        issubclass(_methods.METHODS[settings.method], (_methods.AtLevels, _methods.PValue))
+        and statistic is not None
+        and statistic.discrete
     )
 
 
@@ -932,11 +948,11 @@ def _warn_budget(method: _methods._Method, levels: FloatArray | None, n: int, di
 def _check_randomize(randomize: Any, method: str) -> None:
     if not isinstance(randomize, bool | np.bool_):
         raise TypeError(f"randomize must be True or False, got {randomize!r}")
-    if randomize and method not in ("conformal", "partition"):
+    if randomize and method not in ("marginal_conformal", "partition"):
         # an estimated P̂(Λ > t) is not exact, and randomizing "pvalue" with the next
         # calibration atom lowered coverage on Counting (DECISIONS #26)
         raise TypeError(
-            f'randomize is for method "conformal" or "partition", whose p-values count '
+            f'randomize is for method "marginal_conformal" or "partition", whose p-values count '
             f'the ties of the calibration statistics, not for "{method}"'
         )
 

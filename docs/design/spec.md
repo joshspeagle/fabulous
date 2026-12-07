@@ -275,24 +275,26 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   grid: the indicators that `fab.coverage` takes for held-out pairs (§10.1, #77).
 
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
-  `"quantile"` (critical values at the levels given in `levels`), `"conformal"`
-  (split conformal), `"partition"` (partition conformal), or `"auto"`, which means
+  `"quantile"` (critical values at the levels given in `levels`),
+  `"quantile_conformal"` (`"quantile"` cross-fitted and conformalized, §7.2.1),
+  `"marginal_conformal"` (split conformal), `"partition"` (partition conformal), or
+  `"auto"`, which means
   `"quantile"` when `levels` is given and `"pvalue"` otherwise (S6, §7.6).
-* `estimator` overrides the default learner of `"pvalue"` or `"quantile"`: for
+* `estimator` overrides the default learner of `"pvalue"`, `"quantile"` or `"quantile_conformal"`: for
   `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which should
   be monotone non-increasing in τ so that sets are nested across levels and each is a
   threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
   (τ, θ) where it is not, checked at fit on the augmented (τ, θ) of §7.3, and `critical_values` raises
-  `ValueError` at θ where it is not (§7.3); for `"quantile"`, a callable `level -> regressor`
+  `ValueError` at θ where it is not (§7.3); for `"quantile"` and `"quantile_conformal"`, a callable `level -> regressor`
   that returns an unfitted scikit-learn-compatible quantile regressor for that level.
   `None` takes the default of §7.6.
-* `levels` is required for `"quantile"` (a float or a sequence). For the other methods
+* `levels` is required for `"quantile"` and `"quantile_conformal"` (a float or a sequence). For the other methods
   it is optional and sets the level of the budget warning (§7.7) and, for
-  `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"`
-  calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
+  `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
+  `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
   D-11, D-12).
-* `pvalues` is available for `"pvalue"`, `"conformal"` and `"partition"`; on a
-  `"quantile"` calibrator it raises `TypeError` explaining that quantile calibration
+* `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
+  `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
   calibration pairs and the statistic it was fitted with, `statistic_`, which comes from
@@ -355,7 +357,7 @@ probability that brings the size to α; for p-values this is p = P(Λ > t) + U �
 with U uniform, the same device as smoothed conformal p-values with ties. It is exact
 but makes the set depend on a draw that is not part of the data, so two analyses of the
 same data can disagree. fabulous offers it as `randomize=True` (with `rng`) for
-`"conformal"` and `"partition"`, whose p-values count the ties of the calibration
+`"marginal_conformal"` and `"partition"`, whose p-values count the ties of the calibration
 statistics (the smoothed conformal p-value, exact marginally or within each cell), and
 does not use it by default (S15; DECISIONS #15: a starting point, to be revisited). One
 U is drawn per observation and shared by its grid points and levels, and the sets keep
@@ -363,6 +365,31 @@ it, so that `contains` agrees with the mask. `"pvalue"` does not offer it: its
 P̂(Λ > t ∣ θ) would be an estimate, and taken at the next calibration atom it lowered
 coverage below the nominal level (DECISIONS #26); a randomized `"pvalue"` is an
 experiment first.
+
+#### 7.2.1 Cross-fitted conformalized quantiles (`"quantile_conformal"`)
+
+CV+ (Barber, Candès, Ramdas & Tibshirani 2021, "Predictive inference with the
+jackknife+", Eq. 11) on the one-sided score of conformalized quantile regression (Romano,
+Patterson & Candès 2019). The n pairs are permuted at random; the first K⌊n/K⌋ form
+K = 5 folds of equal size, as the theorem assumes (their §3), and the n mod K left over
+join every fold's training set and are never scored, which keeps the scored pairs and a
+new pair exchangeable given them, so n below stands for K⌊n/K⌋. q̂₋ₖ is
+`"quantile"` fitted without fold k, with the same learner and levels; each pair's score
+is sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), from the fit that did not see it; and ĉ_α(θ) is the
+⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, +∞ past n. Their
+Theorem 4, with the asymmetric form of their Appendix A, bounds the coverage averaged
+over r(θ) below by 1 − 2α − √(2/n) under §2.3, for a learner that treats its training
+pairs symmetrically; it is not a local guarantee, and the coverage at each θ follows the
+shape of the five fits. It costs five fits on 80% of the pairs, and the cutoffs at
+m θ cost five predictions and O(m · log n) per step of a 60-step bisection, which finds
+the order statistic without sorting the n values at each θ and errs only upward, by at
+most 16 units of roundoff of the values' scale. The cutoffs are made monotone in the
+level by a running maximum over the fitted levels, ĉ_α(θ) ← max over levels 1 − α' ≤
+1 − α of ĉ_α'(θ), which only raises a cutoff, so each level keeps its own guarantee;
+sorting across levels, as `"quantile"` does, could lower one. For a discrete statistic
+they are projected as `"quantile"`'s are (§7.2). The
+evidence for K = 5 and for this form is
+`notes/experiments/2026-12-07-crossfit-cqr` (DECISIONS #67).
 
 ### 7.3 Amortized p-values (`"pvalue"`)
 
@@ -394,7 +421,7 @@ not sufficient: an increase confined between two of the points goes unseen
 Ties: the label uses ≥, so for a discrete statistic Ĝ estimates P(Λ ≥ t), and the
 resulting test is conservative, as the Neyman construction requires.
 
-### 7.4 Split conformal (`"conformal"`)
+### 7.4 Split conformal (`"marginal_conformal"`)
 
 ĉ_α is the ⌈(n + 1)(1 − α)⌉-th smallest calibration statistic, independent of θ, and
 +∞ when that index exceeds n (α < 1/(n + 1): the set is the whole grid, with a
@@ -508,8 +535,8 @@ be estimated locally. By §2.2 the local coverage error has standard deviation a
 to α, the miscoverage rate the user asked for, and it reaches about α/4.5 when the
 neighborhood holds 20 points beyond the cutoff (m_loc · α = 20). The warning fires when
 n · α / m < 20, where m is the number of effective
-neighborhoods (for `"quantile"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
-cells; for `"conformal"`, m = 1), for the smallest α requested or, without levels,
+neighborhoods (for `"quantile"`, `"quantile_conformal"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
+cells; for `"marginal_conformal"`, m = 1), for the smallest α requested or, without levels,
 α = 0.05. The warning names the
 level, n, and the n that would remove it. `critical_values`, `confidence_sets` and
 `PValues.sets` repeat the check for the levels they are asked for, so a level requested
