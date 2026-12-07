@@ -35,7 +35,7 @@ calibrator.fit(parameters, x, theta_dim=1, rng=rng)
 grid = fab.Grid.regular([0, model.theta_max], 501)
 n_on = np.arange(60.0, 151.0, 10.0)
 observed = np.column_stack([n_on, np.full_like(n_on, 70.0)])  # N_off = 70 throughout
-intervals = calibrator.confidence_sets(observed, grid, 0.9).intervals()[:, 0, 0]
+intervals = calibrator.confidence_sets(grid, observed, 0.9).intervals()[:, 0, 0]
 ```
 
 ```{code-cell} python

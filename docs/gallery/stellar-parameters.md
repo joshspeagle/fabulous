@@ -38,7 +38,7 @@ def simulate(theta, rng):
     return f * (1 + 0.05 * rng.standard_normal(f.shape))
 
 
-def log_likelihood(x, theta):
+def log_likelihood(theta, x):
     f = fluxes(theta)
     return -0.5 * np.sum(((x - f) / (0.05 * f)) ** 2 + 2 * np.log(f), axis=1)
 
@@ -52,7 +52,7 @@ calibrator.fit(theta, simulate(theta, rng), rng=rng)
 
 star = np.array([[5.8, 0.0]])  # a star like the Sun
 grid = fab.Grid.regular([[5.0, 6.6], [-0.2, 0.25]], [161, 181], names=["T (kK)", "log10 scale"])
-sets = calibrator.confidence_sets(simulate(star, rng), grid, [0.68, 0.95])
+sets = calibrator.confidence_sets(grid, simulate(star, rng), [0.68, 0.95])
 ```
 
 ```{code-cell} python

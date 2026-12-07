@@ -675,7 +675,7 @@ def power_exact(
     return PowerReport(points, mean, lower, upper, float(sets.levels[0]))
 
 
-def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) -> BoolArray:
+def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) -> BoolArray:
     """Whether θᵢ is in the highest-posterior-density region of xᵢ at a level, shape (n,).
 
     The region is the smallest set of grid points, by density, whose posterior mass
@@ -690,9 +690,9 @@ def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) 
     ----------
     posterior : PosteriorModel or adaptable model
         Anything `fab.as_posterior` accepts.
-    x : array_like, shape (n, *event_shape)
     theta : array_like, shape (n, p)
         The true parameters.
+    x : array_like, shape (n, *event_shape)
     grid : Grid or array_like, shape (m, p)
         Points that cover the posterior's mass; equally spaced or weighted by cell volume.
     level : float
@@ -711,14 +711,14 @@ def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) 
     >>> import fabulous as fab
     >>> model = fab.examples.GaussianMean()
     >>> grid = fab.Grid.regular([-6, 6], 601)
-    >>> fab.hpd_indicators(model.posterior, [[0.0], [0.0]], [[0.5], [3.0]], grid, 0.9)
+    >>> fab.hpd_indicators(model.posterior, [[0.5], [3.0]], [[0.0], [0.0]], grid, 0.9)
     array([ True, False])
     """
     statistic = LogPosterior(posterior)
     grid = _as_grid("grid", grid)
     level = float(as_levels("level", level))
     theta_array = as_parameters("theta", theta, dim=grid.dim)
-    log_density = -statistic.grid(x, grid)  # (n, m)
+    log_density = -statistic.grid(grid, x)  # (n, m)
     check_paired(theta_array, log_density)
     log_mass = log_density
     if grid.weights is not None:
@@ -734,7 +734,7 @@ def hpd_indicators(posterior: Any, x: Any, theta: Any, grid: Any, level: float) 
     mass = np.exp(log_mass - total)
     # θ is in the HPD region when the grid mass of strictly higher density is below the
     # level: no sort is needed
-    density = -statistic.paired(x, theta_array)
+    density = -statistic.paired(theta_array, x)
     above = np.where(log_density > density[:, None], mass, 0.0).sum(axis=1)
     return above < level
 

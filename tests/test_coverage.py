@@ -36,7 +36,7 @@ def _pipeline(calibrator, dim):
     hits = []
     for j, point in enumerate(GRIDS[dim].points):
         rows = slice(j * REPLICATES, (j + 1) * REPLICATES)
-        sets = calibrator.confidence_sets(x[rows], fab.Grid(point[None]), LEVELS)
+        sets = calibrator.confidence_sets(fab.Grid(point[None]), x[rows], LEVELS)
         inside = sets.contains(theta[rows])
         np.testing.assert_array_equal(inside, sets.mask[:, :, 0])
         hits.append(inside.sum(axis=0))
@@ -123,13 +123,13 @@ def test_a_bad_posterior_gives_larger_sets_that_still_cover_and_credible_regions
     # longer than those of the exact posterior, which a calibrated set's error of a few
     # hundredths in coverage does not undo
     theta_rep, x = _replicates(1)
-    sets = calibrator.confidence_sets(x, GRIDS[1], LEVELS)
-    reference = model.confidence_sets(x, GRIDS[1], LEVELS, statistic="log_posterior")
+    sets = calibrator.confidence_sets(GRIDS[1], x, LEVELS)
+    reference = model.confidence_sets(GRIDS[1], x, LEVELS, statistic="log_posterior")
     assert (sets.mask.mean(axis=(0, 2)) > reference.mean(axis=(0, 2))).all()
 
     # its credible regions, ‖μ̂(x) − θ‖²/σ̂² ≤ χ²₁ quantile, cover as little as 0.11 at 0.9
     # (at θ = −4); asserted below the level by more than five binomial standard errors
-    distance = fab.Waldo.from_moments(bad.mean, bad.cov).paired(x, theta_rep)
+    distance = fab.Waldo.from_moments(bad.mean, bad.cov).paired(theta_rep, x)
     inside = distance[:, None] <= stats.chi2(1).ppf(LEVELS)
     credible = inside.reshape(-1, REPLICATES, len(LEVELS)).mean(axis=1)
     se = np.sqrt(LEVELS * (1 - LEVELS) / REPLICATES)
@@ -160,7 +160,7 @@ def test_the_statistics_without_an_exact_law_cover_on_average_over_the_prior(nam
     rng = np.random.default_rng(5)
     theta = model.prior.sample(m, rng=rng)
     # membership at each θ itself; the set's grid is irrelevant to it
-    sets = calibrator.confidence_sets(model.simulate(theta, rng=rng), [[0.0]], LEVELS, rng=rng)
+    sets = calibrator.confidence_sets([[0.0]], model.simulate(theta, rng=rng), LEVELS, rng=rng)
     covered = sets.contains(theta, rng=rng).mean(axis=0)
     # one-sided, at Šidák confidence 0.999^(1/9) for the nine assertions of the three
     # statistics, as in _agrees

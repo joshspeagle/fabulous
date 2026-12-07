@@ -13,7 +13,7 @@ from fabulous.calibration import backends
 
 MODEL = fab.examples.Heteroscedastic(1)
 THETA = MODEL.prior.sample(2000, rng=0)
-T = MODEL.evaluate(MODEL.simulate(THETA, rng=1), THETA)
+T = MODEL.evaluate(THETA, MODEL.simulate(THETA, rng=1))
 INSIDE = np.array([[-3.0], [0.0], [2.5]])
 
 # small learners: the contract, not the accuracy, is under test
@@ -150,7 +150,7 @@ def test_the_boosting_learners_validate_their_level_and_column_count():
 
 
 def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statistic_runs():
-    def unevaluated(x, theta):
+    def unevaluated(theta, x):
         raise RuntimeError("the statistic was evaluated")
 
     model = fab.examples.OnOff()

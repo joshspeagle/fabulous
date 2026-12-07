@@ -102,7 +102,7 @@ def check(calibrator):
             return model.simulate(np.hstack([theta, np.full_like(theta, nu)]), rng=rng)
 
         report = fab.coverage_exact(
-            lambda x: calibrator.confidence_sets(x, grid, 0.9),
+            lambda x: calibrator.confidence_sets(grid, x, 0.9),
             simulate,
             theta_check,
             n_rep=500,
@@ -166,8 +166,8 @@ mystnb:
 x_obs = np.array([[100.0, 70.0]])
 fab.plot.compare(
     {
-        "fixed background": maximum.confidence_sets(x_obs, grid, 0.9),
-        "profile likelihood": profiled.confidence_sets(x_obs, grid, 0.9),
+        "fixed background": maximum.confidence_sets(grid, x_obs, 0.9),
+        "profile likelihood": profiled.confidence_sets(grid, x_obs, 0.9),
     },
     0,
 );

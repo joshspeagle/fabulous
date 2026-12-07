@@ -62,15 +62,15 @@ class _Example(_Named[_StatisticAndLaw], ABC):
         self, theta: Any, *, rng: np.random.Generator | int | None = None
     ) -> FloatArray: ...
 
-    def evaluate(self, x: Any, theta: Any, *, statistic: str | None = None) -> FloatArray:
+    def evaluate(self, theta: Any, x: Any, *, statistic: str | None = None) -> FloatArray:
         """The statistic λ(xᵢ; θᵢ), paired, computed exactly.
 
         Parameters
         ----------
-        x : array_like, shape (n, *event_shape)
-            Observations, as `simulate` returns them.
         theta : array_like, shape (n, p)
             Parameter values, one per observation.
+        x : array_like, shape (n, *event_shape)
+            Observations, as `simulate` returns them.
         statistic : str, optional
             One of `statistic_names`; the first by default.
 
@@ -82,7 +82,7 @@ class _Example(_Named[_StatisticAndLaw], ABC):
         Examples
         --------
         >>> from fabulous.examples import GaussianMean
-        >>> GaussianMean(1, prior_scale=1.0).evaluate([[1.0]], [[0.5]])
+        >>> GaussianMean(1, prior_scale=1.0).evaluate([[0.5]], [[1.0]])
         array([0.])
         """
         function, _ = self._statistic(statistic)
@@ -148,15 +148,15 @@ class _Example(_Named[_StatisticAndLaw], ABC):
         return np.asarray(self.law(theta, statistic=statistic).ppf(level), dtype=np.float64)
 
     def confidence_sets(
-        self, x: Any, grid: Grid, level: Any, *, statistic: str | None = None
+        self, grid: Grid, x: Any, level: Any, *, statistic: str | None = None
     ) -> Any:
         """The exact Neyman sets {θⱼ : λ(xᵢ; θⱼ) ≤ c_α(θⱼ)} on a grid.
 
         Parameters
         ----------
-        x : array_like, shape (n, *event_shape)
         grid : Grid
             m points of dimension ``theta_dim``.
+        x : array_like, shape (n, *event_shape)
         level : float or sequence of float
             Confidence levels 1 − α.
         statistic : str, optional
@@ -176,7 +176,7 @@ class _Example(_Named[_StatisticAndLaw], ABC):
         >>> from fabulous.examples import Counting
         >>> model = Counting(signal=1.0, background=0.0, theta_max=5.0)
         >>> grid = fab.Grid.regular([0, 5], n=5001)
-        >>> inside = model.confidence_sets([[0.0]], grid, 0.9)[0]
+        >>> inside = model.confidence_sets(grid, [[0.0]], 0.9)[0]
         >>> round(float(grid.points[inside].max()), 3)  # Feldman and Cousins (1998): 2.44
         2.435
         """
@@ -539,7 +539,7 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
     >>> model = OnOff()
     >>> parameters = model.prior.sample(3, rng=0)
     >>> x = model.simulate(parameters, rng=1)
-    >>> model.evaluate(x, parameters[:, :1]).shape
+    >>> model.evaluate(parameters[:, :1], x).shape
     (3,)
     """
 
@@ -594,15 +594,15 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         """
         return as_rng(rng).poisson(self._means(self._parameters(parameters))).astype(np.float64)
 
-    def evaluate(self, x: Any, theta: Any, *, statistic: str | None = None) -> FloatArray:
+    def evaluate(self, theta: Any, x: Any, *, statistic: str | None = None) -> FloatArray:
         """The statistic λ(xᵢ; θᵢ), paired, a function of θ alone.
 
         Parameters
         ----------
-        x : array_like, shape (n, 2)
-            The counts (N_on, N_off).
         theta : array_like, shape (n, 1)
             Values of θ ≥ 0, one per observation.
+        x : array_like, shape (n, 2)
+            The counts (N_on, N_off).
         statistic : str, optional
             One of `statistic_names`; the first by default.
 
@@ -614,7 +614,7 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         --------
         >>> from fabulous.examples import OnOff
         >>> model = OnOff(signal=10.0, background=50.0)
-        >>> model.evaluate([[60.0, 50.0]], [[1.0]]).round(12)  # the maximum: ν̂ = 1, θ̂ = 1
+        >>> model.evaluate([[1.0]], [[60.0, 50.0]]).round(12)  # the maximum: ν̂ = 1, θ̂ = 1
         array([0.])
         """
         x_array = self._observations(x)

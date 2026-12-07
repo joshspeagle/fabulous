@@ -16,7 +16,7 @@ NUISANCE_GRID = fab.Grid.regular(MODEL.nuisance_range, 9)
 STATISTIC = fab.Statistic(
     # λ(x; θ) from the first column of the parameters, so that the same statistic serves
     # a calibrator fitted on (θ, ν) without nuisance strategy
-    lambda x, theta: MODEL.evaluate(x, theta[:, :1], statistic="fixed_background"),
+    lambda theta, x: MODEL.evaluate(theta[:, :1], x, statistic="fixed_background"),
     discrete=True,
 )
 THETA = np.linspace(0, MODEL.theta_max, 6)[:, None]
@@ -62,9 +62,9 @@ def test_max_cutoffs_are_the_maximum_over_the_nuisance_grid_of_the_joint_cutoffs
 @pytest.mark.parametrize("randomize", [False, True])
 def test_max_pvalues_are_the_maximum_over_the_nuisance_grid_of_the_joint_pvalues(randomize):
     x = _pairs(2_000, 0)[1][:5]
-    values = _fit(2_000, 0).pvalues(x, THETA, randomize=randomize, rng=1).values
+    values = _fit(2_000, 0).pvalues(THETA, x, randomize=randomize, rng=1).values
     joint = _fit(2_000, 0, nuisance=None)
-    expected = joint.pvalues(x, _joint(THETA), randomize=randomize, rng=1).values
+    expected = joint.pvalues(_joint(THETA), x, randomize=randomize, rng=1).values
     np.testing.assert_array_equal(values, expected.reshape(5, len(THETA), -1).max(axis=2))
 
 
@@ -73,8 +73,8 @@ def test_max_sets_agree_with_their_cutoffs_and_with_contains():
     calibrator = _fit(2_000, 0, "quantile", 0.9)
     x = _pairs(2_000, 0)[1][:20]
     grid = fab.Grid(THETA)
-    sets = calibrator.confidence_sets(x, grid, 0.9)
-    t = STATISTIC.grid(x, grid)
+    sets = calibrator.confidence_sets(grid, x, 0.9)
+    t = STATISTIC.grid(grid, x)
     np.testing.assert_array_equal(sets.mask[:, 0], t <= calibrator.critical_values(THETA, 0.9))
     inside = sets.contains(np.repeat(THETA[2:3], 20, axis=0))
     np.testing.assert_array_equal(inside[:, 0], sets.mask[:, 0, 2])
@@ -233,7 +233,7 @@ def test_acore_with_a_nuisance_reference_covers_on_average_over_the_proposal_wit
     calibrator = fab.Calibrator(statistic, levels=LEVELS, nuisance_grid=NUISANCE_GRID)
     calibrator.fit(parameters, x, theta_dim=1, rng=0)
     fresh, observed = _pairs(4_000, 1)
-    t = statistic.paired(observed, fresh[:, :1])
+    t = statistic.paired(fresh[:, :1], observed)
     covered = (t[:, None] <= calibrator.critical_values(fresh[:, :1], LEVELS)).mean(axis=0)
     sd = np.sqrt(LEVELS * (1 - LEVELS) * (1 / N + 1 / 4_000))
     assert (covered >= LEVELS - 3 * sd).all()
