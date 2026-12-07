@@ -57,7 +57,7 @@ class _Method(ABC):
         if estimator is not None:
             raise ValueError(
                 'estimator applies to "quantile", "quantile_conformal" and "pvalue", not '
-                f"{type(self).__name__.lower()!r}"
+                f"{next(name for name, kind in METHODS.items() if kind is type(self))!r}"
             )
 
     @abstractmethod
@@ -217,7 +217,10 @@ def _check_quantiles(
 def _quantile_learner(estimator: Any, level: float) -> Any:
     if estimator is None:
         return boosting_quantile(level)
-    expected = 'estimator for "quantile" must be a callable level -> unfitted regressor'
+    expected = (
+        'estimator for "quantile" and "quantile_conformal" must be a callable level -> '
+        "unfitted regressor"
+    )
     if not callable(estimator):
         raise TypeError(f"{expected}, got {type(estimator).__name__}")
     try:
@@ -363,10 +366,17 @@ def _refuse_increasing(survival_of: Any, checked: FloatArray, theta: FloatArray)
 class QuantileConformal(AtLevels):
     # CV+ (Barber, Candès, Ramdas & Tibshirani 2021, Eq. 11, one-sided as in their
     # Appendix A): q̂₋ₖ is "quantile" fitted without fold k, sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), and
-    # ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs
+    # ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs.
+    # The theorem takes folds of equal size n/K (their §3), so the n mod K pairs left
+    # over join every fold's training set and are never scored: the scored pairs and a
+    # new one are still exchangeable given them, and n becomes K⌊n/K⌋
     def __init__(self, levels: FloatArray, estimator: Any):
         self.levels = levels
         self.fits = [Quantile(levels, estimator) for _ in range(_FOLDS)]
+        # a learner callable may return one object for every call: each fold gets its
+        # own copy, or the folds would share the last fold's fit
+        for fitted in self.fits:
+            fitted.models = [clone(model, safe=False) for model in fitted.models]
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "AtLevels":
         if len(t) < _FOLDS:
@@ -374,10 +384,12 @@ class QuantileConformal(AtLevels):
                 f'method "quantile_conformal" needs at least {_FOLDS} calibration pairs, '
                 f"one per fold, got {len(t)}"
             )
-        self.ranks = _conformal_ranks(len(t), self.levels)
+        order = rng.permutation(len(t))
+        size = len(t) // _FOLDS
+        self.ranks = _conformal_ranks(_FOLDS * size, self.levels)
         self.scores = []
         for fold, fitted in zip(
-            np.array_split(rng.permutation(len(t)), _FOLDS), self.fits, strict=True
+            order[: _FOLDS * size].reshape(_FOLDS, size), self.fits, strict=True
         ):
             rest = np.ones(len(t), dtype=bool)
             rest[fold] = False

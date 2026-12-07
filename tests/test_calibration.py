@@ -257,9 +257,10 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
     # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
     # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
     # running maximum over the levels, which keeps each level at or above its own CV+
-    # cutoff; the calibrator's bisection may only err upward, by a few units of roundoff
-    theta, levels = np.linspace(-1, 1, 2000)[:, None], [0.5, 0.68, 0.9]
-    t = np.random.default_rng(0).standard_normal(2000)
+    # cutoff; the calibrator's bisection may only err upward, by a few units of roundoff.
+    # With n = 2003 the folds take 5 · 400 pairs, as CV+ needs equal folds
+    theta, levels = np.linspace(-1, 1, 2003)[:, None], [0.5, 0.68, 0.9]
+    t = np.random.default_rng(0).standard_normal(2003)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(
@@ -270,18 +271,37 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
     shifted = np.concatenate(
         [f[:, None, :] + s[None] for f, s in zip(fitted, method.scores, strict=True)], axis=1
     )
-    ranks = np.ceil(np.round((len(t) + 1) * np.array(levels), 9)).astype(int)
+    assert [len(scores) for scores in method.scores] == [400] * 5
+    ranks = np.ceil(np.round((2000 + 1) * np.array(levels), 9)).astype(int)
     exact = np.sort(shifted, axis=1)[:, ranks - 1, np.arange(len(levels))]
     if estimator is _Crossing:
         assert (np.diff(exact, axis=1) < 0).any()  # the running maximum is exercised
     expected = np.maximum.accumulate(exact, axis=1)
     values = calibrator.critical_values(INSIDE, levels)
     assert (values >= expected).all()
-    # the error bound is 16 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|, the inputs' scale
+    # the error bound: twice the margin of 8 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|,
+    # the inputs' scale, plus the bisection's 2⁻⁶⁰ of the bracket, under one more unit
     scale = max(
         np.abs(f).max() + np.abs(s).max() for f, s in zip(fitted, method.scores, strict=True)
     )
     np.testing.assert_allclose(values, expected, rtol=0, atol=17 * np.finfo(float).eps * scale)
+
+
+def test_quantile_conformal_folds_fit_their_own_copy_of_a_shared_learner():
+    # a callable that returns one object per level, as a dict's __getitem__ does, must
+    # not leave the five folds sharing the last fold's fit
+    def fitted(estimator):
+        calibrator = fab.Calibrator(method="quantile_conformal", levels=0.9, estimator=estimator)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2, rng=0)
+        return calibrator.critical_values(INSIDE, 0.9)
+
+    def fresh(level):
+        return GradientBoostingRegressor(loss="quantile", alpha=level, n_estimators=20)
+
+    shared = {0.9: fresh(0.9)}
+    np.testing.assert_array_equal(fitted(shared.__getitem__), fitted(fresh))
 
 
 def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infinities():
@@ -302,7 +322,9 @@ def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infiniti
             finite = np.isfinite(exact)
             np.testing.assert_array_equal(found[~finite], exact[~finite], err_msg=f"{case}")
             assert (found[finite] >= exact[finite]).all()
-            np.testing.assert_allclose(found[finite], exact[finite], rtol=0, atol=1e-14)
+            # the bound of the test above, at the inputs' largest scale |3| + |2|
+            atol = 17 * np.finfo(float).eps * 5
+            np.testing.assert_allclose(found[finite], exact[finite], rtol=0, atol=atol)
 
 
 def test_quantile_conformal_needs_a_pair_per_fold():
@@ -560,7 +582,11 @@ def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_v
         ({"method": "quantile"}, ValueError, "needs levels"),
         ({"method": "quantile_conformal"}, ValueError, "needs levels"),
         ({"levels": 1.5}, ValueError, r"levels must be a number .* in \(0, 1\)"),
-        ({"method": "marginal_conformal", "estimator": object()}, ValueError, "estimator applies"),
+        (
+            {"method": "marginal_conformal", "estimator": object()},
+            ValueError,
+            "estimator applies .* not 'marginal_conformal'",
+        ),
         ({"levels": 0.9, "estimator": object()}, TypeError, "callable level"),
         ({"estimator": object()}, TypeError, "classifier instance, got object"),
         ({"estimator": HistGradientBoostingClassifier}, TypeError, "got HistGradientBoosting"),

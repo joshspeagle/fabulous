@@ -280,7 +280,7 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   `"marginal_conformal"` (split conformal), `"partition"` (partition conformal), or
   `"auto"`, which means
   `"quantile"` when `levels` is given and `"pvalue"` otherwise (S6, §7.6).
-* `estimator` overrides the default learner of `"pvalue"` or `"quantile"`: for
+* `estimator` overrides the default learner of `"pvalue"`, `"quantile"` or `"quantile_conformal"`: for
   `"pvalue"`, a scikit-learn-compatible classifier with `predict_proba`, which should
   be monotone non-increasing in τ so that sets are nested across levels and each is a
   threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
@@ -290,8 +290,8 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   `None` takes the default of §7.6.
 * `levels` is required for `"quantile"` and `"quantile_conformal"` (a float or a sequence). For the other methods
   it is optional and sets the level of the budget warning (§7.7) and, for
-  `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"`
-  calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
+  `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
+  `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
   D-11, D-12).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
@@ -370,7 +370,10 @@ experiment first.
 
 CV+ (Barber, Candès, Ramdas & Tibshirani 2021, "Predictive inference with the
 jackknife+", Eq. 11) on the one-sided score of conformalized quantile regression (Romano,
-Patterson & Candès 2019). The n pairs are split at random into K = 5 folds; q̂₋ₖ is
+Patterson & Candès 2019). The n pairs are permuted at random; the first K⌊n/K⌋ form
+K = 5 folds of equal size, as the theorem assumes (their §3), and the n mod K left over
+join every fold's training set and are never scored, which keeps the scored pairs and a
+new pair exchangeable given them, so n below stands for K⌊n/K⌋. q̂₋ₖ is
 `"quantile"` fitted without fold k, with the same learner and levels; each pair's score
 is sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), from the fit that did not see it; and ĉ_α(θ) is the
 ⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, +∞ past n. Their
@@ -518,7 +521,7 @@ be estimated locally. By §2.2 the local coverage error has standard deviation a
 to α, the miscoverage rate the user asked for, and it reaches about α/4.5 when the
 neighborhood holds 20 points beyond the cutoff (m_loc · α = 20). The warning fires when
 n · α / m < 20, where m is the number of effective
-neighborhoods (for `"quantile"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
+neighborhoods (for `"quantile"`, `"quantile_conformal"` and `"pvalue"`, m = 10ᵖ; for `"partition"`, the number of
 cells; for `"marginal_conformal"`, m = 1), for the smallest α requested or, without levels,
 α = 0.05. The warning names the
 level, n, and the n that would remove it. `critical_values`, `confidence_sets` and

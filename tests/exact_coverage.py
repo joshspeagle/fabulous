@@ -41,7 +41,7 @@ RECORDED = {
     ("counting", "pvalue"): ([0.057, 0.049, 0.030], [0.041, 0.030, 0.016]),
     ("gaussian", "quantile_conformal"): ([0.080, 0.049, 0.041], [0.015, 0.013, 0.007]),
     ("heteroscedastic", "quantile_conformal"): ([0.081, 0.054, 0.039], [0.019, 0.010, 0.004]),
-    ("heteroscedastic_2d", "quantile_conformal"): ([0.122, 0.086, 0.066], [0.019, 0.017, 0.020]),
+    ("heteroscedastic_2d", "quantile_conformal"): ([0.122, 0.086, 0.067], [0.019, 0.018, 0.020]),
     ("counting", "quantile_conformal"): ([0.021, 0.016, 0.017], [0.008, 0.004, 0.013]),
 }
 
