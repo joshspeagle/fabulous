@@ -29,8 +29,9 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # standard deviation of worst_deficit in tests/test_calibration_coverage.py at 10,000
 # pairs) when it began to early-stop on held-out pairs (#120), on "counting" when it
 # began to read Ĝ below each value (#124), and when its default learner became
-# NeuralMonotone (#148), with the sample standard deviation. Those of "quantile_conformal" were measured by this
-# file when the method was added (#107), at the commit that added it.
+# NeuralMonotone (#148), with the sample standard deviation. Those of
+# "quantile_conformal" were measured by this file when the method was added (#107), at
+# the commit that added it.
 RECORDED = {
     ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
     ("gaussian", "pvalue"): ([0.023, 0.010, 0.011], [0.013, 0.004, 0.005]),
