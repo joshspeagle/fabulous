@@ -182,7 +182,7 @@ class Statistic(metaclass=_Immutable):
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
         batch = _batch(batch_size, x_array, theta_array.shape[1])
-        values = self._paired(x_array, theta_array, batch, as_rng(rng))
+        values = self._paired(x_array, theta_array, batch, as_rng("rng", rng))
         return _no_nan(values, "pair {}")
 
     def grid(
@@ -223,7 +223,7 @@ class Statistic(metaclass=_Immutable):
         points = _as_grid("grid", grid).points
         x_array = as_observations("x", x)
         batch = _batch(batch_size, x_array, points.shape[1])
-        values = self._grid(x_array, points, batch, as_rng(rng))
+        values = self._grid(x_array, points, batch, as_rng("rng", rng))
         return _no_nan(values, "observation {} and grid point {}")
 
     # A statistic is λ(x; θ) = g(x; θ) + h(x) + t(θ): a subclass defines g in _evaluate

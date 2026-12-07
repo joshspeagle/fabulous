@@ -49,7 +49,7 @@ x_calibration = model.simulate(theta_calibration, rng=rng)
 
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
-    fab.Calibrator(statistic, levels=0.9).fit(theta_calibration, x_calibration, rng=rng)
+    fab.Calibrator(statistic, levels=0.9, random_state=rng).fit(theta_calibration, x_calibration)
 print(caught[0].message)
 ```
 
@@ -81,9 +81,12 @@ for level in [0.9, 0.99]:
             theta_calibration = model.prior.sample(n, rng=rng)
             x_calibration = model.simulate(theta_calibration, rng=rng)
             calibrator = fab.Calibrator(
-                statistic, levels=level, estimator=fab.calibration.backends.boosting_quantile()
+                statistic,
+                levels=level,
+                estimator=fab.calibration.backends.boosting_quantile(),
+                random_state=rng,
             )
-            calibrator.fit(theta_calibration, x_calibration, rng=rng)
+            calibrator.fit(theta_calibration, x_calibration)
             coverage = law.cdf(calibrator.critical_values(theta_check, level))
             errors.append(np.abs(coverage - level).mean() / alpha)
             lowest.append(coverage.min())

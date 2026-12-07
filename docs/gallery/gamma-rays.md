@@ -28,9 +28,13 @@ x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
 
 profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
 calibrator = fab.Calibrator(
-    profile, levels=0.9, nuisance="max", nuisance_grid=fab.Grid.regular(model.nuisance_range, 9)
+    profile,
+    levels=0.9,
+    nuisance="max",
+    nuisance_grid=fab.Grid.regular(model.nuisance_range, 9),
+    random_state=rng,
 )
-calibrator.fit(parameters, x, theta_dim=1, rng=rng)
+calibrator.fit(parameters, x, theta_dim=1)
 
 grid = fab.Grid.regular([0, model.theta_max], 501)
 n_on = np.arange(60.0, 151.0, 10.0)

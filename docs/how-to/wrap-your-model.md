@@ -84,8 +84,8 @@ class GaussianPosterior:
 
 
 posterior = GaussianPosterior()
-calibrator = fab.Calibrator(posterior, levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(posterior, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]  # the set's span
 ```
 
@@ -108,12 +108,13 @@ distribution can be sampled in the same way. Each pair costs `n_samples` draws, 
 by default, so with `sbi`'s rejection sampling, calibration on many pairs can take
 minutes.
 
-The draws make the statistic random, so `confidence_sets` takes an `rng`, as `fit`
-does; without one, the sets change from one run to the next.
+The draws make the statistic random, so `confidence_sets` takes an `rng`, as the
+calibrator takes a `random_state` for its fit; without them, the sets change from one
+run to the next.
 
 ```{code-cell} python
-calibrator = fab.Calibrator(fab.Waldo(posterior), levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(fab.Waldo(posterior), levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9, rng=rng).intervals()[0, 0, 0]
 ```
 
@@ -129,8 +130,8 @@ one, and the calibration learns how far the prediction usually lies from θ
 ```{code-cell} python
 regressor = LinearRegression().fit(x_train, theta_train[:, 0])
 statistic = fab.Waldo.from_moments(regressor.predict, lambda x: np.ones(len(x)))
-calibrator = fab.Calibrator(statistic, levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 
@@ -160,8 +161,8 @@ classifier.fit(np.vstack([joint, shuffled]), np.repeat([1, 0], len(joint)))
 
 reference = fab.Grid.regular([low, high], 101)
 statistic = fab.ACORE(classifier, reference=reference)
-calibrator = fab.Calibrator(statistic, levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 
@@ -210,8 +211,8 @@ def log_likelihood(theta, x):
 
 
 statistic = fab.Statistic(log_likelihood, larger_means="agreement")
-calibrator = fab.Calibrator(statistic, levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 

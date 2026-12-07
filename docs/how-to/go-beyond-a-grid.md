@@ -35,9 +35,12 @@ theta_calibration = model.prior.sample(200_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
 statistic = fab.Waldo.from_moments(model.posterior.mean, model.posterior.cov)
 calibrator = fab.Calibrator(
-    statistic, levels=0.9, estimator=fab.calibration.backends.boosting_quantile()
+    statistic,
+    levels=0.9,
+    estimator=fab.calibration.backends.boosting_quantile(),
+    random_state=rng,
 )
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator.fit(theta_calibration, x_calibration)
 
 x_obs = np.array([[1.0, -0.5, 2.0]])
 ```

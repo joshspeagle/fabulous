@@ -72,8 +72,8 @@ statistic = fab.Waldo.from_moments(regressor.predict, lambda x: np.ones(len(x)))
 
 theta_calibration = proposal(20_000, rng)
 x_calibration = simulate(theta_calibration, rng)
-calibrator = fab.Calibrator(statistic, levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng);
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration);
 ```
 
 ## Build confidence sets

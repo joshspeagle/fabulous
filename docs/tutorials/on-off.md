@@ -77,10 +77,12 @@ range, where this statistic's largest critical values lie.
 
 ```{code-cell} python
 nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
-average = fab.Calibrator(fixed, levels=0.9, nuisance="average")
-average.fit(parameters, x, theta_dim=1, rng=rng)
-maximum = fab.Calibrator(fixed, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid)
-maximum.fit(parameters, x, rng=rng);
+average = fab.Calibrator(fixed, levels=0.9, nuisance="average", random_state=rng)
+average.fit(parameters, x, theta_dim=1)
+maximum = fab.Calibrator(
+    fixed, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
+)
+maximum.fit(parameters, x);
 ```
 
 ## Check coverage at each background
@@ -148,8 +150,10 @@ every ν checked:
 
 ```{code-cell} python
 profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
-profiled = fab.Calibrator(profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid)
-profiled.fit(parameters, x, rng=rng)
+profiled = fab.Calibrator(
+    profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
+)
+profiled.fit(parameters, x)
 check(profiled)
 ```
 

@@ -73,7 +73,7 @@ choices = {
 }
 coverage = {}
 for name, calibrator in choices.items():
-    calibrator.fit(theta_calibration, x_calibration, rng=rng)
+    calibrator.set_params(random_state=rng).fit(theta_calibration, x_calibration)
     coverage[name] = report(name, calibrator)
 ```
 
@@ -149,7 +149,7 @@ for name, calibrator in {
         statistic, levels=0.9, estimator=boosting_quantile()
     ),
 }.items():
-    calibrator.fit(theta_calibration, x_calibration, rng=rng)
+    calibrator.set_params(random_state=rng).fit(theta_calibration, x_calibration)
 
     def contains(x, calibrator=calibrator):
         return lambda theta: calibrator.contains(theta, x, 0.9)
@@ -194,8 +194,8 @@ gradient_boosting = GradientBoostingRegressor(loss="quantile", max_depth=2)
 statistic = fab.Statistic(model.evaluate)
 theta_calibration = model.prior.sample(10_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
-calibrator = fab.Calibrator(statistic, levels=0.9, estimator=gradient_boosting)
-calibrator.fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, estimator=gradient_boosting, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 report("gradient boosting, depth 2", calibrator);
 ```
 
@@ -208,8 +208,8 @@ warns when it is far from that, such as for a learner of the mean or one that ig
 its level. The check catches mainly the wrong loss or level; a poor fit with the right
 loss shows only in the coverage, except with few pairs beyond the cutoff.
 
-A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
-unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,
+A learner with a `random_state` parameter is seeded from the calibrator's
+`random_state` unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,
 so `NeuralQuantile(folds=5)` changes one of its settings and keeps the rest, and
 `boosting_quantile(min_samples_leaf=500)` does the same for the trees.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose

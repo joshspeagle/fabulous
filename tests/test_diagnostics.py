@@ -21,8 +21,8 @@ QUICK = NeuralQuantile(epochs=5)
 @functools.cache
 def _calibrator():
     theta = MODEL.prior.sample(5_000, rng=0)
-    calibrator = fab.Calibrator(STATISTIC, levels=[0.68, 0.9], estimator=QUICK)
-    return calibrator.fit(theta, MODEL.simulate(theta, rng=1), rng=2), theta
+    calibrator = fab.Calibrator(STATISTIC, levels=[0.68, 0.9], estimator=QUICK, random_state=2)
+    return calibrator.fit(theta, MODEL.simulate(theta, rng=1)), theta
 
 
 def _fresh(n, seed):
@@ -433,8 +433,8 @@ def test_coverage_of_sets_over_an_axis_decides_membership_at_the_full_theta():
     rng = np.random.default_rng(48)
     theta = rng.uniform(-1, 1, size=(2_000, 2))
     statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2).sum(axis=1))
-    calibrator = fab.Calibrator(statistic, levels=0.9, estimator=QUICK)
-    calibrator.fit(theta, theta + rng.normal(size=theta.shape), rng=49)
+    calibrator = fab.Calibrator(statistic, levels=0.9, estimator=QUICK, random_state=49)
+    calibrator.fit(theta, theta + rng.normal(size=theta.shape))
     fresh = rng.uniform(-1, 1, size=(200, 2))
     grid = fab.Grid.regular([[-4, 4], [-4, 4]], 9)
     sets = calibrator.confidence_sets(grid, fresh + rng.normal(size=fresh.shape), 0.9)

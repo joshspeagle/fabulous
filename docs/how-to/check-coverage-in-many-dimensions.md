@@ -34,7 +34,8 @@ def simulate(theta, rng):  # noise that grows with |θ| on each axis
 
 statistic = fab.Statistic(lambda theta, x: np.sum((x - theta) ** 2, axis=1))
 theta = rng.uniform(-5, 5, size=(20_000, 3))
-calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, simulate(theta, rng), rng=rng)
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+calibrator.fit(theta, simulate(theta, rng))
 ```
 
 ```{code-cell} python

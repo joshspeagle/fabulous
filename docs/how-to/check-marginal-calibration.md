@@ -103,7 +103,7 @@ credible = fab.hpd_indicators(posterior, theta_test, x_test, grid, levels)  # (2
 
 theta_calibration = model.prior.sample(20_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
-calibrator = fab.Calibrator(posterior).fit(theta_calibration, x_calibration, rng=rng)
+calibrator = fab.Calibrator(posterior, random_state=rng).fit(theta_calibration, x_calibration)
 # the grid reaches |θ| = 5, past the calibration pairs (the prior's sd is 1), where the
 # critical values are extrapolated: few sets reach there, and the few held-out θ beyond
 # the pairs are among the 2,000 that the coverage estimates average over

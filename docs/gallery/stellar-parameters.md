@@ -47,8 +47,8 @@ rng = np.random.default_rng(0)
 low, high = np.array([3.5, -0.5]), np.array([10.0, 0.5])
 theta = rng.uniform(low, high, size=(40_000, 2))
 statistic = fab.Statistic(log_likelihood, larger_means="agreement")
-calibrator = fab.Calibrator(statistic, levels=[0.68, 0.95])
-calibrator.fit(theta, simulate(theta, rng), rng=rng)
+calibrator = fab.Calibrator(statistic, levels=[0.68, 0.95], random_state=rng)
+calibrator.fit(theta, simulate(theta, rng))
 
 star = np.array([[5.8, 0.0]])  # a star like the Sun
 grid = fab.Grid.regular([[5.0, 6.6], [-0.2, 0.25]], [161, 181], names=["T (kK)", "log10 scale"])

@@ -78,8 +78,8 @@ from 20,000 new simulations ({doc}`how many a level needs <../concepts/calibrati
 ```{code-cell} python
 theta_calibration = proposal(20_000, rng)
 x_calibration = simulate(theta_calibration, rng)
-calibrator = fab.Calibrator(posterior, levels=0.9)
-calibrator.fit(theta_calibration, x_calibration, rng=rng);
+calibrator = fab.Calibrator(posterior, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration);
 ```
 
 ## Build confidence sets

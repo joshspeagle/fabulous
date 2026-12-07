@@ -43,12 +43,18 @@ def _fit(n, seed, method="partition", levels=None, nuisance="max"):
     # which learns the same calibration as "max" from the same data and seed
     parameters, x = _pairs(n, seed)
     if nuisance is None:
-        return fab.Calibrator(STATISTIC, method=method, levels=levels).fit(parameters, x, rng=seed)
+        calibrator = fab.Calibrator(STATISTIC, method=method, levels=levels, random_state=seed)
+        return calibrator.fit(parameters, x)
     grid = NUISANCE_GRID if nuisance == "max" else None
     calibrator = fab.Calibrator(
-        STATISTIC, method=method, levels=levels, nuisance=nuisance, nuisance_grid=grid
+        STATISTIC,
+        method=method,
+        levels=levels,
+        nuisance=nuisance,
+        nuisance_grid=grid,
+        random_state=seed,
     )
-    return calibrator.fit(parameters, x, theta_dim=1, rng=seed)
+    return calibrator.fit(parameters, x, theta_dim=1)
 
 
 def test_max_cutoffs_are_the_maximum_over_the_nuisance_grid_of_the_joint_cutoffs():
@@ -88,7 +94,7 @@ def test_the_extrapolation_warning_counts_values_of_theta_not_pairs_with_the_nui
 
 def test_average_calibrates_on_the_parameters_of_interest_alone():
     parameters, x = _pairs(2_000, 0)
-    alone = fab.Calibrator(STATISTIC, method="partition").fit(parameters[:, :1], x, rng=0)
+    alone = fab.Calibrator(STATISTIC, method="partition", random_state=0).fit(parameters[:, :1], x)
     np.testing.assert_array_equal(
         _fit(2_000, 0, nuisance="average").critical_values(THETA, LEVELS),
         alone.critical_values(THETA, LEVELS),
@@ -152,9 +158,9 @@ def test_invalid_nuisance_settings_raise_naming_the_argument(make, fit, error, m
 def test_a_nuisance_grid_implies_theta_dim_so_a_clone_fits_the_same_columns():
     parameters = MODEL.prior.sample(500, rng=0)
     t = np.abs(parameters[:, 0] - 2.0)
-    calibrator = fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID)
-    explicit = calibrator.fit_statistics(parameters, t, theta_dim=1, rng=1)
-    inferred = clone(calibrator).fit_statistics(parameters, t, rng=1)
+    calibrator = fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID, random_state=1)
+    explicit = calibrator.fit_statistics(parameters, t, theta_dim=1)
+    inferred = clone(calibrator).fit_statistics(parameters, t)
     theta = [[0.5], [2.0]]
     np.testing.assert_array_equal(
         inferred.critical_values(theta, 0.9), explicit.critical_values(theta, 0.9)
@@ -262,8 +268,10 @@ def test_acore_with_a_nuisance_reference_covers_on_average_over_the_proposal_wit
         nuisance_reference=NUISANCE_GRID,
     )
     parameters, x = _pairs(N, 0)
-    calibrator = fab.Calibrator(statistic, levels=LEVELS, nuisance_grid=NUISANCE_GRID)
-    calibrator.fit(parameters, x, theta_dim=1, rng=0)
+    calibrator = fab.Calibrator(
+        statistic, levels=LEVELS, nuisance_grid=NUISANCE_GRID, random_state=0
+    )
+    calibrator.fit(parameters, x, theta_dim=1)
     fresh, observed = _pairs(4_000, 1)
     t = statistic.paired(fresh[:, :1], observed)
     covered = (t[:, None] <= calibrator.critical_values(fresh[:, :1], LEVELS)).mean(axis=0)
