@@ -17,7 +17,6 @@ first line that records the commit, machine, thread setting and library versions
 """
 
 import argparse
-import functools
 import importlib.metadata
 import json
 import os
@@ -30,18 +29,15 @@ from pathlib import Path
 from fabulous.calibration import backends
 from tests import exact_coverage as cases
 
-# CatBoost ignores OMP_NUM_THREADS, so its thread count is set; a "pvalue" estimator is
-# an instance, built in the worker from the number of parameters so that only the
+# CatBoost ignores OMP_NUM_THREADS, so its thread count is set; an estimator is an
+# instance, built in the worker from the number of parameters so that only the
 # selected candidates need their extras; None is the method's default learner
 CANDIDATES = {
-    "hgb_quantile": ("quantile", backends.boosting_quantile),
+    "hgb_quantile": ("quantile", lambda dim: backends.boosting_quantile()),
     "hgb_pvalue": ("pvalue", backends.boosting_monotone),
     "quantile_conformal": ("quantile_conformal", None),
     "partition": ("partition", None),
-    "catboost_quantile": (
-        "quantile",
-        functools.partial(backends.catboost_quantile, thread_count=1),
-    ),
+    "catboost_quantile": ("quantile", lambda dim: backends.catboost_quantile(thread_count=1)),
     "catboost_pvalue": ("pvalue", lambda dim: backends.catboost_monotone(thread_count=1)),
     "neural_quantile": ("quantile", None),
     "neural_pvalue": ("pvalue", None),
@@ -82,7 +78,7 @@ def version(package: str) -> str:
 def run(case: tuple[str, str, int, int]) -> dict[str, object]:
     name, candidate, n, seed = case
     method, estimator = CANDIDATES[candidate]
-    if method == "pvalue" and estimator is not None:
+    if estimator is not None:
         estimator = estimator(cases.example(name)[2].shape[1])
     start = time.perf_counter()
     # uncached: each case is run once, and a CatBoost estimator is not hashable

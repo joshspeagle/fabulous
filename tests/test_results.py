@@ -1,4 +1,3 @@
-import functools
 import pickle
 import warnings
 
@@ -23,7 +22,7 @@ GRID = fab.Grid.regular([-4, 4], 401)
 OBSERVED = np.array([[-1.0], [0.0], [0.5]])
 LEVELS = [0.68, 0.9]
 # the default network in a twentieth of its steps: the sets, not the learner, are under test
-QUICK = functools.partial(NeuralQuantile, epochs=5)
+QUICK = NeuralQuantile(epochs=5)
 LINE = fab.Grid.regular([0, 30], 31)
 
 

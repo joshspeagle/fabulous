@@ -88,6 +88,11 @@ semantic versioning.
 
 ### Changed
 
+- `estimator=` for `"quantile"` and `"quantile_conformal"` takes one unfitted quantile
+  regressor, which the calibrator clones for each level, setting its `quantile`, its
+  `alpha` beside a quantile loss, or CatBoost's quantile loss; `get_params` and `clone`
+  now see into it. `boosting_quantile(**options)` and `catboost_quantile(**options)`
+  take no level, and `NeuralQuantile` is passed as an instance (#73).
 - A statistic's attributes cannot be rebound or deleted once it is constructed: doing
   so raises `AttributeError`, since calibrators and their clones share it (#73).
 - A calibrator with `nuisance_grid` infers `theta_dim` as the columns of θ less the

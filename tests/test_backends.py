@@ -1,4 +1,3 @@
-import functools
 import pickle
 import warnings
 
@@ -9,7 +8,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
-from fabulous.calibration import backends
+from fabulous.calibration import _methods, backends
 
 MODEL = fab.examples.Heteroscedastic(1)
 THETA = MODEL.prior.sample(2000, rng=0)
@@ -18,8 +17,8 @@ INSIDE = np.array([[-3.0], [0.0], [2.5]])
 
 # small learners: the contract, not the accuracy, is under test
 QUANTILE = {
-    "catboost": functools.partial(backends.catboost_quantile, iterations=50),
-    "torch": functools.partial(backends.NeuralQuantile, epochs=3),
+    "catboost": lambda: backends.catboost_quantile(iterations=50),
+    "torch": lambda: backends.NeuralQuantile(epochs=3),
 }
 
 
@@ -34,7 +33,7 @@ def fitted(request):
     elif request.param == "network":
         calibrator = fab.Calibrator(method="pvalue", estimator=backends.NeuralMonotone(epochs=3))
     else:
-        calibrator = fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param])
+        calibrator = fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param]())
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
         return calibrator.fit_statistics(THETA, T, rng=2)
@@ -175,7 +174,7 @@ def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(
-            levels=0.9, estimator=functools.partial(backends.catboost_quantile, **options)
+            levels=0.9, estimator=backends.catboost_quantile(**options)
         ).fit_statistics(THETA, T, rng=2)
     assert calibrator._method.models[0].get_params()["random_seed"] == 7
 
@@ -221,8 +220,8 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
 @pytest.mark.parametrize(
     ("method", "estimator"),
     [
-        ("quantile", backends.NeuralQuantile),
-        ("quantile_conformal", backends.NeuralQuantile),
+        ("quantile", backends.NeuralQuantile()),
+        ("quantile_conformal", backends.NeuralQuantile()),
         ("pvalue", backends.NeuralMonotone()),
     ],
 )
@@ -236,13 +235,9 @@ def test_the_public_learners_are_the_defaults(method, estimator):
     )
 
 
-def test_the_boosting_learners_validate_their_level_and_column_count():
-    for level in (1.5, [0.5, 0.9]):
-        with pytest.raises(ValueError, match="level must be"):
-            backends.boosting_quantile(level)
+def test_the_boosting_monotone_learner_validates_its_column_count():
     with pytest.raises(ValueError, match="dim must be a positive integer"):
         backends.boosting_monotone(0)
-    assert backends.boosting_quantile(0.9, quantile=0.5).quantile == 0.5
 
 
 def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statistic_runs():
@@ -269,7 +264,7 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
     # a + b·c at a = 1e8, ε·a/c ≈ 6e-8 for cutoffs c near 0.4
     if learner == "catboost":
         pytest.importorskip("catboost")
-    estimator = QUANTILE[learner]  # "torch" is the default learner, in fewer epochs
+    estimator = QUANTILE[learner]()  # "torch" is the default learner, in fewer epochs
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         expected = fab.Calibrator(levels=0.9, estimator=estimator).fit_statistics(THETA, T, rng=2)
@@ -278,3 +273,12 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
             calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
             values = calibrator.fit_statistics(THETA, a + b * T, rng=2).critical_values(INSIDE, 0.9)
             np.testing.assert_allclose((values - a) / b, expected, rtol=1e-6)
+
+
+def test_a_catboost_quantile_loss_given_as_its_objective_is_set_to_each_level():
+    catboost = pytest.importorskip("catboost")
+    # CatBoost takes objective as a synonym of loss_function; the level is set where given
+    model = _methods._quantile_learner(
+        catboost.CatBoostRegressor(objective="Quantile:alpha=0.9"), 0.68
+    )
+    assert model.get_params()["objective"] == "Quantile:alpha=0.68"
