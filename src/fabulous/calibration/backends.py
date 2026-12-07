@@ -3,6 +3,7 @@ classifier monotone in the cutoff, and CatBoost behind an optional extra."""
 
 import copy
 import itertools
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -535,7 +536,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
                 self.epochs_ = epoch + 1
                 for batch in torch.split(torch.randperm(len(labels)), self.batch_size):
                     optimizer.zero_grad()
-                    logits = self._logit(trained(theta[batch]), z[batch])
+                    logits = self._logit(_terms(trained(theta[batch])), z[batch])
                     batch_loss = loss(logits, targets[batch])
                     batch_loss.backward()
                     optimizer.step()
@@ -550,7 +551,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
                 if held is None:
                     continue
                 with torch.no_grad():
-                    logits = self._logit(self.network_(held_theta), held_z)
+                    logits = self._logit(_terms(self.network_(held_theta)), held_z)
                     value = float(loss(logits, held_targets))
                 if value < best - 1e-6:
                     best, stale = value, 0
@@ -589,6 +590,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         (2, 2)
         """
         features = as_parameters("X", X)
+        # in blocks of rows, which bound the memory of the terms in z
         survival = np.concatenate(
             [
                 self._survival_function(features[rows, 1:])(features[rows, 0])
@@ -606,19 +608,19 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
             raise ValueError(f"{y_name} must be {len(features)} labels, each 0 or 1")
         return features, labels
 
-    def _survival_function(self, theta: FloatArray) -> Any:
+    def _survival_function(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
         # Ĝ(· ∣ θ) at each row of θ, a function of the cutoffs, shape (N,): the network
-        # is evaluated once, so that a bisection in τ evaluates only the terms in z (#152)
+        # and its softplus terms are evaluated once, so that a bisection in τ evaluates
+        # only the terms in z (#152)
         import torch
 
         def evaluate(rows: FloatArray) -> Any:
             return self.network_(torch.from_numpy(rows))
 
-        out = torch.from_numpy(_in_blocks(evaluate, self.scaler_.transform(theta)))
+        terms = _terms(torch.from_numpy(_in_blocks(evaluate, self.scaler_.transform(theta))))
 
         def survival(tau: FloatArray) -> FloatArray:
-            with torch.no_grad():
-                return np.asarray(torch.sigmoid(self._logit(out, self._z(tau))).numpy())
+            return np.asarray(torch.sigmoid(self._logit(terms, self._z(tau))).numpy())
 
         return survival
 
@@ -635,13 +637,21 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         # clipped so that the extreme cutoffs map to finite z, ±3.3
         return torch.from_numpy(special.ndtri(np.clip(levels, 5e-4, 1 - 5e-4)))
 
-    def _logit(self, out: Any, z: Any) -> Any:
-        # logit Ĝ from the network's outputs a, s and cₖ at each row and the cutoffs' z
+    def _logit(self, terms: tuple[Any, Any, Any], z: Any) -> Any:
+        # logit Ĝ from the terms a, s and cₖ at each row (_terms) and the cutoffs' z
         import torch
 
-        softplus = torch.nn.functional.softplus
+        a, s, c = terms
         steps = torch.sigmoid((z[:, None] - self.knots_) / self.width)
-        return out[:, 0] - softplus(out[:, 1]) * z - (softplus(out[:, 2:]) * steps).sum(dim=1)
+        return a - s * z - (c * steps).sum(dim=1)
+
+
+def _terms(out: Any) -> tuple[Any, Any, Any]:
+    # NeuralMonotone's a, s and cₖ from its network's outputs, s and cₖ through a softplus
+    import torch
+
+    softplus = torch.nn.functional.softplus
+    return out[:, 0], softplus(out[:, 1]), softplus(out[:, 2:])
 
 
 def _network(inputs: int, hidden: tuple[int, ...], activation: Any, outputs: int) -> Any:

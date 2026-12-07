@@ -1,6 +1,7 @@
 import inspect
 import warnings
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -336,7 +337,7 @@ class PValue(_Method):
         values = self._survival(np.where(infinite, self.range[1], t), theta)
         return np.where(infinite, 0.0, values)
 
-    def _curve(self, theta: FloatArray) -> Any:
+    def _curve(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
         # Ĝ(· ∣ θ) at each row of θ as a function of the cutoffs; the default network
         # evaluates its θ layers once for every cutoff (#152)
         if isinstance(self.model, NeuralMonotone):
