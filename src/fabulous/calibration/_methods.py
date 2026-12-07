@@ -6,7 +6,6 @@ from typing import Any
 import numpy as np
 from scipy import stats
 from sklearn.base import clone
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
@@ -249,7 +248,7 @@ class PValue(_Method):
         train = ~held
         validation = {}
         if held.any():
-            if isinstance(model, HistGradientBoostingClassifier):
+            if "early_stopping" in model.get_params():
                 # stopping was decided on all rows; scikit-learn would decide "auto" again
                 # on the training rows alone, and ignore X_val just above 10,000 of them
                 model.set_params(early_stopping=True)
@@ -426,15 +425,16 @@ def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray:
     # share its statistic, so a held-out row's siblings are in training and the stopping
     # rewards memorizing pairs; the same share of whole pairs is held out instead
     # (DECISIONS #58, notes/experiments/2026-12-06-pvalue-deficit)
-    # the mask is over the rows, each pair's five together; NeuralMonotone always stops
+    # the mask is over the rows, each pair's five together; a learner qualifies when its
+    # fit takes X_val and it has a validation_fraction, and stops unless it says otherwise
     held = np.zeros(n, dtype=bool)
-    stopping: bool | str
-    if isinstance(model, NeuralMonotone):
-        share, stopping = model.validation_fraction, True
-    elif isinstance(model, HistGradientBoostingClassifier):
-        share, stopping = model.validation_fraction, model.early_stopping
-    else:
+    params = model.get_params()
+    if (
+        "X_val" not in inspect.signature(model.fit).parameters
+        or "validation_fraction" not in params
+    ):
         return np.repeat(held, _CUTOFFS)
+    share, stopping = params["validation_fraction"], params.get("early_stopping", True)
     if stopping == "auto":
         # scikit-learn's rule, on all the rows
         stopping = n * _CUTOFFS > 10_000

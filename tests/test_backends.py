@@ -90,7 +90,7 @@ def test_the_neural_classifier_validates_its_settings_and_labels():
         backends.NeuralMonotone().fit(features[:, :1], labels)
 
 
-def test_the_neural_classifier_stops_on_held_out_pairs_and_keeps_its_best_epoch():
+def test_the_neural_classifier_stops_early_on_held_out_pairs():
     # the calibrator holds out whole pairs (DECISIONS #58): with patience 1 the fit
     # stops before its 200 epochs
     calibrator = fab.Calibrator(

@@ -46,7 +46,10 @@ _BOOSTING = {
 
 # rows per evaluation of NeuralMonotone: one shape for every call, so that a row's
 # result does not depend on the rows beside it
-_BLOCK_ROWS = 4096
+_BLOCK_ROWS = 512
+
+# NeuralMonotone's levels of the cutoffs' distribution, between which it interpolates
+_CUTOFF_LEVELS = np.linspace(0, 1, 1001)
 
 # CatBoost's names for its logging option, of which it accepts only one
 _LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
@@ -263,11 +266,12 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         import torch
 
         as_levels("quantile", self.quantile)
-        sizes = {"epochs": self.epochs, "batch_size": self.batch_size}
-        sizes |= {f"hidden[{i}]": width for i, width in enumerate(self.hidden)}
-        for name, size in sizes.items():
-            if not isinstance(size, int | np.integer) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size!r}")
+        for name, size in {
+            "epochs": self.epochs,
+            "batch_size": self.batch_size,
+            **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
+        }.items():
+            positive_int(name, size)
         theta, t = as_parameters("X", X), as_float64("y", y, copy=False)
         if t.shape != (len(theta),):
             raise ValueError(
@@ -276,12 +280,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
-        widths = [theta.shape[1], *self.hidden]
         with torch_seeded(as_rng(self.random_state)):
-            layers: list[Any] = []
-            for width_in, width_out in itertools.pairwise(widths):
-                layers += [torch.nn.Linear(width_in, width_out), torch.nn.ReLU()]
-            self.network_ = torch.nn.Sequential(*layers, torch.nn.Linear(widths[-1], 1)).double()
+            self.network_ = _network(theta.shape[1], self.hidden, torch.nn.ReLU, 1)
             optimizer = torch.optim.Adam(self.network_.parameters(), lr=self.learning_rate)
             for _ in range(self.epochs):
                 order = torch.randperm(len(t))
@@ -400,10 +400,13 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         """Fit to features (τ, θ) of shape (N, 1 + p) and labels 1{t ≥ τ} of shape (N,)."""
         import torch
 
-        sizes = {"knots": self.knots, "epochs": self.epochs, "batch_size": self.batch_size}
-        sizes |= {"patience": self.patience}
-        sizes |= {f"hidden[{i}]": width for i, width in enumerate(self.hidden)}
-        for name, size in sizes.items():
+        for name, size in {
+            "knots": self.knots,
+            "epochs": self.epochs,
+            "batch_size": self.batch_size,
+            "patience": self.patience,
+            **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
+        }.items():
             positive_int(name, size)
         if not 0 <= self.average < 1:
             raise ValueError(f"average must be in [0, 1), got {self.average!r}")
@@ -411,20 +414,18 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         held = None if X_val is None else self._data("X_val", X_val, "y_val", y_val)
         # z = Φ⁻¹(F̂(τ)), F̂ the training cutoffs' distribution interpolated between 1,001
         # quantiles, raised by 10⁻¹² per point so that ties still give an increasing map
-        grid = np.quantile(features[:, 0], np.linspace(0, 1, 1001))
-        self.cutoff_points_ = np.maximum.accumulate(grid + np.arange(1001) * 1e-12)
+        grid = np.quantile(features[:, 0], _CUTOFF_LEVELS)
+        self.cutoff_points_ = np.maximum.accumulate(grid + np.arange(len(grid)) * 1e-12)
         self.scaler_ = StandardScaler().fit(features[:, 1:])
         z, theta = self._inputs(features)
         self.knots_ = torch.from_numpy(np.quantile(z.numpy(), np.linspace(0.02, 0.98, self.knots)))
         targets = torch.from_numpy(labels)
-        widths = [features.shape[1] - 1, *self.hidden]
+        if held is not None:
+            held_z, held_theta = self._inputs(held[0])
+            held_targets = torch.from_numpy(held[1])
         loss = torch.nn.BCEWithLogitsLoss()
         with torch_seeded(as_rng(self.random_state)):
-            layers: list[Any] = []
-            for width_in, width_out in itertools.pairwise(widths):
-                layers += [torch.nn.Linear(width_in, width_out), torch.nn.Tanh()]
-            output = torch.nn.Linear(widths[-1], 2 + self.knots)
-            trained = torch.nn.Sequential(*layers, output).double()
+            trained = _network(features.shape[1] - 1, self.hidden, torch.nn.Tanh, 2 + self.knots)
             self.network_ = copy.deepcopy(trained)
             optimizer = torch.optim.AdamW(
                 trained.parameters(), lr=self.learning_rate, weight_decay=self.weight_decay
@@ -446,9 +447,8 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
                 if held is None:
                     continue
                 with torch.no_grad():
-                    held_z, held_theta = self._inputs(held[0])
                     logits = self._logit(self.network_, held_z, held_theta)
-                    value = float(loss(logits, torch.from_numpy(held[1])))
+                    value = float(loss(logits, held_targets))
                 if value < best - 1e-6:
                     best, stale = value, 0
                     kept = copy.deepcopy(self.network_.state_dict())
@@ -466,23 +466,24 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         import torch
 
         features = as_parameters("X", X)
-        z, theta = self._inputs(features)
         # in blocks of one size, zero-padded: a matrix product's rounding depends on its
         # shape, so a row's Ĝ would otherwise change with the rows evaluated beside it
-        block = _BLOCK_ROWS
-        padding = -len(features) % block
-        z = torch.nn.functional.pad(z, (0, padding))
-        theta = torch.nn.functional.pad(theta, (0, 0, 0, padding))
+        n = len(features)
+        z, theta = self._inputs(np.pad(features, ((0, -n % _BLOCK_ROWS), (0, 0))))
         with torch.no_grad():
             g = torch.cat(
                 [
-                    torch.sigmoid(self._logit(self.network_, z_part, theta_part))
-                    for z_part, theta_part in zip(
-                        torch.split(z, block), torch.split(theta, block), strict=True
+                    torch.sigmoid(
+                        self._logit(
+                            self.network_,
+                            z[start : start + _BLOCK_ROWS],
+                            theta[start : start + _BLOCK_ROWS],
+                        )
                     )
+                    for start in range(0, len(z), _BLOCK_ROWS)
                 ]
             )
-        survival = g[: len(features)].numpy()
+        survival = g[:n].numpy()
         return np.column_stack([1 - survival, survival])
 
     def _data(self, x_name: str, X: Any, y_name: str, y: Any) -> tuple[FloatArray, FloatArray]:
@@ -497,7 +498,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
     def _inputs(self, features: FloatArray) -> tuple[Any, Any]:
         import torch
 
-        levels = np.interp(features[:, 0], self.cutoff_points_, np.linspace(0, 1, 1001))
+        levels = np.interp(features[:, 0], self.cutoff_points_, _CUTOFF_LEVELS)
         # clipped so that the extreme cutoffs map to finite z, ±3.3
         z = special.ndtri(np.clip(levels, 5e-4, 1 - 5e-4))
         theta = self.scaler_.transform(features[:, 1:])
@@ -510,3 +511,13 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         out = network(theta)
         steps = torch.sigmoid((z[:, None] - self.knots_) / self.width)
         return out[:, 0] - softplus(out[:, 1]) * z - (softplus(out[:, 2:]) * steps).sum(dim=1)
+
+
+def _network(inputs: int, hidden: tuple[int, ...], activation: Any, outputs: int) -> Any:
+    import torch
+
+    widths = [inputs, *hidden]
+    layers: list[Any] = []
+    for width_in, width_out in itertools.pairwise(widths):
+        layers += [torch.nn.Linear(width_in, width_out), activation()]
+    return torch.nn.Sequential(*layers, torch.nn.Linear(widths[-1], outputs)).double()
