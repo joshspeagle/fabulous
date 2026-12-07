@@ -1,7 +1,7 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
 import inspect
-from abc import ABC, abstractmethod
+from abc import ABC, ABCMeta, abstractmethod
 from collections.abc import Callable
 from typing import Any
 
@@ -31,11 +31,22 @@ __all__ = ["ACORE", "BFF", "LogPosterior", "PosteriorRatio", "Statistic", "Waldo
 _BATCH_ENTRIES = 2**23
 
 
-class Statistic:
+class _Immutable(ABCMeta):
+    # a statistic is frozen once constructed: calibrators and their clones share it, so a
+    # change would alter every calibration fitted with it (#73)
+    def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+        statistic = super().__call__(*args, **kwargs)
+        statistic._freeze()
+        return statistic
+
+
+class Statistic(metaclass=_Immutable):
     """A test statistic λ(x; θ), larger when x agrees less with θ.
 
     Wraps a function ``fn(theta, x) -> (n,)`` evaluated on pairs. Every built-in
-    statistic is a subclass; `paired` and `grid` are the two ways to evaluate one.
+    statistic is a subclass; `paired` and `grid` are the two ways to evaluate one. A
+    statistic cannot be changed once constructed, since the calibrators fitted with it
+    share it: build a new one instead.
 
     Parameters
     ----------
@@ -105,6 +116,24 @@ class Statistic:
             and _differs(value := getattr(self, name, parameter.default), parameter.default)
         ]
         return f"{type(self).__name__}({', '.join(shown)})"
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self._refuse_change(name)
+        super().__setattr__(name, value)
+
+    def __delattr__(self, name: str) -> None:
+        self._refuse_change(name)
+        super().__delattr__(name)
+
+    def _refuse_change(self, name: str) -> None:
+        if self.__dict__.get("_frozen"):
+            raise AttributeError(
+                f"{type(self).__name__} cannot be changed once constructed, since the "
+                f"calibrators fitted with it share it; build a new one to change {name}"
+            )
+
+    def _freeze(self) -> None:
+        self._frozen = True
 
     def __sklearn_clone__(self) -> "Statistic":
         # a clone of a calibrator keeps its statistic: a randomized statistic must be the
@@ -370,6 +399,7 @@ class Waldo(Statistic):
             raise TypeError("mean and cov must be callables of x")
         statistic = cls.__new__(cls)
         statistic.mean, statistic.cov = mean, cov
+        statistic._freeze()
         return statistic
 
     def _paired(

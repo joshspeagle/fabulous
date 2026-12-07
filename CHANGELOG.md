@@ -82,6 +82,8 @@ semantic versioning.
 
 ### Changed
 
+- A statistic cannot be changed once constructed: setting or deleting an attribute
+  raises `AttributeError`, since calibrators and their clones share it (#73).
 - `"pvalue"`'s critical values with a `NeuralMonotone` learner evaluate its θ layers
   once instead of at each of the bisection's 60 steps, with the same values:
   377 ms against 31 ms on 1,000 points at three levels (#152, DECISIONS #75).

@@ -220,6 +220,10 @@ def test_max_worst_local_deficit_does_not_regress_from_its_recorded_value():
     assert (deficit.mean(axis=0) <= mean + 3 * sd).all()
 
 
+class _DiscreteACORE(fab.ACORE):
+    discrete = True  # a function of the counts
+
+
 class _OnOffRatio:
     # the exact log likelihood of OnOff at (θ, ν), a ratio estimator up to a function of
     # x alone, which cancels in ACORE
@@ -239,12 +243,11 @@ def test_acore_with_a_nuisance_reference_covers_on_average_over_the_proposal_wit
     # reduction over ν itself is checked against a direct computation in
     # tests/test_statistics.py. The reference halves the nuisance grid's spacing in ν
     # (0.05) and uses 0.125 in θ, a fraction of the signal's resolution, about 1/s
-    statistic = fab.ACORE(
+    statistic = _DiscreteACORE(
         _OnOffRatio(),
         reference=fab.Grid.regular([[0, MODEL.theta_max], MODEL.nuisance_range], [41, 17]),
         nuisance_reference=NUISANCE_GRID,
     )
-    statistic.discrete = True  # a function of the counts
     parameters, x = _pairs(N, 0)
     calibrator = fab.Calibrator(statistic, levels=LEVELS, nuisance_grid=NUISANCE_GRID)
     calibrator.fit(parameters, x, theta_dim=1, rng=0)

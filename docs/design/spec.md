@@ -214,7 +214,10 @@ class Statistic:
   broadcasting; a subclass overrides it for speed, or, for a randomized statistic, so
   that its draws are made once per observation whatever the chunking.
 * A statistic is stateless apart from the model it wraps and its options, and is
-  picklable when its model is.
+  picklable when its model is. It cannot be changed once constructed: setting or
+  deleting an attribute raises `AttributeError`, since calibrators and their clones
+  share it, so a change would alter every calibration fitted with it (DECISIONS #77). A
+  subclass sets its attributes in `__init__`, or as class attributes.
 * `fab.Statistic(fn, *, larger_means="disagreement", discrete=False)` wraps a user
   callable `fn(theta, x) -> (n,)` evaluated paired (DECISIONS #62); `larger_means="agreement"` negates
   it, and `discrete=True` declares a discrete law (§7.2).
