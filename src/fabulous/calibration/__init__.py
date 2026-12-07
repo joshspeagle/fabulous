@@ -159,10 +159,10 @@ class Calibrator(BaseEstimator):
     >>> statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
     >>> calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
     >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
-    >>> exact = model.critical_value([[0.0], [4.0]], 0.9)
-    >>> exact.round(2)
+    >>> model.critical_value([[0.0], [4.0]], 0.9).round(2)  # the exact ones
     array([0.24, 3.27])
-    >>> bool(np.allclose(estimate, exact, rtol=0.1))  # learned from 2,000 pairs
+    >>> coverage = model.law([[0.0], [4.0]]).cdf(estimate)  # exact, from the model's law
+    >>> bool(np.all(np.abs(coverage - 0.9) < 0.06))  # learned from 2,000 pairs
     True
     """
 

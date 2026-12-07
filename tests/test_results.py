@@ -1,3 +1,4 @@
+import functools
 import pickle
 import warnings
 
@@ -5,6 +6,7 @@ import numpy as np
 import pytest
 
 import fabulous as fab
+from fabulous.calibration.backends import NeuralQuantile
 
 MODEL = fab.examples.Heteroscedastic(1)
 
@@ -20,13 +22,17 @@ X = MODEL.simulate(THETA, rng=1)
 GRID = fab.Grid.regular([-4, 4], 401)
 OBSERVED = np.array([[-1.0], [0.0], [0.5]])
 LEVELS = [0.68, 0.9]
+# the default network in a twentieth of its steps: the sets, not the learner, are under test
+QUICK = functools.partial(NeuralQuantile, epochs=5)
 LINE = fab.Grid.regular([0, 30], 31)
 
 
 def _fit(method):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
-        return fab.Calibrator(STATISTIC, method=method, levels=LEVELS).fit(THETA, X, rng=2)
+        quick = {"estimator": QUICK} if method in ("quantile", "quantile_conformal") else {}
+        calibrator = fab.Calibrator(STATISTIC, method=method, levels=LEVELS, **quick)
+        return calibrator.fit(THETA, X, rng=2)
 
 
 @pytest.fixture(scope="module", params=["quantile", "marginal_conformal", "partition"])
