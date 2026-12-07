@@ -348,6 +348,12 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
                 optimizer.step()
                 step += 1
                 _average(averaged, trained, self.average, step)
+        # the output's intercept set to its exact minimizer, the q-quantile of the
+        # residuals, restores the first-order condition that the averaged, unconverged
+        # weights miss: a fraction q of the training statistics at or below the fit
+        with torch.no_grad():
+            residuals = (targets - averaged(inputs)[:, 0]).numpy()
+            averaged[-1].bias += float(np.quantile(residuals, self.quantile, method="inverted_cdf"))
         return averaged
 
 
