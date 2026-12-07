@@ -410,8 +410,8 @@ Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
 The critical value at level 1 − α is ĉ_α(θ) = inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection
 over the range of the finite calibration statistics, and +inf where Ĝ exceeds α at the
-top of that range. With the default network the bisection evaluates its θ layers once
-at each θ and only its terms in z at each step (DECISIONS #75). It describes the sets
+top of that range. With a `NeuralMonotone` learner the bisection evaluates its θ layers
+once at each row of (θ, level) and only its terms in z at each step (DECISIONS #75). It describes the sets
 only where Ĝ is non-increasing in τ. For an
 estimator other than the default, which is monotone by its constraint, `critical_values`
 evaluates Ĝ at each requested θ on 60 quantiles of the finite calibration statistics,

@@ -407,7 +407,8 @@ def test_pvalue_critical_values_do_not_change_with_the_blocks_they_are_bisected_
     whole = calibrator.critical_values(INSIDE, [0.68, 0.9])
     monkeypatch.setattr(_methods, "_BISECTED_ROWS", 2)  # one θ per block
     # not bitwise: on some BLAS a row's network output changes by 1 ulp with the rows
-    # evaluated beside it (#152)
+    # evaluated beside it (#152), which moves a cutoff by rounding; blocks in the wrong
+    # order would give another θ's cutoff, which differs at the first significant digit
     np.testing.assert_allclose(calibrator.critical_values(INSIDE, [0.68, 0.9]), whole, rtol=1e-9)
 
 

@@ -28,8 +28,9 @@ _BISECTIONS = 60
 # experiment that compared it (notes/experiments/2026-12-07-crossfit-cqr); its coverage
 # bound 1 − 2α − √(2/n) does not depend on K (Barber et al. 2021, Theorem 4)
 _FOLDS = 5
-# rows of (θ, level) that the bisection of "pvalue" holds at once: about 35 MB for the
-# default network's 18 outputs and the arrays of its z terms
+# rows of (θ, level) that the bisection of "pvalue" holds at once: for NeuralMonotone's
+# default 16 knots, about 2¹⁶ rows × 8 B × (18 outputs + 16 softplus terms + 4 temporary
+# arrays of 16 terms in z) = 51 MB
 _BISECTED_ROWS = 2**16
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
@@ -338,9 +339,10 @@ class PValue(_Method):
         return np.where(infinite, 0.0, values)
 
     def _curve(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
-        # Ĝ(· ∣ θ) at each row of θ as a function of the cutoffs; the default network
-        # evaluates its θ layers once for every cutoff (#152)
-        if isinstance(self.model, NeuralMonotone):
+        # Ĝ(· ∣ θ) at each row of θ as a function of the cutoffs; a NeuralMonotone
+        # evaluates its θ layers once, for all the cutoffs of the bisection (#152); not a
+        # subclass, whose predict_proba may differ
+        if type(self.model) is NeuralMonotone:
             return self.model._survival_function(theta)
         return lambda t: self._survival(t, theta)
 
