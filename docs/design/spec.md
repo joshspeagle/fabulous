@@ -668,7 +668,8 @@ Functions that draw on a given or new matplotlib axis and return it: `sets` (1-D
 intervals, 2-D filled regions, corner plots for p > 2, several levels nested),
 `pvalues` (a p-value map), `coverage` (estimate, bands, nominal level), `power`,
 `compare` (several region methods for one observation), and `pairs` (a corner of
-coverage and power reports over chosen axes, each in the panel its `axes` name;
+coverage and power reports over chosen axes, each in the panel its `axes` and its class
+name;
 DECISIONS #64). `style(theme)` returns the
 identity's matplotlib settings for `matplotlib.rc_context`; each plot draws its roles in
 the identity's colors whatever the style, in the theme whose background is nearer the

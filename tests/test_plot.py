@@ -213,7 +213,7 @@ def _report(kind, axes, level=0.9):
 def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
     coverage = [_report("coverage", [2, 0]), _report("coverage", [1])]
     power = [_report("power", [0, 2])]
-    axes = fab.plot.pairs(coverage, power)
+    axes = fab.plot.pairs(coverage + power)
     # below the diagonal at (θ3, θ1), drawn with θ1 across: the report's second column
     lower = axes[2, 0].collections[0].get_offsets()
     np.testing.assert_array_equal(lower, coverage[0].theta[:, [1, 0]])
@@ -240,11 +240,11 @@ def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
         ),
         (
             lambda: fab.plot.pairs([_report("coverage", [0, 1]), _report("coverage", [1, 0])]),
-            "one report per pair",
+            "one per panel",
         ),
         (
-            lambda: fab.plot.pairs([_report("coverage", [0])], [_report("power", [1])]),
-            "power must hold reports over 2 axes",
+            lambda: fab.plot.pairs([_report("coverage", [0]), _report("power", [1])]),
+            "PowerReport must be over 2 axes",
         ),
         (lambda: fab.plot.sets(_sets(REGULAR[1], [1.0], 0.9), 1), "one of the 1 observations"),
         (
@@ -268,3 +268,8 @@ def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
 def test_invalid_plot_inputs_raise_naming_the_argument(call, match):
     with pytest.raises(ValueError, match=match):
         call()
+
+
+def test_pairs_refuse_what_is_not_a_report():
+    with pytest.raises(TypeError, match="CoverageReport and PowerReport, got ConfidenceSets"):
+        fab.plot.pairs([_sets(REGULAR[1], [1.0], 0.9)])

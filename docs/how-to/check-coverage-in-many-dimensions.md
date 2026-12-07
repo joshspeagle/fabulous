@@ -58,27 +58,27 @@ held_out = rng.uniform(-5, 5, size=(5_000, 3))
 x = simulate(held_out, rng)
 covered = calibrator.contains(held_out, x, 0.9)
 
-grid = fab.Grid.regular([[-9, 9]] * 3, 73)
-with warnings.catch_warnings():  # the smallest sets span 6 cells: their volumes are rough
+grid = fab.Grid.regular([[-9, 9]] * 3, 49)
+with warnings.catch_warnings():  # the smallest sets span 4 cells: their volumes are rough
     warnings.filterwarnings("ignore", message=".*fewer than 10 grid spacings")
     sets = calibrator.confidence_sets(grid, x[:300], 0.9)
 ```
 
 ## Coverage and volume over each pair of parameters
 
-`fab.coverage` and `fab.power` with `axes` fit on those columns of θ alone, so each
-report is the coverage, or the volume, averaged over the other parameters. The diagonal
-takes coverage over one parameter, and each pair takes coverage below the diagonal and
-volume above it. Twenty bootstrap refits keep the build quick; the default is 100.
+`fab.coverage` and `fab.power` with `axes` estimate each over the parameters named,
+averaged over the others, and `fab.plot.pairs` places each report in its panel. Twenty
+bootstrap refits keep the build quick; the default is 100. The panels draw no band for
+the volumes, so their reports need one refit.
 
 ```{code-cell} python
 line = np.linspace(-4.5, 4.5, 19)[:, None]
 square = fab.Grid.regular([[-4.5, 4.5]] * 2, 13)
 pairs = [(0, 1), (0, 2), (1, 2)]
 options = {"level": 0.9, "n_boot": 20, "rng": 1}
-coverage = [fab.coverage(covered, held_out, grid=line, axes=[i], **options) for i in range(3)]
-coverage += [fab.coverage(covered, held_out, grid=square, axes=a, **options) for a in pairs]
-power = [fab.power(sets, held_out[:300], grid=square, axes=a, n_boot=20, rng=1) for a in pairs]
+reports = [fab.coverage(covered, held_out, grid=line, axes=[i], **options) for i in range(3)]
+reports += [fab.coverage(covered, held_out, grid=square, axes=a, **options) for a in pairs]
+reports += [fab.power(sets, held_out[:300], grid=square, axes=a, n_boot=1, rng=1) for a in pairs]
 ```
 
 ```{code-cell} python
@@ -89,10 +89,9 @@ mystnb:
   image:
     alt: A three by three corner of panels. On the diagonal, coverage curves with bands around the dashed nominal line at 0.9. Below the diagonal, grids of points in shades of indigo with a few orange rings where coverage falls below nominal. Above the diagonal, grids of points in shades of green, lighter near the center, where the noise and so the sets are smallest.
 ---
-fab.plot.pairs(coverage, power);
+fab.plot.pairs(reports);
 ```
 
-An averaged estimate can hide a local deficit along the parameters it averages over: a
-dip confined to one corner of the full space is diluted in every view of fewer
-parameters. The panels say where to look; `undercovered` on a report over all the
+A dip confined to one corner of the full space is diluted in every view of fewer
+parameters, so the panels say where to look; `undercovered` on a report over all the
 parameters, at the points of interest, says whether the deficit is there.

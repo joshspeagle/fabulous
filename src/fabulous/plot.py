@@ -199,7 +199,7 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
         _nominal(ax, report)
         ax.legend()
     else:
-        _ring(ax, report, (0, 1))
+        _ring(ax, report.theta[report._below(0.0)])
     return ax
 
 
@@ -229,12 +229,7 @@ def power(report: "PowerReport", *, ax: "Axes | None" = None) -> "Axes":
     return _band(report, ax, "expected volume")
 
 
-def pairs(
-    coverage: "Sequence[CoverageReport]",
-    power: "Sequence[PowerReport]" = (),
-    *,
-    ax: Any = None,
-) -> Any:
+def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) -> Any:
     """Draw coverage and expected volume over the axes of θ as a corner of panels.
 
     Each report, made by `fabulous.coverage` or `fabulous.power` with ``axes``, goes in
@@ -247,10 +242,9 @@ def pairs(
 
     Parameters
     ----------
-    coverage : sequence of CoverageReport
-        Reports over one or two axes each, of one nominal level.
-    power : sequence of PowerReport, optional
-        Reports over two axes each.
+    reports : sequence of CoverageReport and PowerReport
+        Coverage over one or two axes and expected volume over two, at one nominal level,
+        one report per panel.
     ax : (p, p) array of matplotlib.axes.Axes, optional
         Where to draw, with p one more than the largest axis named; a new figure by
         default.
@@ -275,69 +269,72 @@ def pairs(
     >>> fab.plot.pairs(reports).shape
     (3, 3)
     """
-    from matplotlib.cm import ScalarMappable
-    from matplotlib.colors import Normalize
+    from fabulous.diagnostics import CoverageReport, PowerReport
 
-    if not coverage:
-        raise ValueError("coverage must hold at least one report")
-    levels = sorted({report.level for report in coverage})
+    if not reports:
+        raise ValueError("reports must hold at least one report")
+    for report in reports:
+        if not isinstance(report, CoverageReport | PowerReport):
+            raise TypeError(
+                f"reports must hold CoverageReport and PowerReport, got {type(report).__name__}"
+            )
+    levels = sorted({report.level for report in reports})
     if len(levels) > 1:
-        raise ValueError(f"coverage must hold reports of one level, got levels {levels}")
-    panels: dict[tuple[int, int], tuple[str, Any]] = {}
-    for name, reports, sizes in (("coverage", coverage, (1, 2)), ("power", power, (2,))):
-        for report in reports:
-            if len(report.axes) not in sizes:
-                raise ValueError(
-                    f"{name} must hold reports over {' or '.join(map(str, sizes))} axes, "
-                    f"got one over axes {report.axes}"
-                )
-            low, high = min(report.axes), max(report.axes)
-            panel = (high, low) if name == "coverage" else (low, high)
-            if panel in panels:
-                raise ValueError(
-                    f"{name} must hold one report per pair of axes, got two over {report.axes}"
-                )
-            panels[panel] = name, report
+        raise ValueError(f"reports must be of one level, got levels {levels}")
+    panels: dict[tuple[int, int], Any] = {}
+    for report in reports:
+        coverage = isinstance(report, CoverageReport)
+        sizes = (1, 2) if coverage else (2,)
+        if len(report.axes) not in sizes:
+            raise ValueError(
+                f"a {type(report).__name__} must be over {' or '.join(map(str, sizes))} "
+                f"axes to be drawn, got one over axes {report.axes}"
+            )
+        low, high = min(report.axes), max(report.axes)
+        panel = (high, low) if coverage else (low, high)
+        if panel in panels:
+            raise ValueError(f"reports must hold one per panel, got two for axes {report.axes}")
+        panels[panel] = report
     p = 1 + max(map(max, panels))
-    if ax is None:
-        import matplotlib.pyplot as plt
-
-        # every panel keeps its tick labels, so the layout makes room for them
-        ax = plt.subplots(p, p, figsize=(3 * p, 3 * p), squeeze=False, layout="constrained")[1]
     grid = _axis(ax, (p, p))
     # coverage in the frequentist color; volume, which has no role of its own, in the
     # other color, so that the two triangles read apart (DECISIONS #64)
-    cmaps = {"coverage": _sequential(grid[0, 0]), "power": _sequential(grid[0, 0], "other")}
-    scales = {}
-    for kind in ("coverage", "power"):
-        shown = [r.estimate for (i, j), (k, r) in panels.items() if i != j and k == kind]
-        if shown:
-            values = np.concatenate(shown)
-            scales[kind] = Normalize(values.min(), values.max())
+    kinds: dict[type, tuple[str, Any]] = {
+        CoverageReport: ("coverage", _sequential(grid[0, 0])),
+        PowerReport: ("expected volume", _sequential(grid[0, 0], "other")),
+    }
+    limits: dict[type, tuple[float, float]] = {}
+    for (i, j), shown in panels.items():
+        if i != j:
+            bottom, top = limits.get(type(shown), (np.inf, -np.inf))
+            limits[type(shown)] = min(bottom, shown.estimate.min()), max(top, shown.estimate.max())
+    names = tuple(f"θ{j + 1}" for j in range(p))
+    keys = {}
     for (i, j), each in np.ndenumerate(grid):
-        if (i, j) not in panels:
+        drawn = panels.get((i, j))
+        if drawn is None:
             each.set_axis_off()
             continue
-        kind, report = panels[i, j]
         if i == j:
-            _curve(each, report)
-            _nominal(each, report)
+            _curve(each, drawn)
+            _nominal(each, drawn)
         else:
-            columns = (report.axes.index(j), report.axes.index(i))
-            theta = report.theta[:, list(columns)]
-            each.scatter(*theta.T, c=report.estimate, cmap=cmaps[kind], norm=scales[kind], s=12)
-            if kind == "coverage":
-                _ring(each, report, columns)
+            columns = [drawn.axes.index(j), drawn.axes.index(i)]
+            theta = drawn.theta[:, columns]
+            label, cmap = kinds[type(drawn)]
+            vmin, vmax = limits[type(drawn)]
+            keys[label] = each.scatter(
+                *theta.T, c=drawn.estimate, cmap=cmap, vmin=vmin, vmax=vmax, s=12
+            )
+            if isinstance(drawn, CoverageReport):
+                _ring(each, theta[drawn._below(0.0)])
         if i == p - 1:
-            each.set_xlabel(f"θ{j + 1}")
+            each.set_xlabel(names[j])
         if j == 0:
-            each.set_ylabel(f"θ{i + 1}" if i else "coverage")
-    for kind, norm in scales.items():
-        label = "coverage" if kind == "coverage" else "expected volume"
-        figure = grid[0, 0].figure
-        figure.colorbar(
-            ScalarMappable(norm, cmaps[kind]), ax=list(grid.ravel()), label=label, shrink=0.6
-        )
+            each.set_ylabel(names[i] if i else "coverage")
+    figure = grid[0, 0].figure
+    for label, points in keys.items():
+        figure.colorbar(points, ax=list(grid.ravel()), label=label, shrink=0.6)
     return grid
 
 
@@ -427,7 +424,9 @@ def _axis(ax: Any, shape: tuple[int, int] | None = None) -> Any:
 
         if shape is None:
             return plt.subplots()[1]
-        return plt.subplots(*shape, figsize=(2.5 * shape[1], 2.5 * shape[0]), squeeze=False)[1]
+        # a corner: every panel keeps its tick labels, so the layout makes room for them
+        size = (3 * shape[1], 3 * shape[0])
+        return plt.subplots(*shape, figsize=size, squeeze=False, layout="constrained")[1]
     if shape is None:
         return ax
     if np.shape(ax) != shape:
@@ -530,10 +529,9 @@ def _nominal(ax: Any, report: "CoverageReport") -> None:
         ax.scatter(theta, estimate, color=colors["alert"], s=16, zorder=3, label="below nominal")
 
 
-def _ring(ax: Any, report: "CoverageReport", columns: tuple[int, int]) -> None:
+def _ring(ax: Any, points: FloatArray) -> None:
     # a ring in the alert color around each under-covering point of a two-dimensional map
-    ring = report.theta[report._below(0.0)][:, list(columns)]
-    ax.scatter(*ring.T, facecolors="none", edgecolors=_theme(ax)[0]["alert"], s=80)
+    ax.scatter(*points.T, facecolors="none", edgecolors=_theme(ax)[0]["alert"], s=80)
 
 
 def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> Any:
