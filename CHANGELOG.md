@@ -7,6 +7,9 @@ semantic versioning.
 
 ### Added
 
+- `fab.plot.pairs(coverage, power)` draws reports over chosen axes as a corner: coverage
+  over one parameter on the diagonal and over pairs below it, expected volume above it;
+  a how-to guide checks the coverage of three parameters with it (#139).
 - `fab.coverage` and `fab.power` take `axes=`, columns of θ to estimate over, averaging
   over the others: coverage and volume of p > 2 parameters in one or two dimensions
   (#137).
