@@ -190,7 +190,7 @@ class _Example(_Named[_StatisticAndLaw], ABC):
         if not isinstance(grid, Grid) or grid.dim != self.theta_dim:
             raise TypeError(f"grid must be a Grid of dimension {self.theta_dim}, got {grid!r}")
         function, _ = self._statistic(statistic)
-        levels = np.atleast_1d(as_levels("level", level))
+        levels = np.atleast_1d(as_levels("level", level)).copy()
         cutoffs = self.critical_value(grid.points, levels, statistic=statistic)  # (m, k)
         x_array = self._observations(x)
         n, m = len(x_array), len(grid)

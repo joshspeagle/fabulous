@@ -189,6 +189,13 @@ def test_several_levels_give_the_columns_of_single_levels(model):
     assert (sets[:, 0] <= sets[:, 1]).all()
 
 
+def test_confidence_sets_leave_the_callers_levels_writeable():
+    levels = np.array([0.68, 0.9])
+    sets = Counting().confidence_sets(fab.Grid.regular([0, 5], 51), [[2.0]], levels)
+    assert levels.flags.writeable
+    assert sets.levels is not levels
+
+
 def test_confidence_sets_equal_the_paired_comparison_whatever_the_block_size(monkeypatch):
     from fabulous import examples
 
