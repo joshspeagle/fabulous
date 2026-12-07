@@ -271,6 +271,9 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
     """
     from fabulous.diagnostics import CoverageReport, PowerReport
 
+    if isinstance(reports, CoverageReport | PowerReport):
+        raise TypeError("reports must be a sequence of reports, got one report")
+    reports = list(reports)
     if not reports:
         raise ValueError("reports must hold at least one report")
     for report in reports:
@@ -299,15 +302,17 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
     grid = _axis(ax, (p, p))
     # coverage in the frequentist color; volume, which has no role of its own, in the
     # other color, so that the two triangles read apart (DECISIONS #64)
-    kinds: dict[type, tuple[str, Any]] = {
-        CoverageReport: ("coverage", _sequential(grid[0, 0])),
-        PowerReport: ("expected volume", _sequential(grid[0, 0], "other")),
+    # keyed by whether a report is a coverage
+    kinds = {
+        True: ("coverage", _sequential(grid[0, 0])),
+        False: ("expected volume", _sequential(grid[0, 0], "other")),
     }
-    limits: dict[type, tuple[float, float]] = {}
+    limits: dict[bool, tuple[float, float]] = {}
     for (i, j), shown in panels.items():
         if i != j:
-            bottom, top = limits.get(type(shown), (np.inf, -np.inf))
-            limits[type(shown)] = min(bottom, shown.estimate.min()), max(top, shown.estimate.max())
+            kind = isinstance(shown, CoverageReport)
+            bottom, top = limits.get(kind, (np.inf, -np.inf))
+            limits[kind] = min(bottom, shown.estimate.min()), max(top, shown.estimate.max())
     names = tuple(f"θ{j + 1}" for j in range(p))
     keys = {}
     for (i, j), each in np.ndenumerate(grid):
@@ -321,17 +326,16 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
         else:
             columns = [drawn.axes.index(j), drawn.axes.index(i)]
             theta = drawn.theta[:, columns]
-            label, cmap = kinds[type(drawn)]
-            vmin, vmax = limits[type(drawn)]
+            kind = isinstance(drawn, CoverageReport)
+            label, cmap = kinds[kind]
+            vmin, vmax = limits[kind]
             keys[label] = each.scatter(
                 *theta.T, c=drawn.estimate, cmap=cmap, vmin=vmin, vmax=vmax, s=12
             )
-            if isinstance(drawn, CoverageReport):
+            if kind:
                 _ring(each, theta[drawn._below(0.0)])
-        if i == p - 1:
-            each.set_xlabel(names[j])
-        if j == 0:
-            each.set_ylabel(names[i] if i else "coverage")
+        each.set_xlabel(names[j])
+        each.set_ylabel("coverage" if i == j else names[i])
     figure = grid[0, 0].figure
     for label, points in keys.items():
         figure.colorbar(points, ax=list(grid.ravel()), label=label, shrink=0.6)

@@ -75,6 +75,9 @@ semantic versioning.
 
 ### Changed
 
+- A new corner of panels, from `fab.plot.sets` for p > 2 and from `fab.plot.pairs`, is
+  3 inches per panel, from 2.5, with matplotlib's constrained layout, so that every
+  panel's tick labels and the colorbars have room (#139).
 - Every public function and method that takes both parameters and observations takes
   the parameters first, as the models' `log_prob(theta, x)` does: `Statistic(fn)` calls
   `fn(theta, x)`, and `Statistic.paired(theta, x)`, `Statistic.grid(grid, x)`,

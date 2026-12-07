@@ -213,7 +213,7 @@ def _report(kind, axes, level=0.9):
 def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
     coverage = [_report("coverage", [2, 0]), _report("coverage", [1])]
     power = [_report("power", [0, 2])]
-    axes = fab.plot.pairs(coverage + power)
+    axes = fab.plot.pairs(report for report in coverage + power)
     # below the diagonal at (θ3, θ1), drawn with θ1 across: the report's second column
     lower = axes[2, 0].collections[0].get_offsets()
     np.testing.assert_array_equal(lower, coverage[0].theta[:, [1, 0]])
@@ -223,6 +223,12 @@ def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
     assert axes[1, 1].lines[0].get_ydata().tolist() == [0.95, 0.8, 0.9]
     drawn = {(i, j) for (i, j), ax in np.ndenumerate(axes) if ax.axison}
     assert drawn == {(2, 0), (0, 2), (1, 1)}
+    labels = {(i, j): (axes[i, j].get_xlabel(), axes[i, j].get_ylabel()) for i, j in drawn}
+    assert labels == {
+        (2, 0): ("θ1", "θ3"),
+        (0, 2): ("θ3", "θ1"),
+        (1, 1): ("θ2", "coverage"),
+    }
 
 
 @pytest.mark.parametrize(
@@ -270,6 +276,13 @@ def test_invalid_plot_inputs_raise_naming_the_argument(call, match):
         call()
 
 
-def test_pairs_refuse_what_is_not_a_report():
-    with pytest.raises(TypeError, match="CoverageReport and PowerReport, got ConfidenceSets"):
-        fab.plot.pairs([_sets(REGULAR[1], [1.0], 0.9)])
+@pytest.mark.parametrize(
+    ("reports", "match"),
+    [
+        ([_sets(REGULAR[1], [1.0], 0.9)], "CoverageReport and PowerReport, got ConfidenceSets"),
+        (_report("coverage", [0]), "a sequence of reports, got one report"),
+    ],
+)
+def test_pairs_refuse_what_is_not_a_sequence_of_reports(reports, match):
+    with pytest.raises(TypeError, match=match):
+        fab.plot.pairs(reports)
