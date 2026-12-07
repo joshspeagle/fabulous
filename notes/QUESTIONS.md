@@ -29,3 +29,28 @@ needs no "when installed". Josh answered "definitely the PyTorch option"; the op
 is whether that means making `NeuralQuantile` the default learner of `"quantile"` now,
 at about 10 s per fit against under 1 s, or recommending it in the docs. It is asked
 together with Q-22's outcome, which settles the same question for `"pvalue"`.
+
+## Q-24 (2026-12-07, #30): should one averaged network become the default learner of `"pvalue"`?
+
+Q-22's experiment (`notes/experiments/2026-12-07-net-regularization/`) fitted the
+monotone network with an exponential moving average of its weights (decay 0.99, with a
+warm-up). Against the default learner (boosting), over the four exact examples at 2,000,
+10,000 and 50,000 pairs and five seeds:
+
+- its worst deficit at level 0.9 is lower in all twelve cells (at 0.95, in eleven), for example 0.014 against
+  0.055 on the Gaussian and 0.073 against 0.126 on the two-parameter heteroscedastic
+  example at 10,000 pairs;
+- its mean coverage over θ falls below #30's band in 1, 3 and 1 of 60 cells, against 2,
+  3 and 8;
+- the averaging divides the fit-to-fit spread of the estimated p-value by about 4, more
+  than a five-member ensemble can, so one fit replaces the ensemble;
+- it takes longer: a median of 1.9 s against 0.5 s at 10,000 pairs, though the two
+  were timed in different runs on a machine whose load varied;
+- at 2,000 pairs it is slightly behind the unaveraged network (by 0.007 to 0.017).
+
+The options are: (a) make it the default learner of `"pvalue"`; (b) keep boosting as the
+default and offer the network as a documented choice; (c) more experiments first.
+
+**Default: (b),** until Josh rules, since the default's change moves every user's numbers.
+If (a), the same question for `"quantile"` (Q-12) would be settled by the same kind of
+evidence for a quantile network with averaging.
