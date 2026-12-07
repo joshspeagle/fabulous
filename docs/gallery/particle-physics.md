@@ -13,22 +13,13 @@ is large; ordering the outcomes by this ratio is the construction of Feldman and
 (1998). `fab.examples.Counting` computes these sets exactly; here a calibrator learns them from 20,000 simulations.
 
 ```{code-cell} python
-:tags: [remove-cell]
-import matplotlib.pyplot as plt
-
-import fabulous as fab
-
-plt.rcParams.update(fab.plot.style("light"))
-```
-
-```{code-cell} python
 import warnings
 
 import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", category=fab.GridWarning)  # sets that reach θ = 0
+warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets that reach θ = 0
 model = fab.examples.Counting(signal=1.0, background=3.0, theta_max=15.0)
 rng = np.random.default_rng(0)
 theta = model.prior.sample(20_000, rng=rng)
@@ -42,6 +33,13 @@ counts = np.arange(11.0)[:, None]
 learned = calibrator.confidence_sets(counts, grid, 0.9).intervals()[:, 0, 0]
 exact = fab.ConfidenceSets(model.confidence_sets(counts, grid, [0.9]), grid, 0.9).intervals()[:, 0, 0]
 np.column_stack([counts[:, 0], learned, exact]).round(2)  # n, learned, exact
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+import matplotlib.pyplot as plt
+
+plt.rcParams.update(fab.plot.style("light"))
 ```
 
 ```{code-cell} python
@@ -61,9 +59,5 @@ ax.legend(loc="upper left");
 
 The table above lists both intervals. At every count the learned interval contains the
 exact one, so the learned sets give up some width but none of the exact belt's coverage.
-Both constructions give an upper limit for small counts and a two-sided interval for
-large ones, and switch between the two at about the same count.
-
-The exact sets here are the unadjusted belt. Feldman and Cousins lengthen some intervals
-so that the upper limit never increases with the background (their Sec. IV.B), so their
-Table IV gives 1.08 at n = 0 and b = 3, above the belt's upper limit in the table above.
+At n = 0 the exact upper limit is below the 1.08 of Feldman and Cousins' Table IV, which
+lengthens some intervals, as `fab.examples.Counting` explains.

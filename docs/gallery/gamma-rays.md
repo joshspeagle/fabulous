@@ -6,22 +6,12 @@ kernelspec:
 
 # A gamma-ray source over an unknown background
 
-A gamma-ray telescope counts N_on events in a region around a candidate source and
-N_off in a control region that sees only background, whose scale ν is an unknown
-nuisance; the [on-off tutorial](../tutorials/on-off.md) describes the model,
-`fab.examples.OnOff`. The profile likelihood ratio estimates ν from N_off, and the
-calibrator takes the largest critical value over a grid of ν in the model's nuisance
-range, so the sets cover at every background scale in that range, up to the resolution
-of the grid.
-
-```{code-cell} python
-:tags: [remove-cell]
-import matplotlib.pyplot as plt
-
-import fabulous as fab
-
-plt.rcParams.update(fab.plot.style("light"))
-```
+A gamma-ray telescope counts events in a region around a candidate source and in a
+control region that sees only the background, whose scale is an unknown nuisance. The
+[on-off tutorial](../tutorials/on-off.md) builds the sets of this model,
+`fab.examples.OnOff`, with the profile likelihood ratio and a calibrator that covers at
+every background scale in the model's range; this page sweeps the count in the source
+region.
 
 ```{code-cell} python
 import warnings
@@ -30,7 +20,7 @@ import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", category=fab.GridWarning)  # sets that reach θ = 0 or 5
+warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets that reach θ = 0 or 5
 model = fab.examples.OnOff()
 rng = np.random.default_rng(0)
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
@@ -49,6 +39,13 @@ intervals = calibrator.confidence_sets(observed, grid, 0.9).intervals()[:, 0, 0]
 ```
 
 ```{code-cell} python
+:tags: [remove-cell]
+import matplotlib.pyplot as plt
+
+plt.rcParams.update(fab.plot.style("light"))
+```
+
+```{code-cell} python
 ---
 mystnb:
   figure:
@@ -61,8 +58,6 @@ ax.vlines(n_on, *intervals.T, linewidth=6)
 ax.set(xlabel="count in the source region, N_on", ylabel="source strength θ");
 ```
 
-The same construction gives an upper limit when the source region holds few counts more
-than the control region, and a two-sided interval when it holds many: the choice between
-the two follows from the data, not from the analyst. For the largest counts the upper end
-of the interval is the edge of θ's range at 5, where the grid stops, and the set there is
-truncated; a wider range would extend it.
+As on the [particle-physics page](particle-physics.md), the intervals are upper limits
+for small counts and two-sided for large ones. For the largest counts the upper end is
+the edge of θ's range at 5, where the grid stops, so those sets are truncated.

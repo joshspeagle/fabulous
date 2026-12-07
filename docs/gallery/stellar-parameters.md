@@ -14,31 +14,23 @@ parameters are degenerate. The statistic is the exact log-likelihood, and the ca
 learns its critical values from 40,000 simulations over T from 3,500 to 10,000 K.
 
 ```{code-cell} python
-:tags: [remove-cell]
-import matplotlib.pyplot as plt
-
-import fabulous as fab
-
-plt.rcParams.update(fab.plot.style("light"))
-```
-
-```{code-cell} python
-import warnings
-
 import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", category=fab.GridWarning)  # a grid around one star
 BANDS = np.array([0.45, 0.55, 0.65, 0.80])  # μm
 C2 = 14387.77  # μm K, the second radiation constant hc/k
-REFERENCE = 0.55**-5 / np.expm1(C2 / (0.55 * 5800.0))  # a 5800 K blackbody's flux at 0.55 μm
+
+
+def planck(wavelength, temperature):  # in μm and K, up to a constant
+    return wavelength**-5 / np.expm1(C2 / (wavelength * temperature))
+
+
+REFERENCE = planck(0.55, 5800.0)  # a Sun-like star's flux at 0.55 μm
 
 
 def fluxes(theta):  # θ = (T in thousands of K, log10 of the scale)
-    temperature = theta[:, :1] * 1000.0
-    planck = BANDS**-5 / np.expm1(C2 / (BANDS * temperature))
-    return 10 ** theta[:, 1:2] * planck / REFERENCE
+    return 10 ** theta[:, 1:2] * planck(BANDS, theta[:, :1] * 1000.0) / REFERENCE
 
 
 def simulate(theta, rng):
@@ -53,7 +45,7 @@ def log_likelihood(x, theta):
 
 rng = np.random.default_rng(0)
 low, high = np.array([3.5, -0.5]), np.array([10.0, 0.5])
-theta = low + (high - low) * rng.random((40_000, 2))
+theta = rng.uniform(low, high, size=(40_000, 2))
 statistic = fab.Statistic(log_likelihood, larger_means="agreement")
 calibrator = fab.Calibrator(statistic, levels=[0.68, 0.95])
 calibrator.fit(theta, simulate(theta, rng), rng=rng)
@@ -61,6 +53,13 @@ calibrator.fit(theta, simulate(theta, rng), rng=rng)
 star = np.array([[5.8, 0.0]])  # a star like the Sun
 grid = fab.Grid.regular([[5.0, 6.6], [-0.2, 0.25]], [161, 181], names=["T (kK)", "log10 scale"])
 sets = calibrator.confidence_sets(simulate(star, rng), grid, [0.68, 0.95])
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+import matplotlib.pyplot as plt
+
+plt.rcParams.update(fab.plot.style("light"))
 ```
 
 ```{code-cell} python
