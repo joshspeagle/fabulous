@@ -44,7 +44,7 @@ _BOOSTING = {
     "validation_fraction": 0.1,
 }
 
-# rows per evaluation of NeuralMonotone: one shape for every call, so that a row's
+# rows per evaluation of the networks: one shape for every call, so that a row's
 # result does not depend on the rows beside it
 _BLOCK_ROWS = 512
 
@@ -318,9 +318,22 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         """The fitted quantile at each row of θ, shape (n,): with folds, their mean."""
         import torch
 
-        scaled = torch.from_numpy(self.scaler_.transform(as_float64("X", X, copy=False)))
+        scaled = self.scaler_.transform(as_float64("X", X, copy=False))
+        # in blocks of one size, zero-padded, as NeuralMonotone evaluates: a matrix
+        # product's rounding depends on its shape, so a row's value would otherwise
+        # change with the rows evaluated beside it
+        n = len(scaled)
+        padded = torch.from_numpy(np.pad(scaled, ((0, -n % _BLOCK_ROWS), (0, 0))))
         with torch.no_grad():
-            values = [network(scaled)[:, 0].numpy() for network in self.networks_]
+            values = [
+                torch.cat(
+                    [
+                        network(padded[start : start + _BLOCK_ROWS])[:, 0]
+                        for start in range(0, len(padded), _BLOCK_ROWS)
+                    ]
+                )[:n].numpy()
+                for network in self.networks_
+            ]
         return np.asarray(np.mean(values, axis=0), np.float64)
 
     def _train(self, inputs: Any, targets: Any) -> Any:

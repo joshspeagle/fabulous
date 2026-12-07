@@ -200,6 +200,16 @@ def test_neural_quantile_with_folds_predicts_the_mean_of_its_fold_networks():
     assert np.ptp(each, axis=0).min() > 0  # the folds' networks differ
 
 
+def test_neural_quantile_predicts_a_row_the_same_alone_or_beside_others():
+    # regression: a 2-row batch rounded its two identical rows 1 ulp apart on one CI
+    # platform, since a matrix product's rounding depends on its shape
+    model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
+    rows = np.vstack([INSIDE, THETA[:600]])
+    together = model.predict(rows)
+    alone = np.concatenate([model.predict(rows[i : i + 1]) for i in range(len(INSIDE))])
+    np.testing.assert_array_equal(together[: len(INSIDE)], alone)
+
+
 def test_neural_quantile_fits_a_read_only_target_without_warning():
     target = T.copy()
     target.flags.writeable = False
