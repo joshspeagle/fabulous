@@ -39,6 +39,33 @@ def test_invalid_regular_grids_raise_naming_the_argument(bounds, n, match):
         fab.Grid.regular(bounds, n)
 
 
+@pytest.mark.parametrize(
+    ("make", "expected"),
+    [
+        (lambda: fab.Grid.regular([0, 5], 6), [[-np.inf, np.inf]]),
+        (lambda: fab.Grid.regular([0, 5], 6, support=[0, np.inf]), [[0, np.inf]]),
+        (lambda: fab.Grid([[1.0], [2.0]], support=[0, 2]), [[0, 2]]),
+        (lambda: fab.Grid.sample(stats.uniform(0, 1), 5, rng=0, support=[0, 1]), [[0, 1]]),
+    ],
+)
+def test_every_constructor_takes_a_support_unbounded_by_default(make, expected):
+    np.testing.assert_array_equal(make().support, expected)
+
+
+@pytest.mark.parametrize(
+    ("support", "match"),
+    [
+        ([1, np.inf], "contain the grid's bounds"),
+        ([0, 4], "contain the grid's bounds"),
+        ([np.nan, 6], "contain the grid's bounds"),
+        ([[0, 6], [0, 6]], r"shape \(1, 2\)"),
+    ],
+)
+def test_a_support_that_does_not_contain_the_grid_raises(support, match):
+    with pytest.raises(ValueError, match=match):
+        fab.Grid.regular([0, 5], 6, support=support)
+
+
 def test_points_are_read_only_and_independent_of_the_input():
     points = np.zeros((3, 2))
     grid = fab.Grid(points)

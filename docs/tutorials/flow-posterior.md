@@ -17,8 +17,6 @@ sign, so the posterior has a mode near x and another near −x.
 
 ```{code-cell} python
 :tags: [remove-stderr]
-import warnings
-
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -96,10 +94,7 @@ mystnb:
   image:
     alt: Two rows of bars over θ from −5 to 5. For x = 0.3, one bar spans about −2 to 2; for x = 2, two bars span about −3.4 to −0.8 and 0.7 to 3.3.
 ---
-grid = fab.Grid.regular([low, high], 501)
-warnings.filterwarnings(
-    "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
-)
+grid = fab.Grid.regular([low, high], 501, support=[low, high])
 x_obs = np.array([[0.3], [2.0]])
 sets = calibrator.confidence_sets(grid, x_obs, 0.9)
 

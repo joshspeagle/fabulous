@@ -7,6 +7,10 @@ semantic versioning.
 
 ### Added
 
+- `Grid(support=...)`, also on `Grid.regular` and `Grid.sample`: the bounds of each
+  parameter's possible values. A set that reaches a bound of the grid that is a bound of
+  the support raises no `GridWarning`, so pages and scripts no longer silence it for
+  sets that reach, say, θ = 0 of a nonnegative θ (#135, DECISIONS #82).
 - `fab.expected_coverage` and `fab.ExpectedCoverageReport`: the coverage of any region
   method averaged over held-out pairs at each nominal level, with exact intervals, and
   `fab.plot.expected_coverage`; a how-to guide checks marginal calibration with it and

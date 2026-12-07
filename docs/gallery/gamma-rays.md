@@ -20,7 +20,7 @@ import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets that reach θ = 0 or 5
+warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets cut at θ = 5
 model = fab.examples.OnOff()
 rng = np.random.default_rng(0)
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
@@ -36,7 +36,7 @@ calibrator = fab.Calibrator(
 )
 calibrator.fit(parameters, x, theta_dim=1)
 
-grid = fab.Grid.regular([0, model.theta_max], 501)
+grid = fab.Grid.regular([0, model.theta_max], 501, support=[0, np.inf])  # θ ≥ 0
 n_on = np.arange(60.0, 151.0, 10.0)
 observed = np.column_stack([n_on, np.full_like(n_on, 70.0)])  # N_off = 70 throughout
 intervals = calibrator.confidence_sets(grid, observed, 0.9).intervals()[:, 0, 0]

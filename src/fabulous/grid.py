@@ -34,6 +34,11 @@ class Grid:
     weights : array_like, shape (m,), optional
         Nonnegative weights, normalized to sum to one, for example a prior's density at
         each point. They weight the set volumes and the reference of BFF.
+    support : array_like, shape (p, 2), optional
+        The lower and upper bound of each parameter's possible values, which may be
+        infinite and must contain the points; a pair for p = 1. A set that reaches a
+        bound of the grid that is also a bound of the support is not truncated there, so
+        it raises no `GridWarning`. Unbounded by default.
 
     Attributes
     ----------
@@ -45,6 +50,8 @@ class Grid:
     bounds : ndarray, shape (p, 2)
         The lower and upper bound of each parameter: those given to `regular`, otherwise
         the range of the points.
+    support : ndarray, shape (p, 2)
+        The bounds of each parameter's possible values, −∞ and ∞ when not given.
     shape : tuple of int or None
         For a regular grid, the number of points along each axis.
     spacing : ndarray, shape (p,), or None
@@ -61,12 +68,19 @@ class Grid:
            [1., 3.]])
     """
 
-    __slots__ = ("_bounds", "_names", "_points", "_shape", "_spacing", "_weights")
+    __slots__ = ("_bounds", "_names", "_points", "_shape", "_spacing", "_support", "_weights")
 
-    def __init__(self, points: Any, *, names: Sequence[str] | None = None, weights: Any = None):
+    def __init__(
+        self,
+        points: Any,
+        *,
+        names: Sequence[str] | None = None,
+        weights: Any = None,
+        support: Any = None,
+    ):
         array = as_parameters("points", points)
         bounds = np.column_stack([array.min(axis=0), array.max(axis=0)])
-        self._set(array, names, weights, bounds)
+        self._set(array, names, weights, bounds, support)
 
     def _set(
         self,
@@ -74,6 +88,7 @@ class Grid:
         names: Sequence[str] | None,
         weights: Any,
         bounds: FloatArray,
+        support: Any,
         shape: tuple[int, ...] | None = None,
         spacing: FloatArray | None = None,
     ) -> None:
@@ -82,12 +97,18 @@ class Grid:
         self._names = _check_names(names, p)
         self._weights = None if weights is None else read_only(_check_weights(weights, m))
         self._bounds = read_only(bounds)
+        self._support = read_only(_check_support(support, bounds))
         self._shape = shape
         self._spacing = None if spacing is None else read_only(spacing)
 
     @classmethod
     def regular(
-        cls, bounds: Any, n: int | Sequence[int], *, names: Sequence[str] | None = None
+        cls,
+        bounds: Any,
+        n: int | Sequence[int],
+        *,
+        names: Sequence[str] | None = None,
+        support: Any = None,
     ) -> "Grid":
         """A Cartesian product of equally spaced values, including both bounds.
 
@@ -103,6 +124,8 @@ class Grid:
             The number of values per axis, at least 2: one for all axes or one per axis.
         names : sequence of str, optional
             One distinct name per parameter.
+        support : array_like, shape (p, 2), optional
+            The bounds of each parameter's possible values, as for `Grid`.
 
         Returns
         -------
@@ -111,10 +134,13 @@ class Grid:
 
         Examples
         --------
+        >>> import numpy as np
         >>> import fabulous as fab
         >>> grid = fab.Grid.regular([[0, 1], [0, 2]], n=[3, 5])
         >>> len(grid), grid.shape, grid.spacing
         (15, (3, 5), array([0.5, 0.5]))
+        >>> fab.Grid.regular([0, 5], 51, support=[0, np.inf]).support  # θ ≥ 0
+        array([[ 0., inf]])
         """
         box = as_float64("bounds", bounds)
         if box.shape == (2,):
@@ -134,7 +160,7 @@ class Grid:
         points = np.stack(np.meshgrid(*axes, indexing="ij", copy=False), axis=-1).reshape(-1, p)
         grid = cls.__new__(cls)
         spacing = (box[:, 1] - box[:, 0]) / (counts - 1)
-        grid._set(points, names, None, box, tuple(int(k) for k in counts), spacing)
+        grid._set(points, names, None, box, support, tuple(int(k) for k in counts), spacing)
         return grid
 
     @classmethod
@@ -145,6 +171,7 @@ class Grid:
         *,
         rng: np.random.Generator | int | None = None,
         names: Sequence[str] | None = None,
+        support: Any = None,
     ) -> "Grid":
         """A grid of m points drawn from a distribution, such as a prior.
 
@@ -161,6 +188,8 @@ class Grid:
             The source of randomness; the same value gives the same grid.
         names : sequence of str, optional
             One distinct name per parameter.
+        support : array_like, shape (p, 2), optional
+            The bounds of each parameter's possible values, as for `Grid`.
 
         Returns
         -------
@@ -193,7 +222,7 @@ class Grid:
             )
         if m == 1 and np.ndim(drawn) == 1:  # a single multivariate draw, its m axis squeezed
             drawn = drawn[None]
-        grid = cls(drawn, names=names)
+        grid = cls(drawn, names=names, support=support)
         if len(grid) != m:
             raise ValueError(f"dist_or_callable returned {len(grid)} points, expected {m}")
         return grid
@@ -217,6 +246,11 @@ class Grid:
     def bounds(self) -> FloatArray:
         """The lower and upper bound of each parameter, shape (p, 2)."""
         return self._bounds
+
+    @property
+    def support(self) -> FloatArray:
+        """The bounds of each parameter's possible values, shape (p, 2)."""
+        return self._support
 
     @property
     def shape(self) -> tuple[int, ...] | None:
@@ -256,6 +290,18 @@ def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
     if len(set(names)) != p:
         raise ValueError(f"names must be distinct, got {names!r}")
     return names
+
+
+def _check_support(support: Any, bounds: FloatArray) -> FloatArray:
+    if support is None:
+        return np.column_stack([np.full(len(bounds), -np.inf), np.full(len(bounds), np.inf)])
+    box = as_float64("support", support)
+    box = box.reshape(1, 2) if box.shape == (2,) else box
+    if box.shape != bounds.shape:
+        raise ValueError(f"support must have shape {bounds.shape}, got {box.shape}")
+    if np.isnan(box).any() or not ((box[:, 0] <= bounds[:, 0]) & (bounds[:, 1] <= box[:, 1])).all():
+        raise ValueError(f"support must contain the grid's bounds {bounds.tolist()}, got {box}")
+    return box
 
 
 def _check_weights(weights: Any, m: int) -> FloatArray:

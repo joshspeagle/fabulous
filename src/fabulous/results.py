@@ -174,9 +174,11 @@ class ConfidenceSets:
     GridWarning
         When a set touches the grid's boundary (it may be truncated), covers the whole
         grid, or spans fewer than 10 spacings of a regular grid along some axis (the grid
-        is too coarse to represent it); each once, with counts. On an irregular grid the
-        boundary is the points with a coordinate at the grid's bounds, which in a sampled
-        grid are few, so a truncated set may pass unflagged.
+        is too coarse to represent it); each once, with counts. The boundary is the
+        points with a coordinate at a bound of the grid that is not a bound of the
+        grid's `support`, beyond which no value lies. On an irregular grid the bounds are
+        those of the points, which in a sampled grid are few, so a truncated set may pass
+        unflagged.
 
     Examples
     --------
@@ -244,8 +246,9 @@ class ConfidenceSets:
         self.pvalues, self._membership = pvalues, membership
 
     def _warn(self) -> None:
-        full = self.full
-        touching = self.mask[..., _on_boundary(self.grid)].any(axis=-1) & ~full
+        cut = _truncating(self.grid)
+        full = self.full & cut.any()
+        touching = self.mask[..., cut].any(axis=-1) & ~self.full
         for count, message in (
             (touching.sum(), "touch the grid's boundary and may be truncated there"),
             (full.sum(), "cover the whole grid, which may be truncating them"),
@@ -546,9 +549,13 @@ class ConfidenceSets:
         )
 
 
-def _on_boundary(grid: Grid) -> BoolArray:
-    # the grid points with a coordinate at the grid's lower or upper bound
-    return np.asarray(_at_bound(grid).any(axis=1))
+def _truncating(grid: Grid) -> BoolArray:
+    # the grid points at a bound of the grid that is not a bound of the support, beyond
+    # which a set could continue
+    points, bounds, support = grid.points, grid.bounds, grid.support
+    lower = (points == bounds[:, 0]) & (bounds[:, 0] > support[:, 0])
+    upper = (points == bounds[:, 1]) & (bounds[:, 1] < support[:, 1])
+    return np.asarray((lower | upper).any(axis=1))
 
 
 def _at_bound(grid: Grid) -> BoolArray:

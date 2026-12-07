@@ -13,13 +13,10 @@ is large; ordering the outcomes by this ratio is the construction of Feldman and
 (1998). `fab.examples.Counting` computes these sets exactly; here a calibrator learns them from 20,000 simulations.
 
 ```{code-cell} python
-import warnings
-
 import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets that reach θ = 0
 model = fab.examples.Counting(signal=1.0, background=3.0, theta_max=15.0)
 rng = np.random.default_rng(0)
 theta = model.prior.sample(20_000, rng=rng)
@@ -28,7 +25,7 @@ x = model.simulate(theta, rng=rng)
 statistic = fab.Statistic(model.evaluate, discrete=True)  # the likelihood ratio
 calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng).fit(theta, x)
 
-grid = fab.Grid.regular([0, model.theta_max], 1501)
+grid = fab.Grid.regular([0, model.theta_max], 1501, support=[0, np.inf])  # θ ≥ 0
 counts = np.arange(11.0)[:, None]
 learned = calibrator.confidence_sets(grid, counts, 0.9).intervals()[:, 0, 0]
 exact = model.confidence_sets(grid, counts, 0.9).intervals()[:, 0, 0]

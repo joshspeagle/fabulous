@@ -47,15 +47,15 @@ parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
 x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
 ```
 
-The grid spans θ's whole range, [0, 5], so a set that reaches either end of the grid, or
-fills it, is not truncated: no value of θ lies beyond. The coverage checks below decide
-whether a set contains θ at θ itself, not on the grid, so a set narrower than a few grid
-spacings does not affect them either. The grid's warnings about these cases are
-therefore silenced:
+The grid spans θ's whole range, [0, 5], which is therefore its `support`: a set that
+reaches either end of the grid, or fills it, is not truncated, since no value of θ lies
+beyond, and the grid does not warn about it. The coverage checks below decide whether a
+set contains θ at θ itself, not on the grid, so a set narrower than a few grid spacings
+does not affect them either, and the grid's warning about that case is silenced:
 
 ```{code-cell} python
-grid = fab.Grid.regular([0, model.theta_max], 201)
-warnings.filterwarnings("ignore", category=fab.GridWarning)
+grid = fab.Grid.regular([0, model.theta_max], 201, support=[0, model.theta_max])
+warnings.filterwarnings("ignore", message=".*grid spacings", category=fab.GridWarning)
 ```
 
 ## A statistic that ignores the nuisance

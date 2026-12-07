@@ -50,7 +50,7 @@ x_train = simulate(theta_train, rng)
 theta_calibration = proposal(20_000, rng)
 x_calibration = simulate(theta_calibration, rng)
 
-grid = fab.Grid.regular([low, high], 1001)
+grid = fab.Grid.regular([low, high], 1001, support=[low, high])  # θ lies in it
 x_obs = np.array([[1.0]])  # observations are rows: shape (n, d)
 ```
 
@@ -173,15 +173,10 @@ values learned across θ can miss the nominal level by several points near the j
 
 Whatever the model, count the coverage of the calibrated sets when the simulator can be
 run at chosen θ, here with 1,000 simulations at each of seven values. Near ±5 the sets
-reach an end of the grid, which is not a truncation, since no value of θ lies beyond,
-so the grid's warning about that case is silenced.
+reach an end of the grid, which is not a truncation, since the grid's `support` says
+that no value of θ lies beyond.
 
 ```{code-cell} python
-import warnings
-
-warnings.filterwarnings(
-    "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
-)
 check = fab.coverage_exact(
     lambda x: calibrator.confidence_sets(grid, x, 0.9),
     simulate,

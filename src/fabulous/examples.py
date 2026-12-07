@@ -180,14 +180,12 @@ class _Example(_Named[_StatisticAndLaw], ABC):
 
         Examples
         --------
-        >>> import warnings
+        >>> import numpy as np
         >>> import fabulous as fab
         >>> from fabulous.examples import Counting
         >>> model = Counting(signal=1.0, background=0.0, theta_max=5.0)
-        >>> grid = fab.Grid.regular([0, 5], n=5001)
-        >>> with warnings.catch_warnings():
-        ...     warnings.simplefilter("ignore", fab.GridWarning)  # it reaches θ = 0, the bound
-        ...     sets = model.confidence_sets(grid, [[0.0]], 0.9)
+        >>> grid = fab.Grid.regular([0, 5], n=5001, support=[0, np.inf])  # θ ≥ 0
+        >>> sets = model.confidence_sets(grid, [[0.0]], 0.9)
         >>> round(float(sets.points(0, 0.9).max()), 3)  # Feldman and Cousins (1998): 2.44
         2.435
         """
