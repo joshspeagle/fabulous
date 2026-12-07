@@ -93,6 +93,10 @@ semantic versioning.
   `alpha` beside a quantile loss, or CatBoost's quantile loss; `get_params` and `clone`
   now see into it. `boosting_quantile(**options)` and `catboost_quantile(**options)`
   take no level, and `NeuralQuantile` is passed as an instance (#73).
+- A statistic's attributes cannot be rebound or deleted once it is constructed: doing
+  so raises `AttributeError`, since calibrators and their clones share it (#73).
+- A calibrator with `nuisance_grid` infers `theta_dim` as the columns of θ less the
+  grid's dimension, so that `fit` needs it only with `nuisance="average"` (#73).
 - `"pvalue"`'s critical values with a `NeuralMonotone` learner evaluate its θ layers
   once instead of at each of the bisection's 60 steps, with the same values:
   377 ms against 31 ms on 1,000 points at three levels (#152, DECISIONS #75).

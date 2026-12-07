@@ -4,6 +4,7 @@ import functools
 
 import numpy as np
 import pytest
+from sklearn.base import clone
 
 import fabulous as fab
 from tests.exact_coverage import LEVELS, SEEDS
@@ -117,10 +118,10 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
             "nuisance_grid",
         ),
         (
-            lambda: fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID),
+            lambda: fab.Calibrator(method="partition", nuisance_grid=[[0.0, 1.0]]),
             {},
             ValueError,
-            "needs theta_dim",
+            "no parameter of interest",
         ),
         (
             lambda: fab.Calibrator(method="partition", nuisance_grid=[[0.0, 1.0]]),
@@ -146,6 +147,18 @@ def test_invalid_nuisance_settings_raise_naming_the_argument(make, fit, error, m
     parameters = MODEL.prior.sample(50, rng=0)
     with pytest.raises(error, match=match):
         make().fit_statistics(parameters, np.arange(50.0), **fit)
+
+
+def test_a_nuisance_grid_implies_theta_dim_so_a_clone_fits_the_same_columns():
+    parameters = MODEL.prior.sample(500, rng=0)
+    t = np.abs(parameters[:, 0] - 2.0)
+    calibrator = fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID)
+    explicit = calibrator.fit_statistics(parameters, t, theta_dim=1, rng=1)
+    inferred = clone(calibrator).fit_statistics(parameters, t, rng=1)
+    theta = [[0.5], [2.0]]
+    np.testing.assert_array_equal(
+        inferred.critical_values(theta, 0.9), explicit.critical_values(theta, 0.9)
+    )
 
 
 # Coverage on the proposal, uniform on [0, 5] × [0.6, 1.4]: the exact coverage C(θ, ν) =
@@ -220,6 +233,10 @@ def test_max_worst_local_deficit_does_not_regress_from_its_recorded_value():
     assert (deficit.mean(axis=0) <= mean + 3 * sd).all()
 
 
+class _DiscreteACORE(fab.ACORE):
+    discrete = True  # a function of the counts
+
+
 class _OnOffRatio:
     # the exact log likelihood of OnOff at (θ, ν), a ratio estimator up to a function of
     # x alone, which cancels in ACORE
@@ -239,12 +256,11 @@ def test_acore_with_a_nuisance_reference_covers_on_average_over_the_proposal_wit
     # reduction over ν itself is checked against a direct computation in
     # tests/test_statistics.py. The reference halves the nuisance grid's spacing in ν
     # (0.05) and uses 0.125 in θ, a fraction of the signal's resolution, about 1/s
-    statistic = fab.ACORE(
+    statistic = _DiscreteACORE(
         _OnOffRatio(),
         reference=fab.Grid.regular([[0, MODEL.theta_max], MODEL.nuisance_range], [41, 17]),
         nuisance_reference=NUISANCE_GRID,
     )
-    statistic.discrete = True  # a function of the counts
     parameters, x = _pairs(N, 0)
     calibrator = fab.Calibrator(statistic, levels=LEVELS, nuisance_grid=NUISANCE_GRID)
     calibrator.fit(parameters, x, theta_dim=1, rng=0)

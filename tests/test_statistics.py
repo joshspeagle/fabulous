@@ -401,3 +401,20 @@ def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():
 
     assert repr(Scaled(2.0)) == "Scaled()"
     assert repr(fab.Calibrator(Scaled(2.0))) == "Calibrator(statistic=Scaled())"
+
+
+@pytest.mark.parametrize(
+    "statistic",
+    [
+        fab.Waldo(fab.examples.GaussianMean().posterior, n_samples=50),
+        fab.Waldo.from_moments(np.zeros_like, np.ones_like),
+        pickle.loads(pickle.dumps(STATISTICS["log_posterior"])),
+    ],
+    ids=["constructed", "from_moments", "unpickled"],
+)
+def test_a_statistic_refuses_changes_once_constructed(statistic):
+    # calibrators and their clones share a statistic, so a change would alter them all
+    with pytest.raises(AttributeError, match="cannot be changed"):
+        statistic.n_samples = 10
+    with pytest.raises(AttributeError, match="cannot be changed"):
+        del statistic.discrete
