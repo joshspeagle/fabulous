@@ -7,6 +7,8 @@ semantic versioning.
 
 ### Added
 
+- `fab.calibration.backends.NeuralMonotone`: a neural classifier monotone in the cutoff
+  by construction, with an exponential moving average of its weights (#148).
 - `fab.plot.pairs(reports)` draws reports over chosen axes as a corner: coverage
   over one parameter on the diagonal and over pairs below it, expected volume above it;
   a how-to guide checks the coverage of three parameters with it (#139).
@@ -75,6 +77,8 @@ semantic versioning.
 
 ### Changed
 
+- The default learner of `method="pvalue"` is `NeuralMonotone`, in place of the
+  boosting classifier `boosting_monotone`, which stays available (#148, DECISIONS #68).
 - A new corner of panels, from `fab.plot.sets` for p > 2 and from `fab.plot.pairs`, is
   3 inches per panel, from 2.5, with matplotlib's constrained layout, so that every
   panel's tick labels and the colorbars have room (#139).

@@ -12,7 +12,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
-from fabulous.calibration.backends import boosting_monotone, boosting_quantile
+from fabulous.calibration.backends import NeuralMonotone, boosting_quantile
 from fabulous.warnings import CalibrationWarning
 
 # "pvalue" draws each pair's cutoffs among its 50 nearest neighbors in θ (spec S13), five
@@ -237,24 +237,22 @@ class PValue(_Method):
                 raise ValueError(
                     f"the estimator's monotonic_cst has {len(constraint)} entries, but its "
                     f"features are the cutoff and {columns} calibration parameter columns; "
-                    f"boosting_monotone({columns}) builds the default for them"
+                    f"boosting_monotone({columns}) builds such a learner"
                 )
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
         cutoffs = augment(theta, t, rng)
         features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])
         labels = (t[:, None] >= t[cutoffs]).ravel().astype(np.int64)
-        if self.estimator is None:
-            model = boosting_monotone(theta.shape[1])
-        else:
-            model = clone(self.estimator)
+        model = NeuralMonotone() if self.estimator is None else clone(self.estimator)
         held = _held_pairs(model, len(t), rng)
         train = ~held
         validation = {}
         if held.any():
-            # stopping was decided on all rows; scikit-learn would decide "auto" again on
-            # the training rows alone, and ignore X_val just above 10,000 of them
-            model.set_params(early_stopping=True)
+            if isinstance(model, HistGradientBoostingClassifier):
+                # stopping was decided on all rows; scikit-learn would decide "auto" again
+                # on the training rows alone, and ignore X_val just above 10,000 of them
+                model.set_params(early_stopping=True)
             validation = {"X_val": features[held], "y_val": labels[held]}
         self.model = _seeded(model, rng).fit(features[train], labels[train], **validation)
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
@@ -428,12 +426,15 @@ def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray:
     # share its statistic, so a held-out row's siblings are in training and the stopping
     # rewards memorizing pairs; the same share of whole pairs is held out instead
     # (DECISIONS #58, notes/experiments/2026-12-06-pvalue-deficit)
-    # the mask is over the rows, each pair's five together
+    # the mask is over the rows, each pair's five together; NeuralMonotone always stops
     held = np.zeros(n, dtype=bool)
-    if not isinstance(model, HistGradientBoostingClassifier):
+    stopping: bool | str
+    if isinstance(model, NeuralMonotone):
+        share, stopping = model.validation_fraction, True
+    elif isinstance(model, HistGradientBoostingClassifier):
+        share, stopping = model.validation_fraction, model.early_stopping
+    else:
         return np.repeat(held, _CUTOFFS)
-    share = model.validation_fraction
-    stopping = model.early_stopping
     if stopping == "auto":
         # scikit-learn's rule, on all the rows
         stopping = n * _CUTOFFS > 10_000

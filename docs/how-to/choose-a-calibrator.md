@@ -208,10 +208,11 @@ The default learner is `fab.calibration.backends.boosting_quantile`, so
 the rest.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
 features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
-should be non-increasing in τ, as `fab.calibration.backends.catboost_monotone()` or
-`fab.calibration.backends.boosting_monotone(k)`, the default for k calibration
-parameter columns (p, or p + q under `"max"`), is. fabulous warns when a fitted classifier is not, and
+should be non-increasing in τ, as the default, `fab.calibration.backends.NeuralMonotone()`,
+`fab.calibration.backends.catboost_monotone()` and
+`fab.calibration.backends.boosting_monotone(k)`, for k calibration parameter columns (p,
+or p + q under `"max"`), are. fabulous warns when a fitted classifier is not, and
 the calibrator's `critical_values` raises when asked at a θ where it is not, since the
-sets there are not threshold sets in λ. For a `HistGradientBoostingClassifier` that stops
-early, the calibrator holds out its `validation_fraction` of whole calibration pairs,
+sets there are not threshold sets in λ. For `NeuralMonotone` and for a
+`HistGradientBoostingClassifier` that stops early, the calibrator holds out its `validation_fraction` of whole calibration pairs,
 not of rows, and passes them to `fit` as `X_val` and `y_val`.

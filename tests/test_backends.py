@@ -23,15 +23,18 @@ QUANTILE = {
 }
 
 
-@pytest.fixture(scope="module", params=["catboost", "torch", "monotone"])
+@pytest.fixture(scope="module", params=["catboost", "torch", "monotone", "network"])
 def fitted(request):
-    if request.param != "torch":
+    if request.param in ("catboost", "monotone"):
         pytest.importorskip("catboost")
-    calibrator = (
-        fab.Calibrator(method="pvalue", estimator=backends.catboost_monotone(iterations=50))
-        if request.param == "monotone"
-        else fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param])
-    )
+    if request.param == "monotone":
+        calibrator = fab.Calibrator(
+            method="pvalue", estimator=backends.catboost_monotone(iterations=50)
+        )
+    elif request.param == "network":
+        calibrator = fab.Calibrator(method="pvalue", estimator=backends.NeuralMonotone(epochs=3))
+    else:
+        calibrator = fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
         return calibrator.fit_statistics(THETA, T, rng=2)
@@ -61,6 +64,43 @@ def test_the_catboost_classifier_is_monotone_in_the_cutoff():
     labels = (np.repeat(T[:40], 50) >= features[:, 0]).astype(int)
     survival = model.fit(features, labels).predict_proba(features)[:, 1].reshape(40, 50)
     assert (np.diff(survival, axis=1) <= 0).all()
+
+
+def test_the_neural_classifier_is_monotone_in_the_cutoff_at_every_parameter():
+    # Ĝ is non-increasing in τ by construction, for any weights: here after a short fit,
+    # on a grid of τ that extends past the training cutoffs at both ends
+    features = np.column_stack([np.tile(np.linspace(0, 10, 50), 40), np.repeat(THETA[:40], 50)])
+    labels = (np.repeat(T[:40], 50) >= features[:, 0]).astype(int)
+    model = backends.NeuralMonotone(epochs=3, random_state=0).fit(features, labels)
+    grid = np.column_stack([np.tile(np.linspace(-5, 20, 200), 40), np.repeat(THETA[:40], 200)])
+    survival = model.predict_proba(grid)[:, 1].reshape(40, 200)
+    assert (np.diff(survival, axis=1) <= 0).all()
+
+
+def test_the_neural_classifier_validates_its_settings_and_labels():
+    features = np.column_stack([np.linspace(0, 1, 20), np.zeros(20)])
+    labels = np.r_[np.ones(10), np.zeros(10)]
+    with pytest.raises(ValueError, match="epochs must be a positive integer"):
+        backends.NeuralMonotone(epochs=0).fit(features, labels)
+    with pytest.raises(ValueError, match=r"average must be in \[0, 1\)"):
+        backends.NeuralMonotone(average=1.0).fit(features, labels)
+    with pytest.raises(ValueError, match="y must be 20 labels, each 0 or 1"):
+        backends.NeuralMonotone().fit(features, labels * 2)
+    with pytest.raises(ValueError, match="X must have the cutoff and at least one parameter"):
+        backends.NeuralMonotone().fit(features[:, :1], labels)
+
+
+def test_the_neural_classifier_stops_on_held_out_pairs_and_keeps_its_best_epoch():
+    # the calibrator holds out whole pairs (DECISIONS #58): with patience 1 the fit
+    # stops before its 200 epochs
+    calibrator = fab.Calibrator(
+        method="pvalue", estimator=backends.NeuralMonotone(epochs=200, patience=1)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit_statistics(THETA, T, rng=2)
+    model = calibrator._method.model
+    assert model.epochs_ < 200
 
 
 def _seeds(estimator, rng):
@@ -129,9 +169,9 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
 
 @pytest.mark.parametrize(
     ("method", "estimator"),
-    [("quantile", backends.boosting_quantile), ("pvalue", backends.boosting_monotone(1))],
+    [("quantile", backends.boosting_quantile), ("pvalue", backends.NeuralMonotone())],
 )
-def test_the_public_boosting_learners_are_the_defaults(method, estimator):
+def test_the_public_learners_are_the_defaults(method, estimator):
     default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA, T, rng=3)
     given = fab.Calibrator(method=method, levels=0.9, estimator=estimator)
     given.fit_statistics(THETA, T, rng=3)
@@ -162,7 +202,7 @@ def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statist
         nuisance_grid=fab.Grid.regular(model.nuisance_range, 5),
         estimator=backends.boosting_monotone(1),
     )
-    with pytest.raises(ValueError, match=r"boosting_monotone\(2\) builds the default"):
+    with pytest.raises(ValueError, match=r"boosting_monotone\(2\) builds such a learner"):
         calibrator.fit(theta, model.simulate(theta, rng=1), theta_dim=1)
 
 
