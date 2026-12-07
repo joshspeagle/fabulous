@@ -454,29 +454,43 @@ equivariant under increasing affine maps. Where the IQR would overflow the extre
 is the range; a cutoff is raised by 8 units of roundoff of |m| + |s·ĉ|, the bound on the
 error of the round trip, so that a cutoff fitted at an atom does not reject it; a
 learner's absolute tolerances and float32 labels then do not depend on the statistic's
-scale (DECISIONS #51). `"pvalue"` gives its classifier the raw cutoff τ: the reference
-classifiers split τ by rank (histogram bins, CatBoost borders), so they need no such
-step, but a user's classifier that is sensitive to scale should be given a scaled τ. The
-learners:
+scale (DECISIONS #51). `"pvalue"` gives its classifier the raw cutoff τ: the default network maps τ through
+the training cutoffs' empirical distribution and the boosting classifiers split it by
+rank (histogram bins, CatBoost borders), so they need no such step, but a user's
+classifier that is sensitive to scale should be given a scaled τ. The learners:
 
 * `estimator=` takes any scikit-learn-compatible estimator of the kind §7.1 describes,
   so a user can bring any learner.
-* The core ships one reference learner per method from scikit-learn (DECISIONS #7):
-  for `"quantile"`, `HistGradientBoostingRegressor(loss="quantile")` per level with
-  learning rate 0.05, at most 500 iterations with early stopping (20 rounds, 10%
-  validation), at most 15 leaves and at least 50 samples per leaf; for `"pvalue"`,
-  `HistGradientBoostingClassifier` with a monotonic constraint in τ and the same
-  setting, its 10% validation drawn as whole pairs: a pair's five rows share its
-  statistic, so for any `HistGradientBoostingClassifier` that early-stops, including a user's
-  passed unwrapped (one inside a pipeline keeps its own row split),
-  the calibrator holds out that share of pairs and passes their rows as `X_val`
-  (DECISIONS #58). The minimum leaf
-  size is the smoothing that §2.2 says controls the variance of the local error. Neither
-  is searched at fit time. Both are public in `fab.calibration.backends`, as
-  `boosting_quantile(level, **options)` and `boosting_monotone(dim, **options)`,
-  whose options replace the setting (DECISIONS #50); `dim` counts the calibration
-  parameter columns, p, or p + q under `nuisance="max"`, and a constraint of another
-  length is refused at `fit` before the statistic runs.
+* The default learners. For `"quantile"`, `HistGradientBoostingRegressor(loss="quantile")`
+  per level with learning rate 0.05, at most 500 iterations with early stopping (20
+  rounds, 10% validation), at most 15 leaves and at least 50 samples per leaf, whose
+  minimum leaf size is the smoothing that §2.2 says controls the variance of the local
+  error. For `"pvalue"`, `NeuralMonotone` (DECISIONS #68): logit Ĝ(τ ∣ θ) =
+  a(θ) − s(θ) z − Σₖ cₖ(θ) σ((z − κₖ)/h) with s, cₖ ≥ 0, so Ĝ is non-increasing in τ
+  by construction, where z = Φ⁻¹(F̂(τ)) is τ through the training cutoffs' empirical
+  distribution, 16 knots κₖ at the 2% to 98% quantiles of z, h = 0.25, and a, s, cₖ
+  from two tanh layers of 64 on standardized θ; AdamW at 3·10⁻³ with weight decay 10⁻⁴,
+  minibatches of 1,024 rows, at most 40 epochs; an exponential moving average of the
+  weights with decay min(0.99, (1 + t)/(10 + t)) at step t, which is the fitted network;
+  early stopping with patience 5 on the held-out loss of the averaged network. In
+  `notes/experiments/2026-12-07-net-regularization` the averaging divided the spread of
+  Ĝ over initializations by 4.1 to 4.5, and the network's worst deficit at level 0.9
+  was below the boosting classifier's in all twelve cells. Its evaluation runs in blocks
+  of 512 rows, zero-padded, because a matrix product's rounding depends on its shape:
+  a row's Ĝ then does not change with the rows evaluated beside it. Neither default is
+  searched at fit time. A `"pvalue"` learner's held-out share is drawn as whole pairs: a
+  pair's five rows share its statistic, so for any learner whose `fit` takes `X_val` and
+  that has a `validation_fraction`, such as `NeuralMonotone` and a
+  `HistGradientBoostingClassifier` that early-stops (one inside a pipeline keeps its own
+  row split), the calibrator holds out that share of pairs and passes their rows as
+  `X_val` and `y_val` (DECISIONS #58).
+* Public in `fab.calibration.backends`: `boosting_quantile(level, **options)`, the
+  `"quantile"` default; `NeuralMonotone(**options)`, the `"pvalue"` default; and
+  `boosting_monotone(dim, **options)`, the boosting classifier with a monotonic
+  constraint in τ and the boosting setting above, the `"pvalue"` default before
+  DECISIONS #68. The options replace the setting (DECISIONS #50); `dim` counts the
+  calibration parameter columns, p, or p + q under `nuisance="max"`, and a constraint
+  of another length is refused at `fit` before the statistic runs.
 * Extensions, in `fab.calibration.backends`:
   `catboost_quantile(level, **options)` and `catboost_monotone(**options)`, which return
   a CatBoost quantile regressor and a CatBoost classifier with a monotone constraint in
@@ -486,8 +500,8 @@ learners:
   `catboost_quantile` and `NeuralQuantile` are themselves the callables `estimator=`
   takes for `"quantile"`. The inherited
   parametric CDF estimator (a logistic function of T) is misspecified for χ²-like
-  statistics and under-covers (D-28), so a neural monotone CDF with a nonparametric
-  form is an experiment first and enters only with its evidence (DECISIONS #24).
+  statistics and under-covers (D-28); `NeuralMonotone`'s sum of steps in z has no such
+  fixed form, and entered with its evidence (DECISIONS #24, #68).
 * The learners a level callable returns are checked after their fit (DECISIONS #49). A
   learner of level 1 − α leaves at most α of the calibration statistics strictly above
   its fitted values and at least α at or above them, counting as ties the fitted values
@@ -507,9 +521,9 @@ learners:
   dimension p, heteroscedasticity, discreteness, proposal), from the harness of issue
   #4, so a user or a later release can choose by evidence.
 
-The reference learners are a sensible start, not a claim of optimality: on the
+The default learners are a sensible start, not a claim of optimality: on the
 benchmark models of issue #4 the scikit-learn quantile regressor was as accurate as
-CatBoost or better and fitted several times faster, and the monotone classifier's local
+CatBoost or better and fitted several times faster, and the boosting classifier's local
 errors were about twice the quantile regressor's at fixed levels, which is why `"auto"`
 prefers `"quantile"` when the levels are known (S6).
 
@@ -747,7 +761,7 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S3 | A single `Calibrator` class with a `method` string, rather than one class per method | the methods share inputs, outputs and diagnostics; one name to learn | `QuantileCalibrator`, `PValueCalibrator`, ...; the cost is one string option, validated against a closed list |
 | S4 | Results are objects (`ConfidenceSets`, `PValues`, reports) with a stable array layout | fixes the shape-dependent returns of D-14; makes plotting and diagnostics one call | lists of arrays |
 | S5 | ACORE and BFF take their maximum or average over a reference set of points | exact at the reference's resolution, vectorized, no optimizer to tune | coordinate descent or Nelder-Mead per observation, as in `lf2i` |
-| S6 | Calibration learners are pluggable; the core's reference learners are scikit-learn gradient boosting; CatBoost learners are an extension behind an extra and neural learners use the core's PyTorch (DECISIONS #60), compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4); since the classifier's early stopping on held-out pairs and its reading below a discrete statistic's values (#120, #124) they are about equal on continuous statistics and about half on a discrete one, and only the quantile regressor covers at the nominal level on average over r(θ) by its loss | one fixed back end; CatBoost in the core; `"pvalue"` always |
+| S6 | Calibration learners are pluggable; the core's default learners are scikit-learn gradient boosting for `"quantile"` and a monotone network on the core's PyTorch for `"pvalue"` (DECISIONS #68); CatBoost learners are an extension behind an extra and neural learners use the core's PyTorch (DECISIONS #60), compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4); since the classifier's early stopping on held-out pairs and its reading below a discrete statistic's values (#120, #124) they are about equal on continuous statistics and about half on a discrete one, and only the quantile regressor covers at the nominal level on average over r(θ) by its loss | one fixed back end; CatBoost in the core; `"pvalue"` always |
 | S7 | `n_cutoffs = 5` cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
 | S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs in the conformal half, α_min the smallest requested level (0.05 for p-values alone) | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells; counting the tree half |
 | S9 | Budget warning when n · α / m < 20 | with 20 points beyond the cutoff per neighborhood the standard deviation of the local coverage error is about α/4.5 (§2.2, §7.7), so the miscoverage rate is known to about ±20% of itself | a fixed n; no warning; a learned diagnostic |

@@ -12,7 +12,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | You want | Use |
 |---|---|
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
-| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose local error at a given level is about the same on a continuous statistic and larger on a discrete one |
+| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose default network errs less locally than `"quantile"`'s default trees on a continuous statistic and about as much on a discrete one |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
 | a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` |
@@ -92,7 +92,7 @@ mystnb:
   figure:
     caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
   image:
-    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve jumps about as far, between about 0.85 near the left edge and 0.98; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
 ---
 fig, ax = plt.subplots()
 for name in ["quantile", "pvalue", "quantile, NeuralQuantile"]:
@@ -104,15 +104,19 @@ ax.legend();
 
 The default `"quantile"` learner, histogram gradient boosting, fits a critical value
 that is a step function of θ, so its coverage moves a few points either side of 90%
-from one θ to the next, with its lowest values at isolated θ. `"pvalue"` errs about as
-much at this one level, as the five-seed comparison of
+from one θ to the next, with its lowest values at isolated θ. `"pvalue"`'s default
+learner is a smooth network, so its coverage changes smoothly with θ; it over-covers
+near θ = 0 and its lowest value is at the edge of the proposal, but it errs less than
+`"quantile"`'s trees, as the five-seed comparison of
 {ref}`the calibration page <calibration-levels>` also finds on continuous statistics.
 `"partition"` errs about as much as `"quantile"` on this model, and
 `"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the statistic's
 law differs from its average. `NeuralQuantile` fits a smooth function of θ, and its
 lowest coverage is the highest here. Its cost is `epochs · n / batch_size` gradient
 steps per level, about 15,600 at its defaults on these 10,000 pairs, against seconds
-or less for the default.
+or less for the default trees. `"pvalue"`'s network fits once for all levels, in at
+most `epochs · 5n / batch_size` steps on its five cutoffs per training pair, about 1,760
+here, each on 1,024 rows.
 
 The other lever is the budget: every learner's local error shrinks as the number of
 calibration pairs grows ({doc}`../concepts/calibration`).
@@ -210,10 +214,12 @@ The default learner is `fab.calibration.backends.boosting_quantile`, so
 the rest.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
 features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
-should be non-increasing in τ, as `fab.calibration.backends.catboost_monotone()` or
-`fab.calibration.backends.boosting_monotone(k)`, the default for k calibration
-parameter columns (p, or p + q under `"max"`), is. fabulous warns when a fitted classifier is not, and
+should be non-increasing in τ, as the default, `fab.calibration.backends.NeuralMonotone()`,
+`fab.calibration.backends.catboost_monotone()` and
+`fab.calibration.backends.boosting_monotone(k)`, for k calibration parameter columns (p,
+or p + q under `"max"`), are. fabulous warns when a fitted classifier is not, and
 the calibrator's `critical_values` raises when asked at a θ where it is not, since the
-sets there are not threshold sets in λ. For a `HistGradientBoostingClassifier` that stops
-early, the calibrator holds out its `validation_fraction` of whole calibration pairs,
-not of rows, and passes them to `fit` as `X_val` and `y_val`.
+sets there are not threshold sets in λ. For a classifier whose `fit` takes `X_val` and
+`y_val` and that has a `validation_fraction`, such as `NeuralMonotone` and a
+`HistGradientBoostingClassifier` that stops early, the calibrator holds out that share of
+whole calibration pairs, not of rows, and passes their rows to `fit` as `X_val` and `y_val`.

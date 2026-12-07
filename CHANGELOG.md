@@ -7,6 +7,8 @@ semantic versioning.
 
 ### Added
 
+- `fab.calibration.backends.NeuralMonotone`: a neural classifier monotone in the cutoff
+  by construction, with an exponential moving average of its weights (#148).
 - `method="quantile_conformal"`: `"quantile"` cross-fitted on five folds and shifted by
   the out-of-fold scores (CV+), whose coverage averaged over the proposal is at least
   1 − 2α − √(2/n) in finite samples (#107).
@@ -78,6 +80,10 @@ semantic versioning.
 
 ### Changed
 
+- `NeuralQuantile` raises `TypeError`, as the package's other size checks do, for a
+  size that is not an integer, and now refuses a bool.
+- The default learner of `method="pvalue"` is `NeuralMonotone`, in place of the
+  boosting classifier `boosting_monotone`, which stays available (#148, DECISIONS #68).
 - `method="conformal"` is now `method="marginal_conformal"`, which names what it
   guarantees beside `"quantile_conformal"` (#107).
 - A new corner of panels, from `fab.plot.sets` for p > 2 and from `fab.plot.pairs`, is

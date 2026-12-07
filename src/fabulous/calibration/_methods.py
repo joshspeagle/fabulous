@@ -7,13 +7,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy import stats
 from sklearn.base import clone
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
-from fabulous.calibration.backends import boosting_monotone, boosting_quantile
+from fabulous.calibration.backends import NeuralMonotone, boosting_quantile
 from fabulous.warnings import CalibrationWarning
 
 # "pvalue" draws each pair's cutoffs among its 50 nearest neighbors in θ (spec S13), five
@@ -257,30 +256,28 @@ class PValue(_Method):
                 raise ValueError(
                     f"the estimator's monotonic_cst has {len(constraint)} entries, but its "
                     f"features are the cutoff and {columns} calibration parameter columns; "
-                    f"boosting_monotone({columns}) builds the default for them"
+                    f"boosting_monotone({columns}) builds such a learner"
                 )
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
         cutoffs = augment(theta, t, rng)
         features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])
         labels = (t[:, None] >= t[cutoffs]).ravel().astype(np.int64)
-        if self.estimator is None:
-            model = boosting_monotone(theta.shape[1])
-        else:
-            model = clone(self.estimator)
+        model = NeuralMonotone() if self.estimator is None else clone(self.estimator)
         held = _held_pairs(model, len(t), rng)
         train = ~held
         validation = {}
         if held.any():
-            # stopping was decided on all rows; scikit-learn would decide "auto" again on
-            # the training rows alone, and ignore X_val just above 10,000 of them
-            model.set_params(early_stopping=True)
+            if "early_stopping" in model.get_params():
+                # stopping was decided on all rows; scikit-learn would decide "auto" again
+                # on the training rows alone, and ignore X_val just above 10,000 of them
+                model.set_params(early_stopping=True)
             validation = {"X_val": features[held], "y_val": labels[held]}
         self.model = _seeded(model, rng).fit(features[train], labels[train], **validation)
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
-        # the default learner is monotone by its constraint
+        # the default learner is monotone by construction
         self.checked = None
         if self.estimator is not None:
             self._check_monotone(features)
@@ -498,12 +495,16 @@ def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray:
     # share its statistic, so a held-out row's siblings are in training and the stopping
     # rewards memorizing pairs; the same share of whole pairs is held out instead
     # (DECISIONS #58, notes/experiments/2026-12-06-pvalue-deficit)
-    # the mask is over the rows, each pair's five together
+    # the mask is over the rows, each pair's five together; a learner qualifies when its
+    # fit takes X_val and it has a validation_fraction, and stops unless it says otherwise
     held = np.zeros(n, dtype=bool)
-    if not isinstance(model, HistGradientBoostingClassifier):
+    params = model.get_params()
+    if (
+        "X_val" not in inspect.signature(model.fit).parameters
+        or "validation_fraction" not in params
+    ):
         return np.repeat(held, _CUTOFFS)
-    share = model.validation_fraction
-    stopping = model.early_stopping
+    share, stopping = params["validation_fraction"], params.get("early_stopping", True)
     if stopping == "auto":
         # scikit-learn's rule, on all the rows
         stopping = n * _CUTOFFS > 10_000

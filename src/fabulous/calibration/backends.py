@@ -1,13 +1,15 @@
-"""Calibration learners: the default gradient boosting, neural quantile regression, and
-CatBoost quantile regression and a monotone classifier behind an optional extra."""
+"""Calibration learners: gradient boosting, neural quantile regression, a neural
+classifier monotone in the cutoff, and CatBoost behind an optional extra."""
 
+import copy
 import itertools
 from typing import Any
 
 import numpy as np
-from sklearn.base import BaseEstimator, RegressorMixin
+from scipy import special
+from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 from fabulous._arrays import (
     FloatArray,
@@ -21,6 +23,7 @@ from fabulous._arrays import (
 )
 
 __all__ = [
+    "NeuralMonotone",
     "NeuralQuantile",
     "boosting_monotone",
     "boosting_quantile",
@@ -40,6 +43,13 @@ _BOOSTING = {
     "n_iter_no_change": 20,
     "validation_fraction": 0.1,
 }
+
+# rows per evaluation of NeuralMonotone: one shape for every call, so that a row's
+# result does not depend on the rows beside it
+_BLOCK_ROWS = 512
+
+# NeuralMonotone's levels of the cutoffs' distribution, between which it interpolates
+_CUTOFF_LEVELS = np.linspace(0, 1, 1001)
 
 # CatBoost's names for its logging option, of which it accepts only one
 _LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
@@ -84,7 +94,7 @@ def boosting_quantile(level: float, **options: Any) -> HistGradientBoostingRegre
 
 
 def boosting_monotone(dim: int, **options: Any) -> HistGradientBoostingClassifier:
-    """The default ``"pvalue"`` learner, a gradient boosting classifier monotone in τ.
+    """A gradient boosting classifier monotone in τ, for ``"pvalue"``.
 
     An unfitted ``HistGradientBoostingClassifier`` that estimates
     Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) from the features (τ, θ), with the monotone constraint −1
@@ -256,11 +266,12 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         import torch
 
         as_levels("quantile", self.quantile)
-        sizes = {"epochs": self.epochs, "batch_size": self.batch_size}
-        sizes |= {f"hidden[{i}]": width for i, width in enumerate(self.hidden)}
-        for name, size in sizes.items():
-            if not isinstance(size, int | np.integer) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size!r}")
+        for name, size in {
+            "epochs": self.epochs,
+            "batch_size": self.batch_size,
+            **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
+        }.items():
+            positive_int(name, size)
         theta, t = as_parameters("X", X), as_float64("y", y, copy=False)
         if t.shape != (len(theta),):
             raise ValueError(
@@ -269,12 +280,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
-        widths = [theta.shape[1], *self.hidden]
         with torch_seeded(as_rng(self.random_state)):
-            layers: list[Any] = []
-            for width_in, width_out in itertools.pairwise(widths):
-                layers += [torch.nn.Linear(width_in, width_out), torch.nn.ReLU()]
-            self.network_ = torch.nn.Sequential(*layers, torch.nn.Linear(widths[-1], 1)).double()
+            self.network_ = _network(theta.shape[1], self.hidden, torch.nn.ReLU, 1)
             optimizer = torch.optim.Adam(self.network_.parameters(), lr=self.learning_rate)
             for _ in range(self.epochs):
                 order = torch.randperm(len(t))
@@ -298,3 +305,295 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         scaled = self.scaler_.transform(as_float64("X", X, copy=False))
         with torch.no_grad():
             return np.asarray(self.network_(torch.from_numpy(scaled))[:, 0].numpy(), np.float64)
+
+
+class NeuralMonotone(ClassifierMixin, BaseEstimator):
+    """A neural classifier monotone in the cutoff τ, for ``method="pvalue"``.
+
+    It estimates the survival function Ĝ(τ ∣ θ) = P(Λ_θ ≥ τ) from the features (τ, θ) as
+
+        logit Ĝ(τ ∣ θ) = a(θ) − s(θ) z − Σₖ cₖ(θ) σ((z − κₖ)/h),  s, cₖ ≥ 0,
+
+    where z = Φ⁻¹(F̂(τ)) is the cutoff mapped through the empirical distribution F̂ of the
+    training cutoffs and the standard normal quantile, σ is the logistic function, the
+    knots κₖ are ``knots`` quantiles of z from 2% to 98%, h is ``width``, and a, s and
+    cₖ are the outputs of a network of two tanh layers on standardized θ, s and cₖ
+    through a softplus. Every term is non-increasing in τ, so Ĝ is, at every θ, and the
+    sets are nested in the level by construction.
+
+    It minimizes the binary cross-entropy with AdamW over minibatches and keeps an
+    exponential moving average of the weights (Polyak averaging) with the decay
+    min(``average``, (1 + t)/(10 + t)) at step t, which smooths the fit's dependence on
+    its initialization and minibatch order. The averaged network is the fit. Given
+    ``X_val`` and ``y_val``, which a calibrator passes as a share of whole pairs, it
+    stops when their loss under the averaged network has not improved for ``patience``
+    epochs and keeps the best epoch's weights. In float64.
+
+    Parameters
+    ----------
+    hidden : tuple of int, optional
+        Widths of the hidden layers.
+    knots : int, optional
+        The number of logistic steps in z.
+    width : float, optional
+        The steps' width h, in units of z.
+    epochs : int, optional
+        The most passes over the data.
+    batch_size : int, optional
+        Rows per minibatch.
+    learning_rate : float, optional
+        AdamW's step size.
+    weight_decay : float, optional
+        AdamW's decoupled weight decay.
+    average : float, optional
+        The decay of the weights' moving average, in [0, 1).
+    patience : int, optional
+        Epochs without improvement of the held-out loss before stopping.
+    validation_fraction : float or None, optional
+        The share of calibration pairs, in (0, 1), that a calibrator holds out and passes
+        as ``X_val`` and ``y_val`` for the stopping; None holds out none.
+    random_state : int, optional
+        The seed of the initialization and the minibatch order; a calibrator sets it
+        from its ``rng`` when None.
+
+    Notes
+    -----
+    The cost is at most epochs · N / batch_size steps for N rows (five per calibration
+    pair), each of cost O(batch_size · Σ widths²). The design and its settings come from
+    ``notes/experiments/2026-12-07-net-regularization``, where the averaging divided the
+    spread of Ĝ over initializations by about 4 (DECISIONS #68).
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> from fabulous.calibration.backends import NeuralMonotone
+    >>> calibrator = fab.Calibrator(method="pvalue", estimator=NeuralMonotone(epochs=20))
+    """
+
+    def __init__(
+        self,
+        *,
+        hidden: tuple[int, ...] = (64, 64),
+        knots: int = 16,
+        width: float = 0.25,
+        epochs: int = 40,
+        batch_size: int = 1024,
+        learning_rate: float = 3e-3,
+        weight_decay: float = 1e-4,
+        average: float = 0.99,
+        patience: int = 5,
+        validation_fraction: float = 0.1,
+        random_state: int | None = None,
+    ):
+        self.hidden = hidden
+        self.knots = knots
+        self.width = width
+        self.epochs = epochs
+        self.batch_size = batch_size
+        self.learning_rate = learning_rate
+        self.weight_decay = weight_decay
+        self.average = average
+        self.patience = patience
+        self.validation_fraction = validation_fraction
+        self.random_state = random_state
+
+    def fit(self, X: Any, y: Any, *, X_val: Any = None, y_val: Any = None) -> "NeuralMonotone":
+        """Fit Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) to labeled cutoffs.
+
+        Parameters
+        ----------
+        X : array_like, shape (N, 1 + p)
+            The cutoff τ followed by θ, one row per cutoff.
+        y : array_like, shape (N,)
+            The labels 1{t ≥ τ}, each 0 or 1.
+        X_val, y_val : array_like, optional
+            Held-out rows and labels of the same form, given together: the fit stops
+            when their loss under the averaged weights has not improved for ``patience``
+            epochs, and keeps the best epoch's weights. Without them it runs ``epochs``.
+
+        Returns
+        -------
+        NeuralMonotone
+            The fitted classifier; ``epochs_`` is the number of epochs run.
+
+        Raises
+        ------
+        ValueError
+            If a setting is out of range, the labels are not 0 or 1, or the training
+            loss is not finite (the fit diverged).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from fabulous.calibration.backends import NeuralMonotone
+        >>> rng = np.random.default_rng(0)
+        >>> theta, t, tau = rng.normal(size=(3, 500))
+        >>> X, y = np.column_stack([tau, theta]), (t >= tau).astype(int)
+        >>> NeuralMonotone(epochs=2, random_state=0).fit(X, y).epochs_
+        2
+        """
+        import torch
+
+        for name, size in {
+            "knots": self.knots,
+            "epochs": self.epochs,
+            "batch_size": self.batch_size,
+            "patience": self.patience,
+            **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
+        }.items():
+            positive_int(name, size)
+        for name, value, valid, interval in [
+            ("average", self.average, 0 <= self.average < 1, "[0, 1)"),
+            ("width", self.width, self.width > 0, "(0, ∞)"),
+            ("learning_rate", self.learning_rate, self.learning_rate > 0, "(0, ∞)"),
+            ("weight_decay", self.weight_decay, self.weight_decay >= 0, "[0, ∞)"),
+        ]:
+            if not valid:
+                raise ValueError(f"{name} must be in {interval}, got {value!r}")
+        fraction = self.validation_fraction
+        if fraction is not None and not 0 < fraction < 1:
+            raise ValueError(f"validation_fraction must be in (0, 1) or None, got {fraction!r}")
+        if (X_val is None) != (y_val is None):
+            raise ValueError("X_val and y_val must be given together")
+        features, labels = self._data("X", X, "y", y)
+        held = None if X_val is None else self._data("X_val", X_val, "y_val", y_val)
+        # z = Φ⁻¹(F̂(τ)), F̂ the training cutoffs' distribution interpolated between 1,001
+        # quantiles, raised per point by more than their rounding so that ties still give
+        # an increasing map
+        grid = np.quantile(features[:, 0], _CUTOFF_LEVELS)
+        tie = max(1e-12, 4 * float(np.spacing(np.abs(grid).max())))  # above the rounding
+        self.cutoff_points_ = np.maximum.accumulate(grid + np.arange(len(grid)) * tie)
+        self.scaler_ = StandardScaler().fit(features[:, 1:])
+        z, theta = self._inputs(features)
+        self.knots_ = torch.from_numpy(np.quantile(z.numpy(), np.linspace(0.02, 0.98, self.knots)))
+        targets = torch.from_numpy(labels)
+        if held is not None:
+            held_z, held_theta = self._inputs(held[0])
+            held_targets = torch.from_numpy(held[1])
+        loss = torch.nn.BCEWithLogitsLoss()
+        with torch_seeded(as_rng(self.random_state)):
+            trained = _network(features.shape[1] - 1, self.hidden, torch.nn.Tanh, 2 + self.knots)
+            self.network_ = copy.deepcopy(trained)
+            optimizer = torch.optim.AdamW(
+                trained.parameters(), lr=self.learning_rate, weight_decay=self.weight_decay
+            )
+            best, kept, stale, step = np.inf, None, 0, 0
+            for epoch in range(self.epochs):
+                self.epochs_ = epoch + 1
+                for batch in torch.split(torch.randperm(len(labels)), self.batch_size):
+                    optimizer.zero_grad()
+                    logits = self._logit(trained, z[batch], theta[batch])
+                    batch_loss = loss(logits, targets[batch])
+                    batch_loss.backward()
+                    optimizer.step()
+                    step += 1
+                    decay = min(self.average, (1 + step) / (10 + step))
+                    pairs = zip(self.network_.parameters(), trained.parameters(), strict=True)
+                    with torch.no_grad():
+                        for averaged, weights in pairs:
+                            averaged.mul_(decay).add_(weights, alpha=1 - decay)
+                last = float(batch_loss.detach())
+                if not np.isfinite(last):
+                    raise ValueError(
+                        f"the fit diverged: the training loss is {last} at epoch {epoch + 1}; "
+                        "lower learning_rate"
+                    )
+                if held is None:
+                    continue
+                with torch.no_grad():
+                    logits = self._logit(self.network_, held_z, held_theta)
+                    value = float(loss(logits, held_targets))
+                if value < best - 1e-6:
+                    best, stale = value, 0
+                    kept = copy.deepcopy(self.network_.state_dict())
+                else:
+                    stale += 1
+                    if stale >= self.patience:
+                        break
+            if kept is not None:
+                self.network_.load_state_dict(kept)
+        self.classes_ = np.array([0, 1])
+        return self
+
+    def predict_proba(self, X: Any) -> FloatArray:
+        """The probabilities of the labels 0 and 1, 1 − Ĝ and Ĝ.
+
+        Parameters
+        ----------
+        X : array_like, shape (N, 1 + p)
+            The cutoff τ followed by θ, one row per query.
+
+        Returns
+        -------
+        ndarray, shape (N, 2)
+            1 − Ĝ(τ ∣ θ) and Ĝ(τ ∣ θ); Ĝ is non-increasing in τ at every θ.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from fabulous.calibration.backends import NeuralMonotone
+        >>> rng = np.random.default_rng(0)
+        >>> theta, t, tau = rng.normal(size=(3, 500))
+        >>> X, y = np.column_stack([tau, theta]), (t >= tau).astype(int)
+        >>> model = NeuralMonotone(epochs=2, random_state=0).fit(X, y)
+        >>> model.predict_proba([[-1.0, 0.0], [1.0, 0.0]]).shape
+        (2, 2)
+        """
+        import torch
+
+        features = as_parameters("X", X)
+        # in blocks of one size, zero-padded: a matrix product's rounding depends on its
+        # shape, so a row's Ĝ would otherwise change with the rows evaluated beside it
+        n = len(features)
+        z, theta = self._inputs(np.pad(features, ((0, -n % _BLOCK_ROWS), (0, 0))))
+        with torch.no_grad():
+            g = torch.cat(
+                [
+                    torch.sigmoid(
+                        self._logit(
+                            self.network_,
+                            z[start : start + _BLOCK_ROWS],
+                            theta[start : start + _BLOCK_ROWS],
+                        )
+                    )
+                    for start in range(0, len(z), _BLOCK_ROWS)
+                ]
+            )
+        survival = g[:n].numpy()
+        return np.column_stack([1 - survival, survival])
+
+    def _data(self, x_name: str, X: Any, y_name: str, y: Any) -> tuple[FloatArray, FloatArray]:
+        features = as_parameters(x_name, X)
+        if features.shape[1] < 2:
+            raise ValueError(f"{x_name} must have the cutoff and at least one parameter column")
+        labels = as_float64(y_name, y)
+        if labels.shape != (len(features),) or not np.isin(labels, (0.0, 1.0)).all():
+            raise ValueError(f"{y_name} must be {len(features)} labels, each 0 or 1")
+        return features, labels
+
+    def _inputs(self, features: FloatArray) -> tuple[Any, Any]:
+        import torch
+
+        levels = np.interp(features[:, 0], self.cutoff_points_, _CUTOFF_LEVELS)
+        # clipped so that the extreme cutoffs map to finite z, ±3.3
+        z = special.ndtri(np.clip(levels, 5e-4, 1 - 5e-4))
+        theta = self.scaler_.transform(features[:, 1:])
+        return torch.from_numpy(z), torch.from_numpy(theta)
+
+    def _logit(self, network: Any, z: Any, theta: Any) -> Any:
+        import torch
+
+        softplus = torch.nn.functional.softplus
+        out = network(theta)
+        steps = torch.sigmoid((z[:, None] - self.knots_) / self.width)
+        return out[:, 0] - softplus(out[:, 1]) * z - (softplus(out[:, 2:]) * steps).sum(dim=1)
+
+
+def _network(inputs: int, hidden: tuple[int, ...], activation: Any, outputs: int) -> Any:
+    import torch
+
+    widths = [inputs, *hidden]
+    layers: list[Any] = []
+    for width_in, width_out in itertools.pairwise(widths):
+        layers += [torch.nn.Linear(width_in, width_out), activation()]
+    return torch.nn.Sequential(*layers, torch.nn.Linear(widths[-1], outputs)).double()

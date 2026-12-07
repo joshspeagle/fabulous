@@ -127,9 +127,10 @@ class Calibrator(BaseEstimator):
         has its predictions mapped back too (spec §7.6); for
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
-        cutoff τ. By default, scikit-learn's histogram gradient boosting, built by
-        `fabulous.calibration.backends.boosting_quantile` and
-        `fabulous.calibration.backends.boosting_monotone` (spec §7.6).
+        cutoff τ. By default, scikit-learn's histogram gradient boosting for
+        ``"quantile"``, built by `fabulous.calibration.backends.boosting_quantile`, and
+        the network `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"``
+        (spec §7.6).
     nuisance : {"max", "average"}, default "max"
         The strategy for nuisance parameters, used when `fit` is given ``theta_dim``.
     nuisance_grid : Grid or array_like, shape (g, q), optional
