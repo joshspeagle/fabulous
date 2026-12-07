@@ -406,8 +406,9 @@ class Calibrator(BaseEstimator):
         Parameters
         ----------
         theta : array_like, shape (n, p)
-            The parameters of interest the observations were simulated at: the first
-            ``theta_dim`` columns when the calibration had nuisance parameters.
+            The parameters of interest the observations were simulated at, the first p
+            columns of the calibration's θ: ``theta_dim`` of them when `fit` was given
+            it, and otherwise all but the last ``nuisance_grid.dim``.
         x : array_like or tensor, shape (n, *event_shape)
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,

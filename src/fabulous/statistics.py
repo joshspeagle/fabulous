@@ -45,8 +45,9 @@ class Statistic(metaclass=_Immutable):
 
     Wraps a function ``fn(theta, x) -> (n,)`` evaluated on pairs. Every built-in
     statistic is a subclass; `paired` and `grid` are the two ways to evaluate one. A
-    statistic cannot be changed once constructed, since the calibrators fitted with it
-    share it: build a new one instead.
+    statistic's attributes cannot be rebound once it is constructed, since the
+    calibrators fitted with it share it: build a new one instead. The model it wraps is
+    shared too, so changing that model in place changes the statistic.
 
     Parameters
     ----------
@@ -134,7 +135,7 @@ class Statistic(metaclass=_Immutable):
             )
 
     def _freeze(self) -> None:
-        self._frozen = True
+        object.__setattr__(self, "_frozen", True)
 
     def __sklearn_clone__(self) -> "Statistic":
         # a clone of a calibrator keeps its statistic: a randomized statistic must be the

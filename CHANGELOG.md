@@ -82,8 +82,8 @@ semantic versioning.
 
 ### Changed
 
-- A statistic cannot be changed once constructed: setting or deleting an attribute
-  raises `AttributeError`, since calibrators and their clones share it (#73).
+- A statistic's attributes cannot be rebound or deleted once it is constructed: doing
+  so raises `AttributeError`, since calibrators and their clones share it (#73).
 - A calibrator with `nuisance_grid` infers `theta_dim` as the columns of θ less the
   grid's dimension, so that `fit` needs it only with `nuisance="average"` (#73).
 - `"pvalue"`'s critical values with a `NeuralMonotone` learner evaluate its θ layers
