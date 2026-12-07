@@ -12,7 +12,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | You want | Use |
 |---|---|
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
-| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose local error at a given level is about the same on a continuous statistic and larger on a discrete one |
+| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose default network errs less locally than `"quantile"`'s default trees on a continuous statistic and about as much on a discrete one |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
 | a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` |
