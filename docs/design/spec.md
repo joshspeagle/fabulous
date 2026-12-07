@@ -380,8 +380,11 @@ pairs symmetrically; it is not a local guarantee, and the coverage at each θ fo
 shape of the five fits. It costs five fits on 80% of the pairs, and the cutoffs at
 m θ cost five predictions and O(m · log n) per step of a 60-step bisection, which finds
 the order statistic without sorting the n values at each θ and errs only upward, by at
-most 16 units of roundoff of the values' scale. The cutoffs are rearranged across
-levels and, for a discrete statistic, projected as `"quantile"`'s are (§7.2). The
+most 16 units of roundoff of the values' scale. The cutoffs are made monotone in the
+level by a running maximum over the fitted levels, ĉ_α(θ) ← max over levels 1 − α' ≤
+1 − α of ĉ_α'(θ), which only raises a cutoff, so each level keeps its own guarantee;
+sorting across levels, as `"quantile"` does, could lower one. For a discrete statistic
+they are projected as `"quantile"`'s are (§7.2). The
 evidence for K = 5 and for this form is
 `notes/experiments/2026-12-07-crossfit-cqr` (DECISIONS #67).
 

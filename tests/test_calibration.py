@@ -239,32 +239,49 @@ def test_a_quantile_calibrator_refuses_unfitted_levels_and_pvalues(method):
         calibrator.pvalues(fab.Grid.regular([-4, 4], 9), X[:2])
 
 
-def test_quantile_conformal_cutoff_is_the_cv_plus_order_statistic():
+class _Crossing:
+    # a quantile learner of a standard normal statistic whose fits decrease steeply with
+    # the level at θ > 0.9, where few pairs lie, so that CV+'s shift leaves them crossed
+    def __init__(self, level):
+        self.level = level
+
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.where(theta[:, 0] > 0.9, 10 * (1 - self.level), special.ndtri(self.level))
+
+
+@pytest.mark.parametrize("estimator", [None, _Crossing])
+def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_level(estimator):
     # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
-    # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all; the
-    # calibrator's bisection may only err upward, by a few units of roundoff
-    calibrator = _fit("quantile_conformal")
+    # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
+    # running maximum over the levels, which keeps each level at or above its own CV+
+    # cutoff; the calibrator's bisection may only err upward, by a few units of roundoff
+    theta, levels = np.linspace(-1, 1, 2000)[:, None], [0.5, 0.68, 0.9]
+    t = np.random.default_rng(0).standard_normal(2000)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(
+            method="quantile_conformal", levels=levels, estimator=estimator
+        ).fit_statistics(theta, t, rng=1)
     method = calibrator._method
-    values = calibrator.critical_values(INSIDE, [0.68, 0.9])
-    for j, level in enumerate([0.68, 0.9]):
-        rank = int(np.ceil((len(THETA) + 1) * level))
-        shifted = np.concatenate(
-            [
-                fit.critical_values(INSIDE, method.levels)[:, j, None] + scores[None, :, j]
-                for fit, scores in zip(method.fits, method.scores, strict=True)
-            ],
-            axis=1,
-        )
-        exact = np.sort(shifted, axis=1)[:, rank - 1]
-        assert (values[:, j] >= exact).all()
-        # the error bound is 16 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|, the inputs' scale
-        scale = max(
-            np.abs(fit.critical_values(INSIDE, method.levels)).max() + np.abs(scores).max()
-            for fit, scores in zip(method.fits, method.scores, strict=True)
-        )
-        np.testing.assert_allclose(
-            values[:, j], exact, rtol=0, atol=17 * np.finfo(float).eps * scale
-        )
+    fitted = [fit.predict(INSIDE) for fit in method.fits]
+    shifted = np.concatenate(
+        [f[:, None, :] + s[None] for f, s in zip(fitted, method.scores, strict=True)], axis=1
+    )
+    ranks = np.ceil(np.round((len(t) + 1) * np.array(levels), 9)).astype(int)
+    exact = np.sort(shifted, axis=1)[:, ranks - 1, np.arange(len(levels))]
+    if estimator is _Crossing:
+        assert (np.diff(exact, axis=1) < 0).any()  # the running maximum is exercised
+    expected = np.maximum.accumulate(exact, axis=1)
+    values = calibrator.critical_values(INSIDE, levels)
+    assert (values >= expected).all()
+    # the error bound is 16 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|, the inputs' scale
+    scale = max(
+        np.abs(f).max() + np.abs(s).max() for f, s in zip(fitted, method.scores, strict=True)
+    )
+    np.testing.assert_allclose(values, expected, rtol=0, atol=17 * np.finfo(float).eps * scale)
 
 
 def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infinities():

@@ -360,7 +360,7 @@ class Calibrator(BaseEstimator):
         self._check_fitted()
         levels = as_levels("level", level)
         requested = np.atleast_1d(levels)
-        if not isinstance(self._method, _methods.Quantile):
+        if not isinstance(self._method, _methods.AtLevels):
             # the quantile methods accept only their fitted levels, checked at fit
             self._warn_budget(requested)
         theta_array, inverse = _distinct_rows(as_parameters("theta", theta, dim=self._dim))
@@ -443,7 +443,7 @@ class Calibrator(BaseEstimator):
         requested = np.atleast_1d(levels)
         self._check_fitted()
         _check_randomize(randomize, self.method_)
-        if isinstance(self._method, _methods.Quantile):
+        if isinstance(self._method, _methods.AtLevels):
             self._method.check_levels(requested)
         else:
             self._warn_budget(requested)
@@ -518,7 +518,7 @@ class Calibrator(BaseEstimator):
         (3, 81)
         """
         self._check_fitted()
-        if isinstance(self._method, _methods.Quantile):
+        if isinstance(self._method, _methods.AtLevels):
             raise TypeError(_methods.QUANTILE_PVALUES)
         return self._pvalues(x, grid, randomize, rng, batch_size, "pvalues")
 
@@ -583,7 +583,7 @@ class Calibrator(BaseEstimator):
         levels = np.atleast_1d(as_levels("level", level)).copy()
         self._check_fitted()
         _check_randomize(randomize, self.method_)
-        if not isinstance(self._method, _methods.Quantile):
+        if not isinstance(self._method, _methods.AtLevels):
             return self._pvalues(x, grid, randomize, rng, batch_size, "confidence_sets").sets(
                 levels
             )
@@ -627,7 +627,7 @@ class Calibrator(BaseEstimator):
         )
         if method == "auto":
             method = "quantile" if levels is not None else "pvalue"
-        if method in ("quantile", "quantile_conformal") and levels is None:
+        if issubclass(_methods.METHODS[method], _methods.AtLevels) and levels is None:
             raise ValueError(f"method={method!r} needs levels, the confidence levels to fit")
         if self.nuisance not in ("max", "average"):
             raise ValueError(f'nuisance must be "max" or "average", got {self.nuisance!r}')
@@ -721,7 +721,7 @@ class Calibrator(BaseEstimator):
     ) -> BoolArray:
         # λ ≤ ĉ_α(θ) or p̂ > α for t (..., N) at θ (N, p), randomized with draws u of t's
         # shape: shape (..., k, N)
-        if not isinstance(self._method, _methods.Quantile):
+        if not isinstance(self._method, _methods.AtLevels):
             return _above(self._pvalues_at(t, theta, u), levels)
         return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
 
@@ -850,7 +850,7 @@ class Calibrator(BaseEstimator):
         # value, or infinite, stays where it is
         cutoffs = values.T
         below, above = self._around(cutoffs, theta)
-        method = cast(_methods.Quantile | _methods.PValue, self._method)
+        method = cast(_methods.AtLevels | _methods.PValue, self._method)
         moved = method.discrete_cutoffs(cutoffs, below, above)
         keep = ~np.isfinite(moved) | np.isposinf(cutoffs)
         return np.where(keep, cutoffs, moved).T
@@ -896,7 +896,7 @@ def _projects(settings: _Settings) -> bool:
     # whether the cutoffs or p-values use the discrete statistic's values (§7.2)
     statistic = settings.statistic
     return (
-        settings.method in ("quantile", "quantile_conformal", "pvalue")
+        issubclass(_methods.METHODS[settings.method], (_methods.AtLevels, _methods.PValue))
         and statistic is not None
         and statistic.discrete
     )
