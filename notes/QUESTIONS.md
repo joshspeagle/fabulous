@@ -3,6 +3,31 @@
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
 the item moves to `DECISIONS.md`.
 
+## Q-23 (2026-12-06, #107): should conformalized quantile regression enter the API?
+
+CQR (Romano, Patterson and Candès 2019) shifts a `"quantile"` fit from half the pairs
+by a conformal quantile of the scores on the other half. On the exact examples
+(`notes/experiments/2026-12-06-cqr/README.md`):
+
+- It does give mean coverage at the nominal level in finite samples. On the three
+  examples where that measure is sound, the uncorrected half fit falls below the
+  3√(α(1 − α)/n) band in 14 of 135 fit-levels, CQR in 3.
+- It does not lower the worst local deficit, which is what the package's sets are
+  judged by. From 10,000 pairs on it is never lower than `"quantile"` on all pairs,
+  and higher by more than two paired standard errors in 2 of 6 cells. An example: on
+  "heteroscedastic_2d" at 10,000 pairs, at 0.90, it is 0.159 against 0.111. As an
+  inference, its local shape comes from half the data.
+- Its Mondrian form, a shift per learned cell, does not change this.
+
+The options:
+- (a) Not yet. Try cross-fitted CQR, which uses all pairs for the shape, as a follow-up
+  experiment.
+- (b) Add `"cqr"` as a method for its marginal guarantee.
+- (c) Drop it.
+
+Recommended default: (a). The rename of `"conformal"` in #107 is a separate breaking
+change and waits for your review in its own pull request.
+
 ## Q-22 (2026-12-06, #30): a monotone network as `"pvalue"`'s default learner?
 
 The PyTorch network of #30 lowers the default's worst local deficits in most cells, but
