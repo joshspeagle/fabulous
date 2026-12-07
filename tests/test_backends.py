@@ -161,10 +161,11 @@ def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
 
 def test_neural_quantile_leaves_its_level_of_the_training_statistics_at_or_below_its_fit():
     # the pinball loss's first-order condition, which the averaged weights of a short fit
-    # miss without the intercept's shift
+    # miss without the intercept's shift; the shift puts one statistic at the fit, where
+    # rounding may move it to either side, hence one pair's slack
     model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
-    fitted = model.predict(THETA)
-    assert np.mean(T < fitted) <= 0.9 <= np.mean(T <= fitted)
+    fitted, slack = model.predict(THETA), 1 / len(T)
+    assert np.mean(T < fitted) - slack <= 0.9 <= np.mean(T <= fitted) + slack
 
 
 def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
