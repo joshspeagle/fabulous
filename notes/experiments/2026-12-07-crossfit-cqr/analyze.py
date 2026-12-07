@@ -83,6 +83,10 @@ for variant in VARIANTS:
     print(f"  {variant}: " + ", ".join(f"{c.mean():+.4f} ({c.std(ddof=1):.4f})" for c in cells))
 print("\n## mean CPU seconds per fit at 10,000 pairs")
 for variant in VARIANTS:
-    seconds = [r["seconds"] for r in records if r["variant"] == variant and r["n"] == 10000]
+    seconds = [
+        r["seconds"]
+        for r in records
+        if r["variant"] == variant and r["n"] == 10000 and "seconds" in r
+    ]
     if seconds:
         print(f"  {variant}: {np.mean(seconds):.2f}")

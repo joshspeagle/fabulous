@@ -22,11 +22,23 @@ Each uses the one-sided score sᵢ = tᵢ − q̂_α(θᵢ), since the sets are
   q̂₋ₖ is fitted without fold k, sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), and ĉ_α(θ) is the
   ⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over all n pairs. Their Theorem 4
   bounds the two-sided interval's coverage below by 1 − 2α − √(2/n) under
-  exchangeability and a symmetric fitting algorithm; that the bound carries over to the
-  upper end alone is an inference from their argument, not a result they state.
+  exchangeability and a symmetric fitting algorithm. Their Appendix A defines the
+  asymmetric CV+ on signed residuals and states that "all of the coverage guarantees
+  that we have proved for the various symmetric methods, hold also for their asymmetric
+  counterparts", bounding each tail separately; the one-sided cutoff here is that
+  construction with all of α in the upper tail.
 - **`cqr_full`.** q̂_α fitted on all n pairs and shifted by the ⌈(1 − α)(n + 1)⌉-th
   smallest of the same out-of-fold scores. It has no finite-sample guarantee: its scores
   are not those of the fit it shifts.
+
+Round 2 added two controls, fixed before they ran, after an independent verifier found
+that round 1 could not tell why `cqr_cv` gains:
+
+- **`quantile_bag`** (`crossfit.py`): the mean of `cqr_cv`'s five fits q̂₋ₖ(θ), the same
+  fits from the same draws, with no conformal shift. It isolates the averaging.
+- **`quantile_matched`** (`control.py`, continuous examples only): `"quantile"` refitted
+  from its recorded draws, with each level's cutoffs moved by the one constant that makes
+  its mean coverage equal `cqr_cv`'s on the same seed. It isolates the conservatism.
 
 They are compared with `"quantile"` on all n pairs, `quantile_half` (the uncorrected
 fit on half A) and split `cqr`, whose records are in `../2026-12-06-cqr/run.jsonl`.
@@ -86,7 +98,8 @@ Over the 27 cells of the three levels, three continuous examples and three sizes
 (`analyze.out` has the tables at 0.68 and 0.95):
 
 - **`cqr_cv`** is lower than `"quantile"` in 26, by more than two standard errors in 15.
-  The exception is the Gaussian at 50,000 pairs and 0.68, higher by 0.008 (0.004).
+  The exception is the Gaussian at 50,000 pairs and 0.68, higher by 0.008 (0.004), which
+  is itself more than two standard errors.
 - **`cqr_swap`** is lower in 25, by more than two standard errors in 14, and higher by
   more than two in none.
 - **`cqr_full`** is lower in 22 but by more than two standard errors in only 3, and
@@ -94,36 +107,56 @@ Over the 27 cells of the three levels, three continuous examples and three sizes
 - **Split `cqr`** is lower in 10, by more than two standard errors in 1, and higher by
   more than two in 7, all from 10,000 pairs on.
 
-**Is the gain only conservatism?** A method that covers more on average also has
-smaller deficits. The cross-fitted variants do cover a little more on average than
-`"quantile"`, which under-covers slightly. At 0.90 and 10,000 pairs, the mean coverage
-minus the level is −0.0028, −0.0018 and −0.0041 for `"quantile"` on the three continuous
-examples, against +0.0008, +0.0043 and +0.0040 for `cqr_cv`: differences of 0.004 to
-0.008. The worst deficit falls by 0.023, 0.013 and 0.021. At 50,000 pairs the
-differences in mean coverage are 0.0009 to 0.0038 and the worst deficit falls by 0.007
-to 0.021. So most of the gain is in the shape, not the average. This compares averages
-with worst cases; a check of the sets' sizes would settle it and is not made here.
+**Where the gain comes from (round 2).** Paired differences in the worst deficit over
+the same 27 cells, with their mean over the cells:
+
+| Comparison | Lower | Lower by > 2 se | Higher by > 2 se | Mean difference |
+|---|---|---|---|---|
+| `quantile_matched` − `"quantile"` | 27 | 23 | 0 | −0.010 |
+| `quantile_bag` − `"quantile"` | 25 | 9 | 1 | −0.018 |
+| `cqr_cv` − `quantile_matched` | 25 | 11 | 1 | −0.015 |
+| `cqr_cv` − `quantile_bag` | 26 | 23 | 0 | −0.008 |
+
+- Covering more on average is part of the gain: the shift that gives `"quantile"`
+  `cqr_cv`'s mean coverage lowers its worst deficit by 0.010 on average, about two
+  fifths of `cqr_cv`'s 0.025.
+- The rest is shape. `cqr_cv` is lower than the matched control in 25 of 27 cells, by
+  0.015 on average.
+- The averaging of the five fits makes the shape. Alone and without a shift it lowers
+  the worst deficit by 0.018 on average, and the conformal shift on top of it lowers it
+  by another 0.008, resolved in 23 cells; the two add up to `cqr_cv`'s gain.
+- Without the shift the averaged fits keep `"quantile"`'s slight under-coverage: the
+  mean coverage minus the level at 0.90 on the Gaussian is −0.0035, −0.0016 and −0.0006
+  at the three sizes, against −0.0054, −0.0028 and −0.0004 for `"quantile"`.
 
 **Mean coverage below the band** 3√(α(1 − α)/n), fit-levels out of 135, without
 "heteroscedastic_2d": `"quantile"` 1, `quantile_half` 14, `cqr` 3, and `cqr_swap`,
 `cqr_cv` and `cqr_full` 0.
 
 **Cost.** Mean CPU seconds per fit at 10,000 pairs: `cqr_swap` 0.69, `cqr_cv` 2.12 and
-`cqr_full` 2.46 in this run; `"quantile"` 0.41 and `cqr` 0.34 in the split experiment's
-run on the same machine. CV+ fits five learners on 80% of the pairs each and takes an
-order statistic over all n pairs at each θ, O(n) per θ against O(1) for the others.
+`cqr_full` 2.46 in round 1; `"quantile"` 0.41 and `cqr` 0.34 in the split experiment's
+run on the same machine. The cost is in the learner fits: five on 80% of the pairs for
+`cqr_cv`, six for `cqr_full`. `quantile_bag` makes the same five fits as `cqr_cv` but
+recorded 3.16 s, because round 2 ran while the machine was loaded by other work; its
+time is not compared.
 
 ## What this says
 
 - **Settled:** cross-fitting answers the split experiment's objection. Using every pair
-  for the shape, CV+ has lower worst deficits than `"quantile"` almost everywhere on the
-  continuous examples, resolved in 15 of 27 cells, with mean coverage at or
-  above the level. The averaged halves come close at a third of the cost.
-- **As an inference:** the gain is the averaging of several fits, as in Q-22
-  (`../2026-12-07-net-regularization/`). `cqr_full` uses all the pairs for one fit and
-  gains least; `cqr_swap` and `cqr_cv` average two and five fits.
-- **Not tried:** `"quantile"` itself with averaged learners and no conformal shift, which
-  would separate the averaging from the shift; and the sets' sizes.
-- **For the PR that adds CQR (DECISIONS #66):** `cqr_cv` is the form to add, with its
-  guarantee stated as CV+'s, or `cqr_swap` where its cost matters. The comparison above
-  should be repeated against the averaged `"quantile"` before CQR is recommended over it.
+  for the shape, CV+ has lower worst deficits than `"quantile"` in 26 of 27 cells on the
+  continuous examples, resolved in 15. None of its fit-levels has mean coverage below
+  the band.
+- **Settled by round 2:** the gain has two parts. About three fifths is shape, which
+  comes from averaging the five fits; about two fifths is covering more on average,
+  which the conformal shift adds. A constant shift alone, or the averaging alone, does
+  less than CV+.
+- **Swapped halves:** `cqr_swap` is resolved lower than `"quantile"` in 14 cells against
+  CV+'s 15, at a third of its learner cost, but at 10,000 pairs it is behind CV+ by 0.011
+  on average and none of its three differences at 0.90 is resolved.
+- **Not measured:** the sets' sizes. The matched control compares methods at equal mean
+  coverage, which bounds what conservatism can explain, but does not measure power.
+- **For the PR that adds CQR (DECISIONS #66):** the form to add is CV+ on the one-sided
+  score, with CV+'s guarantee. Since its shape comes from averaging, the same averaging
+  could also be offered for `"quantile"` itself, which keeps the local error lower than a
+  single fit but has no finite-sample guarantee; that is Josh's call (Q-23 asked only
+  whether CQR enters).
