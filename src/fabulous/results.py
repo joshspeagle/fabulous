@@ -246,12 +246,11 @@ class ConfidenceSets:
         self.pvalues, self._membership = pvalues, membership
 
     def _warn(self) -> None:
-        cut = _truncating(self.grid)
-        full = self.full & cut.any()
-        touching = self.mask[..., cut].any(axis=-1) & ~self.full
+        cut, full = _truncating(self.grid), self.full
+        touching = self.mask[..., cut].any(axis=-1) & ~full
         for count, message in (
             (touching.sum(), "touch the grid's boundary and may be truncated there"),
-            (full.sum(), "cover the whole grid, which may be truncating them"),
+            (full.sum() if cut.any() else 0, "cover the whole grid, which may be truncating them"),
             (self._coarse().sum(), f"span fewer than {_MIN_SPACINGS} grid spacings along an axis"),
         ):
             if count:
@@ -292,13 +291,10 @@ class ConfidenceSets:
 
         Examples
         --------
-        >>> import warnings
         >>> import numpy as np
         >>> import fabulous as fab
-        >>> grid = fab.Grid.regular([0, 30], 31)
-        >>> with warnings.catch_warnings():
-        ...     warnings.simplefilter("ignore", fab.GridWarning)
-        ...     sets = fab.ConfidenceSets(np.ones((1, 1, 31), bool), grid, 0.9)
+        >>> grid = fab.Grid.regular([0, 30], 31, support=[0, 30])  # θ lies in [0, 30]
+        >>> sets = fab.ConfidenceSets(np.ones((1, 1, 31), bool), grid, 0.9)
         >>> sets.full
         array([[ True]])
         """
@@ -316,16 +312,13 @@ class ConfidenceSets:
 
         Examples
         --------
-        >>> import warnings
         >>> import numpy as np
         >>> import fabulous as fab
-        >>> grid = fab.Grid.regular([0, 30], 31)
-        >>> mask = (grid.points[:, 0] <= 6)[None, None, :]  # 6.5 after the half cell at 0
-        >>> with warnings.catch_warnings():
-        ...     warnings.simplefilter("ignore", fab.GridWarning)
-        ...     sets = fab.ConfidenceSets(mask, grid, 0.9)
+        >>> grid = fab.Grid.regular([0, 30], 31, support=[0, 30])  # θ lies in [0, 30]
+        >>> mask = (grid.points[:, 0] <= 12)[None, None, :]  # 12.5 after the half cell at 0
+        >>> sets = fab.ConfidenceSets(mask, grid, 0.9)
         >>> sets.volume
-        array([[6.5]])
+        array([[12.5]])
         """
         if self.grid.spacing is not None:
             weights = _cells(self.grid)
@@ -551,16 +544,13 @@ class ConfidenceSets:
 
 def _truncating(grid: Grid) -> BoolArray:
     # the grid points at a bound of the grid that is not a bound of the support, beyond
-    # which a set could continue
-    points, bounds, support = grid.points, grid.bounds, grid.support
-    lower = (points == bounds[:, 0]) & (bounds[:, 0] > support[:, 0])
-    upper = (points == bounds[:, 1]) & (bounds[:, 1] < support[:, 1])
-    return np.asarray((lower | upper).any(axis=1))
+    # which a set could continue; a NaN bound equals no point
+    open_bounds = np.where(grid.bounds == grid.support, np.nan, grid.bounds)
+    return np.asarray(_at_bound(grid.points, open_bounds).any(axis=1))
 
 
-def _at_bound(grid: Grid) -> BoolArray:
+def _at_bound(points: FloatArray, bounds: FloatArray) -> BoolArray:
     # (m, p): whether each coordinate of each point is at its axis's lower or upper bound
-    points, bounds = grid.points, grid.bounds
     return np.asarray((points == bounds[:, 0]) | (points == bounds[:, 1]))
 
 
@@ -568,7 +558,9 @@ def _cells(grid: Grid) -> FloatArray:
     # the volume of each point's cell on a regular grid, the box of side h_k centered on
     # it, halved on each axis where the point is at a bound: they sum to the bounds' volume
     spacing = np.asarray(grid.spacing)
-    return np.asarray(np.prod(np.where(_at_bound(grid), spacing / 2, spacing), axis=1))
+    return np.asarray(
+        np.prod(np.where(_at_bound(grid.points, grid.bounds), spacing / 2, spacing), axis=1)
+    )
 
 
 def _extent(mask: BoolArray, coordinate: FloatArray) -> tuple[FloatArray, FloatArray]:

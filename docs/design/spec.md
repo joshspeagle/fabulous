@@ -577,16 +577,16 @@ which `fit` checked. (S9 records the threshold and its source.)
 ### 8.1 `Grid`
 
 ```python
-fab.Grid(points, *, names=None, weights=None, support=None)                 # arbitrary points (m, p)
-fab.Grid.regular(bounds, n, *, names=None, support=None)                    # Cartesian product, n per axis or a sequence
-fab.Grid.sample(dist_or_callable, m, *, rng=None, names=None, support=None) # points drawn from a prior
+fab.Grid(points, *, names=None, weights=None, support=None)     # arbitrary points (m, p)
+fab.Grid.regular(bounds, n, *, names=None, support=None)        # Cartesian product
+fab.Grid.sample(dist_or_callable, m, *, rng=None, names=None)   # points drawn from a prior
 ```
 
 A `Grid` holds `points` (m, p) float64, optional parameter `names`, `bounds` (p, 2),
 optional `weights` (m,) summing to one (used by BFF and by `volume`), `support` (p, 2),
 the bounds of each parameter's possible values (−∞ and ∞ unless given; it must contain
-`bounds`), and, for regular grids, `shape` and `spacing`. It is immutable and cheap to
-pass around.
+`bounds`; a sampled grid has none, since its draws never reach a support bound), and,
+for regular grids, `shape` and `spacing`. It is immutable and cheap to pass around.
 
 ### 8.2 Construction
 
@@ -622,9 +622,8 @@ Holds `mask` (n_obs, n_levels, m) bool, `grid`, `levels`, and, when available,
 Construction emits a `GridWarning` when a set touches the grid's boundary (it may be
 truncated) or covers the whole grid, where the boundary is the grid's bounds that are
 not bounds of its `support` (a set that reaches a bound of the support is whole there),
-and when a set spans fewer than 10 grid spacings
-along some axis (the grid is too coarse to represent it; S12), each once per call with
-counts.
+and when a set spans fewer than 10 grid spacings along some axis (the grid is too
+coarse to represent it; S12), each once per call with counts.
 
 ### 8.4 `PValues`
 

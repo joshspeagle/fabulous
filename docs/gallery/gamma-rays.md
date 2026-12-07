@@ -14,13 +14,10 @@ every background scale in the model's range; this page sweeps the count in the s
 region.
 
 ```{code-cell} python
-import warnings
-
 import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets cut at θ = 5
 model = fab.examples.OnOff()
 rng = np.random.default_rng(0)
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
@@ -36,7 +33,7 @@ calibrator = fab.Calibrator(
 )
 calibrator.fit(parameters, x, theta_dim=1)
 
-grid = fab.Grid.regular([0, model.theta_max], 501, support=[0, np.inf])  # θ ≥ 0
+grid = fab.Grid.regular([0, model.theta_max], 501, support=[0, model.theta_max])
 n_on = np.arange(60.0, 151.0, 10.0)
 observed = np.column_stack([n_on, np.full_like(n_on, 70.0)])  # N_off = 70 throughout
 intervals = calibrator.confidence_sets(grid, observed, 0.9).intervals()[:, 0, 0]
@@ -64,4 +61,5 @@ ax.set(xlabel="count in the source region, N_on", ylabel="source strength θ");
 
 As on the [particle-physics page](particle-physics.md), the intervals are upper limits
 for small counts and two-sided for large ones. For the largest counts the upper end is
-the edge of θ's range at 5, where the grid stops, so those sets are truncated.
+the edge of θ's range at 5: the model admits no larger θ, so the grid's `support` ends
+there and those sets are whole.

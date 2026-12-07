@@ -109,7 +109,7 @@ calibrator = fab.Calibrator(posterior, random_state=rng).fit(theta_calibration, 
 # the pairs are among the 2,000 that the coverage estimates average over
 warnings.simplefilter("ignore", fab.CalibrationWarning)
 with warnings.catch_warnings():
-    warnings.simplefilter("ignore", fab.GridWarning)  # sets at the grid's edge are whole
+    warnings.simplefilter("ignore", fab.GridWarning)  # few sets reach |θ| = 5, 5 prior sd out
     sets = calibrator.confidence_sets(grid, x_test, levels)
 
 marginal = {

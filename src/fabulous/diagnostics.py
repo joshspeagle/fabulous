@@ -839,16 +839,13 @@ def power_exact(
 
     Examples
     --------
-    >>> import warnings
     >>> import numpy as np
     >>> import fabulous as fab
     >>> model = fab.examples.GaussianMean()
     >>> grid = fab.Grid.regular([-10, 10], 2001)
     >>> def method(x):  # the interval x ± 1.645σ, of length 3.29σ
     ...     mask = np.abs(grid.points[:, 0] - x) <= 1.645 * model.sigma
-    ...     with warnings.catch_warnings():
-    ...         warnings.simplefilter("ignore", fab.GridWarning)
-    ...         return fab.ConfidenceSets(mask[:, None, :], grid, 0.9)
+    ...     return fab.ConfidenceSets(mask[:, None, :], grid, 0.9)
     >>> report = fab.power_exact(method, model.simulate, [[0.0]], n_rep=500, rng=0)
     >>> bool(abs(report.estimate[0] - 3.29 * model.sigma) < 0.01)
     True

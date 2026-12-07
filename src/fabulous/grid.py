@@ -36,9 +36,7 @@ class Grid:
         each point. They weight the set volumes and the reference of BFF.
     support : array_like, shape (p, 2), optional
         The lower and upper bound of each parameter's possible values, which may be
-        infinite and must contain the points; a pair for p = 1. A set that reaches a
-        bound of the grid that is also a bound of the support is not truncated there, so
-        it raises no `GridWarning`. Unbounded by default.
+        infinite and must contain the points; a pair for p = 1. Unbounded by default.
 
     Attributes
     ----------
@@ -142,9 +140,7 @@ class Grid:
         >>> fab.Grid.regular([0, 5], 51, support=[0, np.inf]).support  # θ ≥ 0
         array([[ 0., inf]])
         """
-        box = as_float64("bounds", bounds)
-        if box.shape == (2,):
-            box = box.reshape(1, 2)
+        box = _as_box("bounds", bounds)
         if box.ndim != 2 or box.shape[1] != 2 or box.shape[0] == 0:
             raise ValueError(f"bounds must have shape (p, 2), got shape {box.shape}")
         if not np.isfinite(box).all() or not (box[:, 0] < box[:, 1]).all():
@@ -171,7 +167,6 @@ class Grid:
         *,
         rng: np.random.Generator | int | None = None,
         names: Sequence[str] | None = None,
-        support: Any = None,
     ) -> "Grid":
         """A grid of m points drawn from a distribution, such as a prior.
 
@@ -188,8 +183,6 @@ class Grid:
             The source of randomness; the same value gives the same grid.
         names : sequence of str, optional
             One distinct name per parameter.
-        support : array_like, shape (p, 2), optional
-            The bounds of each parameter's possible values, as for `Grid`.
 
         Returns
         -------
@@ -222,7 +215,7 @@ class Grid:
             )
         if m == 1 and np.ndim(drawn) == 1:  # a single multivariate draw, its m axis squeezed
             drawn = drawn[None]
-        grid = cls(drawn, names=names, support=support)
+        grid = cls(drawn, names=names)
         if len(grid) != m:
             raise ValueError(f"dist_or_callable returned {len(grid)} points, expected {m}")
         return grid
@@ -292,14 +285,20 @@ def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
     return names
 
 
+def _as_box(name: str, value: Any) -> FloatArray:
+    # a lower and an upper bound per axis, shape (p, 2); a pair is one axis
+    box = as_float64(name, value)
+    return box.reshape(1, 2) if box.shape == (2,) else box
+
+
 def _check_support(support: Any, bounds: FloatArray) -> FloatArray:
     if support is None:
-        return np.column_stack([np.full(len(bounds), -np.inf), np.full(len(bounds), np.inf)])
-    box = as_float64("support", support)
-    box = box.reshape(1, 2) if box.shape == (2,) else box
+        return np.full(bounds.shape, [-np.inf, np.inf])
+    box = _as_box("support", support)
     if box.shape != bounds.shape:
         raise ValueError(f"support must have shape {bounds.shape}, got {box.shape}")
-    if np.isnan(box).any() or not ((box[:, 0] <= bounds[:, 0]) & (bounds[:, 1] <= box[:, 1])).all():
+    # a NaN fails the comparison, so it is refused too
+    if not ((box[:, 0] <= bounds[:, 0]) & (bounds[:, 1] <= box[:, 1])).all():
         raise ValueError(f"support must contain the grid's bounds {bounds.tolist()}, got {box}")
     return box
 

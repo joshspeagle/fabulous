@@ -43,12 +43,11 @@ def test_invalid_regular_grids_raise_naming_the_argument(bounds, n, match):
     ("make", "expected"),
     [
         (lambda: fab.Grid.regular([0, 5], 6), [[-np.inf, np.inf]]),
-        (lambda: fab.Grid.regular([0, 5], 6, support=[0, np.inf]), [[0, np.inf]]),
+        (lambda: fab.Grid.sample(stats.uniform(0, 1), 5, rng=0), [[-np.inf, np.inf]]),
         (lambda: fab.Grid([[1.0], [2.0]], support=[0, 2]), [[0, 2]]),
-        (lambda: fab.Grid.sample(stats.uniform(0, 1), 5, rng=0, support=[0, 1]), [[0, 1]]),
     ],
 )
-def test_every_constructor_takes_a_support_unbounded_by_default(make, expected):
+def test_a_grid_takes_a_support_unbounded_by_default(make, expected):
     np.testing.assert_array_equal(make().support, expected)
 
 

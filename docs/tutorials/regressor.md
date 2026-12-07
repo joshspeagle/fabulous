@@ -77,9 +77,7 @@ calibrator.fit(theta_calibration, x_calibration);
 ## Build confidence sets
 
 The grid spans θ's whole range, [0.1, 3], with a spacing of 0.001, fine enough to
-resolve the narrowest sets, at small θ. That range is also the grid's `support`: a set
-that reaches an end of the grid is not truncated, since no value of θ lies beyond, so
-the grid does not warn about it.
+resolve the narrowest sets, at small θ. That range is also the grid's `support`.
 
 ```{code-cell} python
 grid = fab.Grid.regular([0.1, 3], 2901, support=[0.1, 3])
