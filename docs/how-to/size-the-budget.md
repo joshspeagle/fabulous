@@ -59,9 +59,12 @@ error, and a budget below it gives coverage further from the level, not useless 
 ## Measure what a budget buys
 
 On `fab.examples.Heteroscedastic`, whose coverage is known exactly
-({doc}`choose-a-calibrator`), the default calibrator is fitted on budgets from 1,000 to
-64,000 pairs at the levels 0.9 and 0.99, three times each on independent simulations,
-and its coverage is computed at 201 values of θ on [−5, 5]. The printed error is the
+({doc}`choose-a-calibrator`), the calibrator is fitted on budgets from 1,000 to 64,000
+pairs at the levels 0.9 and 0.99, three times each on independent simulations,
+and its coverage is computed at 201 values of θ on [−5, 5]. It uses the gradient
+boosting learner, which fits these 510,000 pairs in under two minutes where the default
+network took about eight in this page's build; the network erred less at 10,000 pairs
+({doc}`choose-a-calibrator`). The printed error is the
 mean distance of the coverage from the level, as a fraction of α, and the lowest
 coverage is that over θ; both are averaged over the three fits.
 
@@ -77,7 +80,9 @@ for level in [0.9, 0.99]:
         for _ in range(3):
             theta_calibration = model.prior.sample(n, rng=rng)
             x_calibration = model.simulate(theta_calibration, rng=rng)
-            calibrator = fab.Calibrator(statistic, levels=level)
+            calibrator = fab.Calibrator(
+                statistic, levels=level, estimator=fab.calibration.backends.boosting_quantile
+            )
             calibrator.fit(theta_calibration, x_calibration, rng=rng)
             coverage = law.cdf(calibrator.critical_values(theta_check, level))
             errors.append(np.abs(coverage - level).mean() / alpha)
@@ -99,8 +104,8 @@ a target.
 
 The lowest coverage is noisier than the mean error and need not improve at every
 step. It falls at the ends of the proposal's support, where the calibrator pools the
-fewest pairs, or where the default learner's step function jumps, and a smoother
-learner can raise it ({doc}`choose-a-calibrator`).
+fewest pairs, or where the trees' step function jumps, and a smoother learner, such as
+the default network, can raise it ({doc}`choose-a-calibrator`).
 
 ## Spend a small budget well
 

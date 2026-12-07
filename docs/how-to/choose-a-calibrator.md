@@ -93,7 +93,7 @@ mystnb:
   figure:
     caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
   image:
-    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The quantile curve, from the default network, is smooth, with a peak of about 0.94 at θ = 0, and elsewhere stays within about 0.015 of the line; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the boosting quantile curve jumps between about 0.82 and 0.95.
 ---
 fig, ax = plt.subplots()
 for name in ["quantile", "pvalue", "quantile, boosting"]:
@@ -108,9 +108,7 @@ functions of θ, so their coverage changes smoothly with θ; both over-cover nea
 where σ(θ) has its kink, which a smooth function rounds off. Gradient boosting fits a
 critical value that is a step function of θ, so its coverage moves a few points either
 side of 90% from one θ to the next, with its lowest values at isolated θ; it errs more
-than the networks here, as the five-seed comparison of
-{ref}`the calibration page <calibration-levels>` also finds on continuous statistics.
-`"partition"` errs about as much as the trees on this model, and
+than the networks here. `"partition"` errs about as much as the trees on this model, and
 `"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the
 statistic's law differs from its average. The quantile network's cost is
 `epochs · n / batch_size` gradient steps per level, about 15,600 at its defaults on
@@ -163,8 +161,8 @@ for name, calibrator in {
 ```
 
 Here the ranking reverses. The default network smooths over the step, so it
-over-covers just below θ = 0 and under-covers just above it, while the trees and the
-partition's cells follow the step. The θ to check are where the statistic's law changes fastest:
+over-covers just below θ = 0 and under-covers just above it, while the partition's cells
+follow the step and the trees mostly do. The θ to check are where the statistic's law changes fastest:
 at thresholds, regime changes and the ends of the proposal. When the simulator cannot
 be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
 with a smoothing error of its own.

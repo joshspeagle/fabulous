@@ -108,12 +108,16 @@ critical value is extrapolated; how many pairs a level needs is the subject of
 {doc}`../concepts/calibration`. Some sets of observations far from the origin reach the
 grid's boundary, but the checks below decide whether a set contains θ at θ itself, so a
 set cut off there does not affect them, and the grid's warning about that case is
-silenced.
+silenced. The 120,000 pairs are fitted with the gradient boosting learner, faster than the
+default network, which takes over two minutes for them
+({doc}`../how-to/choose-a-calibrator`).
 
 ```{code-cell} python
 theta_calibration = rng.uniform(-7, 7, size=(120_000, 2))
 x_calibration = model.simulate(theta_calibration, rng=rng)
-calibrator = fab.Calibrator(model.posterior, levels=0.9)
+calibrator = fab.Calibrator(
+    model.posterior, levels=0.9, estimator=fab.calibration.backends.boosting_quantile
+)
 calibrator.fit(theta_calibration, x_calibration, rng=rng)
 
 warnings.filterwarnings(
