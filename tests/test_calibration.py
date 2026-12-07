@@ -7,6 +7,7 @@ import pytest
 import torch
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
+from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.estimator_checks import (
@@ -823,7 +824,11 @@ def test_statistics_whose_interquartile_range_overflows_them_are_scaled_by_their
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(levels=0.95).fit_statistics(_uniform(100), t)
+        # a constant quantile, so that the cutoff tests the scaling, not a learner's fit
+        calibrator = fab.Calibrator(
+            levels=0.95,
+            estimator=lambda level: DummyRegressor(strategy="quantile", quantile=level),
+        ).fit_statistics(_uniform(100), t)
     assert calibrator.critical_values([[0.5]], 0.95)[0] > 1e9
 
 
