@@ -83,6 +83,10 @@ print(f"SBC: KS p-value {float(sbc['ks_pvals'][0]):.3f}, C2ST {float(sbc['c2st_r
 print(f"TARP: area {area:.3f}, p-value {p_tarp:.3f}")
 ```
 
+TARP's area is near zero and its p-value large. SBC's classifier is near 0.5, and its
+Kolmogorov–Smirnov test rejects uniformity at the 5% level: the flow is close to
+calibrated on average, with a small departure that the next check places.
+
 ## Expected coverage
 
 `fab.expected_coverage` takes the indicators 1{θᵢ ∈ R(xᵢ)} of any region method at
@@ -128,9 +132,11 @@ for ax, (name, report) in zip(axes, marginal.items(), strict=True):
     ax.set_title(name)
 ```
 
-Both lie near the diagonal: on average over the prior, each covers at about its level.
-The intervals are exact at each level alone, so over five levels one may fall below by
-chance more often than at one.
+The calibrated sets lie within their intervals of the diagonal at every level. The
+credible regions do too from 0.68 to 0.95, and fall slightly below it at 0.5, the small
+departure that SBC detects; at 0.9 they cover at their level on average. Each interval
+is exact at its own level alone, so over five levels one falls below by chance more
+often than at one.
 
 ## Local coverage
 
@@ -144,7 +150,7 @@ mystnb:
   figure:
     caption: The local coverage of the 90% credible regions and of the 90% calibrated sets over θ, with the nominal level dashed.
   image:
-    alt: Two panels of coverage against θ from −3 to 3. The credible regions cover about 0.95 near zero and fall to about 0.6 at both ends; the calibrated sets stay near 0.9 across θ.
+    alt: Two panels of coverage against θ from −3 to 3. The credible regions cover above 0.9 near zero and fall to about 0.6 at both ends; the calibrated sets stay near 0.9 across θ.
 ---
 local = {
     "credible regions": fab.coverage(credible[:, 3], theta_test, level=0.9, rng=rng),
@@ -158,9 +164,12 @@ for ax, (name, report) in zip(axes, local.items(), strict=True):
     print(f"  binned: {report.bins.estimate.round(2)}")
 ```
 
-The credible regions cover more than 0.9 near θ = 0 and much less at both ends, where
-the posterior's shrinkage pulls them toward zero, away from the true θ. The averages
-cancel, which is why SBC, TARP and expected coverage pass. The calibrated sets cover at
-about 0.9 across θ. A marginal check is necessary and not sufficient for coverage at
-each θ: run `fab.coverage` as well, and read its binned intervals, which are exact for
-the average over each bin.
+The credible regions cover more than 0.9 in the inner bins of θ and about 0.7 in the
+two outer ones, where the posterior's shrinkage pulls them toward zero, away from the
+true θ. Over the prior the excess and the deficit cancel, so TARP and the expected
+coverage at 0.9 show nothing, and SBC shows only the small departure at 0.5. The
+calibrated sets cover between about 0.84 and 0.94 in the ten bins: each bin's interval
+falls below a true 0.9 with probability at most 0.025, so at least one of ten does with
+probability at most 1 − 0.975¹⁰ ≈ 0.22. A marginal check is necessary and not
+sufficient for coverage at each θ: run `fab.coverage` as well, and read its binned
+intervals, which are exact for the average over each bin.
