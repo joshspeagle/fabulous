@@ -77,8 +77,11 @@ class CoverageBins(NamedTuple):
 
 class _Report(abc.ABC):
     # a quantity estimated at each θ, with its band, for regions of a nominal level
-    def __init__(self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float):
+    def __init__(
+        self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float, *, axes: Any
+    ):
         self.theta = as_parameters("theta", theta)
+        self.axes = _report_axes(axes, self.theta.shape[1])
         k = len(self.theta)
         self.estimate, self.lower, self.upper = (
             _per_point(name, value, k)
@@ -88,6 +91,17 @@ class _Report(abc.ABC):
 
     @abc.abstractmethod
     def summary(self) -> str: ...
+
+    def _labels(self) -> tuple[str, ...]:
+        # the names of θ's columns, θ1 for the parameter's first, that plots and summaries use
+        return tuple(f"θ{j + 1}" for j in self.axes)
+
+    def _at(self, theta: FloatArray) -> str:
+        # "θ = [..]" over all the parameter's columns in order, "(θ2, θ4) = [..]" otherwise
+        where = "θ" if self.axes == tuple(range(len(self.axes))) else ", ".join(self._labels())
+        if len(self.axes) > 1 and where != "θ":
+            where = f"({where})"
+        return f"{where} = {np.array2string(theta, precision=3)}"
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.summary()})"
@@ -106,6 +120,9 @@ class CoverageReport(_Report):
         The nominal level of the regions.
     bins : CoverageBins, optional
         The binned estimate, for reports of `coverage`.
+    axes : sequence of int, optional
+        The parameter's columns that ``theta``'s are, for a report over chosen axes
+        (`coverage`'s ``axes``); 0, …, p − 1 by default.
 
     Attributes
     ----------
@@ -113,6 +130,7 @@ class CoverageReport(_Report):
     estimate, lower, upper : ndarray, shape (k,)
     level : float
     bins : CoverageBins or None
+    axes : tuple of int
 
     Examples
     --------
@@ -132,8 +150,10 @@ class CoverageReport(_Report):
         upper: Any,
         level: float,
         bins: CoverageBins | None = None,
+        *,
+        axes: Any = None,
     ):
-        super().__init__(theta, estimate, lower, upper, level)
+        super().__init__(theta, estimate, lower, upper, level, axes=axes)
         self.bins = bins
 
     def undercovered(self, tol: float = 0.0) -> FloatArray:
@@ -223,7 +243,7 @@ class CoverageReport(_Report):
         under = len(self.undercovered())
         return (
             f"nominal {self.level:.3f}, mean {self.estimate.mean():.3f}, minimum "
-            f"{minimum:.3f} at θ = {np.array2string(theta, precision=3)}, under-covering "
+            f"{minimum:.3f} at {self._at(theta)}, under-covering "
             f"{under} of {len(self.theta)} ({under / len(self.theta):.1%})"
         )
 
@@ -244,12 +264,16 @@ class PowerReport(_Report):
         The estimate of V(θ) and its band.
     level : float
         The nominal level of the regions.
+    axes : sequence of int, optional
+        The parameter's columns that ``theta``'s are, for a report over chosen axes
+        (`coverage`'s ``axes``); 0, …, p − 1 by default.
 
     Attributes
     ----------
     theta : ndarray, shape (k, p)
     estimate, lower, upper : ndarray, shape (k,)
     level : float
+    axes : tuple of int
 
     Examples
     --------
@@ -258,6 +282,11 @@ class PowerReport(_Report):
     >>> print(report.summary())
     nominal 0.900, mean volume 2.5, largest 3 at θ = [1.]
     """
+
+    def __init__(
+        self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float, *, axes: Any = None
+    ):
+        super().__init__(theta, estimate, lower, upper, level, axes=axes)
 
     def plot(self, *, ax: Any = None) -> Any:
         """Draw the expected volume and its band: `fabulous.plot.power`.
@@ -315,7 +344,7 @@ class PowerReport(_Report):
         theta, largest = self.worst()
         return (
             f"nominal {self.level:.3f}, mean volume {self.estimate.mean():.4g}, largest "
-            f"{largest:.4g} at θ = {np.array2string(theta, precision=3)}"
+            f"{largest:.4g} at {self._at(theta)}"
         )
 
 
@@ -343,7 +372,9 @@ def coverage(
     With ``axes``, the fit and the cells use those columns of θ alone, and estimate
     C(θ_A) = P(Z = 1 ∣ θ_A), the coverage averaged over the other columns under the
     held-out pairs' distribution of θ: a view of p > 2 parameters in one or two
-    dimensions, in which a local deficit along the averaged columns can be diluted.
+    dimensions, in which a local deficit along the averaged columns can be diluted. With
+    indicators the fit equals that on ``theta[:, axes]``; with sets, membership is still
+    decided at the full θᵢ; either way the report keeps ``axes`` to name its columns.
 
     Parameters
     ----------
@@ -359,7 +390,8 @@ def coverage(
     n_boot : int, optional
         The number of bootstrap refits of the classifier.
     bins : int, optional
-        The most cells of the binned estimate: ⌊bins^(1/p)⌋ per axis, cut at quantiles.
+        The most cells of the binned estimate: ⌊bins^(1/d)⌋ per axis, cut at quantiles,
+        with d the number of columns fitted.
     axes : sequence of int, optional
         Distinct columns of θ to estimate coverage over; all of them by default.
     rng : numpy.random.Generator, int or None, optional
@@ -395,14 +427,15 @@ def coverage(
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
     n_boot, bins = positive_int("n_boot", n_boot), positive_int("bins", bins)
-    fitted = theta_array[:, _columns(axes, theta_array.shape[1])]
+    columns = _columns(axes, theta_array.shape[1])
+    fitted = theta_array[:, columns]
     points = _points(grid, fitted)
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
     if isinstance(sets_or_indicators, ConfidenceSets):
         _warn_reuse(sets_or_indicators, theta_array)
     estimate, lower, upper = _bands(fitted, indicators, points, n_boot, generator, _probability)
     binned = _binned(fitted, indicators, bins)
-    return CoverageReport(points, estimate, lower, upper, level, binned)
+    return CoverageReport(points, estimate, lower, upper, level, binned, axes=columns)
 
 
 def coverage_exact(
@@ -544,7 +577,8 @@ def power(
     generator = as_rng(rng)
     theta_array = as_parameters("theta", theta)
     level, n_boot = _as_level(level), positive_int("n_boot", n_boot)
-    fitted = theta_array[:, _columns(axes, theta_array.shape[1])]
+    columns = _columns(axes, theta_array.shape[1])
+    fitted = theta_array[:, columns]
     points = _points(grid, fitted)
     if isinstance(sets_or_volumes, ConfidenceSets):
         sets = _single(sets_or_volumes, theta_array, level)
@@ -561,7 +595,7 @@ def power(
                 f"rows {bad[:5].tolist()}"
             )
     estimate, lower, upper = _bands(fitted, volumes, points, n_boot, generator, _mean)
-    return PowerReport(points, estimate, lower, upper, level)
+    return PowerReport(points, estimate, lower, upper, level, axes=columns)
 
 
 def power_exact(
@@ -714,16 +748,30 @@ def _as_level(level: Any) -> float | None:
     return float(levels)
 
 
-def _columns(axes: Any, p: int) -> Any:
+def _columns(axes: Any, p: int) -> tuple[int, ...]:
     # the columns of θ to fit on: all, or distinct integers in [0, p)
     if axes is None:
-        return slice(None)
+        return tuple(range(p))
     array = np.asarray(axes)
     if array.ndim != 1 or array.size == 0 or not np.issubdtype(array.dtype, np.integer):
         raise TypeError(f"axes must be a nonempty sequence of integers, got {axes!r}")
     if len(np.unique(array)) != len(array) or not ((array >= 0) & (array < p)).all():
         raise ValueError(f"axes must be distinct columns of theta, in [0, {p}), got {axes!r}")
-    return array
+    return tuple(int(j) for j in array)
+
+
+def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
+    # a report's axes: one distinct nonnegative column of the parameter per column of θ
+    if axes is None:
+        return tuple(range(p))
+    array = np.asarray(axes)
+    if array.ndim != 1 or not np.issubdtype(array.dtype, np.integer):
+        raise TypeError(f"axes must be a sequence of integers, got {axes!r}")
+    if len(array) != p or len(np.unique(array)) != p or (array < 0).any():
+        raise ValueError(
+            f"axes must be {p} distinct nonnegative columns, one per column of theta, got {axes!r}"
+        )
+    return tuple(int(j) for j in array)
 
 
 def _per_point(name: str, value: Any, k: int) -> FloatArray:
@@ -761,10 +809,16 @@ def _single(sets: ConfidenceSets, theta: FloatArray, level: float | None) -> Con
 
 
 def _points(grid: Any, theta: FloatArray) -> FloatArray:
-    # where to report: the grid's points, of θ's dimension, or θ itself
+    # where to report: the grid's points, one column per fitted axis, or θ itself
     if grid is None:
         return theta
-    return as_parameters("grid", _as_grid("grid", grid).points, dim=theta.shape[1])
+    points = _as_grid("grid", grid).points
+    if points.ndim == 2 and points.shape[1] != theta.shape[1]:
+        raise ValueError(
+            f"grid must have shape (n, {theta.shape[1]}), one column per column of theta "
+            f"fitted (all, or those of axes), got shape {points.shape}"
+        )
+    return as_parameters("grid", points)
 
 
 def _indicators(value: Any, n: int) -> BoolArray:

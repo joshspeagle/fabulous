@@ -214,6 +214,22 @@ def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check
             "grid must have shape \\(n, 1\\)",
         ),
         (lambda: fab.CoverageReport([[0.0]], [1, 2], [0], [1], 0.9), "estimate"),
+        *(
+            (
+                lambda axes=axes: fab.coverage(
+                    np.ones(4, bool), np.zeros((4, 2)), level=0.9, axes=axes
+                ),
+                "axes",
+            )
+            for axes in ([0, 0], [2], [-1], [], [0.0])
+        ),
+        (lambda: fab.PowerReport([[0.0]], [1], [0], [1], 0.9, axes=[0, 1]), "axes"),
+        (
+            lambda: fab.coverage(
+                np.ones(4, bool), np.zeros((4, 2)), grid=[[0.0, 0.0]], level=0.9, axes=[1]
+            ),
+            "one column per column of theta",
+        ),
         (lambda: fab.CoverageReport([[0.0]], [1], [0], [1], 0.9).undercovered(-1), "tol"),
         (
             lambda: fab.coverage_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
@@ -297,16 +313,15 @@ def test_the_classifier_recovers_a_known_coverage_function_within_its_bands():
 
 @pytest.mark.slow
 def test_coverage_over_one_axis_recovers_the_coverage_averaged_over_the_others():
-    # C(θ) = 0.9 − 0.3θ₀² on θ uniform on [−1, 1]²: over θ₀ alone it is the same function,
-    # and over θ₁ alone its average over θ₀, 0.9 − 0.3 E[θ₀²] = 0.8 everywhere
+    # C(θ) = 0.9 − 0.3θ₀² on θ uniform on [−1, 1]²: over θ₁ alone it is its average over
+    # θ₀, 0.9 − 0.3 E[θ₀²] = 0.8 everywhere
     rng = np.random.default_rng(44)
     theta = rng.uniform(-1, 1, size=(10_000, 2))
     indicators = rng.uniform(size=10_000) < _known(theta)
     grid = np.linspace(-0.9, 0.9, 19)[:, None]
-    for axis, truth in ((0, _known(grid)), (1, np.full(len(grid), 0.8))):
-        report = fab.coverage(indicators, theta, grid=grid, level=0.9, axes=[axis], rng=45)
-        misses = ((truth < report.lower) | (truth > report.upper)).sum()
-        assert misses <= _misses_bound(len(grid))
+    report = fab.coverage(indicators, theta, grid=grid, level=0.9, axes=[1], rng=45)
+    misses = ((report.lower > 0.8) | (report.upper < 0.8)).sum()
+    assert misses <= _misses_bound(len(grid))
 
 
 @pytest.mark.slow
@@ -346,27 +361,34 @@ def test_coverage_flags_where_credible_regions_of_a_bad_posterior_under_cover():
 
 
 @pytest.mark.parametrize("estimate", [fab.coverage, fab.power])
-def test_axes_over_every_column_in_order_give_the_default_report(estimate):
+def test_axes_fit_on_those_columns_in_their_order_and_name_them(estimate):
     rng = np.random.default_rng(46)
-    theta = rng.uniform(-1, 1, size=(300, 2))
+    theta = rng.uniform(-1, 1, size=(300, 3))
     values = rng.uniform(size=300) < 0.9 if estimate is fab.coverage else theta[:, 0] ** 2
-    default = estimate(values, theta, level=0.9, n_boot=5, rng=47)
-    chosen = estimate(values, theta, level=0.9, n_boot=5, axes=[0, 1], rng=47)
+    chosen = estimate(values, theta, level=0.9, n_boot=2, axes=[2, 0], rng=47)
+    sliced = estimate(values, theta[:, [2, 0]], level=0.9, n_boot=2, rng=47)
     for name in ("theta", "estimate", "lower", "upper"):
-        np.testing.assert_array_equal(getattr(chosen, name), getattr(default, name))
+        np.testing.assert_array_equal(getattr(chosen, name), getattr(sliced, name))
+    assert chosen.axes == (2, 0)
+    assert "(θ3, θ1) = " in chosen.summary()
 
 
-@pytest.mark.parametrize(
-    ("axes", "error"),
-    [
-        ([0, 0], ValueError),
-        ([2], ValueError),
-        ([-1], ValueError),
-        ([], TypeError),
-        ([0.0], TypeError),
-    ],
-)
-def test_axes_that_are_not_distinct_columns_of_theta_raise_naming_axes(axes, error):
-    theta = np.zeros((10, 2))
-    with pytest.raises(error, match="axes"):
-        fab.coverage(np.ones(10, bool), theta, level=0.9, axes=axes)
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # a small, coarse fit
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def test_coverage_of_sets_over_an_axis_decides_membership_at_the_full_theta():
+    rng = np.random.default_rng(48)
+    theta = rng.uniform(-1, 1, size=(2_000, 2))
+    statistic = fab.Statistic(lambda x, theta: ((x - theta) ** 2).sum(axis=1))
+    calibrator = fab.Calibrator(statistic, levels=0.9)
+    calibrator.fit(theta, theta + rng.normal(size=theta.shape), rng=49)
+    fresh = rng.uniform(-1, 1, size=(200, 2))
+    grid = fab.Grid.regular([[-4, 4], [-4, 4]], 9)
+    sets = calibrator.confidence_sets(fresh + rng.normal(size=fresh.shape), grid, 0.9)
+    report = fab.coverage(sets, fresh, axes=[1], bins=1, n_boot=2, rng=50)
+    assert report.bins.estimate[0] == sets.contains(fresh)[:, 0].mean()
+    assert report.theta.shape == (200, 1)
+
+
+def test_a_report_over_chosen_axes_labels_its_plot_with_those_parameters():
+    report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9, axes=[3])
+    assert report.plot().get_xlabel() == "θ4"
