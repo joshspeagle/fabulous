@@ -327,6 +327,7 @@ def coverage(
     level: float | None = None,
     n_boot: int = 100,
     bins: int = 10,
+    axes: Any = None,
     rng: np.random.Generator | int | None = None,
 ) -> CoverageReport:
     """Estimate the coverage C(θ) of any region method from held-out pairs (θᵢ, xᵢ).
@@ -339,14 +340,19 @@ def coverage(
     learner is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson
     intervals on quantile cells of θ are exact for the average of C(θ) over each cell.
 
+    With ``axes``, the fit and the cells use those columns of θ alone, and estimate
+    C(θ_A) = P(Z = 1 ∣ θ_A), the coverage averaged over the other columns under the
+    held-out pairs' distribution of θ: a view of p > 2 parameters in one or two
+    dimensions, in which a local deficit along the averaged columns can be diluted.
+
     Parameters
     ----------
     sets_or_indicators : ConfidenceSets or array_like of bool, shape (n,)
         Sets of the n held-out observations, or their indicators.
     theta : array_like, shape (n, p)
         The true parameters of the held-out pairs.
-    grid : Grid or array_like, shape (k, p), optional
-        Where to report C(θ); by default at ``theta``.
+    grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
+        Where to report C(θ); by default at ``theta``, or its ``axes`` columns.
     level : float, optional
         The nominal level: required for indicators, and for sets of several levels, among
         their levels.
@@ -354,6 +360,8 @@ def coverage(
         The number of bootstrap refits of the classifier.
     bins : int, optional
         The most cells of the binned estimate: ⌊bins^(1/p)⌋ per axis, cut at quantiles.
+    axes : sequence of int, optional
+        Distinct columns of θ to estimate coverage over; all of them by default.
     rng : numpy.random.Generator, int or None, optional
         The source of the bootstrap draws, the classifier's seed, and the randomness of a
         randomized statistic.
@@ -387,14 +395,13 @@ def coverage(
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
     n_boot, bins = positive_int("n_boot", n_boot), positive_int("bins", bins)
-    points = _points(grid, theta_array)
+    fitted = theta_array[:, _columns(axes, theta_array.shape[1])]
+    points = _points(grid, fitted)
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
     if isinstance(sets_or_indicators, ConfidenceSets):
         _warn_reuse(sets_or_indicators, theta_array)
-    estimate, lower, upper = _bands(
-        theta_array, indicators, points, n_boot, generator, _probability
-    )
-    binned = _binned(theta_array, indicators, bins)
+    estimate, lower, upper = _bands(fitted, indicators, points, n_boot, generator, _probability)
+    binned = _binned(fitted, indicators, bins)
     return CoverageReport(points, estimate, lower, upper, level, binned)
 
 
@@ -480,6 +487,7 @@ def power(
     grid: Any = None,
     level: float | None = None,
     n_boot: int = 100,
+    axes: Any = None,
     rng: np.random.Generator | int | None = None,
 ) -> PowerReport:
     """Estimate the expected volume V(θ) of any region method's sets from held-out pairs.
@@ -488,6 +496,7 @@ def power(
     any method. V(θ) = E[|R(X)| ∣ θ] is estimated by a gradient-boosted regression of the
     volumes on the true θᵢ, with bands from a nonparametric bootstrap of that fit, which
     show how much the fit moves with the data and are not confidence bands for V(θ).
+    With ``axes``, the regression is on those columns of θ alone, as in `coverage`.
 
     Parameters
     ----------
@@ -495,13 +504,15 @@ def power(
         Sets of the n held-out observations, or their volumes.
     theta : array_like, shape (n, p)
         The true parameters of the held-out pairs.
-    grid : Grid or array_like, shape (k, p), optional
-        Where to report V(θ); by default at ``theta``.
+    grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
+        Where to report V(θ); by default at ``theta``, or its ``axes`` columns.
     level : float, optional
         The nominal level: required for volumes, and for sets of several levels, among
         their levels.
     n_boot : int, optional
         The number of bootstrap refits of the regression.
+    axes : sequence of int, optional
+        Distinct columns of θ to estimate the volume over; all of them by default.
     rng : numpy.random.Generator, int or None, optional
         The source of the bootstrap draws and the regression's seed.
 
@@ -533,7 +544,8 @@ def power(
     generator = as_rng(rng)
     theta_array = as_parameters("theta", theta)
     level, n_boot = _as_level(level), positive_int("n_boot", n_boot)
-    points = _points(grid, theta_array)
+    fitted = theta_array[:, _columns(axes, theta_array.shape[1])]
+    points = _points(grid, fitted)
     if isinstance(sets_or_volumes, ConfidenceSets):
         sets = _single(sets_or_volumes, theta_array, level)
         volumes, level = sets.volume[:, 0], float(sets.levels[0])
@@ -548,7 +560,7 @@ def power(
                 f"volumes must be finite and nonnegative, got {volumes[bad[:5]].tolist()} at "
                 f"rows {bad[:5].tolist()}"
             )
-    estimate, lower, upper = _bands(theta_array, volumes, points, n_boot, generator, _mean)
+    estimate, lower, upper = _bands(fitted, volumes, points, n_boot, generator, _mean)
     return PowerReport(points, estimate, lower, upper, level)
 
 
@@ -700,6 +712,18 @@ def _as_level(level: Any) -> float | None:
     if levels.ndim:
         raise ValueError(f"level must be one number in (0, 1), got {level!r}")
     return float(levels)
+
+
+def _columns(axes: Any, p: int) -> Any:
+    # the columns of θ to fit on: all, or distinct integers in [0, p)
+    if axes is None:
+        return slice(None)
+    array = np.asarray(axes)
+    if array.ndim != 1 or array.size == 0 or not np.issubdtype(array.dtype, np.integer):
+        raise TypeError(f"axes must be a nonempty sequence of integers, got {axes!r}")
+    if len(np.unique(array)) != len(array) or not ((array >= 0) & (array < p)).all():
+        raise ValueError(f"axes must be distinct columns of theta, in [0, {p}), got {axes!r}")
+    return array
 
 
 def _per_point(name: str, value: Any, k: int) -> FloatArray:

@@ -296,6 +296,20 @@ def test_the_classifier_recovers_a_known_coverage_function_within_its_bands():
 
 
 @pytest.mark.slow
+def test_coverage_over_one_axis_recovers_the_coverage_averaged_over_the_others():
+    # C(θ) = 0.9 − 0.3θ₀² on θ uniform on [−1, 1]²: over θ₀ alone it is the same function,
+    # and over θ₁ alone its average over θ₀, 0.9 − 0.3 E[θ₀²] = 0.8 everywhere
+    rng = np.random.default_rng(44)
+    theta = rng.uniform(-1, 1, size=(10_000, 2))
+    indicators = rng.uniform(size=10_000) < _known(theta)
+    grid = np.linspace(-0.9, 0.9, 19)[:, None]
+    for axis, truth in ((0, _known(grid)), (1, np.full(len(grid), 0.8))):
+        report = fab.coverage(indicators, theta, grid=grid, level=0.9, axes=[axis], rng=45)
+        misses = ((truth < report.lower) | (truth > report.upper)).sum()
+        assert misses <= _misses_bound(len(grid))
+
+
+@pytest.mark.slow
 def test_the_regression_recovers_a_known_expected_volume_within_its_bands():
     # volumes 2 + θ² with Gaussian noise: the bands hold V(θ) = 2 + θ² up to the misses
     # that chance allows
@@ -329,3 +343,30 @@ def test_coverage_flags_where_credible_regions_of_a_bad_posterior_under_cover():
     misses = ((exact < report.lower) | (exact > report.upper)).sum()
     assert misses <= _misses_bound(len(grid))
     assert (report.upper < 0.9).all()
+
+
+@pytest.mark.parametrize("estimate", [fab.coverage, fab.power])
+def test_axes_over_every_column_in_order_give_the_default_report(estimate):
+    rng = np.random.default_rng(46)
+    theta = rng.uniform(-1, 1, size=(300, 2))
+    values = rng.uniform(size=300) < 0.9 if estimate is fab.coverage else theta[:, 0] ** 2
+    default = estimate(values, theta, level=0.9, n_boot=5, rng=47)
+    chosen = estimate(values, theta, level=0.9, n_boot=5, axes=[0, 1], rng=47)
+    for name in ("theta", "estimate", "lower", "upper"):
+        np.testing.assert_array_equal(getattr(chosen, name), getattr(default, name))
+
+
+@pytest.mark.parametrize(
+    ("axes", "error"),
+    [
+        ([0, 0], ValueError),
+        ([2], ValueError),
+        ([-1], ValueError),
+        ([], TypeError),
+        ([0.0], TypeError),
+    ],
+)
+def test_axes_that_are_not_distinct_columns_of_theta_raise_naming_axes(axes, error):
+    theta = np.zeros((10, 2))
+    with pytest.raises(error, match="axes"):
+        fab.coverage(np.ones(10, bool), theta, level=0.9, axes=axes)
