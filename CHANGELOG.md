@@ -88,6 +88,9 @@ semantic versioning.
 
 ### Changed
 
+- `NeuralQuantile`'s minibatch grows with the number of pairs n beyond 2,048, to
+  ⌈n / 32⌉, so that an epoch takes at most 32 steps; its `batch_size` defaults to None
+  for this, and 64 gives the former network (#163, DECISIONS #79).
 - A statistic's attributes cannot be rebound or deleted once it is constructed: doing
   so raises `AttributeError`, since calibrators and their clones share it (#73).
 - A calibrator with `nuisance_grid` infers `theta_dim` as the columns of θ less the

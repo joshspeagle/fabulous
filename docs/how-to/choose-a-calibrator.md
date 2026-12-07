@@ -111,10 +111,10 @@ side of 90% from one θ to the next, with its lowest values at isolated θ; it e
 than the networks here. `"partition"` errs about as much as the trees on this model, and
 `"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the
 statistic's law differs from its average. The quantile network's cost is
-`epochs · n / batch_size` gradient steps per level, about 15,600 at its defaults on
-these 10,000 pairs, against seconds or less for the trees. `"pvalue"`'s network fits
-once for all levels, in at most `epochs · 5n / batch_size` steps on its five cutoffs
-per training pair, about 1,760 here, each on 1,024 rows.
+`epochs · n / batch_size` gradient steps per level, 3,200 at its defaults on these
+10,000 pairs, in minibatches of 313, against seconds or less for the trees.
+`"pvalue"`'s network fits once for all levels, in at most `epochs · 5n / batch_size`
+steps on its five cutoffs per training pair, about 1,760 here, each on 1,024 rows.
 
 The other lever is the budget: every learner's local error shrinks as the number of
 calibration pairs grows ({doc}`../concepts/calibration`).
