@@ -119,11 +119,12 @@ class Calibrator(BaseEstimator):
         cells' minimum size.
     estimator : optional
         The calibration learner. For ``"quantile"`` and ``"quantile_conformal"``, an
-        unfitted scikit-learn-compatible quantile regressor, cloned for each level with
-        its level set: its parameter ``quantile``, or ``alpha`` beside
-        ``loss="quantile"`` or ``objective="quantile"``, or CatBoost's
-        ``loss_function="Quantile"``. Each fit is checked for the share of statistics
-        it leaves above it; it is fitted to
+        unfitted scikit-learn-compatible quantile regressor, or a pipeline that holds
+        one, cloned for each level with its level set: CatBoost's ``loss_function`` or
+        ``objective`` ``"Quantile"``, the parameter ``quantile``, or ``alpha`` beside
+        ``loss="quantile"`` or ``objective="quantile"``; a ``loss``, ``objective`` or
+        ``strategy`` must be the quantile one. Each fit is checked for the share of
+        statistics it leaves above it; it is fitted to
         the standardized statistics (t − m)/s, m their median and s their
         interquartile range, and its predictions are mapped back, so it must not assume
         non-negative or raw-scale targets, and a learner whose fit ignores its targets

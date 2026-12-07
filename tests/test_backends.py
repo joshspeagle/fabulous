@@ -8,7 +8,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
-from fabulous.calibration import backends
+from fabulous.calibration import _methods, backends
 
 MODEL = fab.examples.Heteroscedastic(1)
 THETA = MODEL.prior.sample(2000, rng=0)
@@ -273,3 +273,12 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
             calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
             values = calibrator.fit_statistics(THETA, a + b * T, rng=2).critical_values(INSIDE, 0.9)
             np.testing.assert_allclose((values - a) / b, expected, rtol=1e-6)
+
+
+def test_a_catboost_quantile_loss_given_as_its_objective_is_set_to_each_level():
+    catboost = pytest.importorskip("catboost")
+    # CatBoost takes objective as a synonym of loss_function; the level is set where given
+    model = _methods._quantile_learner(
+        catboost.CatBoostRegressor(objective="Quantile:alpha=0.9"), 0.68
+    )
+    assert model.get_params()["objective"] == "Quantile:alpha=0.68"

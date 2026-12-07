@@ -220,29 +220,45 @@ def _check_quantiles(
 
 
 def _quantile_learner(estimator: Any, level: float) -> Any:
-    # a copy of the one regressor given, its quantile parameter set to the level: named
-    # quantile in NeuralQuantile, HistGradientBoostingRegressor and QuantileRegressor,
-    # alpha beside loss or objective "quantile" in GradientBoostingRegressor and
-    # LightGBM, and part of CatBoost's loss_function string (DECISIONS #78)
+    # a copy of the one regressor given, with its level set where its library keeps it,
+    # on it or on the one learner nested in it, as in a pipeline (DECISIONS #78)
     model = (
         NeuralQuantile()
         if estimator is None
         else _cloned(estimator, '"quantile" and "quantile_conformal"', "regressor")
     )
-    params = model.get_params(deep=False)
-    if "quantile" in params:
-        return model.set_params(quantile=level)
-    if "alpha" in params and "quantile" in (params.get("loss"), params.get("objective")):
-        return model.set_params(alpha=level)
-    if str(params.get("loss_function", "")).startswith("Quantile"):
-        return model.set_params(loss_function=f"Quantile:alpha={level!r}")
-    raise TypeError(
-        'estimator for "quantile" and "quantile_conformal" must be a quantile regressor '
-        "whose level the calibrator can set: a parameter quantile, as NeuralQuantile, "
-        'HistGradientBoostingRegressor and QuantileRegressor have; alpha with loss="quantile" '
-        'or objective="quantile", as in GradientBoostingRegressor and LightGBM; or '
-        f'CatBoost\'s loss_function="Quantile"; got {type(model).__name__}'
-    )
+    params = model.get_params(deep=True)
+    prefixes = [""] + [f"{key}__" for key, value in params.items() if hasattr(value, "get_params")]
+    found = [setting for prefix in prefixes if (setting := _level_setting(params, prefix, level))]
+    if len(found) != 1:
+        raise TypeError(
+            'estimator for "quantile" and "quantile_conformal" must be a quantile regressor, '
+            "or hold exactly one, whose level the calibrator can set: a parameter quantile, "
+            "as NeuralQuantile, HistGradientBoostingRegressor and QuantileRegressor have; "
+            'alpha with loss="quantile" or objective="quantile", as in '
+            "GradientBoostingRegressor and LightGBM; or CatBoost's loss_function or objective "
+            '"Quantile"; with a loss, objective or strategy, it must be the quantile one; got '
+            f"{type(model).__name__}" + (", which holds several" if found else "")
+        )
+    return model.set_params(**found[0])
+
+
+def _level_setting(params: dict[str, Any], prefix: str, level: float) -> dict[str, Any] | None:
+    # the parameter that sets the level of the learner at prefix, if it fits a quantile:
+    # CatBoost's loss string; quantile, unless a loss, objective or strategy says
+    # otherwise (QuantileRegressor's alpha is its penalty, so quantile comes first); alpha
+    # beside a quantile loss or objective
+    own = {key[len(prefix) :]: value for key, value in params.items() if key.startswith(prefix)}
+    own = {key: value for key, value in own.items() if "__" not in key}
+    for key in ("loss_function", "objective"):
+        if str(own.get(key)).startswith("Quantile"):
+            return {f"{prefix}{key}": f"Quantile:alpha={level!r}"}
+    kinds = {own[key] for key in ("loss", "objective", "strategy") if key in own}
+    if kinds - {"quantile"}:
+        return None
+    if "quantile" in own:
+        return {f"{prefix}quantile": level}
+    return {f"{prefix}alpha": level} if kinds else None
 
 
 def _cloned(estimator: Any, method: str, kind: str) -> Any:

@@ -14,7 +14,7 @@ budget (about 57 s per level at 50,000 pairs). The network erred less than gradi
 boosting on the continuous examples, so a reader's own fit at such budgets will take
 minutes too.
 
-- (a) These four pages pass `estimator=boosting_quantile`, with a sentence saying why,
+- (a) These four pages pass `estimator=boosting_quantile()`, with a sentence saying why,
   and keep their earlier outputs; the plan's target and the 120 s cell limit stand.
 - (b) They keep the default, with a page-level execution timeout, and the site build
   grows from about 7 to about 25 minutes.

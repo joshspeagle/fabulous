@@ -170,11 +170,14 @@ with a smoothing error of its own.
 ## Use another learner
 
 For `"quantile"`, `estimator=` takes an unfitted quantile regressor with
-scikit-learn's `get_params`, `fit(X, y)` and `predict(X)`. The calibrator clones it for
-each level and sets the level where its library keeps it: the parameter `quantile`, as
-in `NeuralQuantile`, `HistGradientBoostingRegressor` and `QuantileRegressor`; `alpha`
-beside `loss="quantile"` or `objective="quantile"`, as in `GradientBoostingRegressor`
-and LightGBM; or CatBoost's `loss_function="Quantile"`. It fits each clone on θ and the
+scikit-learn's `get_params`, `fit(X, y)` and `predict(X)`, or a pipeline that holds
+one. The calibrator clones it for each level and sets the level where its library keeps
+it: the parameter `quantile`, as in `NeuralQuantile`, `QuantileRegressor` and
+`HistGradientBoostingRegressor(loss="quantile")`; `alpha` beside `loss="quantile"` or
+`objective="quantile"`, as in `GradientBoostingRegressor` and LightGBM; or CatBoost's
+`loss_function` or `objective` `"Quantile"`. A learner whose loss, objective or strategy
+is another one, such as the default squared loss of `HistGradientBoostingRegressor()`,
+is refused, since it would fit the mean at every level. It fits each clone on θ and the
 standardized statistics (t − m)/s, with m
 their median and s their interquartile range, and maps its predictions back by
 m + s·ĉ, so a learner's own tolerances need not suit the statistic's scale, and its

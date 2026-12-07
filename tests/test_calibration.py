@@ -7,9 +7,16 @@ import torch
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
+from sklearn.ensemble import (
+    GradientBoostingRegressor,
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+    VotingRegressor,
+)
 from sklearn.exceptions import NotFittedError
 from sklearn.linear_model import QuantileRegressor
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.utils.estimator_checks import (
     check_get_params_invariance,
     check_no_attributes_set_in_init,
@@ -118,18 +125,30 @@ def _check_warnings(calibrator, theta, t):
     return [str(w.message) for w in caught if "the estimator" in str(w.message)]
 
 
-@pytest.mark.parametrize(("strategy", "warns"), [("mean", True), ("quantile", False)])
-def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(strategy, warns):
-    # the mean leaves about a third of these statistics above it; the quantile leaves α
-    calibrator = fab.Calibrator(levels=0.9, estimator=DummyRegressor(strategy=strategy))
-    found = _check_warnings(calibrator, THETA, STATISTIC.paired(THETA, X))
-    assert bool(found) == warns
-
-
 class _Level(BaseEstimator):
     # a test learner whose level a calibrator sets through its parameter quantile
     def __init__(self, quantile=0.5):
         self.quantile = quantile
+
+
+class _Mean(_Level):
+    # a learner that takes a level and fits the mean whatever it is
+    def fit(self, theta, t):
+        self.mean = t.mean()
+        return self
+
+    def predict(self, theta):
+        return np.full(len(theta), self.mean)
+
+
+@pytest.mark.parametrize(
+    ("estimator", "warns"), [(_Mean(), True), (DummyRegressor(strategy="quantile"), False)]
+)
+def test_a_level_learner_of_the_mean_warns_and_a_quantile_learner_does_not(estimator, warns):
+    # the mean leaves about a third of these statistics above it; the quantile leaves α
+    calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
+    found = _check_warnings(calibrator, THETA, STATISTIC.paired(THETA, X))
+    assert bool(found) == warns
 
 
 class _Leaves(_Level):
@@ -195,14 +214,20 @@ def test_a_learner_that_predicts_a_column_is_checked_row_by_row():
     assert _check_warnings(calibrator, _uniform(10_000), np.arange(10_000.0)) == []
 
 
+class _Zero(_Level):
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.zeros(len(theta))
+
+
 def test_a_level_learner_that_ignores_its_level_warns_unless_its_fit_is_an_atom():
     calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=_Leaves(700))
     (found,) = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
     assert "same values at levels 0.9, 0.95" in found
     # an atom at 0 of mass 0.97 is the quantile at both levels
-    calibrator = fab.Calibrator(
-        levels=[0.9, 0.95], estimator=DummyRegressor(strategy="constant", constant=0.0)
-    )
+    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=_Zero())
     t = np.concatenate([np.zeros(9_700), np.arange(1.0, 301.0)])
     assert _check_warnings(calibrator, -_uniform(10_000), t) == []
 
@@ -291,6 +316,10 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
         (GradientBoostingRegressor(loss="quantile", n_estimators=20), "alpha"),
         (QuantileRegressor(alpha=0.0), "quantile"),
         (DummyRegressor(strategy="quantile"), "quantile"),
+        (
+            make_pipeline(StandardScaler(), QuantileRegressor(alpha=0.0)),
+            "quantileregressor__quantile",
+        ),
     ],
 )
 def test_each_fold_fits_its_own_clone_with_its_level_set(estimator, name):
@@ -611,6 +640,26 @@ def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_v
             {"levels": 0.9, "estimator": GradientBoostingRegressor()},
             TypeError,
             'alpha with loss="quantile".*got GradientBoostingRegressor',
+        ),
+        (
+            {"levels": 0.9, "estimator": HistGradientBoostingRegressor()},
+            TypeError,
+            "must be the quantile one; got HistGradientBoostingRegressor",
+        ),
+        (
+            {"levels": 0.9, "estimator": DummyRegressor(strategy="median")},
+            TypeError,
+            "got DummyRegressor",
+        ),
+        (
+            {
+                "levels": 0.9,
+                "estimator": VotingRegressor(
+                    [("a", QuantileRegressor()), ("b", QuantileRegressor())]
+                ),
+            },
+            TypeError,
+            "got VotingRegressor, which holds several",
         ),
     ],
 )

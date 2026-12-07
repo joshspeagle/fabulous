@@ -291,10 +291,12 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   threshold set in λ (§2.2); a `CalibrationWarning` reports the fraction of evaluated
   (τ, θ) where it is not, checked at fit on the augmented (τ, θ) of §7.3, and `critical_values` raises
   `ValueError` at θ where it is not (§7.3); for `"quantile"` and `"quantile_conformal"`, an unfitted
-  scikit-learn-compatible quantile regressor, cloned for each level with the level set
-  where its library keeps it: the parameter `quantile`, `alpha` beside `loss="quantile"`
-  or `objective="quantile"`, or CatBoost's `loss_function="Quantile"`; any other is
-  refused at `fit` before the statistic runs (DECISIONS #78).
+  scikit-learn-compatible quantile regressor, or a meta-estimator such as a pipeline that
+  holds exactly one, cloned for each level with the level set where its library keeps
+  it: CatBoost's `loss_function` or `objective` `"Quantile"`; the parameter `quantile`;
+  or `alpha` beside `loss="quantile"` or `objective="quantile"`. A learner whose `loss`,
+  `objective` or `strategy` is not the quantile one is refused, as is any other, at
+  `fit` before the statistic runs (DECISIONS #78).
   `None` takes the default of §7.6.
 * `levels` is required for `"quantile"` and `"quantile_conformal"` (a float or a sequence). For the other methods
   it is optional and sets the level of the budget warning (§7.7) and, for
