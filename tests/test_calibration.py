@@ -65,7 +65,9 @@ def test_critical_values_are_learned_once_per_distinct_theta(monkeypatch):
     )
 
 
-@pytest.mark.parametrize("method", ["quantile", "pvalue", "conformal", "partition"])
+@pytest.mark.parametrize(
+    "method", ["quantile", "pvalue", "quantile_conformal", "marginal_conformal", "partition"]
+)
 def test_critical_values_increase_with_the_level_and_have_one_column_per_level(method):
     calibrator = _fit(method)
     values = calibrator.critical_values(INSIDE, [0.68, 0.9])
@@ -212,10 +214,10 @@ def test_a_level_learner_that_predicts_nan_raises_naming_the_level():
 
 def test_warnings_name_the_line_of_the_users_call():
     calls = [
-        lambda: fab.Calibrator(method="conformal").fit_statistics(_uniform(9), np.ones(9)),
+        lambda: fab.Calibrator(method="marginal_conformal").fit_statistics(_uniform(9), np.ones(9)),
         lambda: fab.Calibrator(STATISTIC, estimator=_Increasing()).fit(THETA, X),
         lambda: (
-            fab.Calibrator(method="conformal")
+            fab.Calibrator(method="marginal_conformal")
             .fit_statistics(_uniform(99), np.ones(99))
             .critical_values([[5.0]], 0.5)
         ),
@@ -228,16 +230,114 @@ def test_warnings_name_the_line_of_the_users_call():
         assert {w.filename for w in caught} == {__file__}
 
 
-def test_a_level_the_quantile_calibrator_was_not_fitted_at_raises_listing_its_levels():
-    calibrator = _fit("quantile")
+@pytest.mark.parametrize("method", ["quantile", "quantile_conformal"])
+def test_a_quantile_calibrator_refuses_unfitted_levels_and_pvalues(method):
+    calibrator = _fit(method)
     with pytest.raises(ValueError, match=r"level 0\.95 was not fitted; .* levels 0\.68, 0\.9"):
         calibrator.critical_values(INSIDE, [0.9, 0.95])
+    with pytest.raises(TypeError, match="not p-values"):
+        calibrator.pvalues(fab.Grid.regular([-4, 4], 9), X[:2])
+
+
+class _Crossing:
+    # a quantile learner of a standard normal statistic whose fits decrease steeply with
+    # the level at θ > 0.9, where few pairs lie, so that CV+'s shift leaves them crossed
+    def __init__(self, level):
+        self.level = level
+
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.where(theta[:, 0] > 0.9, 10 * (1 - self.level), special.ndtri(self.level))
+
+
+@pytest.mark.parametrize("estimator", [None, _Crossing])
+def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_level(estimator):
+    # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
+    # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
+    # running maximum over the levels, which keeps each level at or above its own CV+
+    # cutoff; the calibrator's bisection may only err upward, by a few units of roundoff.
+    # With n = 2003 the folds take 5 · 400 pairs, as CV+ needs equal folds
+    theta, levels = np.linspace(-1, 1, 2003)[:, None], [0.5, 0.68, 0.9]
+    t = np.random.default_rng(0).standard_normal(2003)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(
+            method="quantile_conformal", levels=levels, estimator=estimator
+        ).fit_statistics(theta, t, rng=1)
+    method = calibrator._method
+    fitted = [fit.predict(INSIDE) for fit in method.fits]
+    shifted = np.concatenate(
+        [f[:, None, :] + s[None] for f, s in zip(fitted, method.scores, strict=True)], axis=1
+    )
+    assert [len(scores) for scores in method.scores] == [400] * 5
+    ranks = np.ceil(np.round((2000 + 1) * np.array(levels), 9)).astype(int)
+    exact = np.sort(shifted, axis=1)[:, ranks - 1, np.arange(len(levels))]
+    if estimator is _Crossing:
+        assert (np.diff(exact, axis=1) < 0).any()  # the running maximum is exercised
+    expected = np.maximum.accumulate(exact, axis=1)
+    values = calibrator.critical_values(INSIDE, levels)
+    assert (values >= expected).all()
+    # the error bound: twice the margin of 8 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|,
+    # the inputs' scale, plus the bisection's 2⁻⁶⁰ of the bracket, under one more unit
+    scale = max(
+        np.abs(f).max() + np.abs(s).max() for f, s in zip(fitted, method.scores, strict=True)
+    )
+    np.testing.assert_allclose(values, expected, rtol=0, atol=17 * np.finfo(float).eps * scale)
+
+
+def test_quantile_conformal_folds_fit_their_own_copy_of_a_shared_learner():
+    # a callable that returns one object per level, as a dict's __getitem__ does, must
+    # not leave the five folds sharing the last fold's fit
+    def fitted(estimator):
+        calibrator = fab.Calibrator(method="quantile_conformal", levels=0.9, estimator=estimator)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)
+            calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2, rng=0)
+        return calibrator.critical_values(INSIDE, 0.9)
+
+    def fresh(level):
+        return GradientBoostingRegressor(loss="quantile", alpha=level, n_estimators=20)
+
+    shared = {0.9: fresh(0.9)}
+    np.testing.assert_array_equal(fitted(shared.__getitem__), fitted(fresh))
+
+
+def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infinities():
+    rng = np.random.default_rng(0)
+    for case in range(200):
+        groups = rng.integers(1, 4)
+        shifts = [rng.choice([-1.0, 0.0, 3.0], size=4) for _ in range(groups)]
+        values = [
+            np.sort(rng.choice([-np.inf, 0.0, 0.5, 2.0, np.inf], size=rng.integers(0, 6)))
+            for _ in range(groups)
+        ]
+        everything = np.sort(
+            np.concatenate([s[:, None] + v[None] for s, v in zip(shifts, values, strict=True)], 1)
+        )
+        for k in range(1, everything.shape[1] + 2):
+            exact = everything[:, k - 1] if k <= everything.shape[1] else np.full(4, np.inf)
+            found = _methods._kth_of_shifted(shifts, values, k)
+            finite = np.isfinite(exact)
+            np.testing.assert_array_equal(found[~finite], exact[~finite], err_msg=f"{case}")
+            assert (found[finite] >= exact[finite]).all()
+            # the bound of the test above, at the inputs' largest scale |3| + |2|
+            atol = 17 * np.finfo(float).eps * 5
+            np.testing.assert_allclose(found[finite], exact[finite], rtol=0, atol=atol)
+
+
+def test_quantile_conformal_needs_a_pair_per_fold():
+    with pytest.raises(ValueError, match="at least 5 calibration pairs, one per fold, got 4"):
+        fab.Calibrator(method="quantile_conformal", levels=0.9).fit_statistics(
+            _uniform(4), np.arange(4.0)
+        )
 
 
 def test_split_conformal_cutoff_is_the_ceiling_rank_and_infinite_past_n():
     # n = 9 with ties: the ⌈10 · 0.5⌉ = 5th smallest is 2, the ⌈10 · 0.8⌉ = 8th is 4
     t = np.array([3.0, 1.0, 2.0, 2.0, 2.0, 4.0, 4.0, 0.0, 5.0])
-    calibrator = fab.Calibrator(method="conformal").fit_statistics(_uniform(9), t)
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(_uniform(9), t)
     np.testing.assert_array_equal(calibrator.critical_values([[0.5]], [0.5, 0.8]), [[2.0, 4.0]])
     # α = 0.05 < 1/(n + 1): the 10th smallest of 9 does not exist, every value is accepted
     with pytest.warns(fab.CalibrationWarning, match="infinite at 100.0%"):
@@ -246,7 +346,9 @@ def test_split_conformal_cutoff_is_the_ceiling_rank_and_infinite_past_n():
 
 def test_split_conformal_rank_ignores_the_representation_error_of_the_level():
     # 75 · 0.68 is 51.00000000000001 in float64; the rank is 51, not 52
-    calibrator = fab.Calibrator(method="conformal").fit_statistics(_uniform(74), np.arange(74.0))
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(
+        _uniform(74), np.arange(74.0)
+    )
     cutoffs = calibrator.critical_values([[0.5]], 0.68)
     np.testing.assert_array_equal(cutoffs, [50.0])
     cutoffs += 1  # a writable array, as from every method
@@ -388,12 +490,14 @@ def test_the_budget_warning_fires_exactly_below_its_threshold():
     for n, warns in ((200, False), (199, True)):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            fab.Calibrator(method="conformal", levels=0.9).fit_statistics(_uniform(n), np.ones(n))
+            fab.Calibrator(method="marginal_conformal", levels=0.9).fit_statistics(
+                _uniform(n), np.ones(n)
+            )
         budget = [w for w in caught if "would give 20 pairs" in str(w.message)]
         assert bool(budget) == warns
         assert not any("assumed" in str(w.message) for w in budget)
     with pytest.warns(fab.CalibrationWarning, match="level 0.95, assumed as no levels"):
-        fab.Calibrator(method="conformal").fit_statistics(_uniform(399), np.ones(399))
+        fab.Calibrator(method="marginal_conformal").fit_statistics(_uniform(399), np.ones(399))
     # quantile in one dimension has 10: n = 2,000 at 0.9
     with pytest.warns(fab.CalibrationWarning, match="about 2000 would give"):
         fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:1999], X[:1999])
@@ -403,7 +507,9 @@ def test_extrapolation_warns_once_per_call_also_in_a_hole_inside_the_bounding_bo
     theta = np.concatenate([np.linspace(-5, -1, 2000), np.linspace(1, 5, 2000)])[:, None]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, np.ones(4000))
+        calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(
+            theta, np.ones(4000)
+        )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         calibrator.critical_values([[0.0], [0.1], [-3.0]], 0.9)
@@ -474,8 +580,13 @@ def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_v
     [
         ({"method": "median"}, ValueError, "method must be one of"),
         ({"method": "quantile"}, ValueError, "needs levels"),
+        ({"method": "quantile_conformal"}, ValueError, "needs levels"),
         ({"levels": 1.5}, ValueError, r"levels must be a number .* in \(0, 1\)"),
-        ({"method": "conformal", "estimator": object()}, ValueError, "estimator applies"),
+        (
+            {"method": "marginal_conformal", "estimator": object()},
+            ValueError,
+            "estimator applies .* not 'marginal_conformal'",
+        ),
         ({"levels": 0.9, "estimator": object()}, TypeError, "callable level"),
         ({"estimator": object()}, TypeError, "classifier instance, got object"),
         ({"estimator": HistGradientBoostingClassifier}, TypeError, "got HistGradientBoosting"),
@@ -491,17 +602,17 @@ def test_invalid_options_raise_at_fit_before_the_statistic_runs(arguments, error
 
 def test_fit_and_inputs_are_validated():
     with pytest.raises(TypeError, match="no statistic"):
-        fab.Calibrator(method="conformal").fit(THETA, X)
+        fab.Calibrator(method="marginal_conformal").fit(THETA, X)
     with pytest.raises(NotFittedError, match="not fitted"):
         fab.Calibrator(STATISTIC).critical_values(INSIDE, 0.9)
     with pytest.raises(ValueError, match=r"t must have shape \(4000,\)"):
         fab.Calibrator(STATISTIC).fit_statistics(THETA, X)
     with pytest.raises(ValueError, match="NaN at pair 1"):
-        fab.Calibrator(method="conformal").fit_statistics(_uniform(3), [0.0, np.nan, 1.0])
+        fab.Calibrator(method="marginal_conformal").fit_statistics(_uniform(3), [0.0, np.nan, 1.0])
     with pytest.raises(ValueError, match=r"theta must have shape \(n, 1\)"):
-        _fit("conformal").critical_values([[0.0, 1.0]], 0.9)
+        _fit("marginal_conformal").critical_values([[0.0, 1.0]], 0.9)
     with pytest.raises(ValueError, match="at least two distinct parameter values, got 1"):
-        fab.Calibrator(method="conformal").fit_statistics([[0.5], [0.5]], [1.0, 2.0])
+        fab.Calibrator(method="marginal_conformal").fit_statistics([[0.5], [0.5]], [1.0, 2.0])
 
 
 class _Failing:
@@ -525,21 +636,23 @@ def test_a_refit_that_fails_leaves_the_fitted_calibrator_as_it_was():
 def test_extrapolation_does_not_warn_at_repeated_calibration_theta_nor_at_corners():
     # 40 pairs at each of 50 θ, as in designs that simulate several observations per θ
     theta = np.repeat(np.linspace(0, 1, 50), 40)[:, None]
-    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, np.ones(2000))
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(theta, np.ones(2000))
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.CalibrationWarning)
         calibrator.critical_values([[0.5], [0.505]], 0.9)
     # the 16 vertices of a 4-cube, where only 1/16 of a ball around θ holds calibration
     # θ: without the doubling each warns with probability exp(−ln 100 · 4.5 / 16) ≈ 0.27
     theta = np.random.default_rng(0).uniform(size=(10_000, 4))
-    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, np.ones(10_000))
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(theta, np.ones(10_000))
     vertices = np.stack(np.meshgrid(*[[0.0, 1.0]] * 4), axis=-1).reshape(-1, 4)
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.CalibrationWarning)
         calibrator.critical_values(vertices, 0.9)
 
 
-@pytest.mark.parametrize("method", ["quantile", "pvalue", "conformal", "partition"])
+@pytest.mark.parametrize(
+    "method", ["quantile", "pvalue", "quantile_conformal", "marginal_conformal", "partition"]
+)
 def test_a_fitted_calibrator_round_trips_through_pickle(method):
     calibrator = _fit(method)
     restored = pickle.loads(pickle.dumps(calibrator))
@@ -572,7 +685,7 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
     # a clone that copied it would refuse its own statistic
     model = fab.examples.GaussianMean()
     waldo = fab.Waldo(model.posterior, n_samples=50)
-    calibrator = fab.Calibrator(waldo, method="conformal")
+    calibrator = fab.Calibrator(waldo, method="marginal_conformal")
     copy = clone(calibrator).set_params(method="partition")
     assert copy.statistic is waldo
     theta = model.prior.sample(1000, rng=0)
@@ -583,8 +696,8 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
 
 def test_parameters_set_after_construction_take_effect_at_fit():
     calibrator = _fit("quantile")
-    calibrator.set_params(method="conformal").fit(THETA, X)
-    assert calibrator.method_ == "conformal"
+    calibrator.set_params(method="marginal_conformal").fit(THETA, X)
+    assert calibrator.method_ == "marginal_conformal"
     assert calibrator.levels_.tolist() == [0.68, 0.9]
 
 
@@ -633,8 +746,8 @@ def test_a_posterior_stands_for_its_log_posterior_statistic():
     theta = model.prior.sample(2000, rng=0)
     x = model.simulate(theta, rng=1)
     grid = fab.Grid.regular([-4, 4], 41)
-    wrapped = fab.Calibrator(fab.LogPosterior(model.posterior), method="conformal")
-    direct = fab.Calibrator(model.posterior, method="conformal").fit(theta, x)
+    wrapped = fab.Calibrator(fab.LogPosterior(model.posterior), method="marginal_conformal")
+    direct = fab.Calibrator(model.posterior, method="marginal_conformal").fit(theta, x)
     assert isinstance(direct.statistic_, fab.LogPosterior)
     np.testing.assert_array_equal(
         direct.pvalues(grid, x[:5]).values, wrapped.fit(theta, x).pvalues(grid, x[:5]).values
@@ -731,7 +844,9 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
         np.testing.assert_allclose(other, targets[0], rtol=1e-9, atol=1e-9)
 
 
-@pytest.mark.parametrize("method", ["quantile", "pvalue", "partition", "conformal"])
+@pytest.mark.parametrize(
+    "method", ["quantile", "pvalue", "partition", "quantile_conformal", "marginal_conformal"]
+)
 def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
     calibrator = fab.Calibrator(STATISTIC, method=method, levels=[0.68, 0.9])
     with warnings.catch_warnings():
@@ -760,7 +875,7 @@ class _NoisyRounded(fab.Statistic):
 
 def test_randomized_contains_draws_u_after_the_statistic_so_randomize_keeps_its_draws():
     statistic = _NoisyRounded()
-    calibrator = fab.Calibrator(statistic, method="conformal", levels=0.9)
+    calibrator = fab.Calibrator(statistic, method="marginal_conformal", levels=0.9)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator.fit(THETA[:2000], X[:2000], rng=2)

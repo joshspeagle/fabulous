@@ -25,7 +25,7 @@ def mean_bias(name, method, n):
 CASES = [
     (name, method)
     for name in ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
-    for method in ("quantile", "pvalue")
+    for method in ("quantile", "pvalue", "quantile_conformal")
 ]
 
 
@@ -70,6 +70,19 @@ def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nomin
     assert (mean_bias("counting", "quantile", n) >= -tolerance).all()
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["gaussian", "heteroscedastic", "heteroscedastic_2d", "counting"])
+@pytest.mark.parametrize("n", SIZES)
+def test_quantile_conformal_coverage_averaged_over_the_proposal_meets_the_cv_plus_bound(name, n):
+    # CV+ covers at least 1 − 2α − √(2/n) on average over calibration sets and r(θ), for
+    # any learner that treats its pairs symmetrically (Barber et al. 2021, Theorem 4 and
+    # Appendix A, spec §7.2.1); the mean over five seeds is held to it within three
+    # standard errors of that mean
+    bias = mean_bias(name, "quantile_conformal", n)
+    bound = -(1 - LEVELS) - np.sqrt(2 / n)
+    assert (bias.mean(axis=0) >= bound - 3 * bias.std(axis=0, ddof=1) / np.sqrt(len(bias))).all()
+
+
 # Spec §2.3 on Heteroscedastic(1), whose proposal is uniform on [−5, 5]: coverage over a
 # region of θ is the mean of the exact law's cdf over 20,000 midpoints of that region,
 # whose quadrature error is far below the Monte Carlo error of 200 calibration draws
@@ -94,7 +107,7 @@ def _conformal_draws(method, n):
             )
             cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
         covered = np.column_stack([law.cdf(cutoffs[:, j]) for j in range(len(LEVELS))])
-        if method == "conformal":
+        if method == "marginal_conformal":
             cells, sizes = np.zeros(len(MIDPOINTS), np.intp), np.array([n])
         else:
             fitted = calibrator._method
@@ -113,7 +126,7 @@ def test_split_conformal_covers_marginally_between_its_two_bounds():
     # 1 − α ≤ E[C] ≤ 1 − α + 1/(n + 1) over calibration draws (spec §2.3), each bound
     # within three Monte Carlo standard errors of the mean over 200 draws
     n = 200
-    coverage = np.array([cells[0][0] for cells in _conformal_draws("conformal", n)])
+    coverage = np.array([cells[0][0] for cells in _conformal_draws("marginal_conformal", n)])
     margin = 3 * coverage.std(axis=0, ddof=1) / np.sqrt(DRAWS)
     assert (coverage.mean(axis=0) >= LEVELS - margin).all()
     assert (coverage.mean(axis=0) <= LEVELS + 1 / (n + 1) + margin).all()
@@ -139,7 +152,7 @@ def test_split_conformal_under_covers_locally_on_heteroscedastic():
     model = fab.examples.Heteroscedastic(1)
     theta = model.prior.sample(n, rng=0)
     t = model.evaluate(theta, model.simulate(theta, rng=1))
-    calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, t)
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(theta, t)
     cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
     law = model.law(MIDPOINTS)
     worst = np.array([law.cdf(cutoffs[:, j]).min() for j in range(len(LEVELS))])
@@ -194,7 +207,7 @@ def _counting_conformal_coverage(method, n, draws):
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    ("method", "n", "draws"), [("conformal", 20, 2_000), ("partition", 2_000, 200)]
+    ("method", "n", "draws"), [("marginal_conformal", 20, 2_000), ("partition", 2_000, 200)]
 )
 def test_randomized_conformal_sets_cover_exactly_on_a_discrete_statistic(method, n, draws):
     # the smoothed conformal p-value is uniform over calibration draws, test pair and U

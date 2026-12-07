@@ -26,7 +26,7 @@ def test_split_conformal_sets_reproduce_lf2i(recorded, data):
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # 200 pairs, as recorded
         # sets truncated at the boundary, and the points' [min, max], as lf2i reports them
         warnings.simplefilter("ignore", fab.GridWarning)
-        calibrator = fab.Calibrator(statistic, method="conformal", levels=0.9)
+        calibrator = fab.Calibrator(statistic, method="marginal_conformal", levels=0.9)
         calibrator = calibrator.fit(data["calib_theta"], data["calib_x"], rng=0)
         sets = calibrator.confidence_sets(data["grid_1d"], data["conformal_x"], 0.9)
         bounds = sets.intervals()[:, 0, 0]

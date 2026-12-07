@@ -7,6 +7,9 @@ semantic versioning.
 
 ### Added
 
+- `method="quantile_conformal"`: `"quantile"` cross-fitted on five folds and shifted by
+  the out-of-fold scores (CV+), whose coverage averaged over the proposal is at least
+  1 − 2α − √(2/n) in finite samples (#107).
 - `fab.plot.pairs(reports)` draws reports over chosen axes as a corner: coverage
   over one parameter on the diagonal and over pairs below it, expected volume above it;
   a how-to guide checks the coverage of three parameters with it (#139).
@@ -75,6 +78,8 @@ semantic versioning.
 
 ### Changed
 
+- `method="conformal"` is now `method="marginal_conformal"`, which names what it
+  guarantees beside `"quantile_conformal"` (#107).
 - A new corner of panels, from `fab.plot.sets` for p > 2 and from `fab.plot.pairs`, is
   3 inches per panel, from 2.5, with matplotlib's constrained layout, so that every
   panel's tick labels and the colorbars have room (#139).

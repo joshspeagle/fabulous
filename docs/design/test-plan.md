@@ -110,6 +110,10 @@ derived, not tuned.
     fraction's sampling error and an overfitting bias of lower order in n. A classifier
     has no such property at a fixed level, so for `"pvalue"` the average is recorded,
     not asserted (DECISIONS #23);
+  * for `"quantile_conformal"`, coverage averaged over r(θ), in the five seeds' mean, is
+    at least CV+'s bound 1 − 2α − √(2/n) within three standard errors of that mean, at
+    every size (spec §7.2.1); its cutoffs equal the CV+ order statistic computed by
+    sorting the n shifted values, never lower and at most 16 units of roundoff higher;
   * the worst deficit over the grid, in the five seeds' mean, is smaller at n = 50,000
     than at 2,000 (consistency: the local error's standard deviation falls fivefold);
   * the worst deficit at n = 10,000 does not exceed this implementation's recorded value
@@ -139,7 +143,7 @@ derived, not tuned.
   conformal reaches it within every cell (slow). Split conformal under-covers locally on
   `Heteroscedastic`, asserted, so the baseline stays honest.
 * **Discrete statistics.** On `Counting`, with the exact cutoffs coverage is at least
-  nominal at every θ; with `randomize=True`, `"conformal"` and `"partition"` cover
+  nominal at every θ; with `randomize=True`, `"marginal_conformal"` and `"partition"` cover
   exactly the nominal level on average over the prior within their Monte Carlo interval,
   with the count as the statistic, while their non-randomized sets over-cover; the projection of spec §7.2 never lowers coverage relative to the
   unprojected estimate; the inequality conventions of spec §1 are exercised at ties.
