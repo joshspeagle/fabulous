@@ -49,7 +49,7 @@ its generators.
 
 **Setup.** 360 fits, four at a time on 4 CPUs, one thread each (`OMP_NUM_THREADS=1`).
 Python 3.13.18, NumPy 2.5.3, scikit-learn 1.9.1, SciPy 1.18.1, at commit 6a4d529
-plus this directory.
+plus this directory. The scripts run at that commit: `"conformal"` was later renamed `"marginal_conformal"` (#144).
 
 **Limit on "counting".** `fit_statistics` is given no statistic, so it does not know
 the statistic is discrete and does not project the cutoffs onto its values. Its

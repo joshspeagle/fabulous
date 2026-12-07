@@ -99,7 +99,7 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
     [
         (lambda: fab.Calibrator(nuisance="min"), {}, ValueError, "nuisance must"),
         (
-            lambda: fab.Calibrator(method="conformal", nuisance_grid=NUISANCE_GRID),
+            lambda: fab.Calibrator(method="marginal_conformal", nuisance_grid=NUISANCE_GRID),
             {},
             ValueError,
             "no effect",
@@ -110,7 +110,12 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
             ValueError,
             "takes no grid",
         ),
-        (lambda: fab.Calibrator(method="conformal"), {"theta_dim": 1}, ValueError, "nuisance_grid"),
+        (
+            lambda: fab.Calibrator(method="marginal_conformal"),
+            {"theta_dim": 1},
+            ValueError,
+            "nuisance_grid",
+        ),
         (
             lambda: fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID),
             {},
@@ -123,8 +128,18 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
             ValueError,
             "dimension 2",
         ),
-        (lambda: fab.Calibrator(method="conformal"), {"theta_dim": 3}, ValueError, "at most 2"),
-        (lambda: fab.Calibrator(method="conformal"), {"theta_dim": 1.0}, TypeError, "theta_dim"),
+        (
+            lambda: fab.Calibrator(method="marginal_conformal"),
+            {"theta_dim": 3},
+            ValueError,
+            "at most 2",
+        ),
+        (
+            lambda: fab.Calibrator(method="marginal_conformal"),
+            {"theta_dim": 1.0},
+            TypeError,
+            "theta_dim",
+        ),
     ],
 )
 def test_invalid_nuisance_settings_raise_naming_the_argument(make, fit, error, match):
