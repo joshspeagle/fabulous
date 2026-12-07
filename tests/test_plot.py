@@ -194,6 +194,8 @@ def test_two_dimensional_sets_key_one_labeled_color_per_level_at_its_center():
     key = ax.collections[0].colorbar
     edges = key.norm.boundaries
     assert key.cmap.N == len(edges) - 1 == 3
+    # each depth keeps the shade of the 1-D rows of the levels at or above it
+    np.testing.assert_allclose(key.cmap.colors, fab.plot._sequential(ax)(np.arange(1, 4) / 3))
     np.testing.assert_allclose(key.get_ticks(), (edges[:-1] + edges[1:]) / 2)
     assert [label.get_text() for label in key.ax.get_yticklabels()] == ["0.99", "0.95", "0.68"]
 
