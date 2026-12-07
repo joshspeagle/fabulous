@@ -213,17 +213,16 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     clipped to that range, so f extrapolates as a constant. This is the network of `lf2i`
     (hidden widths 64 and 64, 100 epochs, minibatches of 64, Adam's learning rate 10⁻³),
     whose local coverage error was the lowest of the general learners of issue #4, in
-    float64, except that past 2,048 pairs its minibatches grow so that an epoch takes at
-    most 32 steps (DECISIONS #79). The fitted weights are an exponential moving average of
-    the trained ones, w̄ ← d w̄ + (1 − d) w after each step t with
-    d = min(``average``, (1 + t)/(10 + t)), which narrows the spread of the coverage over
-    initializations (DECISIONS #69). With ``folds`` k > 1, k such networks are each fitted
-    on all but one of k random folds of the pairs, and f is their mean. Last, f is shifted
-    by the q-quantile of the residuals t − f(θ) over all the pairs, its exact minimizer, so
-    that a fraction q of the statistics lie at or below the fit, as the pinball loss's
-    first-order condition requires and the averaged weights alone do not ensure
-    (DECISIONS #74). The class is a callable from a level to an unfitted regressor, as
-    ``Calibrator(estimator=...)`` takes for ``"quantile"``.
+    float64, except for larger minibatches past 2,048 pairs (DECISIONS #79). The fitted
+    weights are an exponential moving average of the trained ones, w̄ ← d w̄ + (1 − d) w
+    after each step t with d = min(``average``, (1 + t)/(10 + t)), which narrows the spread
+    of the coverage over initializations (DECISIONS #69). With ``folds`` k > 1, k such
+    networks are each fitted on all but one of k random folds of the pairs, and f is their
+    mean. Last, f is shifted by the q-quantile of the residuals t − f(θ) over all the pairs,
+    its exact minimizer, so that a fraction q of the statistics lie at or below the fit, as
+    the pinball loss's first-order condition requires and the averaged weights alone do not
+    ensure (DECISIONS #74). The class is a callable from a level to an unfitted regressor,
+    as ``Calibrator(estimator=...)`` takes for ``"quantile"``.
 
     Parameters
     ----------
@@ -289,7 +288,6 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         as_levels("quantile", self.quantile)
         for name, size in {
             "epochs": self.epochs,
-            **({} if self.batch_size is None else {"batch_size": self.batch_size}),
             "folds": self.folds,
             **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
         }.items():
@@ -303,6 +301,11 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
             )
         if self.folds > len(t):
             raise ValueError(f"folds must be at most the {len(t)} rows of X, got {self.folds}")
+        size = (
+            max(64, -(-len(t) // 32))
+            if self.batch_size is None
+            else positive_int("batch_size", self.batch_size)
+        )
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
@@ -315,7 +318,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.networks_ = []
         for rows in kept:
             with torch_seeded(rng):
-                self.networks_.append(self._train(inputs[rows], targets[rows]))
+                self.networks_.append(self._train(inputs[rows], targets[rows], size))
         # the intercepts shifted to the pinball minimizer of the mean fit (DECISIONS #74)
         shift = np.quantile(t - self.predict(theta), self.quantile, method="inverted_cdf")
         with torch.no_grad():
@@ -335,15 +338,12 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
 
         return np.asarray(_in_blocks(evaluate, scaled).mean(axis=1), np.float64)
 
-    def _train(self, inputs: Any, targets: Any) -> Any:
+    def _train(self, inputs: Any, targets: Any, size: int) -> Any:
         import torch
 
         trained = _network(inputs.shape[1], self.hidden, torch.nn.ReLU, 1)
         averaged = copy.deepcopy(trained)
         optimizer = torch.optim.Adam(trained.parameters(), lr=self.learning_rate)
-        # past 2,048 pairs the minibatch grows so that an epoch takes at most 32 steps,
-        # whose overhead is most of the cost (DECISIONS #79)
-        size = self.batch_size or max(64, -(-len(targets) // 32))
         step = 0
         for _ in range(self.epochs):
             order = torch.randperm(len(targets))
