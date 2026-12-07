@@ -410,8 +410,10 @@ class Counting(_Example):
     statistic λ(x; θ) = 2[ℓ(θ̂) − ℓ(θ)], with ℓ(θ) = x log μ(θ) − μ(θ), μ(θ) = b + sθ and
     the bounded maximum likelihood θ̂ = max(0, (x − b)/s). Its law under θ is computed
     by summing Poisson probabilities over x = 0, 1, …, up to a count whose upper tail
-    probability is below 1e-15. The Neyman sets of this statistic are the intervals of
-    Feldman and Cousins (1998).
+    probability is below 1e-15. The Neyman sets of this statistic are the unified intervals
+    of Feldman and Cousins (1998) before their adjustment: their tables lengthen some
+    intervals so that the upper limit never increases with the background (their
+    Sec. IV.B), and so can be wider at small x.
 
     Parameters
     ----------
