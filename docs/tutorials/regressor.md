@@ -108,7 +108,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the 90% sets from the calibrated regressor, with its band, against the nominal level.
   image:
-    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.85 and 0.97, with a band around it.
+    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.78 and 0.99, highest at the lower end and lowest at the upper end, with a band around it.
 ---
 theta_test = proposal(5_000, rng)
 x_test = simulate(theta_test, rng)
@@ -137,12 +137,12 @@ print(check.summary())
 
 With 1,000 simulations, each count has a Monte Carlo standard error of about 0.01, so
 departures of a point or two from 90% are noise. Coverage averages close to 90%, and the
-departures beyond the noise are errors of the learned critical value: at a few values
-inside the range they reach about six points, and they shrink as the number of
+departures beyond the noise are errors of the learned critical value: inside the range
+they reach about three points below 90%, near θ = 2.2, and they shrink as the number of
 calibration pairs grows ({doc}`../concepts/calibration`).
 
-At the lower end of the range, θ = 0.1, coverage falls far below 90%. There the
-regressor's predictions are biased toward the inside of the range, the statistic's law
-changes quickly with θ, and the calibrator cannot follow it: a learned critical value is
-least accurate at the edges of the proposal. The smoothed estimate above misses this, so
-check coverage at the ends of the range when the simulator allows it.
+At the ends of the range the errors are larger: the sets over-cover at the lower end,
+0.993 at θ = 0.2, and under-cover at the upper end, 0.837 at θ = 3, since a learned
+critical value is least accurate at the edges of the proposal. The smoothed estimate
+above shows both, but it pools neighboring θ and has errors of its own, so check
+coverage at the ends of the range when the simulator allows it.
