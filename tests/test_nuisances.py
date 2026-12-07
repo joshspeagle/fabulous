@@ -208,9 +208,10 @@ def test_max_and_average_cover_on_average_over_the_proposal_and_min_does_not():
 # local error of the joint quantile calibration on (θ, ν), like the recorded deficits of
 # the other examples (RECORDED in tests/exact_coverage.py). Lower these when a change
 # lowers them; they were remeasured when the default learner became NeuralQuantile
-# (#154), and a negative mean is a surplus. For comparison, "average" has worst deficits
-# of 0.60 to 0.64, 0.42 to 0.50 and 0.28 to 0.35 over the same seeds, at the largest ν.
-RECORDED_MAX = ([0.013, -0.006, -0.004], [0.028, 0.020, 0.006])
+# (#154) and again when its intercept was set to its pinball minimizer, and a negative
+# mean is a surplus. For comparison, "average" has worst deficits of 0.60 to 0.64, 0.42
+# to 0.50 and 0.28 to 0.35 over the same seeds, at the largest ν.
+RECORDED_MAX = ([0.014, -0.005, -0.004], [0.030, 0.020, 0.006])
 
 
 @pytest.mark.slow

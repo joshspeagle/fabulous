@@ -159,6 +159,14 @@ def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
     assert edge[0] == edge[1]
 
 
+def test_neural_quantile_leaves_its_level_of_the_training_statistics_at_or_below_its_fit():
+    # the pinball loss's first-order condition, which the averaged weights of a short fit
+    # miss without the intercept's shift
+    model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
+    fitted = model.predict(THETA)
+    assert np.mean(T < fitted) <= 0.9 <= np.mean(T <= fitted)
+
+
 def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     pytest.importorskip("catboost")
     # CatBoost refuses two synonyms of one option, so the defaults must not add one

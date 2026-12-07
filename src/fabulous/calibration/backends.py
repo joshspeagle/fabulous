@@ -214,7 +214,11 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     #4, in float64. The fitted weights are an exponential moving average of the trained
     ones, w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``,
     (1 + t)/(10 + t)), which narrows the spread of the coverage over initializations
-    (DECISIONS #69). With ``folds`` k > 1, k such networks are each fitted on
+    (DECISIONS #69). The output's intercept is then shifted by the q-quantile of the
+    training residuals t − f(θ), its exact minimizer, so that a fraction q of the training
+    statistics lie at or below the fit, as the pinball loss's first-order condition
+    requires and the averaged weights alone do not ensure (DECISIONS #74). With
+    ``folds`` k > 1, k such networks are each fitted on
     all but one of k random folds of the pairs, and f is their mean. The class is a
     callable from a level to an unfitted regressor, as ``Calibrator(estimator=...)``
     takes for ``"quantile"``.
