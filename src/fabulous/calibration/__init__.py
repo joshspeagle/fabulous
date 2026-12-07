@@ -161,7 +161,8 @@ class Calibrator(BaseEstimator):
     >>> model.critical_value([[0.0], [4.0]], 0.9).round(2)  # the exact ones
     array([0.24, 3.27])
     >>> coverage = model.law([[0.0], [4.0]]).cdf(estimate)  # exact, from the model's law
-    >>> bool(np.all(np.abs(coverage - 0.9) < 0.06))  # learned from 2,000 pairs
+    >>> local_error = np.sqrt(0.9 * 0.1 / 200)  # 2,000 pairs in 10 neighborhoods
+    >>> bool(np.all(np.abs(coverage - 0.9) < 3 * local_error))
     True
     """
 

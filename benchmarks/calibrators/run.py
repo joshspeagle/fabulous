@@ -31,18 +31,20 @@ from fabulous.calibration import backends
 from tests import exact_coverage as cases
 
 # CatBoost ignores OMP_NUM_THREADS, so its thread count is set; a "pvalue" estimator is
-# an instance, built in the worker so that only the selected candidates need their extras
+# an instance, built in the worker from the number of parameters so that only the
+# selected candidates need their extras; None is the method's default learner
 CANDIDATES = {
-    "hgb_quantile": ("quantile", None),
-    "hgb_pvalue": ("pvalue", None),
-    "conformal": ("conformal", None),
+    "hgb_quantile": ("quantile", backends.boosting_quantile),
+    "hgb_pvalue": ("pvalue", backends.boosting_monotone),
+    "quantile_conformal": ("quantile_conformal", None),
     "partition": ("partition", None),
     "catboost_quantile": (
         "quantile",
         functools.partial(backends.catboost_quantile, thread_count=1),
     ),
-    "catboost_pvalue": ("pvalue", functools.partial(backends.catboost_monotone, thread_count=1)),
-    "neural_quantile": ("quantile", backends.NeuralQuantile),
+    "catboost_pvalue": ("pvalue", lambda dim: backends.catboost_monotone(thread_count=1)),
+    "neural_quantile": ("quantile", None),
+    "neural_pvalue": ("pvalue", None),
 }
 PACKAGES = ("numpy", "scipy", "scikit-learn", "catboost", "torch", "fabulous-sbi")
 
@@ -81,7 +83,7 @@ def run(case: tuple[str, str, int, int]) -> dict[str, object]:
     name, candidate, n, seed = case
     method, estimator = CANDIDATES[candidate]
     if method == "pvalue" and estimator is not None:
-        estimator = estimator()
+        estimator = estimator(cases.example(name)[2].shape[1])
     start = time.perf_counter()
     # uncached: each case is run once, and a CatBoost estimator is not hashable
     covered, weights = cases.coverage.__wrapped__(name, method, n, seed, estimator)

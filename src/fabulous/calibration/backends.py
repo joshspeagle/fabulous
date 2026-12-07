@@ -56,7 +56,7 @@ _LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
 
 
 def boosting_quantile(level: float, **options: Any) -> HistGradientBoostingRegressor:
-    """The default ``"quantile"`` learner, scikit-learn's gradient boosting quantile regression.
+    """Scikit-learn's gradient boosting quantile regression, a fast ``"quantile"`` learner.
 
     An unfitted ``HistGradientBoostingRegressor`` minimizing the pinball loss
     ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)) at q = ``level``, with learning rate
@@ -214,7 +214,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     #4, in float64. The fitted weights are an exponential moving average of the trained
     ones, w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``,
     (1 + t)/(10 + t)), which narrows the spread of the coverage over initializations
-    (DECISIONS #74). With ``folds`` k > 1, k such networks are each fitted on
+    (DECISIONS #69). With ``folds`` k > 1, k such networks are each fitted on
     all but one of k random folds of the pairs, and f is their mean. The class is a
     callable from a level to an unfitted regressor, as ``Calibrator(estimator=...)``
     takes for ``"quantile"``.

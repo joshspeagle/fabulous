@@ -211,12 +211,17 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
 
 @pytest.mark.parametrize(
     ("method", "estimator"),
-    [("quantile", backends.NeuralQuantile), ("pvalue", backends.NeuralMonotone())],
+    [
+        ("quantile", backends.NeuralQuantile),
+        ("quantile_conformal", backends.NeuralQuantile),
+        ("pvalue", backends.NeuralMonotone()),
+    ],
 )
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # few pairs, for speed
 def test_the_public_learners_are_the_defaults(method, estimator):
-    default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA, T, rng=3)
+    default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA[:500], T[:500], rng=3)
     given = fab.Calibrator(method=method, levels=0.9, estimator=estimator)
-    given.fit_statistics(THETA, T, rng=3)
+    given.fit_statistics(THETA[:500], T[:500], rng=3)
     np.testing.assert_array_equal(
         given.critical_values(INSIDE, 0.9), default.critical_values(INSIDE, 0.9)
     )

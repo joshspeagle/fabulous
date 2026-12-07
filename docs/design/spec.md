@@ -534,9 +534,10 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
 
 The default learners are a sensible start, not a claim of optimality. Both are networks,
 whose smooth fits in θ erred locally about half as much as gradient boosting on the
-continuous examples (DECISIONS #68, #69), at the cost of seconds to a minute per fit
-where boosting takes under two seconds; `boosting_quantile` and `boosting_monotone`
-remain for a fast fit, or for a statistic whose law jumps in θ, which trees follow and a
+continuous examples (DECISIONS #68, #69), at the cost of about 2 s per level at 2,000
+pairs and 57 s at 50,000 for the quantile network, five times that under
+`"quantile_conformal"`, where boosting takes under two seconds; `boosting_quantile`
+and `boosting_monotone` remain for a fast fit, or for a statistic whose law jumps in θ, which trees follow and a
 network smooths over. `"auto"` prefers `"quantile"` when the levels are known (S6).
 
 ### 7.7 Budget warnings
