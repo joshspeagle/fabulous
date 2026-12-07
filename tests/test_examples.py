@@ -87,6 +87,7 @@ def test_heteroscedastic_p_values_keep_their_relative_precision_in_the_far_tail(
         (3.0, 3, (0.00, 4.42)),
     ],
 )
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets reach θ = 0, the support's bound
 def test_counting_sets_reproduce_the_feldman_cousins_intervals(background, count, interval):
     # Feldman and Cousins (1998), the 90% intervals for a Poisson signal with known
     # background, rounded to 0.01. Entries they lengthened by hand to keep the upper limit
@@ -94,8 +95,8 @@ def test_counting_sets_reproduce_the_feldman_cousins_intervals(background, count
     # statistic and are left out.
     model = Counting(signal=1.0, background=background, theta_max=10.0)
     grid = fab.Grid.regular([0, 10], n=10_001)
-    inside = model.confidence_sets(grid, [[float(count)]], 0.9)[0]
-    lower, upper = grid.points[inside, 0].min(), grid.points[inside, 0].max()
+    inside = model.confidence_sets(grid, [[float(count)]], 0.9).points(0, 0.9)
+    lower, upper = inside.min(), inside.max()
     np.testing.assert_allclose([lower, upper], interval, atol=0.005 + 1e-3)
 
 
@@ -176,6 +177,7 @@ def test_an_infinite_cutoff_has_probability_one_below_and_zero_above(model):
 @pytest.mark.parametrize(
     "model", [GaussianMean(2), Heteroscedastic(1), Heteroscedastic(2), Counting()]
 )
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # 30 sampled points, by design
 def test_several_levels_give_the_columns_of_single_levels(model):
     theta = model.prior.sample(5, rng=0)
     together = model.critical_value(theta, [0.68, 0.95])
@@ -183,21 +185,30 @@ def test_several_levels_give_the_columns_of_single_levels(model):
         np.testing.assert_array_equal(together[:, column], model.critical_value(theta, level))
     x = model.simulate(theta, rng=1)
     grid = fab.Grid(model.prior.sample(30, rng=2))
-    sets = model.confidence_sets(grid, x, [0.68, 0.95])
+    sets = model.confidence_sets(grid, x, [0.68, 0.95]).mask
     assert sets.shape == (5, 2, 30)
-    np.testing.assert_array_equal(sets[:, 1], model.confidence_sets(grid, x, 0.95))
+    np.testing.assert_array_equal(sets[:, 1], model.confidence_sets(grid, x, 0.95).mask[:, 0])
     assert (sets[:, 0] <= sets[:, 1]).all()
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a coarse grid, by design
+def test_confidence_sets_leave_the_callers_levels_writeable():
+    levels = np.array([0.68, 0.9])
+    sets = Counting().confidence_sets(fab.Grid.regular([0, 5], 51), [[2.0]], levels)
+    assert levels.flags.writeable
+    assert sets.levels is not levels
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a 9 by 9 grid, by design
 def test_confidence_sets_equal_the_paired_comparison_whatever_the_block_size(monkeypatch):
     from fabulous import examples
 
     model = GaussianMean(2)
     x = model.simulate(np.zeros((7, 2)), rng=0)
     grid = fab.Grid.regular([[-3, 3], [-3, 3]], n=9)
-    expected = model.confidence_sets(grid, x, 0.9)
+    expected = model.confidence_sets(grid, x, 0.9).mask[:, 0]
     monkeypatch.setattr(examples, "_BLOCK", 100)  # blocks of one observation
-    np.testing.assert_array_equal(model.confidence_sets(grid, x, 0.9), expected)
+    np.testing.assert_array_equal(model.confidence_sets(grid, x, 0.9).mask[:, 0], expected)
     pairs = model.evaluate(np.tile(grid.points, (7, 1)), np.repeat(x, len(grid), axis=0))
     cutoffs = model.critical_value(grid.points, 0.9)
     np.testing.assert_array_equal(expected, pairs.reshape(7, -1) <= cutoffs)

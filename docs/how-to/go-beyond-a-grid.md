@@ -95,9 +95,9 @@ grid with the fine grid's spacing over all of [−8, 8]³, as printed. On the fi
 calibrated set agrees with the exact Neyman set at nearly every point:
 
 ```{code-cell} python
-exact = model.confidence_sets(fine, x_obs, 0.9, statistic="waldo")[0]
-print(f"agreement {np.mean(sets.mask[0, 0] == exact):.4f}")
-print(f"volume {sets.volume[0, 0]:.1f}, exact {exact.sum() * np.prod(fine.spacing):.1f}")
+exact = model.confidence_sets(fine, x_obs, 0.9, statistic="waldo")
+print(f"agreement {np.mean(sets.mask == exact.mask):.4f}")
+print(f"volume {sets.volume[0, 0]:.1f}, exact {exact.volume[0, 0]:.1f}")
 ```
 
 The disagreements lie at the set's boundary, where the statistic is close to the
