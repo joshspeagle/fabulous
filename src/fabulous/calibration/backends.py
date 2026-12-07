@@ -159,7 +159,8 @@ def catboost_quantile(**options: Any) -> Any:
     --------
     >>> import fabulous as fab
     >>> from fabulous.calibration.backends import catboost_quantile
-    >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=catboost_quantile())
+    >>> estimator = catboost_quantile()  # doctest: +SKIP
+    >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=estimator)  # doctest: +SKIP
     """
     catboost = import_extra("catboost", "CatBoost", "catboost")
     options = {"loss_function": "Quantile:alpha=0.5", **options}
