@@ -29,9 +29,11 @@ from fabulous.statistics import LogPosterior
 __all__ = [
     "CoverageBins",
     "CoverageReport",
+    "ExpectedCoverageReport",
     "PowerReport",
     "coverage",
     "coverage_exact",
+    "expected_coverage",
     "hpd_indicators",
     "power",
     "power_exact",
@@ -348,6 +350,132 @@ class PowerReport(_Report):
         )
 
 
+class ExpectedCoverageReport:
+    """The result of `expected_coverage`: the fraction covered at each nominal level.
+
+    Parameters
+    ----------
+    levels : array_like, shape (L,)
+        The nominal levels.
+    estimate, lower, upper : array_like, shape (L,)
+        The fraction covered at each level and its interval.
+    n : int
+        The number of held-out pairs.
+
+    Attributes
+    ----------
+    levels, estimate, lower, upper : ndarray, shape (L,)
+    n : int
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> report = fab.ExpectedCoverageReport(
+    ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+    ... )
+    >>> print(report.summary())
+    500 pairs; below nominal at 1 of 2 levels: 0.9 (0.850, 95% interval 0.820 to 0.880)
+    """
+
+    def __init__(self, levels: Any, estimate: Any, lower: Any, upper: Any, n: int):
+        self.levels = np.atleast_1d(as_levels("levels", levels))
+        k = len(self.levels)
+        self.estimate, self.lower, self.upper = (
+            _per_point(name, value, k, "level")
+            for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
+        )
+        self.n = positive_int("n", n)
+        if (
+            not (
+                (0 <= self.lower) & (self.lower <= self.estimate) & (self.estimate <= self.upper)
+            ).all()
+            or not (self.upper <= 1).all()
+        ):
+            raise ValueError(
+                "estimate, lower and upper must satisfy 0 <= lower <= estimate <= upper <= 1 "
+                "at each level"
+            )
+
+    def undercovered(self) -> FloatArray:
+        """The levels whose interval lies wholly below them, shape (u,).
+
+        Each interval is exact at its own level; over several levels some fall below
+        by chance more often than at one.
+
+        Returns
+        -------
+        ndarray, shape (u,)
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.ExpectedCoverageReport(
+        ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+        ... )
+        >>> report.undercovered()
+        array([0.9])
+        """
+        return self.levels[self._below()]
+
+    def _below(self) -> BoolArray:
+        # the flag of undercovered, which summary and plot use too
+        return self.upper < self.levels
+
+    def plot(self, *, ax: Any = None) -> Any:
+        """Draw the coverage against the nominal level: `fabulous.plot.expected_coverage`.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> report = fab.ExpectedCoverageReport(
+        ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+        ... )
+        >>> ax = report.plot()
+        """
+        return plotting.expected_coverage(self, ax=ax)
+
+    def summary(self) -> str:
+        """A one-line summary: the number of pairs and the levels below their interval.
+
+        Returns
+        -------
+        str
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> fab.ExpectedCoverageReport([0.9], [0.91], [0.88], [0.93], 500).summary()
+        '500 pairs; below nominal at 0 of 1 levels'
+        """
+        below = self._below()
+        found = "; ".join(
+            f"{level:g} ({estimate:.3f}, 95% interval {lower:.3f} to {upper:.3f})"
+            for level, estimate, lower, upper in zip(
+                self.levels[below],
+                self.estimate[below],
+                self.lower[below],
+                self.upper[below],
+                strict=True,
+            )
+        )
+        text = f"{self.n} pairs; below nominal at {int(below.sum())} of {len(self.levels)} levels"
+        return f"{text}: {found}" if found else text
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.summary()})"
+
+
 def coverage(
     sets_or_indicators: ConfidenceSets | Any,
     theta: Any,
@@ -436,6 +564,78 @@ def coverage(
     estimate, lower, upper = _bands(fitted, indicators, points, n_boot, generator, _probability)
     binned = _binned(fitted, indicators, bins)
     return CoverageReport(points, estimate, lower, upper, level, binned, axes=columns)
+
+
+def expected_coverage(
+    sets_or_indicators: ConfidenceSets | Any,
+    theta: Any,
+    *,
+    levels: Any = None,
+    rng: np.random.Generator | int | None = None,
+) -> ExpectedCoverageReport:
+    """Estimate the expected coverage of any region method at each of its nominal levels.
+
+    The expected coverage at level 1 − α is E_θ[C(θ)] = P(θ ∈ R(X)), the coverage C(θ)
+    averaged over the held-out pairs' distribution of θ: the expected coverage that
+    Hermans et al. (arXiv:2110.06581, Definition 2.1) define for highest posterior
+    density regions, for any region method. Its estimate is the fraction of the pairs
+    whose region covers θᵢ, with a two-sided 95% Clopper–Pearson interval at each level.
+    The indicators are those of fabulous sets, decided at θᵢ itself, or given by any
+    method (credible regions, conformal sets) at each level. A method that passes this
+    check can still under-cover at some θ: `coverage` estimates C(θ) itself.
+
+    Parameters
+    ----------
+    sets_or_indicators : ConfidenceSets or array_like of bool, shape (n, L) or (n,)
+        Sets of the n held-out observations, at all their levels, or the indicators
+        1{θᵢ ∈ R(xᵢ)} at L levels; shape (n,) for one level.
+    theta : array_like, shape (n, p)
+        The true parameters of the held-out pairs.
+    levels : float or array_like, shape (L,), optional
+        The nominal levels of the indicators' columns, required with indicators; sets
+        carry their own.
+    rng : numpy.random.Generator, int or None, optional
+        The randomness of a randomized statistic.
+
+    Returns
+    -------
+    ExpectedCoverageReport
+
+    Warns
+    -----
+    DataReuseWarning
+        For sets from a calibrator, when rows of ``theta`` are among its calibration
+        parameters, with their count.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> levels = np.array([0.5, 0.9])
+    >>> covered = np.arange(1000)[:, None] < 1000 * levels  # 500 and 900 of 1,000
+    >>> report = fab.expected_coverage(covered, np.zeros((1000, 1)), levels=levels)
+    >>> report.estimate
+    array([0.5, 0.9])
+    """
+    theta_array = as_parameters("theta", theta)
+    n = len(theta_array)
+    if isinstance(sets_or_indicators, ConfidenceSets):
+        if levels is not None:
+            raise ValueError("levels applies to indicators; sets carry their own levels")
+        indicators = sets_or_indicators.contains(theta_array, rng=as_rng(rng))
+        _warn_reuse(sets_or_indicators, theta_array)
+        nominal = sets_or_indicators.levels
+    else:
+        if levels is None:
+            raise ValueError("levels is required with indicators: their columns' nominal levels")
+        nominal = np.atleast_1d(as_levels("levels", levels))
+        # one level's indicators may come as a vector
+        one = np.ndim(sets_or_indicators) == 1 and len(nominal) == 1
+        indicators = _indicators(sets_or_indicators, (n,) if one else (n, len(nominal)))
+        indicators = indicators.reshape(n, -1)
+    hits = indicators.sum(axis=0)
+    lower, upper = _clopper_pearson(hits, n)
+    return ExpectedCoverageReport(nominal, hits / n, lower, upper, n)
 
 
 def coverage_exact(
@@ -675,8 +875,8 @@ def power_exact(
     return PowerReport(points, mean, lower, upper, float(sets.levels[0]))
 
 
-def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) -> BoolArray:
-    """Whether θᵢ is in the highest-posterior-density region of xᵢ at a level, shape (n,).
+def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) -> BoolArray:
+    """Whether θᵢ is in the highest-posterior-density region of xᵢ, at one or more levels.
 
     The region is the smallest set of grid points, by density, whose posterior mass
     reaches the level: {θ : π̂(θ ∣ x) ≥ π̂(θ_(j) ∣ x)}, with the points ordered by
@@ -695,16 +895,18 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) 
     x : array_like, shape (n, *event_shape)
     grid : Grid or array_like, shape (m, p)
         Points that cover the posterior's mass; equally spaced or weighted by cell volume.
-    level : float
-        The credible level, in (0, 1).
+    level : float or array_like, shape (L,)
+        The credible level, in (0, 1), or a sequence of levels, which share the density
+        evaluations.
 
     Returns
     -------
-    ndarray of bool, shape (n,)
+    ndarray of bool, shape (n,) for one level, or (n, L) for any sequence of L levels,
+    one included
 
     Notes
     -----
-    Costs n · (m + 1) posterior density evaluations.
+    Costs n · (m + 1) posterior density evaluations, whatever the number of levels.
 
     Examples
     --------
@@ -716,7 +918,7 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) 
     """
     statistic = LogPosterior(posterior)
     grid = _as_grid("grid", grid)
-    level = float(as_levels("level", level))
+    levels = as_levels("level", level)
     theta_array = as_parameters("theta", theta, dim=grid.dim)
     log_density = -statistic.grid(grid, x)  # (n, m)
     check_paired(theta_array, log_density)
@@ -736,7 +938,7 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) 
     # level: no sort is needed
     density = -statistic.paired(theta_array, x)
     above = np.where(log_density > density[:, None], mass, 0.0).sum(axis=1)
-    return above < level
+    return above[:, None] < levels if levels.ndim else above < levels
 
 
 def _as_level(level: Any) -> float | None:
@@ -774,10 +976,10 @@ def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
     return tuple(int(j) for j in array)
 
 
-def _per_point(name: str, value: Any, k: int) -> FloatArray:
+def _per_point(name: str, value: Any, k: int, each: str = "θ") -> FloatArray:
     array = as_float64(name, value)
     if array.shape != (k,):
-        raise ValueError(f"{name} must have shape ({k},), one value per θ, got {array.shape}")
+        raise ValueError(f"{name} must have shape ({k},), one value per {each}, got {array.shape}")
     return array
 
 
@@ -789,7 +991,7 @@ def _inside(
     if not isinstance(regions, ConfidenceSets):
         if level is None:
             raise ValueError("level is required with indicators: the regions' nominal level")
-        return _indicators(regions, len(theta)), level
+        return _indicators(regions, (len(theta),)), level
     sets = _single(regions, theta, level)
     return sets.contains(theta, rng=rng)[:, 0], float(sets.levels[0])
 
@@ -821,12 +1023,13 @@ def _points(grid: Any, theta: FloatArray) -> FloatArray:
     return as_parameters("grid", points)
 
 
-def _indicators(value: Any, n: int) -> BoolArray:
+def _indicators(value: Any, shape: tuple[int, ...]) -> BoolArray:
+    # one row per pair, and with a second axis one column per level
     array = np.asarray(value)
-    if array.dtype != bool or array.shape != (n,):
+    if array.dtype != bool or array.shape != shape:
         raise ValueError(
-            f"indicators must be bool of shape ({n},), one per pair, got dtype {array.dtype} "
-            f"and shape {array.shape}"
+            f"indicators must be bool of shape {shape}, one row per pair, got dtype "
+            f"{array.dtype} and shape {array.shape}"
         )
     return array
 

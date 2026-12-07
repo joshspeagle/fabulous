@@ -47,6 +47,8 @@ Diagnostics
    coverage_exact
    CoverageReport
    CoverageBins
+   expected_coverage
+   ExpectedCoverageReport
    power
    power_exact
    PowerReport
