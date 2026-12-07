@@ -15,11 +15,12 @@ counting experiment.
 ## Lay out the parameters
 
 The calibration pairs draw θ and ν together, as the columns of one array with the
-parameters of interest first, and `fit(..., theta_dim=p)` says how many columns are of
-interest. With the default `nuisance="max"`, the calibrator takes at each θ the largest
-critical value over the values of ν in `nuisance_grid`, and the grid of
-`confidence_sets` spans θ alone. The statistic receives the parameters of interest
-alone, the first `theta_dim` columns.
+parameters of interest first. With the default `nuisance="max"`, the calibrator takes
+at each θ the largest critical value over the values of ν in `nuisance_grid`, whose
+dimension says how many of the last columns are nuisances, and the grid of
+`confidence_sets` spans θ alone. With `nuisance="average"`, which takes no grid,
+`fit(..., theta_dim=p)` says how many columns are of interest. The statistic receives the
+parameters of interest alone, the first p columns.
 
 The model below observes θ with Gaussian noise whose scale depends on ν ∈ [−1, 1],
 σ(ν) = 1 + 0.5 cos(π(ν − 0.3)), largest at ν = 0.3 and smallest at ν = −0.7. The
@@ -54,7 +55,7 @@ learner = fab.calibration.backends.boosting_quantile
 calibrator = fab.Calibrator(
     statistic, levels=0.9, nuisance_grid=fab.Grid.regular([-1, 1], 9), estimator=learner
 )
-calibrator.fit(parameters, x, theta_dim=1, rng=rng)
+calibrator.fit(parameters, x, rng=rng)
 grid = fab.Grid.regular([-5, 5], 201)
 calibrator.confidence_sets(grid, [[0.0]], 0.9).intervals()[0, 0, 0]
 ```
@@ -69,7 +70,7 @@ The maximum over the grid is the maximum over ν only if a grid point lies near 
 largest critical value in ν at every θ. A grid on which the critical value changes
 little between neighboring points finds it wherever it lies; when the critical value is
 largest at an end of ν's range at every θ, the two ends suffice. To see where it lies,
-calibrate on (θ, ν) without a nuisance, leaving `theta_dim` at every column, and read the
+calibrate on (θ, ν) without a nuisance grid, leaving every column of interest, and read the
 critical value along ν at a few values of θ. The statistic reads only the first column,
 so it also accepts the (θ, ν) rows of this calibration.
 
@@ -115,7 +116,7 @@ for points in [2, 3, 9, 17]:
         nuisance_grid=fab.Grid.regular([-1, 1], points),
         estimator=learner,
     )
-    calibrator.fit(parameters, x, theta_dim=1, rng=rng)
+    calibrator.fit(parameters, x, rng=rng)
     print(
         f"{points:2} grid points: coverage {coverage_at(calibrator, 0.3):.3f} at ν = 0.3, "
         f"{coverage_at(calibrator, 1.0):.3f} at ν = 1"

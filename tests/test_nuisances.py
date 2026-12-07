@@ -4,6 +4,7 @@ import functools
 
 import numpy as np
 import pytest
+from sklearn.base import clone
 
 import fabulous as fab
 from tests.exact_coverage import LEVELS, SEEDS
@@ -117,10 +118,10 @@ def test_average_calibrates_on_the_parameters_of_interest_alone():
             "nuisance_grid",
         ),
         (
-            lambda: fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID),
+            lambda: fab.Calibrator(method="partition", nuisance_grid=[[0.0, 1.0]]),
             {},
             ValueError,
-            "needs theta_dim",
+            "no parameter of interest",
         ),
         (
             lambda: fab.Calibrator(method="partition", nuisance_grid=[[0.0, 1.0]]),
@@ -146,6 +147,18 @@ def test_invalid_nuisance_settings_raise_naming_the_argument(make, fit, error, m
     parameters = MODEL.prior.sample(50, rng=0)
     with pytest.raises(error, match=match):
         make().fit_statistics(parameters, np.arange(50.0), **fit)
+
+
+def test_a_nuisance_grid_implies_theta_dim_so_a_clone_fits_the_same_columns():
+    parameters = MODEL.prior.sample(500, rng=0)
+    t = np.abs(parameters[:, 0] - 2.0)
+    calibrator = fab.Calibrator(method="partition", nuisance_grid=NUISANCE_GRID)
+    explicit = calibrator.fit_statistics(parameters, t, theta_dim=1, rng=1)
+    inferred = clone(calibrator).fit_statistics(parameters, t, rng=1)
+    theta = [[0.5], [2.0]]
+    np.testing.assert_array_equal(
+        inferred.critical_values(theta, 0.9), explicit.critical_values(theta, 0.9)
+    )
 
 
 # Coverage on the proposal, uniform on [0, 5] × [0.6, 1.4]: the exact coverage C(θ, ν) =

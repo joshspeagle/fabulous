@@ -39,7 +39,8 @@ plt.rcParams.update(fab.plot.style("light"))
 ## Simulate over both parameters
 
 The calibration pairs draw (θ, ν) together, here uniformly over their ranges, and
-`theta_dim=1` at `fit` tells the calibrator that only the first column is of interest.
+a calibrator learns that only the first column is of interest from its one-dimensional
+`nuisance_grid`, or, without one, from `theta_dim=1` at `fit`.
 
 ```{code-cell} python
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
@@ -79,7 +80,7 @@ nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
 average = fab.Calibrator(fixed, levels=0.9, nuisance="average")
 average.fit(parameters, x, theta_dim=1, rng=rng)
 maximum = fab.Calibrator(fixed, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid)
-maximum.fit(parameters, x, theta_dim=1, rng=rng);
+maximum.fit(parameters, x, rng=rng);
 ```
 
 ## Check coverage at each background
@@ -148,7 +149,7 @@ every ν checked:
 ```{code-cell} python
 profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
 profiled = fab.Calibrator(profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid)
-profiled.fit(parameters, x, theta_dim=1, rng=rng)
+profiled.fit(parameters, x, rng=rng)
 check(profiled)
 ```
 
