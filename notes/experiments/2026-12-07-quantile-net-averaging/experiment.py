@@ -3,7 +3,10 @@ monotone network. The variants are fixed here before any run:
 
 - "boosting": the package's default learner of "quantile";
 - "reference": the package's NeuralQuantile;
-- "ema_warmup": averaged.AveragedQuantile, decay 0.99 with warm-up.
+- "ema_warmup": averaged.AveragedQuantile, decay 0.99 with warm-up;
+- "fold_average" (added after the first run started, DECISIONS #73): averaged.FoldAveraged,
+  the mean of five "ema_warmup" fits on four of five folds each; run by the mode
+  "folds", which writes coverage_folds.jsonl with the same records as "coverage".
 
 Two measurements:
 
@@ -17,7 +20,7 @@ Two measurements:
   coverage minus the level, and the CPU seconds of the fit and evaluation (coverage.jsonl).
 
 Run from the repository root:
-OMP_NUM_THREADS=1 PYTHONPATH=src:. python <this file> spread|coverage
+OMP_NUM_THREADS=1 PYTHONPATH=src:. python <this file> spread|coverage|folds
 """
 
 import functools
@@ -31,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import numpy as np
-from averaged import AveragedQuantile
+from averaged import AveragedQuantile, FoldAveraged
 
 import fabulous as fab
 from fabulous.calibration.backends import NeuralQuantile
@@ -39,6 +42,7 @@ from tests import exact_coverage as ec
 
 HERE = Path(__file__).parent
 VARIANTS = {"boosting": None, "reference": NeuralQuantile, "ema_warmup": AveragedQuantile}
+VARIANTS["fold_average"] = FoldAveraged
 NETWORKS = ("reference", "ema_warmup")
 INITS = 5
 
@@ -96,10 +100,11 @@ if __name__ == "__main__":
             (name, v, n, seed)
             for n in reversed(ec.SIZES)
             for name in ec.EXAMPLES
-            for v in VARIANTS
+            for v in (["fold_average"] if mode == "folds" else ("boosting", *NETWORKS))
             for seed in ec.SEEDS
         ]
-        task, path = coverage, HERE / "coverage.jsonl"
+        name = "coverage_folds.jsonl" if mode == "folds" else "coverage.jsonl"
+        task, path = coverage, HERE / name
     with Pool(4) as pool, path.open("w") as f:
         for record in pool.imap_unordered(task, jobs):
             f.write(json.dumps(record) + "\n")

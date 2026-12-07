@@ -56,3 +56,26 @@ class AveragedQuantile(NeuralQuantile):
                             a.mul_(decay).add_(w, alpha=1 - decay)
         self.network_ = averaged
         return self
+
+
+class FoldAveraged(AveragedQuantile):
+    """DECISIONS #73: the mean of the predictions of five AveragedQuantile networks,
+    each fitted on four of five random folds of the pairs, as CV+ fits them, but with
+    no conformal step. Seeds of the folds and networks come from random_state."""
+
+    folds = 5
+
+    def fit(self, X, y):
+        theta, t = np.asarray(X, np.float64), np.asarray(y, np.float64)
+        rng = as_rng(self.random_state)
+        fold = rng.permutation(len(t)) % self.folds
+        self.fits_ = [
+            AveragedQuantile(self.quantile, ema=self.ema, random_state=rng).fit(
+                theta[fold != k], t[fold != k]
+            )
+            for k in range(self.folds)
+        ]
+        return self
+
+    def predict(self, X):
+        return np.mean([each.predict(X) for each in self.fits_], axis=0)
