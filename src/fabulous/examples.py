@@ -313,7 +313,7 @@ class GaussianMean(_Example):
         (2, 2)
         """
         theta_array = self._parameters(theta)
-        return as_rng(rng).normal(theta_array, self.sigma)
+        return as_rng("rng", rng).normal(theta_array, self.sigma)
 
     def _waldo(self, x: FloatArray, theta: FloatArray) -> FloatArray:
         return squared_norm(self.shrinkage * x - theta) / self.variance
@@ -394,7 +394,7 @@ class Heteroscedastic(_Example):
         (2, 1)
         """
         theta_array = self._parameters(theta)
-        return as_rng(rng).normal(theta_array, _noise_scale(theta_array))
+        return as_rng("rng", rng).normal(theta_array, _noise_scale(theta_array))
 
     def _law(self, theta: FloatArray) -> Any:
         weights = _noise_scale(theta) ** 2
@@ -469,7 +469,7 @@ class Counting(_Example):
         (3, 1)
         """
         mean = self._mean(self._parameters(theta))
-        return as_rng(rng).poisson(mean).astype(np.float64)
+        return as_rng("rng", rng).poisson(mean).astype(np.float64)
 
     def _observations(self, x: Any) -> FloatArray:
         return _counts(super()._observations(x))
@@ -592,7 +592,9 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         >>> OnOff().simulate([[0.0, 1.0], [2.0, 1.0]], rng=0).shape
         (2, 2)
         """
-        return as_rng(rng).poisson(self._means(self._parameters(parameters))).astype(np.float64)
+        return (
+            as_rng("rng", rng).poisson(self._means(self._parameters(parameters))).astype(np.float64)
+        )
 
     def evaluate(self, theta: Any, x: Any, *, statistic: str | None = None) -> FloatArray:
         """The statistic λ(xᵢ; θᵢ), paired, a function of θ alone.
@@ -821,7 +823,7 @@ class _NormalPrior:
         return np.asarray(stats.norm(0, self.scale).logpdf(array).sum(axis=1), np.float64)
 
     def sample(self, m: int, *, rng: np.random.Generator | int | None = None) -> FloatArray:
-        return self.scale * as_rng(rng).standard_normal((positive_int("m", m), self.dim))
+        return self.scale * as_rng("rng", rng).standard_normal((positive_int("m", m), self.dim))
 
 
 class _UniformPrior:
@@ -835,7 +837,7 @@ class _UniformPrior:
 
     def sample(self, m: int, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         size = (positive_int("m", m), len(self.low))
-        return as_rng(rng).uniform(self.low, self.high, size=size)
+        return as_rng("rng", rng).uniform(self.low, self.high, size=size)
 
 
 class _GaussianPosterior:
@@ -858,7 +860,9 @@ class _GaussianPosterior:
 
     def sample(self, n: int, x: Any, *, rng: np.random.Generator | int | None = None) -> FloatArray:
         mean = self.mean(x)[:, None, :]
-        noise = as_rng(rng).standard_normal((mean.shape[0], positive_int("n", n), mean.shape[2]))
+        noise = as_rng("rng", rng).standard_normal(
+            (mean.shape[0], positive_int("n", n), mean.shape[2])
+        )
         return mean + self.scale * noise
 
 

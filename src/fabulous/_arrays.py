@@ -152,7 +152,7 @@ def read_only(array: ArrayT) -> ArrayT:
     return array
 
 
-def as_rng(rng: np.random.Generator | int | None, name: str = "rng") -> np.random.Generator:
+def as_rng(name: str, rng: np.random.Generator | int | None) -> np.random.Generator:
     if isinstance(rng, np.random.Generator):
         return rng
     if rng is None:

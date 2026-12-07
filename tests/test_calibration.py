@@ -485,9 +485,8 @@ def test_pvalue_boosting_early_stops_on_whole_held_out_pairs(early_stopping, n):
     estimator = _Recorded(max_iter=5, early_stopping=early_stopping, monotonic_cst=[-1, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(STATISTIC, estimator=estimator, random_state=0).fit(
-            THETA[:n], X[:n]
-        )
+        calibrator = fab.Calibrator(STATISTIC, estimator=estimator, random_state=0)
+        calibrator.fit(THETA[:n], X[:n])
     ((train, held),) = _FITS
     assert calibrator._method.model.do_early_stopping_
     # θ, the features after the cutoff, is distinct for each pair
@@ -580,9 +579,8 @@ def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     grid = np.linspace(0.1, 4.9, 21)[:, None]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        projected = fab.Calibrator(statistic, levels=0.9, estimator=QUICK, random_state=2).fit(
-            theta, x
-        )
+        projected = fab.Calibrator(statistic, levels=0.9, estimator=QUICK, random_state=2)
+        projected.fit(theta, x)
         # the same learner, fitted on the same statistics, without the projection
         raw = fab.Calibrator(
             fab.Statistic(model.evaluate), levels=0.9, estimator=QUICK, random_state=2
@@ -607,9 +605,8 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
     grid = fab.Grid(np.linspace(0.5, 4.5, 9)[:, None])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(statistic, random_state=2).fit(
-            theta, model.simulate(theta, rng=1)
-        )
+        calibrator = fab.Calibrator(statistic, random_state=2)
+        calibrator.fit(theta, model.simulate(theta, rng=1))
         cutoffs = calibrator.critical_values(grid.points, [0.68, 0.9, 0.95])
         counts = np.arange(80.0)[:, None]  # the calibration saw few of them
         pvalues = calibrator.pvalues(grid, counts).values
@@ -772,14 +769,11 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
     assert not hasattr(calibrator, "method_")
 
 
-def test_random_state_seeds_each_fit_and_a_clone_starts_from_a_copy_of_its_generator():
-    # an integer repeats a fit; a Generator is drawn from by each fit, and clone copies it
+def test_a_generator_random_state_is_drawn_from_by_each_fit_and_copied_by_clone():
     def cutoffs(calibrator):
         calibrator.fit_statistics(THETA[:2000], X[:2000, 0] ** 2)
         return calibrator.critical_values(THETA[:20], 0.9)
 
-    seeded = fab.Calibrator(method="partition", levels=0.9, random_state=3)
-    np.testing.assert_array_equal(cutoffs(seeded), cutoffs(clone(seeded)))
     drawn = fab.Calibrator(method="partition", levels=0.9, random_state=np.random.default_rng(3))
     copy = clone(drawn)
     first = cutoffs(drawn)

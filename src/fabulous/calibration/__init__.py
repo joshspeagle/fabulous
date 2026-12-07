@@ -259,7 +259,7 @@ class Calibrator(BaseEstimator):
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
         p = self._split(theta_array, theta_dim, settings)
-        statistic_rng, fit_rng = as_rng(self.random_state, "random_state").spawn(2)
+        statistic_rng, fit_rng = settings.rng.spawn(2)
         t = settings.statistic.paired(
             theta_array[:, :p], x_array, batch_size=batch_size, rng=statistic_rng
         )
@@ -317,8 +317,7 @@ class Calibrator(BaseEstimator):
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        rng = as_rng(self.random_state, "random_state")
-        return self._fit(settings, theta_array, p, t_array, rng, None)
+        return self._fit(settings, theta_array, p, t_array, settings.rng, None)
 
     def critical_values(self, theta: Any, level: Any) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
@@ -463,7 +462,7 @@ class Calibrator(BaseEstimator):
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
         warn_reuse(self._shared(theta_array), len(theta_array))
-        generator = as_rng(rng)
+        generator = as_rng("rng", rng)
         t = statistic.paired(theta_array, x_array, batch_size=batch_size, rng=generator)
         # after the statistic's draws, so that randomize leaves the statistic as it is
         u = generator.random(len(theta_array)) if randomize else None
@@ -670,13 +669,14 @@ class Calibrator(BaseEstimator):
         # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
         budget = levels if levels is not None else np.array([_DEFAULT_LEVEL])
         learner = _methods.METHODS[method](budget, self.estimator)
-        return _Settings(statistic, method, levels, grid, learner)
+        rng = as_rng("random_state", self.random_state)
+        return _Settings(statistic, method, levels, grid, learner, rng)
 
     def _pvalues(
         self, x: Any, grid: Any, randomize: bool, rng: Any, batch_size: int | None, name: str
     ) -> PValues:
         _check_randomize(randomize, self.method_)
-        generator = as_rng(rng)
+        generator = as_rng("rng", rng)
         grid_object, t = self._statistic_on(x, grid, generator, batch_size, name)
         # one uniform draw per observation, after the statistic's, so that randomize=False
         # leaves the statistic's draws as they were
@@ -898,6 +898,7 @@ class _Settings(NamedTuple):
     levels: FloatArray | None
     nuisance_grid: Grid | None
     learner: _methods._Method
+    rng: np.random.Generator
 
 
 def _distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]:

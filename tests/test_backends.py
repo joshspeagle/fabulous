@@ -50,7 +50,7 @@ def test_a_back_end_gives_critical_values_increasing_in_the_level(fitted):
     assert (values[:, 1] >= values[:, 0]).all()
 
 
-def test_a_back_end_fit_is_reproduced_by_its_rng_and_survives_pickle(fitted):
+def test_a_back_end_fit_is_reproduced_by_a_clone_and_survives_pickle(fitted):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         again = clone(fitted).fit_statistics(THETA, T)
@@ -134,26 +134,24 @@ def test_the_neural_classifier_stops_early_on_held_out_pairs():
     assert model.epochs_ < 200
 
 
-def _seeds(estimator, rng):
+def _seeds(estimator):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(method="pvalue", estimator=estimator, random_state=rng)
+        calibrator = fab.Calibrator(method="pvalue", estimator=estimator, random_state=2)
         model = calibrator.fit_statistics(THETA, T)._method.model
     return {key: value for key, value in model.get_params().items() if "random_state" in key}
 
 
-def test_an_unseeded_learner_is_seeded_from_the_rng_and_a_seeded_one_is_kept():
+def test_an_unseeded_learner_is_seeded_by_the_calibrator_and_a_seeded_one_is_kept():
     pytest.importorskip("catboost")
     # CatBoost leaves an unset random_state out of get_params; a pipeline nests it
     estimator = backends.catboost_monotone(iterations=5)
-    assert isinstance(_seeds(estimator, 2)["random_state"], int)
-    assert _seeds(estimator, 2) == _seeds(estimator, 2)
+    assert isinstance(_seeds(estimator)["random_state"], int)
+    assert _seeds(estimator) == _seeds(estimator)
     assert "random_state" not in estimator.get_params()  # the user's estimator is unchanged
-    assert _seeds(backends.catboost_monotone(iterations=5, random_state=7), 2) == {
-        "random_state": 7
-    }
+    assert _seeds(backends.catboost_monotone(iterations=5, random_state=7)) == {"random_state": 7}
     pipeline = make_pipeline(StandardScaler(), backends.catboost_monotone(iterations=5))
-    assert isinstance(_seeds(pipeline, 2)["catboostclassifier__random_state"], int)
+    assert isinstance(_seeds(pipeline)["catboostclassifier__random_state"], int)
 
 
 def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
@@ -231,9 +229,8 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
 )
 @pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # few pairs, for speed
 def test_the_public_learners_are_the_defaults(method, estimator):
-    default = fab.Calibrator(method=method, levels=0.9, random_state=3).fit_statistics(
-        THETA[:500], T[:500]
-    )
+    default = fab.Calibrator(method=method, levels=0.9, random_state=3)
+    default.fit_statistics(THETA[:500], T[:500])
     given = fab.Calibrator(method=method, levels=0.9, estimator=estimator, random_state=3)
     given.fit_statistics(THETA[:500], T[:500])
     np.testing.assert_array_equal(
@@ -273,9 +270,8 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
     estimator = QUANTILE[learner]()  # "torch" is the default learner, in fewer epochs
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        expected = fab.Calibrator(levels=0.9, estimator=estimator, random_state=2).fit_statistics(
-            THETA, T
-        )
+        expected = fab.Calibrator(levels=0.9, estimator=estimator, random_state=2)
+        expected.fit_statistics(THETA, T)
         expected = expected.critical_values(INSIDE, 0.9)
         for a, b in [(0.0, 1e-8), (1e8, 1.0), (-3.0, 1e8)]:
             calibrator = fab.Calibrator(levels=0.9, estimator=estimator, random_state=2)

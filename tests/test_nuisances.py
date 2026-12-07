@@ -43,9 +43,8 @@ def _fit(n, seed, method="partition", levels=None, nuisance="max"):
     # which learns the same calibration as "max" from the same data and seed
     parameters, x = _pairs(n, seed)
     if nuisance is None:
-        return fab.Calibrator(STATISTIC, method=method, levels=levels, random_state=seed).fit(
-            parameters, x
-        )
+        calibrator = fab.Calibrator(STATISTIC, method=method, levels=levels, random_state=seed)
+        return calibrator.fit(parameters, x)
     grid = NUISANCE_GRID if nuisance == "max" else None
     calibrator = fab.Calibrator(
         STATISTIC,

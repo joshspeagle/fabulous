@@ -54,13 +54,13 @@ def test_torch_subclasses_from_other_packages_are_recognized():
 
 def test_a_generator_is_used_as_given():
     generator = np.random.default_rng(0)
-    assert as_rng(generator) is generator
+    assert as_rng("rng", generator) is generator
 
 
 @pytest.mark.parametrize(("rng", "error"), [(True, TypeError), ("0", TypeError), (-1, ValueError)])
 def test_other_rng_values_raise_naming_the_argument(rng, error):
     with pytest.raises(error, match="rng must be"):
-        as_rng(rng)
+        as_rng("rng", rng)
 
 
 @pytest.mark.parametrize(("value", "error"), [(0, ValueError), (2.5, TypeError), (True, TypeError)])

@@ -551,7 +551,7 @@ def coverage(
     >>> bool(abs(report.estimate[0] - 0.9) < 0.05)
     True
     """
-    generator = as_rng(rng)
+    generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
     n_boot, bins = positive_int("n_boot", n_boot), positive_int("bins", bins)
@@ -622,7 +622,7 @@ def expected_coverage(
     if isinstance(sets_or_indicators, ConfidenceSets):
         if levels is not None:
             raise ValueError("levels applies to indicators; sets carry their own levels")
-        indicators = sets_or_indicators.contains(theta_array, rng=as_rng(rng))
+        indicators = sets_or_indicators.contains(theta_array, rng=as_rng("rng", rng))
         _warn_reuse(sets_or_indicators, theta_array)
         nominal = sets_or_indicators.levels
     else:
@@ -693,7 +693,7 @@ def coverage_exact(
     >>> bool(np.all((report.lower < 0.9) & (0.9 < report.upper)))
     True
     """
-    generator = as_rng(rng)
+    generator = as_rng("rng", rng)
     points = as_parameters("theta", theta)
     n_rep, level = positive_int("n_rep", n_rep), _as_level(level)
     repeated = np.repeat(points, n_rep, axis=0)
@@ -774,7 +774,7 @@ def power(
     >>> bool(abs(report.estimate[0] - 2.0) < 0.1)
     True
     """
-    generator = as_rng(rng)
+    generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
     level, n_boot = _as_level(level), positive_int("n_boot", n_boot)
     columns = _columns(axes, theta_array.shape[1])
@@ -853,7 +853,7 @@ def power_exact(
     >>> bool(abs(report.estimate[0] - 3.29 * model.sigma) < 0.01)
     True
     """
-    generator = as_rng(rng)
+    generator = as_rng("rng", rng)
     points = as_parameters("theta", theta)
     n_rep, level = positive_int("n_rep", n_rep), _as_level(level)
     if n_rep < 2:

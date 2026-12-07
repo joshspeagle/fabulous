@@ -62,17 +62,18 @@ def report(name, calibrator):
 
 
 choices = {
-    "quantile": {"levels": 0.9},
-    "pvalue": {},
-    "quantile_conformal": {"method": "quantile_conformal", "levels": 0.9},
-    "marginal_conformal": {"method": "marginal_conformal", "levels": 0.9},
-    "partition": {"method": "partition", "levels": 0.9},
-    "quantile, boosting": {"levels": 0.9, "estimator": boosting_quantile()},
+    "quantile": fab.Calibrator(statistic, levels=0.9),
+    "pvalue": fab.Calibrator(statistic),
+    "quantile_conformal": fab.Calibrator(statistic, method="quantile_conformal", levels=0.9),
+    "marginal_conformal": fab.Calibrator(statistic, method="marginal_conformal", levels=0.9),
+    "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
+    "quantile, boosting": fab.Calibrator(
+        statistic, levels=0.9, estimator=boosting_quantile()
+    ),
 }
 coverage = {}
-for name, options in choices.items():
-    calibrator = fab.Calibrator(statistic, **options, random_state=rng)
-    calibrator.fit(theta_calibration, x_calibration)
+for name, calibrator in choices.items():
+    calibrator.set_params(random_state=rng).fit(theta_calibration, x_calibration)
     coverage[name] = report(name, calibrator)
 ```
 
@@ -141,13 +142,14 @@ theta_calibration = rng.uniform(-5, 5, size=(10_000, 1))
 x_calibration = simulate(theta_calibration, rng)
 theta_near_step = np.array([[-2.0], [-0.2], [0.05], [0.15], [0.3], [2.0]])
 
-for name, options in {
-    "quantile": {"levels": 0.9},
-    "partition": {"method": "partition", "levels": 0.9},
-    "quantile, boosting": {"levels": 0.9, "estimator": boosting_quantile()},
+for name, calibrator in {
+    "quantile": fab.Calibrator(statistic, levels=0.9),
+    "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
+    "quantile, boosting": fab.Calibrator(
+        statistic, levels=0.9, estimator=boosting_quantile()
+    ),
 }.items():
-    calibrator = fab.Calibrator(statistic, **options, random_state=rng)
-    calibrator.fit(theta_calibration, x_calibration)
+    calibrator.set_params(random_state=rng).fit(theta_calibration, x_calibration)
 
     def contains(x, calibrator=calibrator):
         return lambda theta: calibrator.contains(theta, x, 0.9)
