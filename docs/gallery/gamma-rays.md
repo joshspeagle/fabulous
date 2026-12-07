@@ -7,11 +7,12 @@ kernelspec:
 # A gamma-ray source over an unknown background
 
 A gamma-ray telescope counts N_on events in a region around a candidate source and
-N_off in a control region of the same size that sees only background. N_on has mean
-νb + θs and N_off mean νb, with signal scale s = 15 and nominal background b = 70
-(`fab.examples.OnOff`). The background scale ν is unknown, a nuisance. The profile
-likelihood ratio estimates it from N_off, and the calibrator takes the largest critical
-value over a grid of ν, so the sets cover whatever the background is.
+N_off in a control region that sees only background, whose scale ν is an unknown
+nuisance; the [on-off tutorial](../tutorials/on-off.md) describes the model,
+`fab.examples.OnOff`. The profile likelihood ratio estimates ν from N_off, and the
+calibrator takes the largest critical value over a grid of ν in the model's nuisance
+range, so the sets cover at every background scale in that range, up to the resolution
+of the grid.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -53,7 +54,7 @@ mystnb:
   figure:
     caption: The 90% confidence intervals for the source strength θ as the count in the source region grows, with 70 counts in the control region.
   image:
-    alt: Vertical bars over the source-region count from 60 to 150. The bars start at θ = 0 for counts up to 80, an upper limit, and lift off zero above, a detection, rising with the count.
+    alt: Vertical bars over the source-region count from 60 to 150. For the smallest counts the bars start at θ = 0, an upper limit; for larger counts they lift off zero and rise with the count, and for the largest counts their tops stop at θ = 5, the edge of the parameter range.
 ---
 fig, ax = plt.subplots()
 ax.vlines(n_on, *intervals.T, linewidth=6)
@@ -62,4 +63,6 @@ ax.set(xlabel="count in the source region, N_on", ylabel="source strength θ");
 
 The same construction gives an upper limit when the source region holds few counts more
 than the control region, and a two-sided interval when it holds many: the choice between
-the two follows from the data, not from the analyst.
+the two follows from the data, not from the analyst. For the largest counts the upper end
+of the interval is the edge of θ's range at 5, where the grid stops, and the set there is
+truncated; a wider range would extend it.

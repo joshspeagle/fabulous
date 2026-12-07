@@ -4,7 +4,7 @@ kernelspec:
   name: python3
 ---
 
-# The temperature and size of a star from its colors
+# The temperature and size of a star from its photometry
 
 A toy model of stellar photometry: a star radiates as a blackbody of temperature T, and
 its fluxes in four bands, at 0.45, 0.55, 0.65 and 0.80 μm, are the Planck function times
@@ -32,7 +32,7 @@ import fabulous as fab
 warnings.filterwarnings("ignore", category=fab.GridWarning)  # a grid around one star
 BANDS = np.array([0.45, 0.55, 0.65, 0.80])  # μm
 C2 = 14387.77  # μm K, the second radiation constant hc/k
-REFERENCE = 0.55**-5 / np.expm1(C2 / (0.55 * 5800.0))  # the Sun's color at 0.55 μm
+REFERENCE = 0.55**-5 / np.expm1(C2 / (0.55 * 5800.0))  # a 5800 K blackbody's flux at 0.55 μm
 
 
 def fluxes(theta):  # θ = (T in thousands of K, log10 of the scale)
