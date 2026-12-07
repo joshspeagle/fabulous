@@ -113,7 +113,7 @@ def fit(model, statistic, n, seed, **options):
     rng = np.random.default_rng([seed, n])
     theta = model.prior.sample(n, rng=rng)
     x = model.simulate(theta, rng=rng)
-    return fab.Calibrator(statistic, **options).fit(theta, x, rng=rng)
+    return fab.Calibrator(statistic, **options, random_state=rng).fit(theta, x)
 
 
 def law_coverage(law, cutoffs, shift=0.0):

@@ -139,10 +139,12 @@ notice.
 * Public functions never modify their inputs.
 * **Randomness**: every function that draws takes `rng`, keyword-only, accepting a
   `numpy.random.Generator`, an integer seed or `None` (a fresh unseeded generator). The
-  same `rng` gives the same result. Where PyTorch draws (posterior sampling for Waldo,
-  PyTorch priors), PyTorch's global random state is forked and seeded from the NumPy
-  generator for the draw and restored afterwards, because `torch.distributions` and `sbi`'s
-  samplers take no `torch.Generator`.
+  same `rng` gives the same result. An estimator's fit is seeded instead by its
+  constructor's `random_state`, which takes the same values, so that `clone` and
+  scikit-learn's model selection carry the seed (#73). Where PyTorch draws (posterior
+  sampling for Waldo, PyTorch priors), PyTorch's global random state is forked and seeded
+  from the NumPy generator for the draw and restored afterwards, because
+  `torch.distributions` and `sbi`'s samplers take no `torch.Generator`.
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
   or −inf statistic raises `ValueError` with the index of the offending pair; `+inf` is
@@ -266,9 +268,10 @@ keyword-only.
 ### 7.1 The `Calibrator`
 
 ```python
-cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=None)
-cal.fit(theta, x, *, rng=None, batch_size=None)          # evaluates λ(xᵢ; θᵢ), then fits
-cal.fit_statistics(theta, t, *, rng=None)                # when λ was computed elsewhere
+cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=None,
+                     nuisance="max", nuisance_grid=None, random_state=None)
+cal.fit(theta, x, *, theta_dim=None, batch_size=None)    # evaluates λ(xᵢ; θᵢ), then fits
+cal.fit_statistics(theta, t, *, theta_dim=None)          # when λ was computed elsewhere
 cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
 cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
 cal.confidence_sets(grid, x, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
@@ -539,8 +542,8 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   quantile, and a valid cutoff placed in the gap above atoms that move with θ can leave
   fewer than α/2 above it and warn.
 * Every `random_state` a learner leaves None, a back end's or a user's, nested ones
-  included, is seeded from the calibrator's `rng`, so that one `rng` reproduces the
-  fit.
+  included, is seeded from the calibrator's `random_state`, so that one `random_state`
+  reproduces the fit.
 * `benchmarks/calibrators/` compares learners under stated conditions (budget n,
   dimension p, heteroscedasticity, discreteness, proposal), from the harness of issue
   #4, so a user or a later release can choose by evidence.

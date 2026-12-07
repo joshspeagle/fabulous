@@ -102,9 +102,9 @@ def _conformal_draws(method, n):
         t = model.evaluate(theta, model.simulate(theta, rng=rng))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", fab.CalibrationWarning)
-            calibrator = fab.Calibrator(method=method, levels=LEVELS).fit_statistics(
-                theta, t, rng=rng
-            )
+            calibrator = fab.Calibrator(
+                method=method, levels=LEVELS, random_state=rng
+            ).fit_statistics(theta, t)
             cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
         covered = np.column_stack([law.cdf(cutoffs[:, j]) for j in range(len(LEVELS))])
         if method == "marginal_conformal":
@@ -186,8 +186,8 @@ def _counting_conformal_coverage(method, n, draws):
         t = model.simulate(calibration, rng=rng)[:, 0]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", fab.CalibrationWarning)
-            calibrator = fab.Calibrator(statistic, method=method)
-            calibrator.fit_statistics(calibration, t, rng=rng)
+            calibrator = fab.Calibrator(statistic, method=method, random_state=rng)
+            calibrator.fit_statistics(calibration, t)
         hi = calibrator.pvalues(theta, counts).values
         p = calibrator.pvalues(theta, counts, randomize=True, rng=seed).values
         # the statistic draws nothing, so U is the first draw of the generator

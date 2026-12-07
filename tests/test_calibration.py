@@ -54,8 +54,10 @@ def _fit(method, levels=(0.68, 0.9), **options):
         options.setdefault("estimator", QUICK)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
-        calibrator = fab.Calibrator(STATISTIC, method=method, levels=levels, **options)
-        return calibrator.fit(THETA, X, rng=2)
+        calibrator = fab.Calibrator(
+            STATISTIC, method=method, levels=levels, **options, random_state=2
+        )
+        return calibrator.fit(THETA, X)
 
 
 def _uniform(n):
@@ -287,8 +289,8 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(
-            method="quantile_conformal", levels=levels, estimator=estimator
-        ).fit_statistics(theta, t, rng=1)
+            method="quantile_conformal", levels=levels, estimator=estimator, random_state=1
+        ).fit_statistics(theta, t)
     method = calibrator._method
     fitted = [fit.predict(INSIDE) for fit in method.fits]
     shifted = np.concatenate(
@@ -325,10 +327,12 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
 def test_each_fold_fits_its_own_clone_with_its_level_set(estimator, name):
     # the given regressor is left unfitted, and each of the five folds' learners is a
     # distinct object at the level, under the parameter its library names it by
-    calibrator = fab.Calibrator(method="quantile_conformal", levels=0.68, estimator=estimator)
+    calibrator = fab.Calibrator(
+        method="quantile_conformal", levels=0.68, estimator=estimator, random_state=0
+    )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2, rng=0)
+        calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2)
     models = [fit.models[0] for fit in calibrator._method.fits]
     assert len({id(model) for model in models}) == 5
     assert all(model.get_params()[name] == 0.68 for model in models)
@@ -481,7 +485,9 @@ def test_pvalue_boosting_early_stops_on_whole_held_out_pairs(early_stopping, n):
     estimator = _Recorded(max_iter=5, early_stopping=early_stopping, monotonic_cst=[-1, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(STATISTIC, estimator=estimator).fit(THETA[:n], X[:n], rng=0)
+        calibrator = fab.Calibrator(STATISTIC, estimator=estimator, random_state=0).fit(
+            THETA[:n], X[:n]
+        )
     ((train, held),) = _FITS
     assert calibrator._method.model.do_early_stopping_
     # θ, the features after the cutoff, is distinct for each pair
@@ -497,7 +503,7 @@ def test_pvalue_boosting_without_early_stopping_is_given_no_validation_rows():
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        fab.Calibrator(STATISTIC, estimator=estimator).fit(THETA[:4000], X[:4000], rng=0)
+        fab.Calibrator(STATISTIC, estimator=estimator, random_state=0).fit(THETA[:4000], X[:4000])
 
 
 class _IncreasingAbove(_Increasing):
@@ -574,10 +580,14 @@ def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     grid = np.linspace(0.1, 4.9, 21)[:, None]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        projected = fab.Calibrator(statistic, levels=0.9, estimator=QUICK).fit(theta, x, rng=2)
+        projected = fab.Calibrator(statistic, levels=0.9, estimator=QUICK, random_state=2).fit(
+            theta, x
+        )
         # the same learner, fitted on the same statistics, without the projection
-        raw = fab.Calibrator(fab.Statistic(model.evaluate), levels=0.9, estimator=QUICK)
-        raw.fit(theta, x, rng=2)
+        raw = fab.Calibrator(
+            fab.Statistic(model.evaluate), levels=0.9, estimator=QUICK, random_state=2
+        )
+        raw.fit(theta, x)
     cutoffs = projected.critical_values(grid, 0.9)
     law = model.law(grid)
     on_support = np.isclose(law.support, cutoffs[:, None], rtol=0, atol=1e-12).any(axis=1)
@@ -597,7 +607,9 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
     grid = fab.Grid(np.linspace(0.5, 4.5, 9)[:, None])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(statistic).fit(theta, model.simulate(theta, rng=1), rng=2)
+        calibrator = fab.Calibrator(statistic, random_state=2).fit(
+            theta, model.simulate(theta, rng=1)
+        )
         cutoffs = calibrator.critical_values(grid.points, [0.68, 0.9, 0.95])
         counts = np.arange(80.0)[:, None]  # the calibration saw few of them
         pvalues = calibrator.pvalues(grid, counts).values
@@ -760,6 +772,23 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
     assert not hasattr(calibrator, "method_")
 
 
+def test_random_state_seeds_each_fit_and_a_clone_starts_from_a_copy_of_its_generator():
+    # an integer repeats a fit; a Generator is drawn from by each fit, and clone copies it
+    def cutoffs(calibrator):
+        calibrator.fit_statistics(THETA[:2000], X[:2000, 0] ** 2)
+        return calibrator.critical_values(THETA[:20], 0.9)
+
+    seeded = fab.Calibrator(method="partition", levels=0.9, random_state=3)
+    np.testing.assert_array_equal(cutoffs(seeded), cutoffs(clone(seeded)))
+    drawn = fab.Calibrator(method="partition", levels=0.9, random_state=np.random.default_rng(3))
+    copy = clone(drawn)
+    first = cutoffs(drawn)
+    assert not np.array_equal(first, cutoffs(drawn))
+    np.testing.assert_array_equal(first, cutoffs(copy))
+    with pytest.raises(TypeError, match=r"random_state must be a numpy\.random\.Generator"):
+        fab.Calibrator(method="partition", random_state=0.5).fit_statistics(THETA, X[:, 0])
+
+
 def test_parameters_set_after_construction_take_effect_at_fit():
     calibrator = _fit("quantile")
     calibrator.set_params(method="marginal_conformal", estimator=None).fit(THETA, X)
@@ -780,7 +809,7 @@ def test_a_level_requested_after_fitting_is_checked_against_the_budget():
     # 4,000 pairs suffice for the default 0.95 at fit, not for 0.999 (about 200,000)
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(STATISTIC).fit(THETA, X, rng=2)
+        calibrator = fab.Calibrator(STATISTIC, random_state=2).fit(THETA, X)
     grid = fab.Grid.regular([-5, 5], 201)
     for request in (
         lambda: calibrator.critical_values(INSIDE, 0.999),
@@ -915,12 +944,14 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
 )
 def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
     quick = {"estimator": QUICK} if method in ("quantile", "quantile_conformal") else {}
-    calibrator = fab.Calibrator(STATISTIC, method=method, levels=[0.68, 0.9], **quick)
+    calibrator = fab.Calibrator(
+        STATISTIC, method=method, levels=[0.68, 0.9], **quick, random_state=2
+    )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         # a coarse grid: membership at θᵢ does not depend on it
         warnings.simplefilter("ignore", fab.GridWarning)
-        calibrator.fit(THETA[:3000], X[:3000], rng=2)
+        calibrator.fit(THETA[:3000], X[:3000])
         theta, x = THETA[3000:3200], X[3000:3200]
         sets = calibrator.confidence_sets(fab.Grid.regular([-6, 6], 11), x, [0.68, 0.9])
         expected = sets.contains(theta, rng=3)
@@ -942,10 +973,10 @@ class _NoisyRounded(fab.Statistic):
 
 def test_randomized_contains_draws_u_after_the_statistic_so_randomize_keeps_its_draws():
     statistic = _NoisyRounded()
-    calibrator = fab.Calibrator(statistic, method="marginal_conformal", levels=0.9)
+    calibrator = fab.Calibrator(statistic, method="marginal_conformal", levels=0.9, random_state=2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator.fit(THETA[:2000], X[:2000], rng=2)
+        calibrator.fit(THETA[:2000], X[:2000])
         theta, x = THETA[3000:3400], X[3000:3400]
         generator = np.random.default_rng(5)
         t = statistic.paired(theta, x, rng=generator)
@@ -961,8 +992,8 @@ def test_randomized_contains_draws_u_after_the_statistic_so_randomize_keeps_its_
 def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_unfitted_or_bare_input():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(STATISTIC, levels=0.9, estimator=QUICK)
-        calibrator.fit(THETA[:2000], X[:2000], rng=2)
+        calibrator = fab.Calibrator(STATISTIC, levels=0.9, estimator=QUICK, random_state=2)
+        calibrator.fit(THETA[:2000], X[:2000])
     with pytest.raises(ValueError, match=r"level 0\.68 was not fitted"):
         calibrator.contains(THETA[:5], X[:5], 0.68)
     with pytest.raises(ValueError, match="same number of rows"):

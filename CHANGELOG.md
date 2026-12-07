@@ -88,6 +88,10 @@ semantic versioning.
 
 ### Changed
 
+- `Calibrator(random_state=...)`, an integer seed, a `Generator` or None, seeds `fit`
+  and `fit_statistics`, which no longer take `rng`, so that `clone` and scikit-learn's
+  model selection carry the seed; `rng=` stays on the calls that draw at inference
+  (#73).
 - `estimator=` for `"quantile"` and `"quantile_conformal"` takes one unfitted quantile
   regressor, which the calibrator clones for each level, setting its `quantile`, its
   `alpha` beside a quantile loss, or CatBoost's quantile loss; `get_params` and `clone`

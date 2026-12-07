@@ -152,17 +152,18 @@ def read_only(array: ArrayT) -> ArrayT:
     return array
 
 
-def as_rng(rng: np.random.Generator | int | None) -> np.random.Generator:
+def as_rng(rng: np.random.Generator | int | None, name: str = "rng") -> np.random.Generator:
     if isinstance(rng, np.random.Generator):
         return rng
     if rng is None:
         return np.random.default_rng()
     if isinstance(rng, int | np.integer) and not isinstance(rng, bool):
         if rng < 0:
-            raise ValueError(f"rng must be a nonnegative integer seed, got {rng}")
+            raise ValueError(f"{name} must be a nonnegative integer seed, got {rng}")
         return np.random.default_rng(rng)
     raise TypeError(
-        f"rng must be a numpy.random.Generator, an integer seed or None, got {type(rng).__name__}"
+        f"{name} must be a numpy.random.Generator, an integer seed or None, got "
+        f"{type(rng).__name__}"
     )
 
 

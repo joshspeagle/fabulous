@@ -28,15 +28,19 @@ def fitted(request):
         pytest.importorskip("catboost")
     if request.param == "monotone":
         calibrator = fab.Calibrator(
-            method="pvalue", estimator=backends.catboost_monotone(iterations=50)
+            method="pvalue", estimator=backends.catboost_monotone(iterations=50), random_state=2
         )
     elif request.param == "network":
-        calibrator = fab.Calibrator(method="pvalue", estimator=backends.NeuralMonotone(epochs=3))
+        calibrator = fab.Calibrator(
+            method="pvalue", estimator=backends.NeuralMonotone(epochs=3), random_state=2
+        )
     else:
-        calibrator = fab.Calibrator(levels=[0.68, 0.9], estimator=QUANTILE[request.param]())
+        calibrator = fab.Calibrator(
+            levels=[0.68, 0.9], estimator=QUANTILE[request.param](), random_state=2
+        )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
-        return calibrator.fit_statistics(THETA, T, rng=2)
+        return calibrator.fit_statistics(THETA, T)
 
 
 def test_a_back_end_gives_critical_values_increasing_in_the_level(fitted):
@@ -49,7 +53,7 @@ def test_a_back_end_gives_critical_values_increasing_in_the_level(fitted):
 def test_a_back_end_fit_is_reproduced_by_its_rng_and_survives_pickle(fitted):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        again = clone(fitted).fit_statistics(THETA, T, rng=2)
+        again = clone(fitted).fit_statistics(THETA, T)
     restored = pickle.loads(pickle.dumps(fitted))
     expected = fitted.critical_values(INSIDE, [0.68, 0.9])
     np.testing.assert_array_equal(again.critical_values(INSIDE, [0.68, 0.9]), expected)
@@ -121,11 +125,11 @@ def test_the_neural_classifier_stops_early_on_held_out_pairs():
     # the calibrator holds out whole pairs (DECISIONS #58): with patience 1 the fit
     # stops before its 200 epochs
     calibrator = fab.Calibrator(
-        method="pvalue", estimator=backends.NeuralMonotone(epochs=200, patience=1)
+        method="pvalue", estimator=backends.NeuralMonotone(epochs=200, patience=1), random_state=2
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator.fit_statistics(THETA, T, rng=2)
+        calibrator.fit_statistics(THETA, T)
     model = calibrator._method.model
     assert model.epochs_ < 200
 
@@ -133,8 +137,8 @@ def test_the_neural_classifier_stops_early_on_held_out_pairs():
 def _seeds(estimator, rng):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(method="pvalue", estimator=estimator)
-        model = calibrator.fit_statistics(THETA, T, rng=rng)._method.model
+        calibrator = fab.Calibrator(method="pvalue", estimator=estimator, random_state=rng)
+        model = calibrator.fit_statistics(THETA, T)._method.model
     return {key: value for key, value in model.get_params().items() if "random_state" in key}
 
 
@@ -174,8 +178,8 @@ def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         calibrator = fab.Calibrator(
-            levels=0.9, estimator=backends.catboost_quantile(**options)
-        ).fit_statistics(THETA, T, rng=2)
+            levels=0.9, estimator=backends.catboost_quantile(**options), random_state=2
+        ).fit_statistics(THETA, T)
     assert calibrator._method.models[0].get_params()["random_seed"] == 7
 
 
@@ -227,9 +231,11 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
 )
 @pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # few pairs, for speed
 def test_the_public_learners_are_the_defaults(method, estimator):
-    default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA[:500], T[:500], rng=3)
-    given = fab.Calibrator(method=method, levels=0.9, estimator=estimator)
-    given.fit_statistics(THETA[:500], T[:500], rng=3)
+    default = fab.Calibrator(method=method, levels=0.9, random_state=3).fit_statistics(
+        THETA[:500], T[:500]
+    )
+    given = fab.Calibrator(method=method, levels=0.9, estimator=estimator, random_state=3)
+    given.fit_statistics(THETA[:500], T[:500])
     np.testing.assert_array_equal(
         given.critical_values(INSIDE, 0.9), default.critical_values(INSIDE, 0.9)
     )
@@ -267,11 +273,13 @@ def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner)
     estimator = QUANTILE[learner]()  # "torch" is the default learner, in fewer epochs
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        expected = fab.Calibrator(levels=0.9, estimator=estimator).fit_statistics(THETA, T, rng=2)
+        expected = fab.Calibrator(levels=0.9, estimator=estimator, random_state=2).fit_statistics(
+            THETA, T
+        )
         expected = expected.critical_values(INSIDE, 0.9)
         for a, b in [(0.0, 1e-8), (1e8, 1.0), (-3.0, 1e8)]:
-            calibrator = fab.Calibrator(levels=0.9, estimator=estimator)
-            values = calibrator.fit_statistics(THETA, a + b * T, rng=2).critical_values(INSIDE, 0.9)
+            calibrator = fab.Calibrator(levels=0.9, estimator=estimator, random_state=2)
+            values = calibrator.fit_statistics(THETA, a + b * T).critical_values(INSIDE, 0.9)
             np.testing.assert_allclose((values - a) / b, expected, rtol=1e-6)
 
 

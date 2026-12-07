@@ -30,8 +30,10 @@ def _fit(method):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
         quick = {"estimator": QUICK} if method in ("quantile", "quantile_conformal") else {}
-        calibrator = fab.Calibrator(STATISTIC, method=method, levels=LEVELS, **quick)
-        return calibrator.fit(THETA, X, rng=2)
+        calibrator = fab.Calibrator(
+            STATISTIC, method=method, levels=LEVELS, **quick, random_state=2
+        )
+        return calibrator.fit(THETA, X)
 
 
 @pytest.fixture(scope="module", params=["quantile", "marginal_conformal", "partition"])

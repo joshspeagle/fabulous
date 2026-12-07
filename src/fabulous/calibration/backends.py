@@ -70,8 +70,8 @@ def boosting_quantile(**options: Any) -> HistGradientBoostingRegressor:
     ----------
     **options
         Options of ``HistGradientBoostingRegressor``, which replace the setting above,
-        the loss included. A calibrator seeds the learner from its ``rng`` unless
-        ``random_state`` is given.
+        the loss included. A calibrator seeds the learner from its own
+        ``random_state`` unless one is given here.
 
     Returns
     -------
@@ -109,8 +109,8 @@ def boosting_monotone(dim: int, **options: Any) -> HistGradientBoostingClassifie
         The number of columns of the calibration parameters, at least 1.
     **options
         Options of ``HistGradientBoostingClassifier``, which replace the setting above,
-        the constraint included. A calibrator seeds the learner from its ``rng`` unless
-        ``random_state`` is given.
+        the constraint included. A calibrator seeds the learner from its own
+        ``random_state`` unless one is given here.
 
     Returns
     -------
@@ -148,7 +148,7 @@ def catboost_quantile(**options: Any) -> Any:
     ----------
     **options
         CatBoost's options, which replace its defaults (1,000 iterations, depth 6) and
-        the silent logging set here. A calibrator seeds the learner from its ``rng``
+        the silent logging set here. A calibrator seeds the learner from its own ``random_state``
         unless ``random_state`` or ``random_seed`` is given.
 
     Returns
@@ -179,7 +179,8 @@ def catboost_monotone(**options: Any) -> Any:
     **options
         CatBoost's options, which replace its defaults (1,000 iterations, depth 6) and
         the silent logging and the loss or constraint set here. A calibrator seeds the
-        learner from its ``rng`` unless ``random_state`` or ``random_seed`` is given.
+        learner from its own ``random_state`` unless ``random_state`` or ``random_seed`` is
+        given here.
 
     Returns
     -------
@@ -235,7 +236,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         folds; 1 fits one network on all the pairs.
     random_state : int, optional
         The seed of the folds, the initialization and the minibatch order; a calibrator
-        sets it from its ``rng`` when None.
+        sets it from its own ``random_state`` when None.
 
     Notes
     -----
@@ -299,7 +300,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
-        rng = as_rng(self.random_state)
+        rng = as_rng(self.random_state, "random_state")
         # with one fold the network trains on every row; with k, each on all but one fold
         kept = [np.ones(len(t), dtype=bool)]
         if self.folds > 1:
@@ -400,7 +401,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         as ``X_val`` and ``y_val`` for the stopping; None holds out none.
     random_state : int, optional
         The seed of the initialization and the minibatch order; a calibrator sets it
-        from its ``rng`` when None.
+        from its own ``random_state`` when None.
 
     Notes
     -----
@@ -517,7 +518,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
             held_z, held_theta = self._inputs(held[0])
             held_targets = torch.from_numpy(held[1])
         loss = torch.nn.BCEWithLogitsLoss()
-        with torch_seeded(as_rng(self.random_state)):
+        with torch_seeded(as_rng(self.random_state, "random_state")):
             trained = _network(features.shape[1] - 1, self.hidden, torch.nn.Tanh, 2 + self.knots)
             self.network_ = copy.deepcopy(trained)
             optimizer = torch.optim.AdamW(
