@@ -77,6 +77,8 @@ semantic versioning.
 
 ### Changed
 
+- `NeuralQuantile` raises `TypeError`, as the package's other size checks do, for a
+  size that is not an integer, and now refuses a bool.
 - The default learner of `method="pvalue"` is `NeuralMonotone`, in place of the
   boosting classifier `boosting_monotone`, which stays available (#148, DECISIONS #68).
 - A new corner of panels, from `fab.plot.sets` for p > 2 and from `fab.plot.pairs`, is

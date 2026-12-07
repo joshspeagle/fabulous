@@ -257,7 +257,7 @@ class PValue(_Method):
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
         finite = t[np.isfinite(t)]
         self.range = (float(finite.min()), float(finite.max()))
-        # the default learner is monotone by its constraint
+        # the default learner is monotone by construction
         self.checked = None
         if self.estimator is not None:
             self._check_monotone(features)

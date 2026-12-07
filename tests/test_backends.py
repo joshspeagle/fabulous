@@ -88,6 +88,34 @@ def test_the_neural_classifier_validates_its_settings_and_labels():
         backends.NeuralMonotone().fit(features, labels * 2)
     with pytest.raises(ValueError, match="X must have the cutoff and at least one parameter"):
         backends.NeuralMonotone().fit(features[:, :1], labels)
+    for options, message in [
+        ({"width": 0.0}, r"width must be in \(0, ∞\)"),
+        ({"learning_rate": 0.0}, r"learning_rate must be in \(0, ∞\)"),
+        ({"weight_decay": -1.0}, r"weight_decay must be in \[0, ∞\)"),
+        ({"validation_fraction": 2.0}, r"validation_fraction must be in \(0, 1\) or None"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            backends.NeuralMonotone(**options).fit(features, labels)
+    with pytest.raises(ValueError, match="X_val and y_val must be given together"):
+        backends.NeuralMonotone().fit(features, labels, y_val=labels)
+
+
+def test_the_neural_classifier_raises_when_its_fit_diverges():
+    # regression: a NaN Ĝ failed every comparison, so the sets were silently near empty
+    features = np.column_stack([np.tile(np.linspace(0, 10, 50), 40), np.repeat(THETA[:40], 50)])
+    labels = (np.repeat(T[:40], 50) >= features[:, 0]).astype(int)
+    with pytest.raises(ValueError, match="the fit diverged"):
+        backends.NeuralMonotone(learning_rate=1e300, epochs=3, random_state=0).fit(features, labels)
+
+
+def test_the_neural_classifier_maps_tied_cutoffs_the_same_at_any_offset():
+    # regression: a tie break of 10⁻¹² per point vanished in the rounding of cutoffs near
+    # 10⁶, so the map from τ to z, and the fit, depended on the statistic's location
+    tau = np.repeat([0.0, 1.0, 2.0], 100)
+    for offset in (0.0, 1e6):
+        features = np.column_stack([tau + offset, np.zeros(300)])
+        model = backends.NeuralMonotone(epochs=1, random_state=0).fit(features, tau > 0)
+        assert (np.diff(model.cutoff_points_) > 0).all()
 
 
 def test_the_neural_classifier_stops_early_on_held_out_pairs():
