@@ -639,7 +639,8 @@ def _average(averaged: Any, trained: Any, decay: float, step: int) -> None:
 
 def _in_blocks(evaluate: Any, rows: FloatArray) -> FloatArray:
     # in blocks of one size, zero-padded: a matrix product's rounding depends on its
-    # shape, so a row's value would otherwise change with the rows evaluated beside it
+    # shape, so a row's value would otherwise change with the number of rows evaluated;
+    # some BLAS still round a row by its block's other rows, to 1 ulp (#152)
     import torch
 
     n = len(rows)

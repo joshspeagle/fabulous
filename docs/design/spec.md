@@ -483,8 +483,9 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   `notes/experiments/2026-12-07-net-regularization` the averaging divided the spread of
   Ĝ over initializations by 4.1 to 4.5, and the network's worst deficit at level 0.9
   was below the boosting classifier's in all twelve cells. Its evaluation runs in blocks
-  of 512 rows, zero-padded, because a matrix product's rounding depends on its shape:
-  a row's Ĝ then does not change with the rows evaluated beside it. Neither default is
+  of 512 rows, zero-padded, because a matrix product's rounding depends on its shape.
+  On macOS CI a row's value still changed by 1 ulp with the other rows of its block, so
+  the blocks narrow this dependence and do not remove it (#152). Neither default is
   searched at fit time. A `"pvalue"` learner's held-out share is drawn as whole pairs: a
   pair's five rows share its statistic, so for any learner whose `fit` takes `X_val` and
   that has a `validation_fraction`, such as `NeuralMonotone` and a
