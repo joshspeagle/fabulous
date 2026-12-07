@@ -9,6 +9,8 @@ local shape comes from half the data. The variants here fit it on all of them:
   the one-sided score. With K folds, q̂₋ₖ is fitted without fold k,
   sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), and ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of
   q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs.
+- "quantile_bag" (round 2, a control): the mean of the K fits q̂₋ₖ(θ) of "cqr_cv",
+  the same fits from the same draws, with no conformal shift.
 - "cqr_full": q̂ fitted on all n pairs, shifted by the ⌈(1 − α)(n + 1)⌉-th smallest of
   the same out-of-fold scores sᵢ; it has no finite-sample guarantee.
 
@@ -34,7 +36,7 @@ import fabulous as fab
 from tests import exact_coverage as ec
 
 HERE = Path(__file__).parent
-VARIANTS = ("cqr_swap", "cqr_cv", "cqr_full")
+VARIANTS = ("cqr_swap", "cqr_cv", "cqr_full", "quantile_bag")
 FOLDS = 5
 
 
@@ -65,6 +67,8 @@ def cutoffs(variant, theta, t, grid, rng):
         fitted = quantile(theta[rest], t[rest], rng)
         scores[fold] = t[fold, None] - fitted.critical_values(theta[fold], ec.LEVELS)
         at_grid.append(fitted.critical_values(grid, ec.LEVELS))
+    if variant == "quantile_bag":
+        return np.mean(at_grid, axis=0)
     if variant == "cqr_full":
         shift = np.sort(scores, axis=0)[rank - 1, levels]
         return quantile(theta, t, rng).critical_values(grid, ec.LEVELS) + shift
@@ -83,8 +87,10 @@ def cutoffs(variant, theta, t, grid, rng):
     return out
 
 
+# at import, so that worker processes get it under any start method
+split.VARIANTS, split.cutoffs = VARIANTS, cutoffs
+
 if __name__ == "__main__":
-    split.VARIANTS, split.cutoffs = VARIANTS, cutoffs
     out = HERE / "run.jsonl"
     jobs = [
         (name, variant, n, seed)

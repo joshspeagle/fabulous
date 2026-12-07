@@ -7,7 +7,9 @@ records of ../2026-12-06-cqr/run.jsonl, which share each seed's pairs:
 - the fit-levels whose mean coverage is below the band 3√(α(1 − α)/n), counted without
   "heteroscedastic_2d", whose mean coverage the grid measures with an error
   (../2026-12-06-cqr/README.md);
-- the mean CPU seconds per fit at 10,000 pairs.
+- the mean CPU seconds per fit at 10,000 pairs;
+- round 2's controls, "quantile_bag" (run.jsonl) and "quantile_matched" (control.jsonl,
+  continuous examples only).
 
 Run from the repository root: python <this file> > <this directory>/analyze.out
 """
@@ -19,7 +21,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 OLD = ("quantile", "quantile_half", "cqr")
-VARIANTS = (*OLD, "cqr_swap", "cqr_cv", "cqr_full")
+VARIANTS = (*OLD, "cqr_swap", "cqr_cv", "cqr_full", "quantile_bag", "quantile_matched")
 EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 CONTINUOUS = EXAMPLES[:3]
 SIZES = (2000, 10000, 50000)
@@ -31,8 +33,10 @@ def read(path, keep):
     return [r for r in rows if r["variant"] in keep]
 
 
-records = read(HERE.parent / "2026-12-06-cqr" / "run.jsonl", OLD) + read(
-    HERE / "run.jsonl", VARIANTS
+records = (
+    read(HERE.parent / "2026-12-06-cqr" / "run.jsonl", OLD)
+    + read(HERE / "run.jsonl", VARIANTS)
+    + read(HERE / "control.jsonl", VARIANTS)
 )
 
 
@@ -51,7 +55,7 @@ print("|---|---|" + "---|" * len(VARIANTS))
 for name in EXAMPLES:
     for n in SIZES:
         cells = [values("worst", name, n, v, 1) for v in VARIANTS]
-        cells = [f"{c.mean():.3f} ({c.std(ddof=1):.3f})" for c in cells]
+        cells = [f"{c.mean():.3f} ({c.std(ddof=1):.3f})" if len(c) else "-" for c in cells]
         print(f"| {name} | {n:,} | " + " | ".join(cells) + " |")
 for j, level in enumerate(LEVELS):
     print(f"\n## worst deficit minus that of quantile at {level}: mean (se), paired by seed")
@@ -80,4 +84,5 @@ for variant in VARIANTS:
 print("\n## mean CPU seconds per fit at 10,000 pairs")
 for variant in VARIANTS:
     seconds = [r["seconds"] for r in records if r["variant"] == variant and r["n"] == 10000]
-    print(f"  {variant}: {np.mean(seconds):.2f}")
+    if seconds:
+        print(f"  {variant}: {np.mean(seconds):.2f}")
