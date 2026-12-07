@@ -465,7 +465,9 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   per level (DECISIONS #69): `lf2i`'s network, two ReLU layers of 64 on θ scaled to
   [0, 1] by the training range and clipped there at prediction, the pinball loss, Adam
   at 10⁻³, minibatches of 64, 100 epochs, in float64, whose fitted weights are the
-  moving average below with decay 0.99. In
+  moving average below with decay 0.99, and whose output is then shifted by the
+  q-quantile of its residuals over all the pairs, the shift's exact pinball minimizer,
+  which restores the first-order condition the averaged weights miss (DECISIONS #74). In
   `notes/experiments/2026-12-07-quantile-net-averaging` the network's worst deficit was
   about half the boosting regressor's on the three continuous examples and two thirds
   on the discrete one, and the averaging divided the spread of the coverage over

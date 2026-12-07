@@ -91,6 +91,8 @@ semantic versioning.
   stays available (#154, DECISIONS #69).
 - `NeuralQuantile` fits an exponential moving average of its weights, decay 0.99 with
   warm-up (`average=0.99`; `average=0` gives the former fit) (#154).
+- `NeuralQuantile` shifts its fit, after training, by the q-quantile of its residuals,
+  so that a fraction q of the statistics lie at or below it (#154, DECISIONS #74).
 - `method="conformal"` is now `method="marginal_conformal"`, which names what it
   guarantees beside `"quantile_conformal"` (#107).
 - A new corner of panels, from `fab.plot.sets` for p > 2 and from `fab.plot.pairs`, is

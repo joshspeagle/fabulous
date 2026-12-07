@@ -33,18 +33,17 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # "quantile_conformal" were measured by this file when their default learner became
 # NeuralQuantile (#154), at the commit that made it so; on "counting" some rose, which a
 # change of learner may do (0.028 to 0.035 for "quantile" at 0.9, and 0.016 to 0.035
-# and 0.017 to 0.027 for "quantile_conformal" at 0.9 and 0.95). Those of "quantile" were
-# remeasured when the network's intercept was set to its pinball minimizer (#154), which
-# keeps the coverage averaged over the proposal nominal; each moved by less than its
-# standard deviation.
+# and 0.017 to 0.027 for "quantile_conformal" at 0.9 and 0.95). Setting the network's
+# intercept to its pinball minimizer (DECISIONS #74 (g)) moved each by less than its
+# standard deviation, so these stand.
 RECORDED = {
-    ("gaussian", "quantile"): ([0.022, 0.020, 0.013], [0.007, 0.007, 0.006]),
+    ("gaussian", "quantile"): ([0.023, 0.020, 0.012], [0.008, 0.007, 0.006]),
     ("gaussian", "pvalue"): ([0.023, 0.010, 0.011], [0.013, 0.004, 0.005]),
-    ("heteroscedastic", "quantile"): ([0.038, 0.025, 0.019], [0.008, 0.013, 0.009]),
+    ("heteroscedastic", "quantile"): ([0.036, 0.022, 0.018], [0.011, 0.013, 0.006]),
     ("heteroscedastic", "pvalue"): ([0.050, 0.033, 0.031], [0.012, 0.008, 0.008]),
-    ("heteroscedastic_2d", "quantile"): ([0.076, 0.047, 0.035], [0.017, 0.011, 0.010]),
+    ("heteroscedastic_2d", "quantile"): ([0.076, 0.043, 0.035], [0.017, 0.011, 0.009]),
     ("heteroscedastic_2d", "pvalue"): ([0.112, 0.086, 0.068], [0.022, 0.019, 0.013]),
-    ("counting", "quantile"): ([0.013, 0.035, 0.035], [0.004, 0.012, 0.013]),
+    ("counting", "quantile"): ([0.009, 0.035, 0.035], [0.009, 0.012, 0.013]),
     ("counting", "pvalue"): ([0.038, 0.030, 0.021], [0.042, 0.023, 0.014]),
     ("gaussian", "quantile_conformal"): ([0.021, 0.017, 0.012], [0.006, 0.008, 0.006]),
     ("heteroscedastic", "quantile_conformal"): ([0.034, 0.019, 0.014], [0.007, 0.007, 0.003]),
