@@ -85,7 +85,8 @@ class Calibrator(BaseEstimator):
     step function G is constant, rather than at its jump (spec §7.2).
 
     With nuisance parameters ν, the calibration parameters are (θ, ν), the statistic
-    depends on θ alone, and `fit` is told the number p of parameters of interest by
+    depends on θ alone, and the number p of parameters of interest is the number of
+    columns of θ less the dimension of ``nuisance_grid``, or is given to `fit` as
     ``theta_dim`` (spec §9). Two strategies:
 
     - ``"max"``: calibrate on (θ, ν), then p̂(x; θ) = max over the nuisance grid of
@@ -131,7 +132,8 @@ class Calibrator(BaseEstimator):
         for ``"quantile"`` and ``"quantile_conformal"`` and
         `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"`` (spec §7.6).
     nuisance : {"max", "average"}, default "max"
-        The strategy for nuisance parameters, used when `fit` is given ``theta_dim``.
+        The strategy for nuisance parameters, used when θ has columns beyond the p
+        parameters of interest.
     nuisance_grid : Grid or array_like, shape (g, q), optional
         The values of ν over which ``"max"`` takes its maximum; required for it. Each
         p-value or cutoff costs g evaluations of the calibration.
@@ -204,7 +206,8 @@ class Calibrator(BaseEstimator):
         theta_dim : int, optional
             The number p of parameters of interest, the first columns of ``theta``; the
             remaining q are nuisances, handled by the calibrator's ``nuisance``
-            strategy. By default, every column is a parameter of interest.
+            strategy. By default, all but the q columns of ``nuisance_grid`` when it is
+            given, and every column otherwise.
         rng : numpy.random.Generator, int or None, optional
             The source of randomness of a randomized statistic and of the learner.
         batch_size : int, optional
@@ -403,8 +406,9 @@ class Calibrator(BaseEstimator):
         Parameters
         ----------
         theta : array_like, shape (n, p)
-            The parameters of interest the observations were simulated at: the first
-            ``theta_dim`` columns when the calibration had nuisance parameters.
+            The parameters of interest the observations were simulated at, the first p
+            columns of the calibration's θ: ``theta_dim`` of them when `fit` was given
+            it, and otherwise all but the last ``nuisance_grid.dim``.
         x : array_like or tensor, shape (n, *event_shape)
         level : float or sequence of float
             Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
@@ -764,12 +768,15 @@ class Calibrator(BaseEstimator):
     def _interest(self, theta: FloatArray, theta_dim: int | None, grid: Grid | None) -> int:
         d = theta.shape[1]
         if theta_dim is None:
-            if grid is not None:
+            # with a nuisance grid, its dimension q fixes p = d − q, so that a clone,
+            # which keeps the grid, fits the same columns (#73)
+            q = 0 if grid is None else grid.dim
+            if d <= q:
                 raise ValueError(
-                    "nuisance_grid is given, so the fit needs theta_dim, the number of "
-                    "parameters of interest among the columns of theta"
+                    f"theta has {d} columns, so it holds no parameter of interest beyond "
+                    f"the {q} nuisance parameters of nuisance_grid"
                 )
-            return int(d)
+            return int(d - q)
         p = positive_int("theta_dim", theta_dim)
         if p > d:
             raise ValueError(f"theta_dim must be at most {d}, the columns of theta, got {p}")

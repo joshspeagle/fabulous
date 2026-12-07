@@ -214,7 +214,12 @@ class Statistic:
   broadcasting; a subclass overrides it for speed, or, for a randomized statistic, so
   that its draws are made once per observation whatever the chunking.
 * A statistic is stateless apart from the model it wraps and its options, and is
-  picklable when its model is.
+  picklable when its model is. Its attributes cannot be rebound or deleted once it is
+  constructed: doing so raises `AttributeError`, since calibrators and their clones
+  share it, so a change would alter every calibration fitted with it (DECISIONS #77). A
+  subclass sets its attributes in `__init__`, or as class attributes. The freeze is
+  shallow: the model a statistic wraps is shared, and changing that model in place
+  changes the statistic.
 * `fab.Statistic(fn, *, larger_means="disagreement", discrete=False)` wraps a user
   callable `fn(theta, x) -> (n,)` evaluated paired (DECISIONS #62); `larger_means="agreement"` negates
   it, and `discrete=True` declares a discrete law (§7.2).
@@ -632,8 +637,10 @@ taken over ν). The `Calibrator` takes `nuisance=` with one of:
   far below 1 − α (0.854 at nominal 0.95 in the review's probe on issue #3). Cheaper, and
   documented as such.
 
-The calibration data then pass `theta` of shape (n, p + q) to `fit` or `fit_statistics`
-with `theta_dim=p` naming the split: the first p columns are θ. The statistic is
+The calibration data then pass `theta` of shape (n, p + q) to `fit` or `fit_statistics`,
+whose first p columns are θ. With `nuisance_grid` given, p is the number of columns of
+`theta` less the grid's dimension q, so that a clone, which keeps the grid, fits the same split
+(DECISIONS #77); `theta_dim=p` names the split otherwise, as `"average"` needs. The statistic is
 evaluated at θ alone, and inference (`critical_values`, `pvalues`, `confidence_sets`)
 takes θ of dimension p. A nuisance grid of g points multiplies the cost of each p-value
 or cutoff by g. The hybrid (profile) construction of LF2I is research track (§13, S10).
