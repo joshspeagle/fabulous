@@ -110,8 +110,8 @@ fabulous makes, and its documentation states, exactly these claims:
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
 | Calibration | `Calibrator` |
-| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `PowerReport` |
-| Diagnostics | `coverage`, `coverage_exact`, `power`, `power_exact` |
+| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport` |
+| Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
 | Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DataReuseWarning` |
 | Submodules | `fab.examples`, `fab.plot`, `fab.adapters` |
@@ -682,7 +682,26 @@ the nominal level minus `tol`; a screening flag for where to look, not a test wi
 stated error rate), `worst()` (θ and its estimate), `summary()` (a short
 text table: nominal, mean, minimum, fraction under-covering), `plot(*, ax=None)`.
 
-### 10.3 Power
+### 10.3 Expected coverage
+
+```python
+fab.expected_coverage(sets_or_indicators, theta, *, levels=None, rng=None) -> fab.ExpectedCoverageReport
+```
+
+The marginal check: at each nominal level, the fraction of the n held-out pairs whose
+region covers θᵢ, an unbiased estimate of the expected coverage E_θ[C(θ)] under the
+pairs' distribution of θ (Hermans et al., arXiv:2110.06581, Definition 2.1, there for
+highest posterior density regions), with a two-sided 95% Clopper–Pearson
+interval exact at each level. It takes `ConfidenceSets` at all their levels, decided at
+θᵢ itself and checked for reuse of calibration data as in §11.3, or bool indicators of
+shape (n, L) with their L `levels`. The report holds `levels`, `estimate`, `lower`,
+`upper` (L,) and `n`, with `undercovered()` (the levels whose interval lies wholly
+below them, each exact alone), `summary()` and `plot(*, ax=None)`, which draws the
+coverage against the nominal level over the diagonal. A method can pass it while
+under-covering at some θ, which §10.1 estimates; SBC and TARP, the marginal checks of a
+posterior from its samples, are `sbi`'s, used as they are (DECISIONS #76).
+
+### 10.4 Power
 
 ```python
 fab.power(sets_or_volumes, theta, *, grid=None, level=None, n_boot=100, axes=None, rng=None) -> fab.PowerReport
@@ -724,7 +743,8 @@ of training data, which the documentation warns about instead.
 
 Functions that draw on a given or new matplotlib axis and return it: `sets` (1-D
 intervals, 2-D filled regions, corner plots for p > 2, several levels nested), `pvalues`
-(a p-value map), `coverage` (estimate, bands, nominal level), `power`, `compare`
+(a p-value map), `coverage` (estimate, bands, nominal level), `expected_coverage`
+(coverage against the nominal level, with the diagonal), `power`, `compare`
 (several region methods for one observation), and `pairs` (a corner of coverage and
 power reports over chosen axes, each in the panel named by its `axes` and its class;
 DECISIONS #64). `style(theme)` returns the identity's matplotlib settings for
@@ -732,7 +752,8 @@ DECISIONS #64). `style(theme)` returns the identity's matplotlib settings for
 style, in the theme whose background is nearer the one behind the axes, with nested sets
 as a gradient of the frequentist color by level and under-coverage marked in the alert
 color (DECISIONS #37, #56). `seaborn`, `alphashape` and `descartes` are not used (D-03).
-`ConfidenceSets`, `PValues`, `CoverageReport` and `PowerReport` have `plot` methods that
+`ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport` and `PowerReport`
+have `plot` methods that
 call these. Two-dimensional maps draw the cells of a regular grid and colored points
 otherwise; p-value maps, reports and `compare` draw p ≤ 2, and `sets` draws a corner
 plot of projections for p > 2 (DECISIONS #34).

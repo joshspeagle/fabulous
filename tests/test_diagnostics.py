@@ -76,6 +76,19 @@ def test_clopper_pearson_intervals_match_their_closed_forms():
     np.testing.assert_allclose(report.bins.upper, [stats.beta.ppf(0.975, 32, 9)])
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a three-point grid
+# a θ outside the calibration's does not change agreement with contains
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")
+def test_expected_coverage_of_sets_is_the_fraction_covered_at_each_of_their_levels():
+    calibrator, _ = _calibrator()
+    theta, x = _fresh(300, 30)
+    sets = calibrator.confidence_sets([[-4.0], [0.0], [4.0]], x, [0.68, 0.9])
+    report = fab.expected_coverage(sets, theta)
+    np.testing.assert_array_equal(report.levels, [0.68, 0.9])
+    np.testing.assert_array_equal(report.estimate, sets.contains(theta).mean(axis=0))
+    assert report.n == 300
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a one-point grid
 def test_coverage_exact_decides_membership_of_sets_at_the_true_theta():
     calibrator, _ = _calibrator()
@@ -239,6 +252,20 @@ def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check
             lambda: fab.coverage_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
             "ConfidenceSets or a membership",
         ),
+        (lambda: fab.expected_coverage(np.ones(5, bool), np.zeros((5, 1))), "levels is required"),
+        (
+            lambda: fab.expected_coverage(
+                np.ones((5, 3), bool), np.zeros((5, 1)), levels=[0.68, 0.9]
+            ),
+            "shape \\(5, 2\\)",
+        ),
+        (
+            lambda: fab.expected_coverage(
+                _interval_sets([[0.0]], 1.0, fab.Grid([[0.0]])), np.zeros((1, 1)), levels=0.9
+            ),
+            "levels applies to indicators",
+        ),
+        (lambda: fab.ExpectedCoverageReport([0.9], [1, 2], [0], [1], 5), "estimate"),
         (lambda: fab.power(np.ones(5), np.zeros((5, 1))), "level is required"),
         (lambda: fab.power(np.ones(4), np.zeros((5, 1)), level=0.9), "shape \\(5,\\)"),
         (
