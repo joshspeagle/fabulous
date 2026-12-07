@@ -87,6 +87,7 @@ def test_heteroscedastic_p_values_keep_their_relative_precision_in_the_far_tail(
         (3.0, 3, (0.00, 4.42)),
     ],
 )
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets reach θ = 0, the support's bound
 def test_counting_sets_reproduce_the_feldman_cousins_intervals(background, count, interval):
     # Feldman and Cousins (1998), the 90% intervals for a Poisson signal with known
     # background, rounded to 0.01. Entries they lengthened by hand to keep the upper limit
@@ -176,6 +177,7 @@ def test_an_infinite_cutoff_has_probability_one_below_and_zero_above(model):
 @pytest.mark.parametrize(
     "model", [GaussianMean(2), Heteroscedastic(1), Heteroscedastic(2), Counting()]
 )
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # 30 sampled points, by design
 def test_several_levels_give_the_columns_of_single_levels(model):
     theta = model.prior.sample(5, rng=0)
     together = model.critical_value(theta, [0.68, 0.95])
@@ -189,6 +191,7 @@ def test_several_levels_give_the_columns_of_single_levels(model):
     assert (sets[:, 0] <= sets[:, 1]).all()
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a coarse grid, by design
 def test_confidence_sets_leave_the_callers_levels_writeable():
     levels = np.array([0.68, 0.9])
     sets = Counting().confidence_sets(fab.Grid.regular([0, 5], 51), [[2.0]], levels)
@@ -196,6 +199,7 @@ def test_confidence_sets_leave_the_callers_levels_writeable():
     assert sets.levels is not levels
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a 9 by 9 grid, by design
 def test_confidence_sets_equal_the_paired_comparison_whatever_the_block_size(monkeypatch):
     from fabulous import examples
 
