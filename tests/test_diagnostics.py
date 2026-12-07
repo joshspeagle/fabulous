@@ -119,6 +119,16 @@ def test_hpd_indicators_match_the_gaussian_posterior_interval():
     np.testing.assert_array_equal(inside[clear], distance[clear] <= stats.norm.ppf(0.95))
 
 
+def test_hpd_indicators_at_several_levels_are_those_of_each_level_in_its_column():
+    theta, x = _fresh(50, 40)
+    grid = fab.Grid.regular([-6, 6], 241)
+    several = fab.hpd_indicators(MODEL.posterior, theta, x, grid, [0.5, 0.9])
+    for j, level in enumerate([0.5, 0.9]):
+        np.testing.assert_array_equal(
+            several[:, j], fab.hpd_indicators(MODEL.posterior, theta, x, grid, level)
+        )
+
+
 def test_coverage_fits_samples_too_small_for_early_stopping():
     # a held-out tenth of 8 indicators cannot hold two of each class
     theta = np.linspace(-1, 1, 8)[:, None]

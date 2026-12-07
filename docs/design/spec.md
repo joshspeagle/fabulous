@@ -645,7 +645,7 @@ or cutoff by g. The hybrid (profile) construction of LF2I is research track (§1
 ```python
 fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, axes=None, rng=None) -> fab.CoverageReport
 fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.CoverageReport
-fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,)
+fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, L) for L levels
 ```
 
 * `fab.coverage` takes either `ConfidenceSets` built on held-out pairs (θᵢ, xᵢ), with

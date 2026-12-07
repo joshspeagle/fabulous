@@ -99,9 +99,7 @@ calibrator, which gives every level at once.
 ```{code-cell} python
 levels = np.array([0.5, 0.68, 0.8, 0.9, 0.95])
 grid = fab.Grid.regular([-5, 5], 401)
-credible = np.column_stack(
-    [fab.hpd_indicators(posterior, theta_test, x_test, grid, level) for level in levels]
-)
+credible = fab.hpd_indicators(posterior, theta_test, x_test, grid, levels)  # (2000, 5)
 
 theta_calibration = model.prior.sample(20_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
@@ -134,9 +132,7 @@ for ax, (name, report) in zip(axes, marginal.items(), strict=True):
 
 The calibrated sets lie within their intervals of the diagonal at every level. The
 credible regions do too from 0.68 to 0.95, and fall slightly below it at 0.5, the small
-departure that SBC detects; at 0.9 they cover at their level on average. Each interval
-is exact at its own level alone, so over five levels one falls below by chance more
-often than at one.
+departure that SBC detects; at 0.9 they cover at their level on average.
 
 ## Local coverage
 
@@ -160,16 +156,17 @@ fig, axes = plt.subplots(1, 2, figsize=(7, 3), sharey=True, layout="constrained"
 for ax, (name, report) in zip(axes, local.items(), strict=True):
     report.plot(ax=ax)
     ax.set_title(name)
-    print(f"{name}: {report.summary()}")
-    print(f"  binned: {report.bins.estimate.round(2)}")
+for name, report in local.items():
+    print(f"{name}: {report.summary()}\n  binned: {report.bins.estimate.round(2)}")
 ```
 
 The credible regions cover more than 0.9 in the inner bins of θ and about 0.7 in the
 two outer ones, where the posterior's shrinkage pulls them toward zero, away from the
 true θ. Over the prior the excess and the deficit cancel, so TARP and the expected
 coverage at 0.9 show nothing, and SBC shows only the small departure at 0.5. The
-calibrated sets cover between about 0.84 and 0.94 in the ten bins: each bin's interval
-falls below a true 0.9 with probability at most 0.025, so at least one of ten does with
-probability at most 1 − 0.975¹⁰ ≈ 0.22. A marginal check is necessary and not
+calibrated sets cover between about 0.84 and 0.94 in the ten bins. Each interval is
+exact for its own bin alone: it falls below a true 0.9 with probability at most 0.025,
+so at least one of ten does with probability up to 1 − 0.975¹⁰ ≈ 0.22, and the same
+holds across the five levels of the expected coverage. A marginal check is necessary and not
 sufficient for coverage at each θ: run `fab.coverage` as well, and read its binned
 intervals, which are exact for the average over each bin.

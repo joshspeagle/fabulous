@@ -351,14 +351,7 @@ class PowerReport(_Report):
 
 
 class ExpectedCoverageReport:
-    """The coverage of a region method averaged over held-out pairs, at each nominal level.
-
-    At each level 1 − α the estimate is the fraction of the n held-out pairs whose
-    region covers θᵢ, an unbiased estimate of the expected coverage
-    E_θ[C(θ)] = P(θ ∈ R(X)) under the pairs' distribution of θ; ``lower`` and ``upper``
-    are its two-sided 95% Clopper–Pearson interval, exact at each level separately. It
-    is a marginal check: a method can meet it while covering less than nominal at some θ,
-    which `coverage` estimates.
+    """The result of `expected_coverage`: the fraction covered at each nominal level.
 
     Parameters
     ----------
@@ -388,7 +381,7 @@ class ExpectedCoverageReport:
         self.levels = np.atleast_1d(as_levels("levels", levels))
         k = len(self.levels)
         self.estimate, self.lower, self.upper = (
-            _per_level(name, value, k)
+            _per_point(name, value, k, "level")
             for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
         )
         self.n = positive_int("n", n)
@@ -412,7 +405,11 @@ class ExpectedCoverageReport:
         >>> report.undercovered()
         array([0.9])
         """
-        return self.levels[self.upper < self.levels]
+        return self.levels[self._below()]
+
+    def _below(self) -> BoolArray:
+        # the flag of undercovered, which summary and plot use too
+        return self.upper < self.levels
 
     def plot(self, *, ax: Any = None) -> Any:
         """Draw the coverage against the nominal level: `fabulous.plot.expected_coverage`.
@@ -451,7 +448,7 @@ class ExpectedCoverageReport:
         >>> fab.ExpectedCoverageReport([0.9], [0.91], [0.88], [0.93], 500).summary()
         '500 pairs; below nominal at 0 of 1 levels'
         """
-        below = self.upper < self.levels
+        below = self._below()
         found = "; ".join(
             f"{level:g} ({estimate:.3f}, 95% interval {lower:.3f} to {upper:.3f})"
             for level, estimate, lower, upper in zip(
@@ -622,7 +619,10 @@ def expected_coverage(
         if levels is None:
             raise ValueError("levels is required with indicators: their columns' nominal levels")
         nominal = np.atleast_1d(as_levels("levels", levels))
-        indicators = _indicator_columns(sets_or_indicators, n, len(nominal))
+        # one level's indicators may come as a vector
+        one = np.ndim(sets_or_indicators) == 1 and len(nominal) == 1
+        indicators = _indicators(sets_or_indicators, (n,) if one else (n, len(nominal)))
+        indicators = indicators.reshape(n, -1)
     hits = indicators.sum(axis=0)
     lower, upper = _clopper_pearson(hits, n)
     return ExpectedCoverageReport(nominal, hits / n, lower, upper, n)
@@ -865,7 +865,7 @@ def power_exact(
     return PowerReport(points, mean, lower, upper, float(sets.levels[0]))
 
 
-def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) -> BoolArray:
+def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) -> BoolArray:
     """Whether θᵢ is in the highest-posterior-density region of xᵢ at a level, shape (n,).
 
     The region is the smallest set of grid points, by density, whose posterior mass
@@ -885,16 +885,16 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) 
     x : array_like, shape (n, *event_shape)
     grid : Grid or array_like, shape (m, p)
         Points that cover the posterior's mass; equally spaced or weighted by cell volume.
-    level : float
-        The credible level, in (0, 1).
+    level : float or array_like, shape (L,)
+        The credible level, in (0, 1), or several, which share the density evaluations.
 
     Returns
     -------
-    ndarray of bool, shape (n,)
+    ndarray of bool, shape (n,), or (n, L) for several levels
 
     Notes
     -----
-    Costs n · (m + 1) posterior density evaluations.
+    Costs n · (m + 1) posterior density evaluations, whatever the number of levels.
 
     Examples
     --------
@@ -906,7 +906,7 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) 
     """
     statistic = LogPosterior(posterior)
     grid = _as_grid("grid", grid)
-    level = float(as_levels("level", level))
+    levels = as_levels("level", level)
     theta_array = as_parameters("theta", theta, dim=grid.dim)
     log_density = -statistic.grid(grid, x)  # (n, m)
     check_paired(theta_array, log_density)
@@ -926,7 +926,7 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: float) 
     # level: no sort is needed
     density = -statistic.paired(theta_array, x)
     above = np.where(log_density > density[:, None], mass, 0.0).sum(axis=1)
-    return above < level
+    return above[:, None] < levels if levels.ndim else above < levels
 
 
 def _as_level(level: Any) -> float | None:
@@ -964,10 +964,10 @@ def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
     return tuple(int(j) for j in array)
 
 
-def _per_point(name: str, value: Any, k: int) -> FloatArray:
+def _per_point(name: str, value: Any, k: int, each: str = "θ") -> FloatArray:
     array = as_float64(name, value)
     if array.shape != (k,):
-        raise ValueError(f"{name} must have shape ({k},), one value per θ, got {array.shape}")
+        raise ValueError(f"{name} must have shape ({k},), one value per {each}, got {array.shape}")
     return array
 
 
@@ -979,29 +979,9 @@ def _inside(
     if not isinstance(regions, ConfidenceSets):
         if level is None:
             raise ValueError("level is required with indicators: the regions' nominal level")
-        return _indicators(regions, len(theta)), level
+        return _indicators(regions, (len(theta),)), level
     sets = _single(regions, theta, level)
     return sets.contains(theta, rng=rng)[:, 0], float(sets.levels[0])
-
-
-def _per_level(name: str, value: Any, k: int) -> FloatArray:
-    array = as_float64(name, value)
-    if array.shape != (k,):
-        raise ValueError(f"{name} must have shape ({k},), one value per level, got {array.shape}")
-    return array
-
-
-def _indicator_columns(value: Any, n: int, k: int) -> BoolArray:
-    # indicators at k levels, (n, k); (n,) is one level
-    array = np.asarray(value)
-    if array.ndim == 1 and k == 1:
-        array = array[:, None]
-    if array.dtype != bool or array.shape != (n, k):
-        raise ValueError(
-            f"indicators must be bool of shape ({n}, {k}), one row per pair and one column "
-            f"per level, got dtype {array.dtype} and shape {array.shape}"
-        )
-    return array
 
 
 def _check_count(sets: ConfidenceSets, n: int) -> None:
@@ -1031,12 +1011,13 @@ def _points(grid: Any, theta: FloatArray) -> FloatArray:
     return as_parameters("grid", points)
 
 
-def _indicators(value: Any, n: int) -> BoolArray:
+def _indicators(value: Any, shape: tuple[int, ...]) -> BoolArray:
+    # one row per pair, and with a second axis one column per level
     array = np.asarray(value)
-    if array.dtype != bool or array.shape != (n,):
+    if array.dtype != bool or array.shape != shape:
         raise ValueError(
-            f"indicators must be bool of shape ({n},), one per pair, got dtype {array.dtype} "
-            f"and shape {array.shape}"
+            f"indicators must be bool of shape {shape}, one row per pair, got dtype "
+            f"{array.dtype} and shape {array.shape}"
         )
     return array
 

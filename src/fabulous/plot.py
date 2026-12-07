@@ -268,7 +268,7 @@ def expected_coverage(report: "ExpectedCoverageReport", *, ax: "Axes | None" = N
     ax = cast("Axes", _axis(ax))
     colors, _ = _theme(ax)
     ax.plot([0, 1], [0, 1], color=colors["nominal"], linestyle="--", label="nominal")
-    below = report.upper < report.levels
+    below = report._below()
     for flag, color, label in (
         (~below, colors["frequentist"], "estimate"),
         (below, colors["alert"], "below nominal"),

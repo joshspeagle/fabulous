@@ -11,6 +11,8 @@ semantic versioning.
   method averaged over held-out pairs at each nominal level, with exact intervals, and
   `fab.plot.expected_coverage`; a how-to guide checks marginal calibration with it and
   with `sbi`'s SBC and TARP, beside local coverage (#157).
+- `fab.hpd_indicators` takes several levels and returns one column per level, from one
+  evaluation of the posterior on the grid (#157).
 - `fab.calibration.backends.NeuralMonotone`: a neural classifier monotone in the cutoff
   by construction, with an exponential moving average of its weights (#148).
 - `NeuralQuantile(folds=k)` averages the predictions of k networks, each fitted on all
