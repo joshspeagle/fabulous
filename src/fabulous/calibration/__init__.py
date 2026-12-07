@@ -769,12 +769,13 @@ class Calibrator(BaseEstimator):
         if theta_dim is None:
             # with a nuisance grid, its dimension q fixes p = d − q, so that a clone,
             # which keeps the grid, fits the same columns (#73)
-            if grid is not None and d <= grid.dim:
+            q = 0 if grid is None else grid.dim
+            if d <= q:
                 raise ValueError(
                     f"theta has {d} columns, so it holds no parameter of interest beyond "
-                    f"the {grid.dim} nuisance parameters of nuisance_grid"
+                    f"the {q} nuisance parameters of nuisance_grid"
                 )
-            return int(d) if grid is None else int(d - grid.dim)
+            return int(d - q)
         p = positive_int("theta_dim", theta_dim)
         if p > d:
             raise ValueError(f"theta_dim must be at most {d}, the columns of theta, got {p}")

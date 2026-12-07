@@ -1,7 +1,7 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
 import inspect
-from abc import ABC, ABCMeta, abstractmethod
+from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
 from typing import Any
 
@@ -85,6 +85,7 @@ class Statistic(metaclass=_Immutable):
     larger_means = "disagreement"
     discrete = False
     randomized = False
+    _frozen = False
 
     def __init__(
         self,
@@ -126,7 +127,7 @@ class Statistic(metaclass=_Immutable):
         super().__delattr__(name)
 
     def _refuse_change(self, name: str) -> None:
-        if self.__dict__.get("_frozen"):
+        if self._frozen:
             raise AttributeError(
                 f"{type(self).__name__} cannot be changed once constructed, since the "
                 f"calibrators fitted with it share it; build a new one to change {name}"
@@ -463,7 +464,7 @@ class Waldo(Statistic):
         return np.concatenate(means), np.concatenate(covs)
 
 
-class _ReferenceStatistic(Statistic, ABC):
+class _ReferenceStatistic(Statistic):
     # λ = h(x) − log r̂(x; θ), with h a reduction of log r̂ over the reference points;
     # with nuisances, log r̂(x; θ) is itself the same reduction of log r̂(x; θ, ν) over
     # the nuisance reference
