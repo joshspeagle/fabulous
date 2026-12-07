@@ -54,3 +54,19 @@ default and offer the network as a documented choice; (c) more experiments first
 **Default: (b),** until Josh rules, since the default's change moves every user's numbers.
 If (a), the same question for `"quantile"` (Q-12) would be settled by the same kind of
 evidence for a quantile network with averaging.
+
+## Q-25 (2026-12-07, #107): should `"quantile"` offer averaged fits?
+
+The cross-fitted CQR experiment (`notes/experiments/2026-12-07-crossfit-cqr/`) found
+that CV+ CQR lowers `"quantile"`'s worst local deficit in 26 of 27 cells, resolved in 15,
+and that most of that comes from averaging its five fits, not from covering more. The
+five fits' mean alone, with no conformal shift and so no finite-sample guarantee, lowers
+the worst deficit in 25 of 27 cells, resolved in 9 and resolved higher in 1, at five fits'
+cost.
+
+The options are: (a) add CQR in its CV+ form only, as DECISIONS #66 ruled, and leave
+`"quantile"` as it is; (b) also give `"quantile"` an option to average K fold fits;
+(c) average by default.
+
+**Default: (a).** CV+ gives the averaging with a guarantee, so averaged fits without one
+add an option whose gain is resolved in a third of the cells.
