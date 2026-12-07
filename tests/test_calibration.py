@@ -1,3 +1,4 @@
+import functools
 import pickle
 import warnings
 
@@ -6,6 +7,7 @@ import pytest
 import torch
 from scipy import special
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
+from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.estimator_checks import (
@@ -17,6 +19,7 @@ from sklearn.utils.estimator_checks import (
 
 import fabulous as fab
 from fabulous.calibration import _methods
+from fabulous.calibration.backends import NeuralQuantile
 
 MODEL = fab.examples.Heteroscedastic(1)
 
@@ -34,9 +37,14 @@ THETA = MODEL.prior.sample(4000, rng=0)
 X = MODEL.simulate(THETA, rng=1)
 # θ well inside the calibration set, where no extrapolation warning fires
 INSIDE = np.array([[-3.0], [0.0], [2.5]])
+# the default network in a twentieth of its steps: the calibrator's mechanics, not the
+# learner's accuracy, are under test where it is used
+QUICK = functools.partial(NeuralQuantile, epochs=5)
 
 
 def _fit(method, levels=(0.68, 0.9), **options):
+    if method in ("quantile", "quantile_conformal"):
+        options.setdefault("estimator", QUICK)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
         calibrator = fab.Calibrator(STATISTIC, method=method, levels=levels, **options)
@@ -77,7 +85,9 @@ def test_critical_values_increase_with_the_level_and_have_one_column_per_level(m
 
 
 def test_auto_is_quantile_with_levels_and_pvalue_without():
-    assert fab.Calibrator(STATISTIC, levels=0.9).fit(THETA, X).method_ == "quantile"
+    assert (
+        fab.Calibrator(STATISTIC, levels=0.9, estimator=QUICK).fit(THETA, X).method_ == "quantile"
+    )
     assert fab.Calibrator(STATISTIC).fit(THETA, X).method_ == "pvalue"
 
 
@@ -252,7 +262,7 @@ class _Crossing:
         return np.where(theta[:, 0] > 0.9, 10 * (1 - self.level), special.ndtri(self.level))
 
 
-@pytest.mark.parametrize("estimator", [None, _Crossing])
+@pytest.mark.parametrize("estimator", [QUICK, _Crossing])
 def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_level(estimator):
     # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
     # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
@@ -500,7 +510,7 @@ def test_the_budget_warning_fires_exactly_below_its_threshold():
         fab.Calibrator(method="marginal_conformal").fit_statistics(_uniform(399), np.ones(399))
     # quantile in one dimension has 10: n = 2,000 at 0.9
     with pytest.warns(fab.CalibrationWarning, match="about 2000 would give"):
-        fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:1999], X[:1999])
+        fab.Calibrator(STATISTIC, levels=0.9, estimator=QUICK).fit(THETA[:1999], X[:1999])
 
 
 def test_extrapolation_warns_once_per_call_also_in_a_hole_inside_the_bounding_box():
@@ -531,9 +541,10 @@ def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     grid = np.linspace(0.1, 4.9, 21)[:, None]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        projected = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
+        projected = fab.Calibrator(statistic, levels=0.9, estimator=QUICK).fit(theta, x, rng=2)
         # the same learner, fitted on the same statistics, without the projection
-        raw = fab.Calibrator(fab.Statistic(model.evaluate), levels=0.9).fit(theta, x, rng=2)
+        raw = fab.Calibrator(fab.Statistic(model.evaluate), levels=0.9, estimator=QUICK)
+        raw.fit(theta, x, rng=2)
     cutoffs = projected.critical_values(grid, 0.9)
     law = model.law(grid)
     on_support = np.isclose(law.support, cutoffs[:, None], rtol=0, atol=1e-12).any(axis=1)
@@ -571,8 +582,9 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
 def test_fit_statistics_of_a_discrete_statistic_warns_that_it_cannot_place_its_values(levels):
     # "quantile" with levels, "pvalue" without
     statistic = fab.Statistic(lambda theta, x: x[:, 0], discrete=True)
+    calibrator = fab.Calibrator(statistic, levels=levels, estimator=QUICK if levels else None)
     with pytest.warns(fab.CalibrationWarning, match="cannot be placed relative to them"):
-        fab.Calibrator(statistic, levels=levels).fit_statistics(THETA, X[:, 0])
+        calibrator.fit_statistics(THETA, X[:, 0])
 
 
 @pytest.mark.parametrize(
@@ -696,7 +708,7 @@ def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():
 
 def test_parameters_set_after_construction_take_effect_at_fit():
     calibrator = _fit("quantile")
-    calibrator.set_params(method="marginal_conformal").fit(THETA, X)
+    calibrator.set_params(method="marginal_conformal", estimator=None).fit(THETA, X)
     assert calibrator.method_ == "marginal_conformal"
     assert calibrator.levels_.tolist() == [0.68, 0.9]
 
@@ -731,7 +743,9 @@ def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.CalibrationWarning)
         with pytest.raises(fab.CalibrationWarning, match="few"):
-            calibrator.fit(THETA[:100], X[:100])
+            # the default network, which fits 100 pairs in its 100 epochs where the quick
+            # one's 10 steps would leave too many above its fit and warn of that first
+            calibrator.set_params(estimator=NeuralQuantile).fit(THETA[:100], X[:100])
     assert calibrator.n_calibration_ == len(THETA)
     np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
 
@@ -810,7 +824,11 @@ def test_statistics_whose_interquartile_range_overflows_them_are_scaled_by_their
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(levels=0.95).fit_statistics(_uniform(100), t)
+        # a constant quantile, so that the cutoff tests the scaling, not a learner's fit
+        calibrator = fab.Calibrator(
+            levels=0.95,
+            estimator=lambda level: DummyRegressor(strategy="quantile", quantile=level),
+        ).fit_statistics(_uniform(100), t)
     assert calibrator.critical_values([[0.5]], 0.95)[0] > 1e9
 
 
@@ -848,7 +866,8 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
     "method", ["quantile", "pvalue", "partition", "quantile_conformal", "marginal_conformal"]
 )
 def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
-    calibrator = fab.Calibrator(STATISTIC, method=method, levels=[0.68, 0.9])
+    quick = {"estimator": QUICK} if method in ("quantile", "quantile_conformal") else {}
+    calibrator = fab.Calibrator(STATISTIC, method=method, levels=[0.68, 0.9], **quick)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         # a coarse grid: membership at θᵢ does not depend on it
@@ -894,7 +913,8 @@ def test_randomized_contains_draws_u_after_the_statistic_so_randomize_keeps_its_
 def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_unfitted_or_bare_input():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
-        calibrator = fab.Calibrator(STATISTIC, levels=0.9).fit(THETA[:2000], X[:2000], rng=2)
+        calibrator = fab.Calibrator(STATISTIC, levels=0.9, estimator=QUICK)
+        calibrator.fit(THETA[:2000], X[:2000], rng=2)
     with pytest.raises(ValueError, match=r"level 0\.68 was not fitted"):
         calibrator.contains(THETA[:5], X[:5], 0.68)
     with pytest.raises(ValueError, match="same number of rows"):
@@ -903,7 +923,7 @@ def test_contains_warns_on_calibration_pairs_and_refuses_unpaired_unfitted_or_ba
         calibrator.contains(THETA[:5], X[:5], 0.9)
     with pytest.raises(NotFittedError, match="not fitted"):
         fab.Calibrator(STATISTIC, levels=0.9).contains(THETA[:5], X[:5], 0.9)
-    bare = fab.Calibrator(levels=0.9).fit_statistics(
+    bare = fab.Calibrator(levels=0.9, estimator=QUICK).fit_statistics(
         THETA[:2000], STATISTIC.paired(THETA[:2000], X[:2000])
     )
     with pytest.raises(TypeError, match="contains evaluates the statistic"):

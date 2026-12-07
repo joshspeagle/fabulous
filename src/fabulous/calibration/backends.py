@@ -44,7 +44,7 @@ _BOOSTING = {
     "validation_fraction": 0.1,
 }
 
-# rows per evaluation of NeuralMonotone: one shape for every call, so that a row's
+# rows per evaluation of the networks: one shape for every call, so that a row's
 # result does not depend on the rows beside it
 _BLOCK_ROWS = 512
 
@@ -56,7 +56,7 @@ _LOGGING = ("verbose", "silent", "logging_level", "verbose_eval")
 
 
 def boosting_quantile(level: float, **options: Any) -> HistGradientBoostingRegressor:
-    """The default ``"quantile"`` learner, scikit-learn's gradient boosting quantile regression.
+    """Scikit-learn's gradient boosting quantile regression, a fast ``"quantile"`` learner.
 
     An unfitted ``HistGradientBoostingRegressor`` minimizing the pinball loss
     ρ_q(t − f(θ)) = max(q (t − f), (q − 1)(t − f)) at q = ``level``, with learning rate
@@ -204,14 +204,22 @@ def catboost_monotone(**options: Any) -> Any:
 
 
 class NeuralQuantile(RegressorMixin, BaseEstimator):
-    """Neural quantile regression of the statistic on θ, for ``method="quantile"``.
+    """Neural quantile regression of the statistic on θ, the ``"quantile"`` default.
 
     A fully connected ReLU network f minimizes the mean pinball loss ρ_q(t − f(θ)) with
     Adam over minibatches, on θ scaled to [0, 1] by the training range; at prediction θ
     is clipped to that range, so f extrapolates as a constant. This is the network of
     `lf2i` (hidden widths 64 and 64, 100 epochs, minibatches of 64, Adam's learning rate
     10⁻³), whose local coverage error was the lowest of the general learners of issue
-    #4, in float64. The class is a callable from a level to an unfitted regressor, as
+    #4, in float64. The fitted weights are an exponential moving average of the trained
+    ones, w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``,
+    (1 + t)/(10 + t)), which narrows the spread of the coverage over initializations
+    (DECISIONS #69). With ``folds`` k > 1, k such networks are each fitted on all but one
+    of k random folds of the pairs, and f is their mean. Last, f is shifted by the
+    q-quantile of the residuals t − f(θ) over all the pairs, its exact minimizer, so that
+    a fraction q of the statistics lie at or below the fit, as the pinball loss's
+    first-order condition requires and the averaged weights alone do not ensure
+    (DECISIONS #74). The class is a callable from a level to an unfitted regressor, as
     ``Calibrator(estimator=...)`` takes for ``"quantile"``.
 
     Parameters
@@ -226,16 +234,24 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         Pairs per minibatch.
     learning_rate : float, optional
         Adam's step size.
+    average : float, optional
+        The decay of the weights' moving average, in [0, 1); 0 keeps the trained weights.
+    folds : int, optional
+        The number of networks averaged, each fitted on all but one of as many random
+        folds; 1 fits one network on all the pairs.
     random_state : int, optional
-        The seed of the initialization and the minibatch order; a calibrator sets it
-        from its ``rng`` when None.
+        The seed of the folds, the initialization and the minibatch order; a calibrator
+        sets it from its ``rng`` when None.
 
     Notes
     -----
     The cost is epochs · n / batch_size steps per level, each of cost
-    O(batch_size · Σ widths²): about a minute per level at n = 50,000 on one CPU
-    thread in issue #4, mostly the overhead of each step, so a larger ``batch_size``
-    is the main lever on the cost.
+    O(batch_size · Σ widths²), and (k − 1) times that with k ``folds``: on one CPU
+    thread, about 2 s per level at n = 2,000, 11 s at 10,000 and 57 s at 50,000
+    (``notes/experiments/2026-12-07-quantile-net-averaging``, three levels per fit),
+    mostly the overhead of each step, so a larger ``batch_size`` is the main lever on
+    the cost. Five folds lowered the worst coverage deficit a little, at 3.1 to 3.9 times
+    the cost (DECISIONS #73).
 
     Examples
     --------
@@ -252,6 +268,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         epochs: int = 100,
         batch_size: int = 64,
         learning_rate: float = 1e-3,
+        average: float = 0.99,
+        folds: int = 1,
         random_state: int | None = None,
     ):
         self.quantile = quantile
@@ -259,6 +277,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.epochs = epochs
         self.batch_size = batch_size
         self.learning_rate = learning_rate
+        self.average = average
+        self.folds = folds
         self.random_state = random_state
 
     def fit(self, X: Any, y: Any) -> "NeuralQuantile":
@@ -269,42 +289,74 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         for name, size in {
             "epochs": self.epochs,
             "batch_size": self.batch_size,
+            "folds": self.folds,
             **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
         }.items():
             positive_int(name, size)
+        if not 0 <= self.average < 1:
+            raise ValueError(f"average must be in [0, 1), got {self.average!r}")
         theta, t = as_parameters("X", X), as_float64("y", y, copy=False)
         if t.shape != (len(theta),):
             raise ValueError(
                 f"y must have shape ({len(theta)},), one value per row of X, got {t.shape}"
             )
+        if self.folds > len(t):
+            raise ValueError(f"folds must be at most the {len(t)} rows of X, got {self.folds}")
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
-        with torch_seeded(as_rng(self.random_state)):
-            self.network_ = _network(theta.shape[1], self.hidden, torch.nn.ReLU, 1)
-            optimizer = torch.optim.Adam(self.network_.parameters(), lr=self.learning_rate)
-            for _ in range(self.epochs):
-                order = torch.randperm(len(t))
-                batches = zip(
-                    torch.split(inputs[order], self.batch_size),
-                    torch.split(targets[order], self.batch_size),
-                    strict=True,
-                )
-                for batch_inputs, batch_targets in batches:
-                    errors = batch_targets - self.network_(batch_inputs)[:, 0]
-                    loss = torch.maximum(self.quantile * errors, (self.quantile - 1) * errors)
-                    optimizer.zero_grad()
-                    torch.autograd.backward(loss.mean())
-                    optimizer.step()
+        rng = as_rng(self.random_state)
+        # with one fold the network trains on every row; with k, each on all but one fold
+        kept = [np.ones(len(t), dtype=bool)]
+        if self.folds > 1:
+            fold = rng.permutation(len(t)) % self.folds
+            kept = [fold != k for k in range(self.folds)]
+        self.networks_ = []
+        for rows in kept:
+            with torch_seeded(rng):
+                self.networks_.append(self._train(inputs[rows], targets[rows]))
+        # the intercepts shifted to the pinball minimizer of the mean fit (DECISIONS #74)
+        shift = np.quantile(t - self.predict(theta), self.quantile, method="inverted_cdf")
+        with torch.no_grad():
+            for network in self.networks_:
+                network[-1].bias += float(shift)
         return self
 
     def predict(self, X: Any) -> FloatArray:
-        """The fitted quantile at each row of θ, shape (n,)."""
+        """The fitted quantile at each row of θ, shape (n,): with folds, their mean."""
         import torch
 
         scaled = self.scaler_.transform(as_float64("X", X, copy=False))
-        with torch.no_grad():
-            return np.asarray(self.network_(torch.from_numpy(scaled))[:, 0].numpy(), np.float64)
+
+        def evaluate(rows: FloatArray) -> Any:
+            inputs = torch.from_numpy(rows)
+            return torch.cat([network(inputs) for network in self.networks_], dim=1)
+
+        return np.asarray(_in_blocks(evaluate, scaled).mean(axis=1), np.float64)
+
+    def _train(self, inputs: Any, targets: Any) -> Any:
+        import torch
+
+        trained = _network(inputs.shape[1], self.hidden, torch.nn.ReLU, 1)
+        averaged = copy.deepcopy(trained)
+        optimizer = torch.optim.Adam(trained.parameters(), lr=self.learning_rate)
+        step = 0
+        for _ in range(self.epochs):
+            order = torch.randperm(len(targets))
+            batches = zip(
+                torch.split(inputs[order], self.batch_size),
+                torch.split(targets[order], self.batch_size),
+                strict=True,
+            )
+            for batch_inputs, batch_targets in batches:
+                errors = batch_targets - trained(batch_inputs)[:, 0]
+                loss = torch.maximum(self.quantile * errors, (self.quantile - 1) * errors)
+                optimizer.zero_grad()
+                torch.autograd.backward(loss.mean())
+                optimizer.step()
+                step += 1
+                _average(averaged, trained, self.average, step)
+        return averaged
 
 
 class NeuralMonotone(ClassifierMixin, BaseEstimator):
@@ -487,11 +539,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
                     batch_loss.backward()
                     optimizer.step()
                     step += 1
-                    decay = min(self.average, (1 + step) / (10 + step))
-                    pairs = zip(self.network_.parameters(), trained.parameters(), strict=True)
-                    with torch.no_grad():
-                        for averaged, weights in pairs:
-                            averaged.mul_(decay).add_(weights, alpha=1 - decay)
+                    _average(self.network_, trained, self.average, step)
                 last = float(batch_loss.detach())
                 if not np.isfinite(last):
                     raise ValueError(
@@ -541,25 +589,10 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         """
         import torch
 
-        features = as_parameters("X", X)
-        # in blocks of one size, zero-padded: a matrix product's rounding depends on its
-        # shape, so a row's Ĝ would otherwise change with the rows evaluated beside it
-        n = len(features)
-        z, theta = self._inputs(np.pad(features, ((0, -n % _BLOCK_ROWS), (0, 0))))
-        with torch.no_grad():
-            g = torch.cat(
-                [
-                    torch.sigmoid(
-                        self._logit(
-                            self.network_,
-                            z[start : start + _BLOCK_ROWS],
-                            theta[start : start + _BLOCK_ROWS],
-                        )
-                    )
-                    for start in range(0, len(z), _BLOCK_ROWS)
-                ]
-            )
-        survival = g[:n].numpy()
+        survival = _in_blocks(
+            lambda rows: torch.sigmoid(self._logit(self.network_, *self._inputs(rows))),
+            as_parameters("X", X),
+        )
         return np.column_stack([1 - survival, survival])
 
     def _data(self, x_name: str, X: Any, y_name: str, y: Any) -> tuple[FloatArray, FloatArray]:
@@ -597,3 +630,32 @@ def _network(inputs: int, hidden: tuple[int, ...], activation: Any, outputs: int
     for width_in, width_out in itertools.pairwise(widths):
         layers += [torch.nn.Linear(width_in, width_out), activation()]
     return torch.nn.Sequential(*layers, torch.nn.Linear(widths[-1], outputs)).double()
+
+
+def _average(averaged: Any, trained: Any, decay: float, step: int) -> None:
+    # Polyak averaging of the weights, with a warm-up so that the average does not keep
+    # the initial weights: the decay at step t is min(decay, (1 + t)/(10 + t))
+    import torch
+
+    rate = min(decay, (1 + step) / (10 + step))
+    means, weights = list(averaged.parameters()), list(trained.parameters())
+    with torch.no_grad():
+        # one fused update over every tensor, which a Python loop over them made slow
+        torch._foreach_mul_(means, rate)
+        torch._foreach_add_(means, weights, alpha=1 - rate)
+
+
+def _in_blocks(evaluate: Any, rows: FloatArray) -> FloatArray:
+    # in blocks of one size, zero-padded: a matrix product's rounding depends on its
+    # shape, so a row's value would otherwise change with the number of rows evaluated;
+    # some BLAS still round a row by its block's other rows, to 1 ulp (#152)
+    import torch
+
+    n = len(rows)
+    padded = np.pad(rows, ((0, -n % _BLOCK_ROWS), (0, 0)))
+    with torch.no_grad():
+        blocks = [
+            evaluate(padded[start : start + _BLOCK_ROWS])
+            for start in range(0, len(padded), _BLOCK_ROWS)
+        ]
+    return np.asarray(torch.cat(blocks)[:n].numpy(), np.float64)

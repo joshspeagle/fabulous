@@ -191,10 +191,11 @@ check = fab.coverage_exact(
 print(check.summary())
 ```
 
-Each fraction has a Monte Carlo standard error of √(0.9 · 0.1 / 1000) ≈ 0.01. With
-20,000 calibration pairs the learned critical values have errors of their own, which
-can move the coverage a few points from 90% at some θ even for an exact statistic, and
-shrink as the number of pairs grows ({doc}`../concepts/calibration`).
+Each fraction has a Monte Carlo standard error of √(0.9 · 0.1 / 1000) ≈ 0.01, and here
+all seven lie within about a point of 90%, the lowest 0.892 at θ = 3. With 20,000
+calibration pairs the learned critical values have errors of their own, which can move
+the coverage further from 90% on another model or at other θ, and shrink as the number
+of pairs grows ({doc}`../concepts/calibration`).
 
 ## Any function
 

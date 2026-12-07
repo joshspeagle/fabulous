@@ -80,7 +80,7 @@ mystnb:
   figure:
     caption: The calibrated and exact 90% confidence sets for x = 5 on the grid.
   image:
-    alt: Two horizontal bars, the calibrated and the exact set, both spanning θ from about 2.4 to 6.3, with ends that differ by a few hundredths.
+    alt: Two horizontal bars, the calibrated and the exact set, both starting near θ = 2.5; the calibrated set ends near 6.4 and the exact one near 6.3.
 ---
 fab.plot.compare({"calibrated": sets, "exact": exact}, 2);
 ```
@@ -124,9 +124,10 @@ print(check.summary())
 ```
 
 Both diagnostics put the mean coverage at 90%. The exact check, which needs no
-classifier, finds the sets a few points below 90% at a few θ, beyond the Monte Carlo
-error. That deficit is the local error of a learned critical value: it shrinks as the
-number of calibration pairs grows ({doc}`../concepts/calibration`). The classifier's
+classifier, finds no θ where the sets cover below 90% beyond the Monte Carlo error; its
+lowest fraction is 0.883, at θ = −2. Its departures are the local error of a learned
+critical value, which shrinks as the number of calibration pairs grows
+({doc}`../concepts/calibration`). The classifier's
 estimate errs more near the ends of the test range, where it has fewer neighbors, so its
 lowest point there is lower than the exact check's.
 

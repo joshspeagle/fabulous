@@ -12,10 +12,11 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | You want | Use |
 |---|---|
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
-| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, whose default network errs less locally than `"quantile"`'s default trees on a continuous statistic and about as much on a discrete one |
+| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
-| a smooth learned critical value, when the statistic's law changes smoothly with θ | `estimator=NeuralQuantile` |
+| a fit in seconds, or a critical value that follows a law that jumps in θ | `estimator=boosting_quantile`, gradient boosting |
+| a little less local error from the default network, at about 3.5 times its cost | `estimator=partial(NeuralQuantile, folds=5)` |
 | a learner of your own | `estimator=` a callable from a level to an unfitted quantile regressor |
 
 {doc}`../concepts/calibration` describes the five methods, including `"marginal_conformal"`, a
@@ -38,7 +39,7 @@ computed at 201 values of θ, a spacing of 0.05.
 import numpy as np
 
 import fabulous as fab
-from fabulous.calibration.backends import NeuralQuantile
+from fabulous.calibration.backends import boosting_quantile
 
 model = fab.examples.Heteroscedastic()
 statistic = fab.Statistic(model.evaluate)
@@ -66,8 +67,8 @@ choices = {
     "quantile_conformal": fab.Calibrator(statistic, method="quantile_conformal", levels=0.9),
     "marginal_conformal": fab.Calibrator(statistic, method="marginal_conformal", levels=0.9),
     "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
-    "quantile, NeuralQuantile": fab.Calibrator(
-        statistic, levels=0.9, estimator=NeuralQuantile
+    "quantile, boosting": fab.Calibrator(
+        statistic, levels=0.9, estimator=boosting_quantile
     ),
 }
 coverage = {}
@@ -92,31 +93,28 @@ mystnb:
   figure:
     caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
   image:
-    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The default quantile curve jumps between about 0.83 and 0.95; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the neural quantile curve is smooth, with a peak at θ = 0, and stays within about 0.03 of the line.
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The quantile curve, from the default network, is smooth, with a peak of about 0.94 at θ = 0, and elsewhere stays within about 0.015 of the line; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the boosting quantile curve jumps between about 0.82 and 0.95.
 ---
 fig, ax = plt.subplots()
-for name in ["quantile", "pvalue", "quantile, NeuralQuantile"]:
+for name in ["quantile", "pvalue", "quantile, boosting"]:
     ax.plot(theta_check[:, 0], coverage[name], label=name)
 ax.axhline(0.9, color=plt.rcParams["axes.edgecolor"], linestyle="--", label="nominal")
 ax.set(xlabel="θ", ylabel="exact coverage")
 ax.legend();
 ```
 
-The default `"quantile"` learner, histogram gradient boosting, fits a critical value
-that is a step function of θ, so its coverage moves a few points either side of 90%
-from one θ to the next, with its lowest values at isolated θ. `"pvalue"`'s default
-learner is a smooth network, so its coverage changes smoothly with θ; it over-covers
-near θ = 0 and its lowest value is at the edge of the proposal, but it errs less than
-`"quantile"`'s trees, as the five-seed comparison of
-{ref}`the calibration page <calibration-levels>` also finds on continuous statistics.
-`"partition"` errs about as much as `"quantile"` on this model, and
-`"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the statistic's
-law differs from its average. `NeuralQuantile` fits a smooth function of θ, and its
-lowest coverage is the highest here. Its cost is `epochs · n / batch_size` gradient
-steps per level, about 15,600 at its defaults on these 10,000 pairs, against seconds
-or less for the default trees. `"pvalue"`'s network fits once for all levels, in at
-most `epochs · 5n / batch_size` steps on its five cutoffs per training pair, about 1,760
-here, each on 1,024 rows.
+The default learners of `"quantile"` and `"pvalue"` are networks, which fit smooth
+functions of θ, so their coverage changes smoothly with θ; both over-cover near θ = 0,
+where σ(θ) has its kink, which a smooth function rounds off. Gradient boosting fits a
+critical value that is a step function of θ, so its coverage moves a few points either
+side of 90% from one θ to the next, with its lowest values at isolated θ; it errs more
+than the networks here. `"partition"` errs about as much as the trees on this model, and
+`"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the
+statistic's law differs from its average. The quantile network's cost is
+`epochs · n / batch_size` gradient steps per level, about 15,600 at its defaults on
+these 10,000 pairs, against seconds or less for the trees. `"pvalue"`'s network fits
+once for all levels, in at most `epochs · 5n / batch_size` steps on its five cutoffs
+per training pair, about 1,760 here, each on 1,024 rows.
 
 The other lever is the budget: every learner's local error shrinks as the number of
 calibration pairs grows ({doc}`../concepts/calibration`).
@@ -147,8 +145,8 @@ theta_near_step = np.array([[-2.0], [-0.2], [0.05], [0.15], [0.3], [2.0]])
 for name, calibrator in {
     "quantile": fab.Calibrator(statistic, levels=0.9),
     "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
-    "quantile, NeuralQuantile": fab.Calibrator(
-        statistic, levels=0.9, estimator=NeuralQuantile
+    "quantile, boosting": fab.Calibrator(
+        statistic, levels=0.9, estimator=boosting_quantile
     ),
 }.items():
     calibrator.fit(theta_calibration, x_calibration, rng=rng)
@@ -162,9 +160,9 @@ for name, calibrator in {
     print(f"{name:26}", check.estimate.round(3))
 ```
 
-Here the ranking reverses. The neural network smooths over the step, so it over-covers
-just below θ = 0 and under-covers just above it, by up to 7 points, while the trees
-and the partition's cells follow the step. The θ to check are where the statistic's law changes fastest:
+Here the ranking reverses. The default network smooths over the step, so it
+over-covers just below θ = 0 and under-covers just above it, while the partition's cells
+follow the step and the trees mostly do. The θ to check are where the statistic's law changes fastest:
 at thresholds, regime changes and the ends of the proposal. When the simulator cannot
 be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
 with a smoothing error of its own.
@@ -197,8 +195,8 @@ calibrator.fit(theta_calibration, x_calibration, rng=rng)
 report("gradient boosting, depth 2", calibrator);
 ```
 
-Its mean error is smaller than the default learner's in the first section, but its
-lowest coverage is lower too, so compare learners by both.
+Compare it with the default and the trees of the first section by both the lowest
+coverage and the mean error.
 
 After the fit, the calibrator checks that each level's learner leaves about α of the
 calibration statistics above its fitted values, as a quantile at that level does, and
@@ -208,10 +206,10 @@ loss shows only in the coverage, except with few pairs beyond the cutoff.
 
 A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
 unless the callable sets it. `functools.partial` sets the options of the level
-callables in `fab.calibration.backends`, such as `partial(NeuralQuantile, epochs=50)`.
-The default learner is `fab.calibration.backends.boosting_quantile`, so
-`partial(boosting_quantile, min_samples_leaf=500)` changes one of its settings and keeps
-the rest.
+callables in `fab.calibration.backends`. The default learner is
+`fab.calibration.backends.NeuralQuantile`, so `partial(NeuralQuantile, folds=5)` changes
+one of its settings and keeps the rest, and `partial(boosting_quantile,
+min_samples_leaf=500)` does the same for the trees.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
 features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
 should be non-increasing in τ, as the default, `fab.calibration.backends.NeuralMonotone()`,

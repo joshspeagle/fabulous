@@ -138,8 +138,9 @@ check.estimate.round(3)
 
 Each fraction has a Monte Carlo standard error of √(0.9 · 0.1 / 1000) ≈ 0.01, so a
 fraction a standard error or two below 90% is not evidence of under-coverage by itself.
-The fractions lie within a few points of 90%, and the lowest is at an end of the
-support. Away from the ends, the departures are the local error of the learned critical
+Inside the support the fractions lie between 0.827, at θ = 0, and 0.95, at θ = 4, and
+the two ends are lower, 0.743 at θ = −5 and 0.678 at θ = 5. Inside, the departures
+beyond the noise, such as the dip at θ = 0, are the local error of the learned critical
 values, which shrinks as the number of calibration pairs grows
 ({doc}`../concepts/calibration`). At an end, the flow puts part of its density beyond
 the prior's support, so the statistic's law changes quickly with θ there, and a critical

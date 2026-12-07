@@ -29,22 +29,26 @@ EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
 # standard deviation of worst_deficit in tests/test_calibration_coverage.py at 10,000
 # pairs) when it began to early-stop on held-out pairs (#120), on "counting" when it
 # began to read Ĝ below each value (#124), and when its default learner became
-# NeuralMonotone (#148), with the sample standard deviation. Those of
-# "quantile_conformal" were measured by this file when the method was added (#107), at
-# the commit that added it.
+# NeuralMonotone (#148), with the sample standard deviation. Those of "quantile" and
+# "quantile_conformal" were measured by this file when their default learner became
+# NeuralQuantile (#154), at the commit that made it so; on "counting" some rose, which a
+# change of learner may do (0.028 to 0.035 for "quantile" at 0.9, and 0.016 to 0.035
+# and 0.017 to 0.027 for "quantile_conformal" at 0.9 and 0.95). Setting the network's
+# intercept to its pinball minimizer (DECISIONS #74 (g)) moved each by less than its
+# standard deviation, so these stand.
 RECORDED = {
-    ("gaussian", "quantile"): ([0.100, 0.061, 0.049], [0.034, 0.013, 0.009]),
+    ("gaussian", "quantile"): ([0.023, 0.020, 0.012], [0.008, 0.007, 0.006]),
     ("gaussian", "pvalue"): ([0.023, 0.010, 0.011], [0.013, 0.004, 0.005]),
-    ("heteroscedastic", "quantile"): ([0.104, 0.076, 0.049], [0.016, 0.013, 0.003]),
+    ("heteroscedastic", "quantile"): ([0.036, 0.022, 0.018], [0.011, 0.013, 0.006]),
     ("heteroscedastic", "pvalue"): ([0.050, 0.033, 0.031], [0.012, 0.008, 0.008]),
-    ("heteroscedastic_2d", "quantile"): ([0.153, 0.126, 0.094], [0.021, 0.014, 0.024]),
+    ("heteroscedastic_2d", "quantile"): ([0.076, 0.043, 0.035], [0.017, 0.011, 0.009]),
     ("heteroscedastic_2d", "pvalue"): ([0.112, 0.086, 0.068], [0.022, 0.019, 0.013]),
-    ("counting", "quantile"): ([0.026, 0.028, 0.038], [0.015, 0.014, 0.004]),
+    ("counting", "quantile"): ([0.009, 0.035, 0.035], [0.009, 0.012, 0.013]),
     ("counting", "pvalue"): ([0.038, 0.030, 0.021], [0.042, 0.023, 0.014]),
-    ("gaussian", "quantile_conformal"): ([0.080, 0.049, 0.041], [0.015, 0.013, 0.007]),
-    ("heteroscedastic", "quantile_conformal"): ([0.081, 0.054, 0.039], [0.019, 0.010, 0.004]),
-    ("heteroscedastic_2d", "quantile_conformal"): ([0.122, 0.086, 0.067], [0.019, 0.018, 0.020]),
-    ("counting", "quantile_conformal"): ([0.021, 0.016, 0.017], [0.008, 0.004, 0.013]),
+    ("gaussian", "quantile_conformal"): ([0.021, 0.017, 0.012], [0.006, 0.008, 0.006]),
+    ("heteroscedastic", "quantile_conformal"): ([0.034, 0.019, 0.014], [0.007, 0.007, 0.003]),
+    ("heteroscedastic_2d", "quantile_conformal"): ([0.070, 0.042, 0.028], [0.013, 0.013, 0.009]),
+    ("counting", "quantile_conformal"): ([0.004, 0.035, 0.027], [0.008, 0.012, 0.015]),
 }
 
 

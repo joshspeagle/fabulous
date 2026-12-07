@@ -127,10 +127,9 @@ class Calibrator(BaseEstimator):
         has its predictions mapped back too (spec §7.6); for
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
-        cutoff τ. By default, scikit-learn's histogram gradient boosting for
-        ``"quantile"``, built by `fabulous.calibration.backends.boosting_quantile`, and
-        the network `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"``
-        (spec §7.6).
+        cutoff τ. By default, the networks `fabulous.calibration.backends.NeuralQuantile`
+        for ``"quantile"`` and ``"quantile_conformal"`` and
+        `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"`` (spec §7.6).
     nuisance : {"max", "average"}, default "max"
         The strategy for nuisance parameters, used when `fit` is given ``theta_dim``.
     nuisance_grid : Grid or array_like, shape (g, q), optional
@@ -159,10 +158,11 @@ class Calibrator(BaseEstimator):
     >>> statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
     >>> calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta, x, rng=2)
     >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
-    >>> exact = model.critical_value([[0.0], [4.0]], 0.9)
-    >>> exact.round(2)
+    >>> model.critical_value([[0.0], [4.0]], 0.9).round(2)  # the exact ones
     array([0.24, 3.27])
-    >>> bool(np.allclose(estimate, exact, rtol=0.1))  # learned from 2,000 pairs
+    >>> coverage = model.law([[0.0], [4.0]]).cdf(estimate)  # exact, from the model's law
+    >>> local_error = np.sqrt(0.9 * 0.1 / 200)  # 2,000 pairs in 10 neighborhoods
+    >>> bool(np.all(np.abs(coverage - 0.9) < 3 * local_error))
     True
     """
 

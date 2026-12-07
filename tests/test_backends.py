@@ -159,6 +159,15 @@ def test_neural_quantile_extrapolates_as_a_constant_beyond_its_training_range():
     assert edge[0] == edge[1]
 
 
+def test_neural_quantile_leaves_its_level_of_the_training_statistics_at_or_below_its_fit():
+    # the pinball loss's first-order condition, which the averaged weights of a short fit
+    # miss without the intercept's shift; the shift puts one statistic at the fit, where
+    # rounding may move it to either side, hence one pair's slack
+    model = backends.NeuralQuantile(0.9, epochs=2, random_state=0).fit(THETA, T)
+    fitted, slack = model.predict(THETA), 1 / len(T)
+    assert np.mean(T < fitted) - slack <= 0.9 <= np.mean(T <= fitted) + slack
+
+
 def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
     pytest.importorskip("catboost")
     # CatBoost refuses two synonyms of one option, so the defaults must not add one
@@ -177,6 +186,8 @@ def test_catboost_options_may_use_its_synonyms_and_its_own_seed_name():
         ({"quantile": 1.5}, "quantile must be"),
         ({"batch_size": 0}, "batch_size must be a positive integer"),
         ({"hidden": (64, 0)}, r"hidden\[1\] must be a positive integer"),
+        ({"average": 1.0}, r"average must be in \[0, 1\)"),
+        ({"folds": 2001}, "folds must be at most the 2000 rows of X"),
     ],
 )
 def test_neural_quantile_validates_its_options(options, message):
@@ -184,6 +195,18 @@ def test_neural_quantile_validates_its_options(options, message):
         backends.NeuralQuantile(**options).fit(THETA, T)
     with pytest.raises(ValueError, match=r"y must have shape \(2000,\)"):
         backends.NeuralQuantile().fit(THETA, T[:10])
+
+
+def test_neural_quantile_with_folds_predicts_the_mean_of_its_fold_networks():
+    model = backends.NeuralQuantile(0.9, epochs=2, folds=3, random_state=0).fit(THETA, T)
+    assert len(model.networks_) == 3
+    each = []
+    for network in model.networks_:
+        model_one = clone(model).set_params(folds=1)
+        model_one.scaler_, model_one.networks_ = model.scaler_, [network]
+        each.append(model_one.predict(INSIDE))
+    np.testing.assert_allclose(model.predict(INSIDE), np.mean(each, axis=0), rtol=1e-15)
+    assert np.ptp(each, axis=0).min() > 0  # the folds' networks differ
 
 
 def test_neural_quantile_fits_a_read_only_target_without_warning():
@@ -197,12 +220,17 @@ def test_neural_quantile_fits_a_read_only_target_without_warning():
 
 @pytest.mark.parametrize(
     ("method", "estimator"),
-    [("quantile", backends.boosting_quantile), ("pvalue", backends.NeuralMonotone())],
+    [
+        ("quantile", backends.NeuralQuantile),
+        ("quantile_conformal", backends.NeuralQuantile),
+        ("pvalue", backends.NeuralMonotone()),
+    ],
 )
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # few pairs, for speed
 def test_the_public_learners_are_the_defaults(method, estimator):
-    default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA, T, rng=3)
+    default = fab.Calibrator(method=method, levels=0.9).fit_statistics(THETA[:500], T[:500], rng=3)
     given = fab.Calibrator(method=method, levels=0.9, estimator=estimator)
-    given.fit_statistics(THETA, T, rng=3)
+    given.fit_statistics(THETA[:500], T[:500], rng=3)
     np.testing.assert_array_equal(
         given.critical_values(INSIDE, 0.9), default.critical_values(INSIDE, 0.9)
     )
@@ -234,14 +262,14 @@ def test_a_monotone_constraint_of_the_wrong_length_is_refused_before_the_statist
         calibrator.fit(theta, model.simulate(theta, rng=1), theta_dim=1)
 
 
-@pytest.mark.parametrize("learner", ["default", "catboost", "torch"])
+@pytest.mark.parametrize("learner", ["catboost", "torch"])
 def test_quantile_critical_values_follow_an_affine_map_of_the_statistic(learner):
     # q_α(a + bT) = a + b q_α(T): regression for learners whose tolerances are absolute
     # (#101), on maps far from unit scale; the tolerance allows the float64 rounding of
     # a + b·c at a = 1e8, ε·a/c ≈ 6e-8 for cutoffs c near 0.4
     if learner == "catboost":
         pytest.importorskip("catboost")
-    estimator = None if learner == "default" else QUANTILE[learner]
+    estimator = QUANTILE[learner]  # "torch" is the default learner, in fewer epochs
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)
         expected = fab.Calibrator(levels=0.9, estimator=estimator).fit_statistics(THETA, T, rng=2)

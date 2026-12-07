@@ -12,7 +12,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
-from fabulous.calibration.backends import NeuralMonotone, boosting_quantile
+from fabulous.calibration.backends import NeuralMonotone, NeuralQuantile
 from fabulous.warnings import CalibrationWarning
 
 # "pvalue" draws each pair's cutoffs among its 50 nearest neighbors in θ (spec S13), five
@@ -215,7 +215,7 @@ def _check_quantiles(
 
 def _quantile_learner(estimator: Any, level: float) -> Any:
     if estimator is None:
-        return boosting_quantile(level)
+        return NeuralQuantile(level)
     expected = (
         'estimator for "quantile" and "quantile_conformal" must be a callable level -> '
         "unfitted regressor"

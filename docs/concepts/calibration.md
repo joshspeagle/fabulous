@@ -33,10 +33,10 @@ calibration budget grows. fabulous warns when the budget is small for the level,
 (calibration-levels)=
 When the levels are known, name them: `"auto"` then picks `"quantile"`. On four exact
 examples at level 0.90 with 10,000 pairs, the worst local deficit averaged over five
-seeds was 0.061, 0.076 and 0.126 for `"quantile"` with its default learner against
-0.010, 0.033 and 0.086 for `"pvalue"` with its default network on the three continuous
-ones, and 0.028 against 0.030 on the discrete one: the smooth network errs less than the
-trees, whichever method it serves. `"quantile"` also covers at the nominal level
+seeds was 0.020, 0.025 and 0.047 for `"quantile"` with its default network against
+0.010, 0.033 and 0.086 for `"pvalue"` with its own on the three continuous ones, and
+0.035 against 0.030 on the discrete one: neither method errs less on every example.
+`"quantile"` also covers at the nominal level
 on average over the proposal, up to sampling error: its pinball loss leaves a fraction
 1 − α of the calibration statistics below the fit. A classifier has no such property at
 a fixed level.
