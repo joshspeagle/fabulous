@@ -142,8 +142,9 @@ class Calibrator(BaseEstimator):
         p-value or cutoff costs g evaluations of the calibration.
     random_state : numpy.random.Generator, int or None, optional
         The source of randomness of a fit: of a randomized statistic in `fit`, and of the
-        learner. An integer gives the same fit each time; a `Generator` is drawn from by
-        each fit, and its clones each start from a copy of it.
+        learner. An integer gives the same fit each time; a `Generator` changes with each
+        fit, so successive fits differ, and its clones each start from a copy of it. A
+        legacy ``numpy.random.RandomState`` is refused.
 
     Attributes
     ----------

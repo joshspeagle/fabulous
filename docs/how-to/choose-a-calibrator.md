@@ -208,8 +208,8 @@ warns when it is far from that, such as for a learner of the mean or one that ig
 its level. The check catches mainly the wrong loss or level; a poor fit with the right
 loss shows only in the coverage, except with few pairs beyond the cutoff.
 
-A learner with a `random_state` parameter is seeded from the `rng` given to `fit`
-unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,
+A learner with a `random_state` parameter is seeded from the calibrator's
+`random_state` unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,
 so `NeuralQuantile(folds=5)` changes one of its settings and keeps the rest, and
 `boosting_quantile(min_samples_leaf=500)` does the same for the trees.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose

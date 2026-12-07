@@ -264,7 +264,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         learning_rate: float = 1e-3,
         average: float = 0.99,
         folds: int = 1,
-        random_state: int | None = None,
+        random_state: np.random.Generator | int | None = None,
     ):
         self.quantile = quantile
         self.hidden = hidden
@@ -429,7 +429,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         average: float = 0.99,
         patience: int = 5,
         validation_fraction: float = 0.1,
-        random_state: int | None = None,
+        random_state: np.random.Generator | int | None = None,
     ):
         self.hidden = hidden
         self.knots = knots

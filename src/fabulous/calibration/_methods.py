@@ -641,7 +641,8 @@ def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, strict: bool) -> Flo
 
 def _seeded(model: Any, rng: np.random.Generator) -> Any:
     # every random_state a learner leaves None, its nested learners' included, draws a
-    # seed from the calibrator's rng, so that one rng reproduces the fit (spec §7.6);
+    # seed from the calibrator's random_state, so that one seed reproduces the fit (spec
+    # §7.6);
     # CatBoost leaves an unset random_state out of get_params, so a constructor argument
     # missing from them counts as None, unless its synonym random_seed is set
     params = model.get_params(deep=True)
