@@ -31,7 +31,7 @@ calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng).fit(theta, 
 grid = fab.Grid.regular([0, model.theta_max], 1501)
 counts = np.arange(11.0)[:, None]
 learned = calibrator.confidence_sets(grid, counts, 0.9).intervals()[:, 0, 0]
-exact = fab.ConfidenceSets(model.confidence_sets(grid, counts, [0.9]), grid, 0.9).intervals()[:, 0, 0]
+exact = model.confidence_sets(grid, counts, 0.9).intervals()[:, 0, 0]
 np.column_stack([counts[:, 0], learned, exact]).round(2)  # n, learned, exact
 ```
 

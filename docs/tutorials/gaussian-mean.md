@@ -63,8 +63,7 @@ The exact Neyman sets of the same statistic use its exact critical value at each
 They agree with the calibrated sets to within a few grid spacings of 0.05:
 
 ```{code-cell} python
-exact_mask = model.confidence_sets(grid, x_obs, [0.9], statistic="log_posterior")
-exact = fab.ConfidenceSets(exact_mask, grid, 0.9)
+exact = model.confidence_sets(grid, x_obs, 0.9, statistic="log_posterior")
 exact.intervals()[:, 0]
 ```
 

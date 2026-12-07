@@ -88,6 +88,9 @@ semantic versioning.
 
 ### Changed
 
+- The examples' `confidence_sets` return a `fab.ConfidenceSets`, as
+  `Calibrator.confidence_sets` does, in place of a boolean mask, and warn as it does
+  when a set touches the grid's boundary (#136, DECISIONS #81).
 - `Calibrator(random_state=...)`, an integer seed, a `Generator` or None, seeds `fit`
   and `fit_statistics`, which no longer take `rng`, so that `clone` and scikit-learn's
   model selection carry the seed; `rng=` stays on the calls that draw at inference
