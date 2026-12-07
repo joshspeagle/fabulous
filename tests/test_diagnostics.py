@@ -76,6 +76,28 @@ def test_clopper_pearson_intervals_match_their_closed_forms():
     np.testing.assert_allclose(report.bins.upper, [stats.beta.ppf(0.975, 32, 9)])
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a three-point grid
+# a θ outside the calibration's does not change agreement with contains
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")
+def test_expected_coverage_of_sets_is_the_fraction_covered_at_each_of_their_levels():
+    calibrator, _ = _calibrator()
+    theta, x = _fresh(300, 30)
+    sets = calibrator.confidence_sets([[-4.0], [0.0], [4.0]], x, [0.68, 0.9])
+    report = fab.expected_coverage(sets, theta)
+    np.testing.assert_array_equal(report.levels, [0.68, 0.9])
+    np.testing.assert_array_equal(report.estimate, sets.contains(theta).mean(axis=0))
+    assert report.n == 300
+
+
+def test_expected_coverage_takes_one_level_of_indicators_as_a_vector_or_a_column():
+    covered = np.arange(40) < 31
+    vector = fab.expected_coverage(covered, np.zeros((40, 1)), levels=0.9)
+    column = fab.expected_coverage(covered[:, None], np.zeros((40, 1)), levels=[0.9])
+    np.testing.assert_array_equal(vector.estimate, [31 / 40])
+    for name in ("estimate", "lower", "upper"):
+        np.testing.assert_array_equal(getattr(vector, name), getattr(column, name))
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a one-point grid
 def test_coverage_exact_decides_membership_of_sets_at_the_true_theta():
     calibrator, _ = _calibrator()
@@ -104,6 +126,16 @@ def test_hpd_indicators_match_the_gaussian_posterior_interval():
     distance = np.abs(MODEL.shrinkage * x - theta)[:, 0] / np.sqrt(MODEL.variance)
     clear = np.abs(distance - stats.norm.ppf(0.95)) > 0.01  # off the grid's resolution
     np.testing.assert_array_equal(inside[clear], distance[clear] <= stats.norm.ppf(0.95))
+
+
+def test_hpd_indicators_at_several_levels_are_those_of_each_level_in_its_column():
+    theta, x = _fresh(50, 40)
+    grid = fab.Grid.regular([-6, 6], 241)
+    several = fab.hpd_indicators(MODEL.posterior, theta, x, grid, [0.5, 0.9])
+    for j, level in enumerate([0.5, 0.9]):
+        np.testing.assert_array_equal(
+            several[:, j], fab.hpd_indicators(MODEL.posterior, theta, x, grid, level)
+        )
 
 
 def test_coverage_fits_samples_too_small_for_early_stopping():
@@ -238,6 +270,24 @@ def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check
         (
             lambda: fab.coverage_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
             "ConfidenceSets or a membership",
+        ),
+        (lambda: fab.expected_coverage(np.ones(5, bool), np.zeros((5, 1))), "levels is required"),
+        (
+            lambda: fab.expected_coverage(
+                np.ones((5, 3), bool), np.zeros((5, 1)), levels=[0.68, 0.9]
+            ),
+            "shape \\(5, 2\\)",
+        ),
+        (
+            lambda: fab.expected_coverage(
+                _interval_sets([[0.0]], 1.0, fab.Grid([[0.0]])), np.zeros((1, 1)), levels=0.9
+            ),
+            "levels applies to indicators",
+        ),
+        (lambda: fab.ExpectedCoverageReport([0.9], [1, 2], [0], [1], 5), "estimate"),
+        (
+            lambda: fab.ExpectedCoverageReport([0.9], [0.95], [0.96], [0.97], 100),
+            "lower <= estimate <= upper",
         ),
         (lambda: fab.power(np.ones(5), np.zeros((5, 1))), "level is required"),
         (lambda: fab.power(np.ones(4), np.zeros((5, 1)), level=0.9), "shape \\(5,\\)"),

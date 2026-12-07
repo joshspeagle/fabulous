@@ -12,11 +12,20 @@ from fabulous._brand import FILL, THEMES
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
-    from fabulous.diagnostics import CoverageReport, PowerReport
+    from fabulous.diagnostics import CoverageReport, ExpectedCoverageReport, PowerReport
     from fabulous.grid import Grid
     from fabulous.results import ConfidenceSets, PValues
 
-__all__ = ["compare", "coverage", "pairs", "power", "pvalues", "sets", "style"]
+__all__ = [
+    "compare",
+    "coverage",
+    "expected_coverage",
+    "pairs",
+    "power",
+    "pvalues",
+    "sets",
+    "style",
+]
 
 
 # compare's colors: the identity's other than the alert, which marks under-coverage
@@ -227,6 +236,62 @@ def power(report: "PowerReport", *, ax: "Axes | None" = None) -> "Axes":
     >>> ax = fab.plot.power(report)
     """
     return _band(report, ax, "expected volume")
+
+
+def expected_coverage(report: "ExpectedCoverageReport", *, ax: "Axes | None" = None) -> "Axes":
+    """Draw the expected coverage against the nominal level, with its intervals.
+
+    Each level's fraction covered is a point with its 95% Clopper–Pearson interval, over
+    the diagonal on which coverage equals the nominal level; points whose interval lies
+    wholly below it are drawn in the alert color.
+
+    Parameters
+    ----------
+    report : ExpectedCoverageReport
+    ax : matplotlib.axes.Axes, optional
+        Where to draw; a new axis by default.
+
+    Returns
+    -------
+    matplotlib.axes.Axes
+
+    Examples
+    --------
+    >>> import matplotlib
+    >>> matplotlib.use("Agg")
+    >>> import fabulous as fab
+    >>> report = fab.ExpectedCoverageReport(
+    ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+    ... )
+    >>> ax = fab.plot.expected_coverage(report)
+    """
+    ax = cast("Axes", _axis(ax))
+    colors, _ = _theme(ax)
+    ax.plot([0, 1], [0, 1], color=colors["nominal"], linestyle="--", label="nominal")
+    below = report._below()
+    for flag, color, label in (
+        (~below, colors["frequentist"], "estimate"),
+        (below, colors["alert"], "below nominal"),
+    ):
+        if flag.any():
+            ax.errorbar(
+                report.levels[flag],
+                report.estimate[flag],
+                yerr=[
+                    report.estimate[flag] - report.lower[flag],
+                    report.upper[flag] - report.estimate[flag],
+                ],
+                fmt="o",
+                color=color,
+                markersize=4,
+                capsize=2,
+                label=label,
+            )
+    ax.set(
+        xlim=(0, 1), ylim=(0, 1), xlabel="nominal level", ylabel="expected coverage", aspect="equal"
+    )
+    ax.legend()
+    return ax
 
 
 def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) -> Any:
