@@ -10,6 +10,9 @@ semantic versioning.
 - `fab.coverage` and `fab.power` take `axes=`, columns of θ to estimate over, averaging
   over the others: coverage and volume of p > 2 parameters in one or two dimensions
   (#137).
+- A gallery of three worked examples from physics and astronomy: a signal over a known
+  background, a gamma-ray source in on and off regions, and the temperature and size of a
+  star from its photometry (#56).
 - The site's header shows the mark beside the word mark, and the mark alone on narrow
   screens; the landing page opens with the mark and the tagline; the README opens with
   the mark, the tagline and badges for CI, the docs, test coverage, Python and the
