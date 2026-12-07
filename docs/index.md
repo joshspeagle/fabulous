@@ -36,6 +36,7 @@ fabulous builds on `lf2i` and the articles of Lee's group at Carnegie Mellon; se
 
 concepts/index
 tutorials/index
+gallery/index
 how-to/index
 theory
 reference/index
