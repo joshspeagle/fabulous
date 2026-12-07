@@ -74,8 +74,8 @@ def coverage(name, method, n, seed, estimator=None):
     # under the proposal, (m,)
     model, statistic_name, grid = example(name)
 
-    def evaluate(x, theta):
-        return model.evaluate(x, theta, statistic=statistic_name)
+    def evaluate(theta, x):
+        return model.evaluate(theta, x, statistic=statistic_name)
 
     statistic = fab.Statistic(evaluate, discrete=name == "counting")
     levels = LEVELS if method == "quantile" else None

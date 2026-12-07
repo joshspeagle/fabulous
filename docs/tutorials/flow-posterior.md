@@ -101,7 +101,7 @@ warnings.filterwarnings(
     "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
 )
 x_obs = np.array([[0.3], [2.0]])
-sets = calibrator.confidence_sets(x_obs, grid, 0.9)
+sets = calibrator.confidence_sets(grid, x_obs, 0.9)
 
 fig, axes = plt.subplots(2, 1, sharex=True, layout="constrained")
 for i, ax in enumerate(axes):
@@ -126,7 +126,7 @@ simulations at each of eleven values that include both ends of the support:
 ```{code-cell} python
 theta_check = np.linspace(low, high, 11)[:, None]
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x, 0.9),
     simulate,
     theta_check,
     n_rep=1_000,

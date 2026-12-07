@@ -91,7 +91,7 @@ warnings.filterwarnings(
 
 theta_true = np.array([[0.3], [1.5], [2.7]])
 x_obs = simulate(theta_true, rng)
-sets = calibrator.confidence_sets(x_obs, grid, 0.9)
+sets = calibrator.confidence_sets(grid, x_obs, 0.9)
 sets.intervals()[:, 0, 0]  # the span of each set, for observations at θ = 0.3, 1.5 and 2.7
 ```
 
@@ -112,7 +112,7 @@ mystnb:
 ---
 theta_test = proposal(5_000, rng)
 x_test = simulate(theta_test, rng)
-inside = calibrator.contains(x_test, theta_test, 0.9)
+inside = calibrator.contains(theta_test, x_test, 0.9)
 report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
 report.plot()
 print(report.summary())
@@ -126,7 +126,7 @@ ends of the range:
 ```{code-cell} python
 theta_check = np.linspace(0.1, 3, 30)[:, None]
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x, 0.9),
     simulate,
     theta_check,
     n_rep=1_000,

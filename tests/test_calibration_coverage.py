@@ -86,7 +86,7 @@ def _conformal_draws(method, n):
     for seed in range(DRAWS):
         rng = np.random.default_rng([seed, n])
         theta = model.prior.sample(n, rng=rng)
-        t = model.evaluate(model.simulate(theta, rng=rng), theta)
+        t = model.evaluate(theta, model.simulate(theta, rng=rng))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", fab.CalibrationWarning)
             calibrator = fab.Calibrator(method=method, levels=LEVELS).fit_statistics(
@@ -138,7 +138,7 @@ def test_split_conformal_under_covers_locally_on_heteroscedastic():
     n = 50_000
     model = fab.examples.Heteroscedastic(1)
     theta = model.prior.sample(n, rng=0)
-    t = model.evaluate(model.simulate(theta, rng=1), theta)
+    t = model.evaluate(theta, model.simulate(theta, rng=1))
     calibrator = fab.Calibrator(method="conformal").fit_statistics(theta, t)
     cutoffs = calibrator.critical_values(MIDPOINTS, LEVELS)
     law = model.law(MIDPOINTS)
@@ -146,7 +146,7 @@ def test_split_conformal_under_covers_locally_on_heteroscedastic():
     assert (worst < LEVELS - 10 * np.sqrt(LEVELS * (1 - LEVELS) / n)).all()
 
 
-def _count(x, theta):
+def _count(theta, x):
     return x[:, 0] + 0 * theta[:, 0]
 
 
@@ -175,8 +175,8 @@ def _counting_conformal_coverage(method, n, draws):
             warnings.simplefilter("ignore", fab.CalibrationWarning)
             calibrator = fab.Calibrator(statistic, method=method)
             calibrator.fit_statistics(calibration, t, rng=rng)
-        hi = calibrator.pvalues(counts, theta).values
-        p = calibrator.pvalues(counts, theta, randomize=True, rng=seed).values
+        hi = calibrator.pvalues(theta, counts).values
+        p = calibrator.pvalues(theta, counts, randomize=True, rng=seed).values
         # the statistic draws nothing, so U is the first draw of the generator
         u = np.random.default_rng(seed).random(len(counts))[:, None]
         lo = (p - u * hi) / (1 - u)

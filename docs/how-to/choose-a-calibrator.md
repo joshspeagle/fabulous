@@ -133,7 +133,7 @@ def simulate(theta, rng):
     return theta + sigma * rng.standard_normal(theta.shape)
 
 
-statistic = fab.Statistic(lambda x, theta: ((x - theta) ** 2)[:, 0])
+statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
 theta_calibration = rng.uniform(-5, 5, size=(10_000, 1))
 x_calibration = simulate(theta_calibration, rng)
 theta_near_step = np.array([[-2.0], [-0.2], [0.05], [0.15], [0.3], [2.0]])
@@ -148,7 +148,7 @@ for name, calibrator in {
     calibrator.fit(theta_calibration, x_calibration, rng=rng)
 
     def contains(x, calibrator=calibrator):
-        return lambda theta: calibrator.contains(x, theta, 0.9)
+        return lambda theta: calibrator.contains(theta, x, 0.9)
 
     check = fab.coverage_exact(
         contains, simulate, theta_near_step, n_rep=2_000, level=0.9, rng=1

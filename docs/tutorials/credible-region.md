@@ -47,7 +47,7 @@ theta_test = rng.uniform(-4, 4, size=(4_000, 2))
 x_test = model.simulate(theta_test, rng=rng)
 grid = fab.Grid.regular([[-7, 7], [-7, 7]], 71)
 
-credible = fab.hpd_indicators(model.posterior, x_test, theta_test, grid, 0.9)
+credible = fab.hpd_indicators(model.posterior, theta_test, x_test, grid, 0.9)
 ```
 
 `fab.coverage` estimates the coverage C(θ) from these indicators. In two dimensions its
@@ -119,7 +119,7 @@ calibrator.fit(theta_calibration, x_calibration, rng=rng)
 warnings.filterwarnings(
     "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
 )
-sets = calibrator.confidence_sets(x_test, grid, 0.9)
+sets = calibrator.confidence_sets(grid, x_test, 0.9)
 ```
 
 The same diagnostic, run on the same held-out pairs, estimates the coverage of the
@@ -146,7 +146,7 @@ of a 3 × 3 lattice over the square, laid out as the table above:
 ```{code-cell} python
 theta_check = fab.Grid.regular([[-4, 4], [-4, 4]], 3).points
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(x, grid, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x, 0.9),
     model.simulate,
     theta_check,
     n_rep=1_000,

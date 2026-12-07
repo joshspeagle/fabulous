@@ -459,7 +459,7 @@ class ConfidenceSets:
         >>> x = model.simulate(theta, rng=1)
         >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9)
         >>> calibrator = calibrator.fit(theta, x, rng=2)
-        >>> sets = calibrator.confidence_sets([[0.0]], fab.Grid.regular([-4, 4], 161), 0.9)
+        >>> sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.0]], 0.9)
         >>> sets.contains([[0.013]], rng=3)
         array([[ True]])
         """

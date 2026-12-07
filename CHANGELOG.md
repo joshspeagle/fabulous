@@ -17,7 +17,7 @@ semantic versioning.
   screens; the landing page opens with the mark and the tagline; the README opens with
   the mark, the tagline and badges for CI, the docs, test coverage, Python and the
   license (#115).
-- `Calibrator.contains(x, theta, level)` decides whether each held-out θᵢ is in the set
+- `Calibrator.contains(theta, x, level)` decides whether each held-out θᵢ is in the set
   of its xᵢ, with no grid and n evaluations of the statistic: the indicators
   `fab.coverage` takes. It warns when θ shares rows with the calibration set (#77).
 - The README's quickstart splits its simulations into calibration and test pairs with
@@ -72,6 +72,14 @@ semantic versioning.
 
 ### Changed
 
+- Every public function and method that takes both parameters and observations takes
+  the parameters first, as the models' `log_prob(theta, x)` does: `Statistic(fn)` calls
+  `fn(theta, x)`, and `Statistic.paired(theta, x)`, `Statistic.grid(grid, x)`,
+  `Calibrator.contains(theta, x, level)`, `Calibrator.pvalues(grid, x)`,
+  `Calibrator.confidence_sets(grid, x, level)`, `fab.hpd_indicators(posterior, theta,
+  x, grid, level)` and the examples' `evaluate(theta, x)` and `confidence_sets(grid, x,
+  level)` change their order. A custom statistic written as `fn(x, theta)` must swap
+  its arguments (#105).
 - A `"quantile"` estimator is fitted to the standardized statistics (t − m)/s, m their
   median and s their interquartile range, and its predictions are mapped back by
   m + s·ĉ (#101). A learner that assumes non-negative or raw-scale targets, or whose
