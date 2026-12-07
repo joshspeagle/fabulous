@@ -224,9 +224,11 @@ def _quantile_learner(estimator: Any, level: float) -> Any:
     # quantile in NeuralQuantile, HistGradientBoostingRegressor and QuantileRegressor,
     # alpha beside loss or objective "quantile" in GradientBoostingRegressor and
     # LightGBM, and part of CatBoost's loss_function string (DECISIONS #78)
-    if estimator is None:
-        return NeuralQuantile(level)
-    model = _cloned(estimator, '"quantile" and "quantile_conformal"', "regressor")
+    model = (
+        NeuralQuantile()
+        if estimator is None
+        else _cloned(estimator, '"quantile" and "quantile_conformal"', "regressor")
+    )
     params = model.get_params(deep=False)
     if "quantile" in params:
         return model.set_params(quantile=level)
@@ -243,7 +245,7 @@ def _quantile_learner(estimator: Any, level: float) -> Any:
     )
 
 
-def _cloned(estimator: Any, method: str = '"pvalue"', kind: str = "classifier") -> Any:
+def _cloned(estimator: Any, method: str, kind: str) -> Any:
     # scikit-learn's clone refuses a class and an object without get_params, which
     # would otherwise fail only in fit, after the statistic is evaluated
     try:
@@ -258,7 +260,7 @@ def _cloned(estimator: Any, method: str = '"pvalue"', kind: str = "classifier") 
 
 class PValue(_Method):
     def __init__(self, levels: FloatArray, estimator: Any):
-        self.estimator = None if estimator is None else _cloned(estimator)
+        self.estimator = None if estimator is None else _cloned(estimator, '"pvalue"', "classifier")
 
     def check_columns(self, columns: int) -> None:
         # scikit-learn places a monotone constraint by column and fails only at fit
@@ -626,8 +628,6 @@ def _seeded(model: Any, rng: np.random.Generator) -> Any:
     # seed from the calibrator's rng, so that one rng reproduces the fit (spec §7.6);
     # CatBoost leaves an unset random_state out of get_params, so a constructor argument
     # missing from them counts as None, unless its synonym random_seed is set
-    if not hasattr(model, "get_params"):
-        return model
     params = model.get_params(deep=True)
     nested = {f"{key}__": value for key, value in params.items() if hasattr(value, "get_params")}
     for prefix, estimator in {"": model, **nested}.items():

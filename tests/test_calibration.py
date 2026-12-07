@@ -132,13 +132,14 @@ class _Level(BaseEstimator):
         self.quantile = quantile
 
 
-class _Leaves(BaseEstimator):
+class _Leaves(_Level):
     # leaves `above` of distinct statistics strictly above its fit, and predicts, as a
     # column, half a unit below the largest where θ > 0: below the stand-in of an infinite
     # statistic, which is one unit above every finite one, and above all of those;
     # midpoints, as the calibrator fits standardized statistics; whatever its level
     def __init__(self, above=0, quantile=0.5):
-        self.above, self.quantile = above, quantile
+        super().__init__(quantile)
+        self.above = above
 
     def fit(self, theta, t):
         ordered = np.sort(t)
@@ -194,23 +195,14 @@ def test_a_learner_that_predicts_a_column_is_checked_row_by_row():
     assert _check_warnings(calibrator, _uniform(10_000), np.arange(10_000.0)) == []
 
 
-class _Constant(BaseEstimator):
-    def __init__(self, value=0.0, quantile=0.5):
-        self.value, self.quantile = value, quantile
-
-    def fit(self, theta, t):
-        return self
-
-    def predict(self, theta):
-        return np.full(len(theta), self.value)
-
-
 def test_a_level_learner_that_ignores_its_level_warns_unless_its_fit_is_an_atom():
     calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=_Leaves(700))
     (found,) = _check_warnings(calibrator, -_uniform(10_000), np.arange(10_000.0))
     assert "same values at levels 0.9, 0.95" in found
     # an atom at 0 of mass 0.97 is the quantile at both levels
-    calibrator = fab.Calibrator(levels=[0.9, 0.95], estimator=_Constant(0.0))
+    calibrator = fab.Calibrator(
+        levels=[0.9, 0.95], estimator=DummyRegressor(strategy="constant", constant=0.0)
+    )
     t = np.concatenate([np.zeros(9_700), np.arange(1.0, 301.0)])
     assert _check_warnings(calibrator, -_uniform(10_000), t) == []
 
@@ -294,14 +286,14 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
 
 
 @pytest.mark.parametrize(
-    ("estimator", "name", "value"),
+    ("estimator", "name"),
     [
-        (GradientBoostingRegressor(loss="quantile", n_estimators=20), "alpha", 0.68),
-        (QuantileRegressor(alpha=0.0), "quantile", 0.68),
-        (DummyRegressor(strategy="quantile"), "quantile", 0.68),
+        (GradientBoostingRegressor(loss="quantile", n_estimators=20), "alpha"),
+        (QuantileRegressor(alpha=0.0), "quantile"),
+        (DummyRegressor(strategy="quantile"), "quantile"),
     ],
 )
-def test_each_fold_and_level_fits_its_own_clone_with_its_level_set(estimator, name, value):
+def test_each_fold_fits_its_own_clone_with_its_level_set(estimator, name):
     # the given regressor is left unfitted, and each of the five folds' learners is a
     # distinct object at the level, under the parameter its library names it by
     calibrator = fab.Calibrator(method="quantile_conformal", levels=0.68, estimator=estimator)
@@ -310,8 +302,8 @@ def test_each_fold_and_level_fits_its_own_clone_with_its_level_set(estimator, na
         calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2, rng=0)
     models = [fit.models[0] for fit in calibrator._method.fits]
     assert len({id(model) for model in models}) == 5
-    assert all(model.get_params()[name] == value for model in models)
-    assert estimator.get_params()[name] != value
+    assert all(model.get_params()[name] == 0.68 for model in models)
+    assert estimator.get_params()[name] != 0.68
     with pytest.raises(NotFittedError):
         estimator.predict(THETA[:1])
 
