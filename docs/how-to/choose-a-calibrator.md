@@ -213,6 +213,7 @@ should be non-increasing in τ, as the default, `fab.calibration.backends.Neural
 `fab.calibration.backends.boosting_monotone(k)`, for k calibration parameter columns (p,
 or p + q under `"max"`), are. fabulous warns when a fitted classifier is not, and
 the calibrator's `critical_values` raises when asked at a θ where it is not, since the
-sets there are not threshold sets in λ. For `NeuralMonotone` and for a
-`HistGradientBoostingClassifier` that stops early, the calibrator holds out its `validation_fraction` of whole calibration pairs,
-not of rows, and passes them to `fit` as `X_val` and `y_val`.
+sets there are not threshold sets in λ. For a classifier whose `fit` takes `X_val` and
+`y_val` and that has a `validation_fraction`, such as `NeuralMonotone` and a
+`HistGradientBoostingClassifier` that stops early, the calibrator holds out that share of
+whole calibration pairs, not of rows, and passes their rows to `fit` as `X_val` and `y_val`.
