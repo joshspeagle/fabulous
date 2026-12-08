@@ -87,14 +87,13 @@ def test_heteroscedastic_p_values_keep_their_relative_precision_in_the_far_tail(
         (3.0, 3, (0.00, 4.42)),
     ],
 )
-@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # sets reach θ = 0, the support's bound
 def test_counting_sets_reproduce_the_feldman_cousins_intervals(background, count, interval):
     # Feldman and Cousins (1998), the 90% intervals for a Poisson signal with known
     # background, rounded to 0.01. Entries they lengthened by hand to keep the upper limit
     # non-increasing in the background (such as n = 0, b = 3) are not Neyman sets of the
     # statistic and are left out.
     model = Counting(signal=1.0, background=background, theta_max=10.0)
-    grid = fab.Grid.regular([0, 10], n=10_001)
+    grid = fab.Grid.regular([0, 10], n=10_001, support=[0, np.inf])
     inside = model.confidence_sets(grid, [[float(count)]], 0.9).points(0, 0.9)
     lower, upper = inside.min(), inside.max()
     np.testing.assert_allclose([lower, upper], interval, atol=0.005 + 1e-3)

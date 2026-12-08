@@ -18,8 +18,6 @@ each with Gaussian noise of standard deviation 0.05. The parameter is the decay 
 is harder to measure than small θ.
 
 ```{code-cell} python
-import warnings
-
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingRegressor
 
@@ -79,15 +77,10 @@ calibrator.fit(theta_calibration, x_calibration);
 ## Build confidence sets
 
 The grid spans θ's whole range, [0.1, 3], with a spacing of 0.001, fine enough to
-resolve the narrowest sets, at small θ. A set that reaches an end of the grid is not
-truncated, since no value of θ lies beyond, so the grid's warning about that case is
-silenced.
+resolve the narrowest sets, at small θ. That range is also the grid's `support`.
 
 ```{code-cell} python
-grid = fab.Grid.regular([0.1, 3], 2901)
-warnings.filterwarnings(
-    "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
-)
+grid = fab.Grid.regular([0.1, 3], 2901, support=[0.1, 3])
 
 theta_true = np.array([[0.3], [1.5], [2.7]])
 x_obs = simulate(theta_true, rng)
