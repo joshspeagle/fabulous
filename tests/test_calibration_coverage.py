@@ -22,11 +22,18 @@ def mean_bias(name, method, n):
     return np.array([weights @ covered - LEVELS for covered, weights in runs])
 
 
+def case(name, method, *values):
+    # pytest-xdist's loadgroup runs one group's tests on one worker, so each fit that
+    # coverage() caches per process is made once
+    return pytest.param(name, *values, marks=pytest.mark.xdist_group(f"{name}-{method}"))
+
+
 CASES = [
-    (name, method)
+    case(name, method, method)
     for name in ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
     for method in ("quantile", "pvalue", "quantile_conformal")
 ]
+CONTINUOUS = ("gaussian", "heteroscedastic", "heteroscedastic_2d")
 
 
 @pytest.mark.slow
@@ -49,7 +56,7 @@ def test_the_worst_local_deficit_does_not_regress_from_its_recorded_value(name, 
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["gaussian", "heteroscedastic", "heteroscedastic_2d"])
+@pytest.mark.parametrize("name", [case(name, "quantile") for name in CONTINUOUS])
 def test_quantile_coverage_averaged_over_the_proposal_is_nominal(name):
     # The pinball loss's first-order condition puts a fraction 1 − α of the calibration
     # statistics below a fitted quantile, so averaged over r(θ) the coverage differs
@@ -63,6 +70,7 @@ def test_quantile_coverage_averaged_over_the_proposal_is_nominal(name):
 
 
 @pytest.mark.slow
+@pytest.mark.xdist_group("counting-quantile")
 def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nominal():
     # with a discrete statistic a non-randomized test covers at least 1 − α (spec §7.2)
     n = SIZES[-1]
@@ -71,7 +79,9 @@ def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nomin
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["gaussian", "heteroscedastic", "heteroscedastic_2d", "counting"])
+@pytest.mark.parametrize(
+    "name", [case(name, "quantile_conformal") for name in (*CONTINUOUS, "counting")]
+)
 @pytest.mark.parametrize("n", SIZES)
 def test_quantile_conformal_coverage_averaged_over_the_proposal_meets_the_cv_plus_bound(name, n):
     # CV+ covers at least 1 − 2α − √(2/n) on average over calibration sets and r(θ), for

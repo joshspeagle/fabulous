@@ -38,7 +38,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 pip install -e ".[sbi,catboost]" --group dev  # once (pip ≥ 25.1): the package, extras, tools
 pre-commit install                                  # once: runs the gate before each push
 scripts/verify.sh                                   # the gate: ruff lint and format check, codespell, mypy, fast tests
-pytest -m slow                                      # the statistical tests (CI runs them on main)
+pytest -m slow -n auto --dist loadgroup             # the statistical tests (CI runs them on main)
 sphinx-build -W -b html docs docs_build             # the site (needs --group docs), failing on any warning
 ```
 

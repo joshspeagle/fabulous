@@ -206,6 +206,7 @@ def _coverage(seed):
 
 
 @pytest.mark.slow
+@pytest.mark.xdist_group("nuisance-coverage")  # one worker fits _coverage once
 def test_max_and_average_cover_on_average_over_the_proposal_and_min_does_not():
     # The pinball loss puts a fraction 1 − α of the calibration statistics below a fitted
     # quantile, so averaged over the proposal a quantile calibration covers 1 − α up to
@@ -233,6 +234,7 @@ RECORDED_MAX = ([0.013, -0.006, -0.004], [0.028, 0.020, 0.006])
 
 
 @pytest.mark.slow
+@pytest.mark.xdist_group("nuisance-coverage")  # one worker fits _coverage once
 def test_max_worst_local_deficit_does_not_regress_from_its_recorded_value():
     mean, sd = (np.array(values) for values in RECORDED_MAX)
     deficit = np.array([LEVELS - _coverage(seed)["max"].min(axis=0) for seed in SEEDS])
