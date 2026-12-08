@@ -18,6 +18,7 @@ from fabulous._arrays import (
     squared_norm,
 )
 from fabulous.grid import Grid
+from fabulous.results import ConfidenceSets
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic", "OnOff"]
 
@@ -149,7 +150,7 @@ class _Example(_Named[_StatisticAndLaw], ABC):
 
     def confidence_sets(
         self, grid: Grid, x: Any, level: Any, *, statistic: str | None = None
-    ) -> Any:
+    ) -> ConfidenceSets:
         """The exact Neyman sets {θⱼ : λ(xᵢ; θⱼ) ≤ c_α(θⱼ)} on a grid.
 
         Parameters
@@ -163,7 +164,14 @@ class _Example(_Named[_StatisticAndLaw], ABC):
 
         Returns
         -------
-        ndarray of bool, shape (n, m) for one level or (n, k, m) for k levels
+        ConfidenceSets
+            Masks of shape (n, k, m) for k levels, as `Calibrator.confidence_sets` returns.
+            They decide membership on the grid only, so their ``contains`` raises.
+
+        Warns
+        -----
+        GridWarning
+            As `ConfidenceSets` does.
 
         Notes
         -----
@@ -172,29 +180,28 @@ class _Example(_Named[_StatisticAndLaw], ABC):
 
         Examples
         --------
+        >>> import numpy as np
         >>> import fabulous as fab
         >>> from fabulous.examples import Counting
         >>> model = Counting(signal=1.0, background=0.0, theta_max=5.0)
-        >>> grid = fab.Grid.regular([0, 5], n=5001)
-        >>> inside = model.confidence_sets(grid, [[0.0]], 0.9)[0]
-        >>> round(float(grid.points[inside].max()), 3)  # Feldman and Cousins (1998): 2.44
+        >>> grid = fab.Grid.regular([0, 5], n=5001, support=[0, np.inf])  # θ ≥ 0
+        >>> sets = model.confidence_sets(grid, [[0.0]], 0.9)
+        >>> round(float(sets.points(0, 0.9).max()), 3)  # Feldman and Cousins (1998): 2.44
         2.435
         """
         if not isinstance(grid, Grid) or grid.dim != self.theta_dim:
             raise TypeError(f"grid must be a Grid of dimension {self.theta_dim}, got {grid!r}")
         function, _ = self._statistic(statistic)
-        cutoffs = self.critical_value(grid.points, level, statistic=statistic)  # (m,) or (m, k)
+        levels = np.atleast_1d(as_levels("level", level)).copy()
+        cutoffs = self.critical_value(grid.points, levels, statistic=statistic)  # (m, k)
         x_array = self._observations(x)
         n, m = len(x_array), len(grid)
-        sets = np.empty((n, *cutoffs.shape[1:], m), dtype=bool)
+        mask = np.empty((n, len(levels), m), dtype=bool)
         theta = grid.points[None]
         for rows in gen_batches(n, max(1, _BLOCK // m)):
             values = function(x_array[rows, None], theta)  # (rows, m)
-            if cutoffs.ndim == 1:
-                sets[rows] = values <= cutoffs
-            else:
-                sets[rows] = values[:, None, :] <= cutoffs.T[None]
-        return sets
+            mask[rows] = values[:, None, :] <= cutoffs.T[None]
+        return ConfidenceSets._trusted(mask, grid, levels, None, None)
 
     def _parameters(self, theta: Any) -> FloatArray:
         return as_parameters("theta", theta, dim=self.theta_dim)

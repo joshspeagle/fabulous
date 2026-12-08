@@ -134,22 +134,44 @@ def test_intervals_are_the_outer_projection_clipped_to_the_bounds():
         )
 
 
+NONNEGATIVE = fab.Grid.regular([0, 30], 31, support=[0, np.inf])  # θ ≥ 0
+WHOLE = fab.Grid.regular([0, 30], 31, support=[0, 30])  # the grid spans every θ
+
+
 @pytest.mark.parametrize(
-    ("low", "high", "message"),
+    ("low", "high", "grid", "message"),
     [
-        (5, 25, None),
-        (0, 20, "touch the grid's boundary"),
-        (0, 30, "cover the whole grid"),
-        (14, 16, "fewer than 10 grid spacings"),
+        (5, 25, LINE, None),
+        (0, 20, LINE, "touch the grid's boundary"),
+        (0, 30, LINE, "cover the whole grid"),
+        (14, 16, LINE, "fewer than 10 grid spacings"),
+        (0, 20, NONNEGATIVE, None),
+        (10, 30, NONNEGATIVE, "touch the grid's boundary"),
+        (0, 30, NONNEGATIVE, "cover the whole grid"),
+        (0, 30, WHOLE, None),
     ],
 )
-def test_each_grid_warning_fires_on_its_case_and_not_otherwise(low, high, message):
+def test_each_grid_warning_fires_on_its_case_and_not_otherwise(low, high, grid, message):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        fab.ConfidenceSets(_between(low, high)[None, None, :], LINE, 0.9)
+        fab.ConfidenceSets(_between(low, high, grid)[None, None, :], grid, 0.9)
     assert [(w.category, message in str(w.message)) for w in caught] == (
         [] if message is None else [(fab.GridWarning, True)]
     )
+
+
+def test_only_the_bounds_outside_the_support_warn_in_two_dimensions():
+    # θ₁ ≥ 0 closes the lower bound of the first axis only
+    grid = fab.Grid.regular([[0, 30], [0, 30]], 31, support=[[0, np.inf], [-np.inf, np.inf]])
+    first, second = grid.points.T
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        reaches_first = (first <= 25) & (np.abs(second - 15) <= 10)  # θ₁ = 0 only
+        fab.ConfidenceSets(reaches_first[None, None, :], grid, 0.9)
+    assert caught == []
+    with pytest.warns(fab.GridWarning, match="1 of 1 sets touch the grid's boundary"):
+        reaches_second = (np.abs(first - 15) <= 10) & (second <= 20)  # θ₂ = 0 only
+        fab.ConfidenceSets(reaches_second[None, None, :], grid, 0.9)
 
 
 def test_grid_warnings_name_the_line_of_the_users_call(calibrator):

@@ -20,7 +20,7 @@ import numpy as np
 
 import fabulous as fab
 
-warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets that reach θ = 0 or 5
+warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets cut at θ = 5
 model = fab.examples.OnOff()
 rng = np.random.default_rng(0)
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
@@ -36,7 +36,7 @@ calibrator = fab.Calibrator(
 )
 calibrator.fit(parameters, x, theta_dim=1)
 
-grid = fab.Grid.regular([0, model.theta_max], 501)
+grid = fab.Grid.regular([0, model.theta_max], 501, support=[0, np.inf])  # θ ≥ 0
 n_on = np.arange(60.0, 151.0, 10.0)
 observed = np.column_stack([n_on, np.full_like(n_on, 70.0)])  # N_off = 70 throughout
 intervals = calibrator.confidence_sets(grid, observed, 0.9).intervals()[:, 0, 0]
@@ -55,7 +55,7 @@ mystnb:
   figure:
     caption: The 90% confidence intervals for the source strength θ as the count in the source region grows, with 70 counts in the control region.
   image:
-    alt: Vertical bars over the source-region count from 60 to 150. For the smallest counts the bars start at θ = 0, an upper limit; for larger counts they lift off zero and rise with the count, and for the largest counts their tops stop at θ = 5, the edge of the parameter range.
+    alt: Vertical bars over the source-region count from 60 to 150. For the smallest counts the bars start at θ = 0, an upper limit; for larger counts they lift off zero and rise with the count, and for the largest counts their tops stop at θ = 5, the end of the grid.
 ---
 fig, ax = plt.subplots()
 ax.vlines(n_on, *intervals.T, linewidth=6)
@@ -64,4 +64,5 @@ ax.set(xlabel="count in the source region, N_on", ylabel="source strength θ");
 
 As on the [particle-physics page](particle-physics.md), the intervals are upper limits
 for small counts and two-sided for large ones. For the largest counts the upper end is
-the edge of θ's range at 5, where the grid stops, so those sets are truncated.
+the end of the grid at 5, where the prior and so the calibration stop, so those sets
+are truncated.

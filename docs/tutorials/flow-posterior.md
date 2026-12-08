@@ -17,8 +17,6 @@ sign, so the posterior has a mode near x and another near −x.
 
 ```{code-cell} python
 :tags: [remove-stderr]
-import warnings
-
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -85,8 +83,7 @@ calibrator.fit(theta_calibration, x_calibration);
 ## Build confidence sets
 
 The grid spans the prior's support with a spacing of 0.02, small against the width of
-every set. A set that reaches an end of the grid is not truncated, since no value of θ
-lies beyond, so the grid's warning about that case is silenced.
+every set. That range is also the grid's `support`, since no value of θ lies beyond.
 
 ```{code-cell} python
 ---
@@ -96,10 +93,7 @@ mystnb:
   image:
     alt: Two rows of bars over θ from −5 to 5. For x = 0.3, one bar spans about −2 to 2; for x = 2, two bars span about −3.4 to −0.8 and 0.7 to 3.3.
 ---
-grid = fab.Grid.regular([low, high], 501)
-warnings.filterwarnings(
-    "ignore", message=".*touch the grid's boundary", category=fab.GridWarning
-)
+grid = fab.Grid.regular([low, high], 501, support=[low, high])
 x_obs = np.array([[0.3], [2.0]])
 sets = calibrator.confidence_sets(grid, x_obs, 0.9)
 

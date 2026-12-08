@@ -7,6 +7,11 @@ semantic versioning.
 
 ### Added
 
+- `Grid(support=...)`, also on `Grid.regular` and `Grid.sample`: the bounds of each
+  parameter's possible values. A set that reaches a bound of the grid that is a bound of
+  the support raises no `GridWarning`, nor does a set that covers a grid whose bounds
+  are all bounds of the support, so pages and scripts no longer silence the warning for
+  sets that reach, say, θ = 0 of a nonnegative θ (#135, DECISIONS #82).
 - `fab.expected_coverage` and `fab.ExpectedCoverageReport`: the coverage of any region
   method averaged over held-out pairs at each nominal level, with exact intervals, and
   `fab.plot.expected_coverage`; a how-to guide checks marginal calibration with it and
@@ -92,6 +97,9 @@ semantic versioning.
   b = ⌈n / 32⌉, so that an epoch takes at most 32 steps, and its learning rate by
   √(b / 64); its `batch_size` defaults to None for this, and 64 gives the former
   network (#163, DECISIONS #79).
+- The examples' `confidence_sets` return a `fab.ConfidenceSets`, as
+  `Calibrator.confidence_sets` does, in place of a boolean mask, and warn as it does
+  when a set touches the grid's boundary (#136, DECISIONS #81).
 - `Calibrator(random_state=...)`, an integer seed, a `Generator` or None, seeds `fit`
   and `fit_statistics`, which no longer take `rng`, so that `clone` and scikit-learn's
   model selection carry the seed; `rng=` stays on the calls that draw at inference

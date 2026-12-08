@@ -11,6 +11,7 @@ import functools
 import io
 import pathlib
 import sys
+import warnings
 
 import numpy as np
 from matplotlib import rc_context
@@ -41,9 +42,12 @@ def belt(c):
     model = fab.examples.GaussianMean(sigma=1.0, prior_scale=2.0)
     grid = fab.Grid.regular([-4, 4], 401)
     x = np.linspace(-6, 6, 481)
-    accepted = model.confidence_sets(grid, x[:, None], LEVEL, statistic="waldo")
+    with warnings.catch_warnings():
+        # the belt's x reach past the drawn θ, so their sets are cut by the grid on purpose
+        warnings.simplefilter("ignore", fab.GridWarning)
+        accepted = model.confidence_sets(grid, x[:, None], LEVEL, statistic="waldo").mask[:, 0]
     x_obs = 1.2
-    inside = grid.points[model.confidence_sets(grid, [[x_obs]], LEVEL, statistic="waldo")[0], 0]
+    inside = model.confidence_sets(grid, [[x_obs]], LEVEL, statistic="waldo").points(0, LEVEL)[:, 0]
     lo, hi = inside.min(), inside.max()
     bottom = x[0]
 
@@ -204,7 +208,8 @@ def credible_and_set(c):
     density = np.exp(model.posterior.log_prob(grid.points, np.repeat(x_obs, len(grid.points), 0)))
     mean = model.posterior.mean(x_obs)[0, 0]
     half = np.sqrt(CREDIBLE_CUTOFF * model.posterior.cov(x_obs)[0, 0])
-    inside = grid.points[model.confidence_sets(grid, x_obs, LEVEL, statistic="log_posterior")[0], 0]
+    exact = model.confidence_sets(grid, x_obs, LEVEL, statistic="log_posterior")
+    inside = exact.points(0, LEVEL)[:, 0]
 
     fig, ax = figure(2.8)
     ax.fill_between(grid.points[:, 0], density, color=c["bayes"], alpha=FILL, lw=0)
