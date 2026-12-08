@@ -373,16 +373,20 @@ class Waldo(Statistic):
         return f"Waldo.from_moments(mean={_brief(self.mean)}, cov={_brief(self.cov)})"
 
     @classmethod
-    def from_moments(cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any]) -> "Waldo":
+    def from_moments(
+        cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any] | None = None
+    ) -> "Waldo":
         """The Waldo statistic from functions that give the posterior mean and covariance.
 
         Parameters
         ----------
         mean : callable
             ``mean(x)``: μ̂(x), shape (n, p), or (n,) when p = 1.
-        cov : callable
+        cov : callable or None, optional
             ``cov(x)``: Σ̂(x), shape (n, p, p), or its diagonal, shape (n, p), or the
-            variances, shape (n,), when p = 1.
+            variances, shape (n,), when p = 1. None takes Σ̂ = I, for a point predictor
+            without a variance: a constant variance only rescales λ, and the
+            calibration learns its critical values on that scale.
 
         Returns
         -------
@@ -396,9 +400,11 @@ class Waldo(Statistic):
         >>> statistic = fab.Waldo.from_moments(posterior.mean, posterior.cov)
         >>> statistic.paired([[1.0]], [[0.0]])
         array([1.25])
+        >>> fab.Waldo.from_moments(posterior.mean).paired([[1.0]], [[0.0]])  # Σ̂ = 1
+        array([1.])
         """
-        if not (callable(mean) and callable(cov)):
-            raise TypeError("mean and cov must be callables of x")
+        if not (callable(mean) and (cov is None or callable(cov))):
+            raise TypeError(f"mean must be a callable of x and cov one or None, got {cov!r}")
         statistic = cls.__new__(cls)
         statistic.mean, statistic.cov = mean, cov
         statistic._freeze()
@@ -420,6 +426,9 @@ class Waldo(Statistic):
             result[rows] = squared_norm(shift[rows, None] - transformed)
         return result
 
+    def _cov_of(self, x: Any, rows: slice, p: int) -> Any:
+        return np.ones((rows.stop - rows.start, p)) if self.cov is None else self.cov(x[rows])
+
     def _moments(
         self, x: Any, p: int, batch: int, rng: np.random.Generator
     ) -> tuple[FloatArray, FloatArray]:
@@ -429,7 +438,7 @@ class Waldo(Statistic):
             mean, cov = self._sample_moments(x, p, rng)
         else:
             moments = [
-                (_mean(self.mean(x[rows]), p, rows), _cov(self.cov(x[rows]), p, rows))
+                (_mean(self.mean(x[rows]), p, rows), _cov(self._cov_of(x, rows, p), p, rows))
                 for rows in gen_batches(len(x), batch)
             ]
             mean = np.concatenate([m for m, _ in moments])
@@ -573,6 +582,10 @@ class ACORE(_ReferenceStatistic):
     array([0.5])
     """
 
+    def __init__(self, ratio: Any, *, reference: Any, nuisance_reference: Any = None):
+        # declared here so that a missing reference names this class, not its base
+        super().__init__(ratio, reference=reference, nuisance_reference=nuisance_reference)
+
     def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray:
         return np.asarray(log_ratio.max(axis=1), np.float64)
 
@@ -611,6 +624,10 @@ class BFF(_ReferenceStatistic):
     >>> statistic.paired([[1.0]], [[0.0]]).round(4)
     array([-0.0662])
     """
+
+    def __init__(self, ratio: Any, *, reference: Any, nuisance_reference: Any = None):
+        # declared here so that a missing reference names this class, not its base
+        super().__init__(ratio, reference=reference, nuisance_reference=nuisance_reference)
 
     def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray:
         weights = grid.weights

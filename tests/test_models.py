@@ -110,6 +110,30 @@ def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
     assert not np.array_equal(draws, posterior.sample(50, x, rng=1))
 
 
+def test_a_distribution_of_independent_coordinates_is_told_to_make_them_one_event():
+    posterior = DistributionPosterior(lambda x: torch.distributions.Normal(x, 1.0))
+    with pytest.raises(ValueError, match=r"got \(3, 1\); .*distributions\.Independent"):
+        posterior.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
+
+
+def test_a_model_passed_in_place_of_a_posterior_is_told_the_call_that_makes_one(sbi_models):
+    from sklearn.linear_model import LogisticRegression
+
+    _, ratio, trainer, estimator = sbi_models
+    classifier = LogisticRegression().fit(np.eye(2), [0, 1])
+    acore = r"fab\.ACORE\(model, reference=\.\.\.\)"
+    for model, call in [
+        (classifier, acore),
+        (ratio, acore),
+        (trainer, r"trainer\.build_posterior\(\)"),
+        (estimator, r"trainer\.build_posterior\(model\)"),
+    ]:
+        with pytest.raises(TypeError, match=call):
+            fab.as_posterior(model)
+        with pytest.raises(TypeError, match=call):
+            fab.Calibrator(model).fit(np.zeros((40, 1)), np.zeros((40, 1)))
+
+
 def test_a_model_output_of_the_wrong_shape_raises():
 
     def unbatched(x):
@@ -219,12 +243,12 @@ def sbi_models():
         estimator = npe.append_simulations(theta_tensor, x_tensor).train(max_num_epochs=3)
         nre = NRE(prior, show_progress_bars=False)
         ratio = nre.append_simulations(theta_tensor, x_tensor).train(max_num_epochs=3)
-    return npe.build_posterior(estimator), ratio
+    return npe.build_posterior(estimator), ratio, npe, estimator
 
 
 def test_an_sbi_posterior_matches_its_unnormalized_log_prob_pair_by_pair(sbi_models):
 
-    sbi_posterior, _ = sbi_models
+    sbi_posterior, *_ = sbi_models
     posterior = fab.as_posterior(sbi_posterior)
     assert isinstance(posterior, SbiPosterior)
     theta = np.array([[0.0], [1.0], [9.0]])  # 9 is outside the prior: −∞
@@ -245,7 +269,7 @@ def test_an_sbi_posterior_matches_its_unnormalized_log_prob_pair_by_pair(sbi_mod
 
 def test_an_sbi_ratio_estimator_gives_its_unnormalized_log_ratio(sbi_models):
 
-    _, estimator = sbi_models
+    _, estimator, *_ = sbi_models
     ratio = fab.as_ratio(estimator)
     theta, x = np.array([[0.0], [1.0]]), np.array([[0.0], [2.0]])
     with torch.no_grad():

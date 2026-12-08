@@ -252,6 +252,24 @@ def test_a_reference_statistic_over_its_own_reference_equals_the_paired_values()
         )
 
 
+def test_waldo_from_a_mean_alone_takes_a_unit_covariance():
+    mean = MODEL.posterior.mean
+    np.testing.assert_array_equal(
+        fab.Waldo.from_moments(mean).grid(REFERENCE, X),
+        fab.Waldo.from_moments(mean, lambda x: np.ones((len(x), 2))).grid(REFERENCE, X),
+    )
+    with pytest.raises(TypeError, match=r"cov one or None, got 1\.0"):
+        fab.Waldo.from_moments(mean, 1.0)
+
+
+@pytest.mark.parametrize("statistic", [fab.ACORE, fab.BFF])
+def test_a_reference_statistic_without_reference_names_its_class(statistic):
+    with pytest.raises(
+        TypeError, match=rf"^{statistic.__name__}\.__init__\(\) missing .* 'reference'"
+    ):
+        statistic(ExactRatio(MODEL))
+
+
 def test_waldo_needs_a_posterior_with_sample_and_two_draws():
     class LogProbOnly:
         def log_prob(self, theta, x):

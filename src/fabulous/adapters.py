@@ -60,9 +60,16 @@ class _TorchPosterior(ABC):
         with torch.no_grad():
             values = self._log_prob(theta_tensor, x_tensor)
         if tuple(values.shape) != (len(x_tensor),):
+            hint = ""
+            if values.ndim == 2 and len(values) == len(x_tensor):
+                # a distribution over θ of p independent coordinates, as Normal(x, 1)
+                hint = (
+                    "; make its last axis the event with "
+                    "torch.distributions.Independent(distribution, 1)"
+                )
             raise ValueError(
                 f"the model's log_prob must have shape ({len(x_tensor)},), one value per "
-                f"pair, got {tuple(values.shape)}"
+                f"pair, got {tuple(values.shape)}{hint}"
             )
         return as_float64("log_prob", values)
 

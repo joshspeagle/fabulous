@@ -95,8 +95,22 @@ def as_posterior(model: Any) -> PosteriorModel:
             return adapters.DistributionPosterior(model)
     raise TypeError(
         "model must be an sbi posterior, an object with log_prob(theta, x) or a callable "
-        f"x -> torch.distributions.Distribution, got {type(model).__name__}"
+        f"x -> torch.distributions.Distribution, got {type(model).__name__}{_hint(model)}"
     )
+
+
+def _hint(model: Any) -> str:
+    # the call that turns a model often passed by mistake into what was asked for
+    if hasattr(model, "predict_proba") or hasattr(model, "unnormalized_log_ratio"):
+        return (
+            "; a classifier or a ratio estimator gives a statistic as "
+            "fab.ACORE(model, reference=...) or fab.BFF(model, reference=...)"
+        )
+    if hasattr(model, "build_posterior"):
+        return "; an sbi trainer gives its posterior as trainer.build_posterior()"
+    if from_package(model, "sbi"):
+        return "; an sbi density estimator gives a posterior as trainer.build_posterior(model)"
+    return ""
 
 
 def as_ratio(model: Any) -> RatioModel:

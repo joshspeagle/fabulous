@@ -34,7 +34,7 @@ from fabulous._arrays import (
 )
 from fabulous.calibration import _methods
 from fabulous.grid import Grid, _as_grid
-from fabulous.models import PosteriorModel
+from fabulous.models import PosteriorModel, _hint
 from fabulous.results import ConfidenceSets, PValues, _above
 from fabulous.statistics import LogPosterior, Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
@@ -665,6 +665,7 @@ class Calibrator(BaseEstimator):
                 "statistic must be a fab.Statistic or a posterior with log_prob(theta, x), "
                 f"got {type(statistic).__name__}; wrap a function fn(theta, x) as "
                 "fab.Statistic(fn), and a conditional distribution as fab.LogPosterior(model)"
+                + _hint(statistic)
             )
         # the learner is checked here, before the statistic is evaluated; without levels,
         # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
