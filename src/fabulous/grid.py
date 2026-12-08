@@ -36,7 +36,8 @@ class Grid:
         each point. They weight the set volumes and the reference of BFF.
     support : array_like, shape (p, 2), optional
         The lower and upper bound of each parameter's possible values, which may be
-        infinite and must contain the points; a pair for p = 1. Unbounded by default.
+        infinite and must contain the points; a pair for p = 1. A bound of the grid is a
+        bound of the support when the two are equal, exactly. Unbounded by default.
 
     Attributes
     ----------
@@ -167,6 +168,7 @@ class Grid:
         *,
         rng: np.random.Generator | int | None = None,
         names: Sequence[str] | None = None,
+        support: Any = None,
     ) -> "Grid":
         """A grid of m points drawn from a distribution, such as a prior.
 
@@ -183,6 +185,9 @@ class Grid:
             The source of randomness; the same value gives the same grid.
         names : sequence of str, optional
             One distinct name per parameter.
+        support : array_like, shape (p, 2), optional
+            The bounds of each parameter's possible values, as for `Grid`; a discrete
+            distribution can draw them.
 
         Returns
         -------
@@ -215,7 +220,7 @@ class Grid:
             )
         if m == 1 and np.ndim(drawn) == 1:  # a single multivariate draw, its m axis squeezed
             drawn = drawn[None]
-        grid = cls(drawn, names=names)
+        grid = cls(drawn, names=names, support=support)
         if len(grid) != m:
             raise ValueError(f"dist_or_callable returned {len(grid)} points, expected {m}")
         return grid
@@ -296,7 +301,10 @@ def _check_support(support: Any, bounds: FloatArray) -> FloatArray:
         return np.full(bounds.shape, [-np.inf, np.inf])
     box = _as_box("support", support)
     if box.shape != bounds.shape:
-        raise ValueError(f"support must have shape {bounds.shape}, got {box.shape}")
+        raise ValueError(
+            f"support must have shape {bounds.shape} (a pair for one parameter), "
+            f"got shape {np.shape(support)}"
+        )
     # a NaN fails the comparison, so it is refused too
     if not ((box[:, 0] <= bounds[:, 0]) & (bounds[:, 1] <= box[:, 1])).all():
         raise ValueError(f"support must contain the grid's bounds {bounds.tolist()}, got {box}")

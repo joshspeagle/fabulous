@@ -47,14 +47,15 @@ parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
 x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
 ```
 
-The grid spans θ's whole range, [0, 5], so that range is its `support`. The coverage
-checks below decide whether a set contains θ at θ itself, not on the grid, so a set
-narrower than a few grid spacings does not affect them, and the grid's warning about
-that case is silenced:
+The grid's `support` starts at 0, since θ ≥ 0, and the grid stops at θ = 5, where the
+prior and so the calibration pairs stop. The coverage checks below decide whether a set
+contains θ at θ itself, not on the grid, so a set cut at θ = 5, or narrower than a few
+grid spacings, does not affect them, and the grid's warnings about these cases are
+silenced:
 
 ```{code-cell} python
-grid = fab.Grid.regular([0, model.theta_max], 201, support=[0, model.theta_max])
-warnings.filterwarnings("ignore", message=".*grid spacings", category=fab.GridWarning)
+grid = fab.Grid.regular([0, model.theta_max], 201, support=[0, np.inf])
+warnings.filterwarnings("ignore", category=fab.GridWarning)
 ```
 
 ## A statistic that ignores the nuisance

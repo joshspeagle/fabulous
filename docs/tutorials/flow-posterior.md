@@ -83,8 +83,7 @@ calibrator.fit(theta_calibration, x_calibration);
 ## Build confidence sets
 
 The grid spans the prior's support with a spacing of 0.02, small against the width of
-every set. A set that reaches an end of the grid is not truncated, since no value of θ
-lies beyond, so the grid's warning about that case is silenced.
+every set. That range is also the grid's `support`, since no value of θ lies beyond.
 
 ```{code-cell} python
 ---

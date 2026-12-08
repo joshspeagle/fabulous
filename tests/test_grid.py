@@ -43,8 +43,8 @@ def test_invalid_regular_grids_raise_naming_the_argument(bounds, n, match):
     ("make", "expected"),
     [
         (lambda: fab.Grid.regular([0, 5], 6), [[-np.inf, np.inf]]),
-        (lambda: fab.Grid.sample(stats.uniform(0, 1), 5, rng=0), [[-np.inf, np.inf]]),
         (lambda: fab.Grid([[1.0], [2.0]], support=[0, 2]), [[0, 2]]),
+        (lambda: fab.Grid.sample(stats.randint(0, 3), 20, rng=0, support=[0, 2]), [[0, 2]]),
     ],
 )
 def test_a_grid_takes_a_support_unbounded_by_default(make, expected):
@@ -57,7 +57,7 @@ def test_a_grid_takes_a_support_unbounded_by_default(make, expected):
         ([1, np.inf], "contain the grid's bounds"),
         ([0, 4], "contain the grid's bounds"),
         ([np.nan, 6], "contain the grid's bounds"),
-        ([[0, 6], [0, 6]], r"shape \(1, 2\)"),
+        ([[0, 6], [0, 6]], r"shape \(1, 2\) \(a pair for one parameter\), got shape \(2, 2\)"),
     ],
 )
 def test_a_support_that_does_not_contain_the_grid_raises(support, match):

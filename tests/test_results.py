@@ -160,6 +160,20 @@ def test_each_grid_warning_fires_on_its_case_and_not_otherwise(low, high, grid, 
     )
 
 
+def test_only_the_bounds_outside_the_support_warn_in_two_dimensions():
+    # θ₁ ≥ 0 closes the lower bound of the first axis only
+    grid = fab.Grid.regular([[0, 30], [0, 30]], 31, support=[[0, np.inf], [-np.inf, np.inf]])
+    first, second = grid.points.T
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        reaches_first = (first <= 25) & (np.abs(second - 15) <= 10)  # θ₁ = 0 only
+        fab.ConfidenceSets(reaches_first[None, None, :], grid, 0.9)
+    assert caught == []
+    with pytest.warns(fab.GridWarning, match="1 of 1 sets touch the grid's boundary"):
+        reaches_second = (np.abs(first - 15) <= 10) & (second <= 20)  # θ₂ = 0 only
+        fab.ConfidenceSets(reaches_second[None, None, :], grid, 0.9)
+
+
 def test_grid_warnings_name_the_line_of_the_users_call(calibrator):
     with pytest.warns(fab.GridWarning, match="touch the grid's boundary") as caught:
         calibrator.confidence_sets(fab.Grid.regular([-0.5, 4], 451), OBSERVED, 0.9)
