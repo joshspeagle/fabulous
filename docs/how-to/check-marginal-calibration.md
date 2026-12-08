@@ -12,7 +12,7 @@ whether a method covers at its nominal level on average. This guide runs `sbi`'s
 and TARP on a neural posterior, the expected coverage of its credible regions and of
 fabulous's sets with `fab.expected_coverage`, and then `fab.coverage`, which asks the
 local question of whether the method covers at each θ. The page needs the `sbi` extra:
-`pip install -e ".[sbi]"` from a clone of the repository.
+`pip install "fabulous-sbi[sbi]"`.
 
 ## A neural posterior
 

@@ -5,6 +5,11 @@ semantic versioning.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-08
+
+The first release on PyPI, an alpha: documentation and identity, and the method and API
+changes since 0.5.0.
+
 ### Added
 
 - A release tag publishes to PyPI once the version installs from TestPyPI, after a
