@@ -114,6 +114,10 @@ def test_a_distribution_of_independent_coordinates_is_told_to_make_them_one_even
     posterior = DistributionPosterior(lambda x: torch.distributions.Normal(x, 1.0))
     with pytest.raises(ValueError, match=r"got \(3, 1\); .*distributions\.Independent"):
         posterior.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
+    # a batch over observations broadcasts to (n, n), which Independent would sum over
+    broadcast = DistributionPosterior(lambda x: torch.distributions.Normal(x[:, 0], 1.0))
+    with pytest.raises(ValueError, match=r"got \(3, 3\)$"):
+        broadcast.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
 
 
 def test_a_model_passed_in_place_of_a_posterior_is_told_the_call_that_makes_one(sbi_models):
@@ -142,7 +146,7 @@ def test_a_model_passed_in_place_of_a_ratio_is_told_the_call_that_makes_one(sbi_
     log_posterior = r"fab\.LogPosterior\(model\)"
     for model, call in [
         (posterior, log_posterior),
-        (lambda x: torch.distributions.Normal(torch.as_tensor(x), 1.0), log_posterior),
+        (torch.distributions.Normal(0.0, 1.0), r"got Normal$"),
         (trainer, r"trainer\.train\(\)"),
         (estimator, r"trainer\.build_posterior\(model\)"),
     ]:

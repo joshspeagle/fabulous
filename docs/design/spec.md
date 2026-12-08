@@ -250,7 +250,9 @@ keyword-only.
 * Waldo from a point predictor and a variance model is `Waldo.from_moments` with the
   fitted predictor's `predict` methods; fabulous fits neither (DECISIONS #5). For
   p = 1, `cov` may return variances of shape (n,). Without `cov`, Σ̂ = I: a constant
-  variance only rescales λ, and the calibration learns its critical values on that scale.
+  variance σ²I only rescales λ, and the calibration learns its critical values on that
+  scale; for p > 1, parameters on different scales need `cov`, since Σ̂ = I sets the
+  shape of the sets (valid, but larger).
 * Covariances are inverted by Cholesky solves, batched over observations (D-30); a
   covariance that is not positive definite raises with the observation's index. From a
   posterior, Σ̂ is the sample covariance with divisor `n_samples − 1`, and `n_samples`

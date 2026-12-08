@@ -61,8 +61,9 @@ class _TorchPosterior(ABC):
             values = self._log_prob(theta_tensor, x_tensor)
         if tuple(values.shape) != (len(x_tensor),):
             hint = ""
-            if values.ndim == 2 and len(values) == len(x_tensor):
-                # a distribution over θ of p independent coordinates, as Normal(x, 1)
+            if values.shape == theta_tensor.shape:
+                # a distribution over θ of p independent coordinates, as Normal(x, 1); an
+                # (n, n) broadcast, as Normal(x[:, 0], 1), would sum over observations
                 hint = (
                     "; make its last axis the event with "
                     "torch.distributions.Independent(distribution, 1)"

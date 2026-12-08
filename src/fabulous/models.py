@@ -101,8 +101,6 @@ def as_posterior(model: Any) -> PosteriorModel:
 
 
 def _hint(model: Any, wanted: str) -> str:
-    # the call that turns a model often passed by mistake into the kind wanted, a
-    # "posterior" or a "ratio"
     if hasattr(model, "build_posterior"):
         return (
             "; an sbi trainer gives a posterior as trainer.build_posterior(), and an NRE "
@@ -118,11 +116,8 @@ def _hint(model: Any, wanted: str) -> str:
         )
     if from_package(model, "sbi") and hasattr(model, "state_dict"):
         return "; an sbi density estimator gives a posterior as trainer.build_posterior(model)"
-    if wanted == "ratio" and (hasattr(model, "log_prob") or callable(model)):
-        return (
-            "; a posterior or a callable x -> Distribution gives a statistic as "
-            "fab.LogPosterior(model) or fab.Waldo(model)"
-        )
+    if wanted == "ratio" and hasattr(model, "log_prob") and not _unconditional_distribution(model):
+        return "; a posterior gives a statistic as fab.LogPosterior(model) or fab.Waldo(model)"
     return ""
 
 

@@ -358,8 +358,8 @@ class Waldo(Statistic):
         model = as_posterior(posterior)
         if not hasattr(model, "sample"):
             raise TypeError(
-                "posterior must have sample(n, x, *, rng) for Waldo; with a point predictor "
-                "and a variance model use Waldo.from_moments"
+                "posterior must have sample(n, x, *, rng) for Waldo; with a point predictor, "
+                "and optionally a variance model, use Waldo.from_moments(mean, cov=None)"
             )
         n_samples = positive_int("n_samples", n_samples)
         if n_samples < 2:
@@ -403,9 +403,9 @@ class Waldo(Statistic):
         array([1.])
         """
         if not callable(mean):
-            raise TypeError(f"mean must be a callable of x, got {mean!r}")
+            raise TypeError(f"mean must be a callable of x, got {type(mean).__name__}")
         if not (cov is None or callable(cov)):
-            raise TypeError(f"cov must be a callable of x or None, got {cov!r}")
+            raise TypeError(f"cov must be a callable of x or None, got {type(cov).__name__}")
         statistic = cls.__new__(cls)
         statistic.mean, statistic.cov = mean, cov
         statistic._freeze()

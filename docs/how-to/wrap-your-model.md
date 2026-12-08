@@ -125,7 +125,8 @@ A regressor that predicts θ from x gives the Waldo statistic through its predic
 variance, each called on a NumPy array of observations and returning a NumPy array; a
 PyTorch network needs a function that converts both ways. Without a variance, give the
 mean alone; the calibration learns how far the prediction usually lies from θ
-({doc}`../tutorials/regressor`).
+({doc}`../tutorials/regressor`). With several parameters on different scales, give a
+`cov` that matches them: the mean alone measures every coordinate in the same units.
 
 ```{code-cell} python
 regressor = LinearRegression().fit(x_train, theta_train[:, 0])
