@@ -20,9 +20,9 @@
 **F**requentist **a**nd **B**ayes: confidence sets with frequentist coverage at every
 value of the parameters, from any simulation-based inference model.
 
-> **Status: under active redevelopment.** fabulous is a rebuild of
-> [`lf2i`](https://github.com/lee-group-cmu/lf2i) and is not yet released. Interfaces
-> can still change.
+> **Status: alpha.** fabulous is a rebuild of
+> [`lf2i`](https://github.com/lee-group-cmu/lf2i). Its API may still change in a minor
+> release.
 
 ## What it does
 
@@ -102,10 +102,10 @@ nominal 0.900, mean 0.909, minimum 0.784 at θ = [-1.059], under-covering 0 of 1
 
 ## Install
 
-fabulous needs Python 3.10 or newer. Install it from a clone with
+fabulous needs Python 3.10 or newer. Install it from PyPI with
 
 ```bash
-pip install -e .
+pip install fabulous-sbi
 ```
 
 PyTorch is a core dependency. The extras `sbi` and `catboost` add the `sbi` adapters and
