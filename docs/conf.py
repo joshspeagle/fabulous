@@ -40,7 +40,11 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.mathjax",
 ]
-exclude_patterns = ["design"]
+# the pages stored with their outputs render from <page>.ipynb, unexecuted, and their
+# Markdown sources are kept out of the build (#175)
+STORED = runpy.run_path(str(HERE / "_scripts/stored.py"))["STORED"]
+exclude_patterns = ["design", *(f"{page}.md" for page in STORED)]
+nb_execution_excludepatterns = [f"{page}.ipynb" for page in STORED]
 templates_path = ["_templates"]
 
 # MyST: $...$ math

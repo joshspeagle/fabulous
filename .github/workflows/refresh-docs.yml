@@ -1,0 +1,45 @@
+name: Refresh stored docs pages
+
+# Executes the docs pages stored with their outputs whose key no longer matches the code,
+# and opens a pull request with their new outputs into the branch it runs on (#175). A
+# pull request opened with the workflow's token starts no CI: push to it to run CI.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    # size-the-budget takes about 20 minutes
+    timeout-minutes: 120
+    env:
+      UV_TORCH_BACKEND: cpu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+      # the environment of the docs build, so that the keys match there
+      - run: uv pip install -e ".[sbi]" --group docs
+      - name: Refresh the outdated pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pages=$(python docs/_scripts/stored.py outdated)
+          if [ -z "$pages" ]; then echo "every stored page is current"; exit 0; fi
+          python docs/_scripts/stored.py refresh $pages
+          branch="refresh-docs-$(git rev-parse --short HEAD)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add docs
+          git commit -m "Refresh the stored outputs of $pages"
+          git push origin "$branch"
+          gh api repos/${{ github.repository }}/pulls -f base="${{ github.ref_name }}" -f head="$branch" \
+            -f title="Refresh the stored docs pages" \
+            -f body="Executed by the Refresh stored docs pages workflow: $pages."

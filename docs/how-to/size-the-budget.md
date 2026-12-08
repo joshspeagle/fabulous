@@ -61,10 +61,7 @@ error, and a budget below it gives coverage further from the level, not useless 
 On `fab.examples.Heteroscedastic`, whose coverage is known exactly
 ({doc}`choose-a-calibrator`), the calibrator is fitted on budgets from 1,000 to 64,000
 pairs at the levels 0.9 and 0.99, three times each on independent simulations,
-and its coverage is computed at 201 values of θ on [−5, 5]. It uses the gradient
-boosting learner, which fits these 510,000 pairs in under two minutes where the default
-network took about eight in this page's build; the network erred less at 10,000 pairs
-({doc}`choose-a-calibrator`). The printed error is the
+and its coverage is computed at 201 values of θ on [−5, 5]. The printed error is the
 mean distance of the coverage from the level, as a fraction of α, and the lowest
 coverage is that over θ; both are averaged over the three fits.
 
@@ -83,7 +80,6 @@ for level in [0.9, 0.99]:
             calibrator = fab.Calibrator(
                 statistic,
                 levels=level,
-                estimator=fab.calibration.backends.boosting_quantile(),
                 random_state=rng,
             )
             calibrator.fit(theta_calibration, x_calibration)

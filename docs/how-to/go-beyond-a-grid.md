@@ -18,9 +18,7 @@ points in three dimensions. This guide answers three questions with fewer points
 The model is the mean of a three-dimensional Gaussian, `fab.examples.GaussianMean(3)`,
 with unit noise and a prior N(0, 2²) on each coordinate, whose exact sets are known. Its
 statistic is Waldo from the exact posterior moments, calibrated on 200,000 pairs, the
-budget that {doc}`size-the-budget` gives for three parameters at level 0.9. At that
-budget the calibration uses the gradient boosting learner, which fits in seconds where
-the default network takes minutes ({doc}`choose-a-calibrator`).
+budget that {doc}`size-the-budget` gives for three parameters at level 0.9.
 
 ```{code-cell} python
 import warnings
@@ -37,7 +35,6 @@ statistic = fab.Waldo.from_moments(model.posterior.mean, model.posterior.cov)
 calibrator = fab.Calibrator(
     statistic,
     levels=0.9,
-    estimator=fab.calibration.backends.boosting_quantile(),
     random_state=rng,
 )
 calibrator.fit(theta_calibration, x_calibration)
