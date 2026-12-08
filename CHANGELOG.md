@@ -110,6 +110,10 @@ semantic versioning.
 
 ### Changed
 
+- `NeuralQuantile`'s minibatch grows with the number of pairs n beyond 2,048, to
+  b = ⌈n / 32⌉, so that an epoch takes at most 32 steps, and its learning rate by
+  √(b / 64); its `batch_size` defaults to None for this, and 64 gives the former
+  network (#163, DECISIONS #79).
 - The examples' `confidence_sets` return a `fab.ConfidenceSets`, as
   `Calibrator.confidence_sets` does, in place of a boolean mask, and warn as it does
   when a set touches the grid's boundary (#136, DECISIONS #81).
