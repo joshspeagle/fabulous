@@ -43,17 +43,18 @@ as a function of θ, so the coverage holds at each θ
 The package currently provides:
 
 - statistics from posteriors and ratio estimators (`LogPosterior`, `PosteriorRatio`,
-  `Waldo`, `ACORE`, `BFF`) or from any function (`Statistic`), and adapters for `sbi`
-  and for any model with `log_prob` (`as_posterior`, `as_ratio`);
+  `Waldo`, `ACORE`, `BFF`) or from any function (`Statistic`), and adapters for `sbi`,
+  for any model with `log_prob` or `log_ratio`, and for scikit-learn classifiers
+  (`as_posterior`, `as_ratio`);
 - `Calibrator`, which calibrates them by quantile regression, cross-fitted quantile
   regression with a conformal shift, an amortized monotone classifier or partition
   conformal (split conformal, which covers only on average, serves as a baseline),
   handles nuisance parameters by the maximum over a nuisance grid, and inverts them into
   `ConfidenceSets` on a `Grid`;
-- diagnostics of local coverage for any method that produces regions, estimated from
-  held-out pairs (`coverage`, `expected_coverage`, with `hpd_indicators` for credible
-  regions) or simulated at chosen θ (`coverage_exact`), and of power (`power`,
-  `power_exact`);
+- diagnostics of coverage for any method that produces regions: local coverage
+  estimated from held-out pairs (`coverage`, with `hpd_indicators` for credible
+  regions) or simulated at chosen θ (`coverage_exact`), coverage averaged over θ
+  (`expected_coverage`), and power (`power`, `power_exact`);
 - plots of sets, p-values, coverage and power (`fab.plot`);
 - `fab.examples`, models whose exact Neyman sets are known, used by the tests and the
   tutorials.

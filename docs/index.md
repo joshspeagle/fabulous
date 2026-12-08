@@ -22,9 +22,8 @@
 :alt: A posterior density for one observation x = 2.5, with the 90% credible interval beneath it, and below that a 90% confidence set that is wider and extends past the observation, which is marked by a dotted vertical line.
 
 For one observation x = 2.5 (dotted line) of a Gaussian mean, the posterior, its 90%
-credible interval, and the 90% confidence set that fabulous calibrates from the same
-posterior: the credible interval is pulled toward the prior's center, and the set is
-placed so that it covers whatever the true θ is ({doc}`concepts/coverage`).
+credible interval, and the exact 90% confidence set of the log-posterior statistic,
+which fabulous calibrates ({doc}`concepts/coverage`).
 ```
 
 ## Quickstart
