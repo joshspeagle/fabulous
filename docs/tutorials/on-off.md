@@ -18,7 +18,6 @@ s = 15 and nominal background b = 70. The parameter of interest is the signal st
 θ ∈ [0, 5], and the nuisance is the background scale ν ∈ [0.6, 1.4].
 
 ```{code-cell} python
-import functools
 import warnings
 
 import numpy as np
@@ -62,13 +61,11 @@ warnings.filterwarnings("ignore", category=fab.GridWarning)
 
 The first statistic is the likelihood ratio of the signal count alone with ν fixed at 1.
 Its distribution depends strongly on ν: a larger background raises the signal count, and
-the statistic reads that as signal. The counts are integers, so the statistic is marked
-`discrete`.
+the statistic reads that as signal. The example gives it as a `fab.Statistic`, marked
+`discrete` since the counts are integers.
 
 ```{code-cell} python
-fixed = fab.Statistic(
-    functools.partial(model.evaluate, statistic="fixed_background"), discrete=True
-)
+fixed = model.statistic("fixed_background")
 ```
 
 One calibrator averages the statistic's law over the proposal's ν. The other takes, at
@@ -149,7 +146,7 @@ the maximum over ν changes its critical value little, and its sets cover near 9
 every ν checked:
 
 ```{code-cell} python
-profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
+profile = model.statistic()  # the profile likelihood ratio, the default
 profiled = fab.Calibrator(
     profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
 )

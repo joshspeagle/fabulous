@@ -242,7 +242,7 @@ class Calibrator(BaseEstimator):
         >>> model = fab.examples.OnOff()
         >>> parameters = model.prior.sample(4000, rng=0)
         >>> x = model.simulate(parameters, rng=1)
-        >>> statistic = fab.Statistic(model.evaluate, discrete=True)
+        >>> statistic = model.statistic()
         >>> nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
         >>> calibrator = fab.Calibrator(
         ...     statistic, method="partition", nuisance_grid=nuisance_grid, random_state=2

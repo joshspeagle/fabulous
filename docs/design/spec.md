@@ -118,7 +118,9 @@ fabulous makes, and its documentation states, exactly these claims:
 | Metadata | `__version__` |
 
 `fab.examples` holds the models with exact answers that the tests and tutorials share;
-their list and exact quantities are in `test-plan.md` §2.
+their list and exact quantities are in `test-plan.md` §2. Each gives its statistics,
+by name, as `fab.Statistic` objects through `statistic(name)`, discrete for the models
+of counts (DECISIONS #85).
 
 Anything not listed is private (leading underscore in its module) and may change without
 notice.

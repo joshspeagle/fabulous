@@ -145,7 +145,7 @@ def calibration():
     rng = np.random.default_rng(0)
     theta = model.prior.sample(20000, rng=rng)
     x = model.simulate(theta, rng=rng)
-    statistic = fab.Statistic(model.evaluate)
+    statistic = model.statistic()
     calibrator = fab.Calibrator(statistic, levels=[LEVEL], random_state=rng).fit(theta, x)
     grid = np.linspace(-5, 5, 201)[:, None]
     values = statistic.paired(theta, x)
