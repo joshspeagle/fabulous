@@ -125,15 +125,17 @@ over the nuisance grid leaves far fewer under-covering θ:
 check(maximum)
 ```
 
-What remains is the calibration's error, not the strategy's. At small θ the largest
-critical value over ν lies at ν = 1.4, the upper end of the proposal, and there the
-learned critical value falls below the exact one:
+What remains is the calibration's error, not the strategy's. The model gives the exact
+critical value of the maximum over the same grid of ν. At small θ that maximum lies at
+ν = 1.4, the upper end of the proposal, and the learned critical value falls below it:
 
 ```{code-cell} python
 theta_small = np.array([[0.25], [1.25]])
-at_edge = np.hstack([theta_small, np.full_like(theta_small, 1.4)])
+exact = model.critical_value(
+    theta_small, 0.9, nuisance_grid=nuisance_grid, statistic="fixed_background"
+)
 print("learned:", maximum.critical_values(theta_small, 0.9))
-print("exact:  ", model.law(at_edge, statistic="fixed_background").ppf(0.9))
+print("exact:  ", exact)
 ```
 
 A learned critical value is least accurate at the edges of the proposal

@@ -17,7 +17,7 @@ from fabulous._arrays import (
     positive_int,
     squared_norm,
 )
-from fabulous.grid import Grid
+from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic", "OnOff"]
@@ -674,6 +674,53 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         # the joint pmf as the outer product of the two counts' pmfs, (n, k)
         on, off = (stats.poisson(means[:, j, None]).pmf(ranges[j][None]) for j in range(2))
         return _DiscreteLaw(values, (on[:, :, None] * off[:, None, :]).reshape(len(on), -1))
+
+    def critical_value(
+        self, theta: Any, level: Any, *, nuisance_grid: Any, statistic: str | None = None
+    ) -> FloatArray:
+        """The exact critical value of the nuisance maximum, max_ν c_α(θ, ν) over a grid.
+
+        c_α(θ, ν) = inf{t : P(Λ_θ ≤ t ∣ ν) ≥ 1 − α} is the critical value at the
+        background scale ν; its maximum over the grid's ν is what a `Calibrator` with
+        ``nuisance="max"`` and the same ``nuisance_grid`` learns.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, 1)
+            Values of θ ≥ 0.
+        level : float or sequence of float
+            Confidence levels 1 − α, in (0, 1).
+        nuisance_grid : Grid or array_like, shape (g, 1)
+            Values of ν > 0.
+        statistic : str, optional
+            One of `statistic_names`; the first by default.
+
+        Returns
+        -------
+        ndarray, shape (n,) for one level or (n, k) for k levels
+
+        Notes
+        -----
+        Costs the exact law at n · g parameters, as `law` does.
+
+        Examples
+        --------
+        >>> from fabulous.examples import OnOff
+        >>> model = OnOff()
+        >>> model.critical_value(
+        ...     [[1.0]], 0.9, nuisance_grid=[[0.6], [1.4]], statistic="fixed_background"
+        ... ).round(1)  # the larger of the cutoffs at ν = 0.6 and 1.4
+        array([18.])
+        """
+        theta_array = as_parameters("theta", theta, dim=1)
+        nu = _as_grid("nuisance_grid", nuisance_grid).points
+        if nu.shape[1] != 1:
+            raise ValueError(f"nuisance_grid must have one column, ν, got {nu.shape[1]}")
+        parameters = np.column_stack(
+            [np.repeat(theta_array, len(nu), axis=0), np.tile(nu, (len(theta_array), 1))]
+        )
+        cutoffs = np.asarray(self.law(parameters, statistic=statistic).ppf(level), np.float64)
+        return cutoffs.reshape(len(theta_array), len(nu), *cutoffs.shape[1:]).max(axis=1)
 
     def _parameters(self, parameters: Any) -> FloatArray:
         array = as_parameters("parameters", parameters, dim=2)
