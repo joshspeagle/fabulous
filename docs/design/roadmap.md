@@ -13,7 +13,7 @@ Priorities throughout: correctness (coverage), then API quality, then performanc
 |---|---|---|
 | Short (weeks 1 to 2) | 0, 1 | Agreed vision, process and specification; nothing in `src/` changed yet |
 | Medium (weeks 3 to 8) | 2, 3, 4 | A rebuilt, tested core with diagnostics and plots, released as 0.5 on TestPyPI |
-| Long (weeks 9 and after) | 5, 6, research track | Full documentation and identity, 1.0 on PyPI, research directions promoted on evidence |
+| Long (weeks 9 and after) | 5, 6, research track | Full documentation and identity, 0.6 (alpha) on PyPI, research directions promoted on evidence |
 
 The weeks are a guide for sizing, not a commitment.
 
@@ -102,7 +102,8 @@ changelog line:
 ## Phase 6: release
 
 * Trusted publishing to TestPyPI then PyPI from a tag, behind Josh's approval; a citation
-  file; the changelog; the announcement text.
+  file; the changelog; the announcement text. The first PyPI release is 0.6.0, an alpha;
+  1.0 waits until the API is stable (DECISIONS #92).
 * **Gate:** Josh approves the release.
 
 ## Research track (alongside Phases 3 to 6)

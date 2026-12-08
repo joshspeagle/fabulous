@@ -112,6 +112,8 @@ semantic versioning.
 
 ### Changed
 
+- The package declares itself alpha, "Development Status :: 3 - Alpha": its API may
+  still change in a minor release (DECISIONS #92).
 - The docs pages `size-the-budget`, `handle-nuisances`, `credible-region` and
   `go-beyond-a-grid` use the default learner; `size-the-budget`, which takes minutes, is
   stored with its outputs, which a manual workflow refreshes, and a release waits until
