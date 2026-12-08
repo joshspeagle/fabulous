@@ -26,8 +26,7 @@ posterior but placed so that it covers whatever the true θ is.
 :alt: A posterior density for one observation x = 2.5, with the 90% credible interval beneath it, and below that a 90% confidence set that is wider and extends past the observation, which is marked by a dotted vertical line.
 
 The posterior of the same model for x = 2.5 (marked by the dotted line), its 90%
-credible interval, and the 90% confidence set calibrated from the log-posterior
-statistic.
+credible interval, and the exact 90% confidence set of the log-posterior statistic.
 ```
 
 ## Diagnosing coverage

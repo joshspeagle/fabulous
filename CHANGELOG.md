@@ -110,6 +110,9 @@ semantic versioning.
 
 ### Changed
 
+- The README and the site's landing page compare fabulous with conformal prediction,
+  list the current API, show the quickstart's output, which `tests/test_readme.py`
+  checks (DECISIONS #89), and show a credible region beside a confidence set (#56).
 - The slow tests run on parallel workers with `pytest-xdist` (`-n auto --dist loadgroup`),
   which joins the `test` group, and CI's slow job stops after an hour (#173).
 - `NeuralQuantile`'s minibatch grows with the number of pairs n beyond 2,048, to
