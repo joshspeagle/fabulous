@@ -115,7 +115,9 @@ derived, not tuned.
     every size (spec §7.2.1); its cutoffs equal the CV+ order statistic computed by
     sorting the n shifted values, never lower and at most 16 units of roundoff higher;
   * the worst deficit over the grid, in the five seeds' mean, is smaller at n = 50,000
-    than at 2,000 (consistency: the local error's standard deviation falls fivefold);
+    than at 2,000 (consistency: the local error's standard deviation falls fivefold),
+    on the continuous examples; on `Counting` the worst deficit is the mass of one atom
+    left outside the set, which need not fall with n (DECISIONS #87);
   * the worst deficit at n = 10,000 does not exceed this implementation's recorded value
     by more than three seed standard deviations: a regression guard, not a property of
     the method, recorded in `notes/experiments/2026-12-05-calibrators/e3`, which agrees

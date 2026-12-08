@@ -200,21 +200,21 @@ def catboost_monotone(**options: Any) -> Any:
 class NeuralQuantile(RegressorMixin, BaseEstimator):
     """Neural quantile regression of the statistic on θ, the ``"quantile"`` default.
 
-    A fully connected ReLU network f minimizes the mean pinball loss ρ_q(t − f(θ)) with
-    Adam over minibatches, on θ scaled to [0, 1] by the training range; at prediction θ
-    is clipped to that range, so f extrapolates as a constant. This is the network of
-    `lf2i` (hidden widths 64 and 64, 100 epochs, minibatches of 64, Adam's learning rate
-    10⁻³), whose local coverage error was the lowest of the general learners of issue
-    #4, in float64. The fitted weights are an exponential moving average of the trained
-    ones, w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``,
-    (1 + t)/(10 + t)), which narrows the spread of the coverage over initializations
-    (DECISIONS #69). With ``folds`` k > 1, k such networks are each fitted on all but one
-    of k random folds of the pairs, and f is their mean. Last, f is shifted by the
-    q-quantile of the residuals t − f(θ) over all the pairs, its exact minimizer, so that
-    a fraction q of the statistics lie at or below the fit, as the pinball loss's
-    first-order condition requires and the averaged weights alone do not ensure
-    (DECISIONS #74). A calibrator clones it for each of its levels and sets
-    ``quantile`` to the level.
+    A fully connected ReLU network f minimizes the mean pinball loss ρ_q(t − f(θ)) with Adam
+    over minibatches, on θ scaled to [0, 1] by the training range; at prediction θ is
+    clipped to that range, so f extrapolates as a constant. This is the network of `lf2i`
+    (hidden widths 64 and 64, 100 epochs, minibatches of 64, Adam's learning rate 10⁻³),
+    whose local coverage error was the lowest of the general learners of issue #4, in
+    float64, except for larger minibatches and steps past 2,048 pairs (DECISIONS #79). The
+    fitted weights are an exponential moving average of the trained ones,
+    w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``, (1 + t)/(10 + t)),
+    which narrows the spread of the coverage over initializations (DECISIONS #69). With
+    ``folds`` k > 1, k such networks are each fitted on all but one of k random folds of the
+    pairs, and f is their mean. Last, f is shifted by the q-quantile of the residuals
+    t − f(θ) over all the pairs, its exact minimizer, so that a fraction q of the statistics
+    lie at or below the fit, as the pinball loss's first-order condition requires and the
+    averaged weights alone do not ensure (DECISIONS #74). A calibrator clones it for each of
+    its levels and sets ``quantile`` to the level.
 
     Parameters
     ----------
@@ -225,9 +225,10 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     epochs : int, optional
         Passes over the data.
     batch_size : int, optional
-        Pairs per minibatch.
+        Pairs per minibatch; None takes b = max(64, ⌈n / 32⌉) for n pairs and multiplies
+        ``learning_rate`` by √(b / 64).
     learning_rate : float, optional
-        Adam's step size.
+        Adam's step size, at a minibatch of 64 when ``batch_size`` is None.
     average : float, optional
         The decay of the weights' moving average, in [0, 1); 0 keeps the trained weights.
     folds : int, optional
@@ -240,12 +241,11 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     Notes
     -----
     The cost is epochs · n / batch_size steps per level, each of cost
-    O(batch_size · Σ widths²), and (k − 1) times that with k ``folds``: on one CPU
-    thread, about 2 s per level at n = 2,000, 11 s at 10,000 and 57 s at 50,000
-    (``notes/experiments/2026-12-07-quantile-net-averaging``, three levels per fit),
-    mostly the overhead of each step, so a larger ``batch_size`` is the main lever on
-    the cost. Five folds lowered the worst coverage deficit a little, at 3.1 to 3.9 times
-    the cost (DECISIONS #73).
+    O(batch_size · Σ widths²), and about (k − 1) times that with k ``folds``. The
+    overhead of each step is most of it, so at the default ``batch_size``, at most 3,200
+    steps, one CPU thread took about 3 s per level at n = 2,000, 4 s at 10,000 and 10 s
+    at 50,000 (#163). Five folds lowered the worst coverage deficit a little, at 3.1 to
+    3.9 times the cost (DECISIONS #73).
 
     Examples
     --------
@@ -260,7 +260,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         *,
         hidden: tuple[int, ...] = (64, 64),
         epochs: int = 100,
-        batch_size: int = 64,
+        batch_size: int | None = None,
         learning_rate: float = 1e-3,
         average: float = 0.99,
         folds: int = 1,
@@ -282,7 +282,6 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         as_levels("quantile", self.quantile)
         for name, size in {
             "epochs": self.epochs,
-            "batch_size": self.batch_size,
             "folds": self.folds,
             **{f"hidden[{i}]": width for i, width in enumerate(self.hidden)},
         }.items():
@@ -296,6 +295,13 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
             )
         if self.folds > len(t):
             raise ValueError(f"folds must be at most the {len(t)} rows of X, got {self.folds}")
+        size, rate = max(64, -(-len(t) // 32)), self.learning_rate
+        if self.batch_size is None:
+            # past 2,048 pairs, fewer and larger steps, each √(size / 64) times as long:
+            # without it the coverage at 50,000 pairs fell (DECISIONS #79)
+            rate *= float(np.sqrt(size / 64))
+        else:
+            size = positive_int("batch_size", self.batch_size)
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
@@ -308,7 +314,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.networks_ = []
         for rows in kept:
             with torch_seeded(rng):
-                self.networks_.append(self._train(inputs[rows], targets[rows]))
+                self.networks_.append(self._train(inputs[rows], targets[rows], size, rate))
         # the intercepts shifted to the pinball minimizer of the mean fit (DECISIONS #74)
         shift = np.quantile(t - self.predict(theta), self.quantile, method="inverted_cdf")
         with torch.no_grad():
@@ -328,18 +334,18 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
 
         return np.asarray(_in_blocks(evaluate, scaled).mean(axis=1), np.float64)
 
-    def _train(self, inputs: Any, targets: Any) -> Any:
+    def _train(self, inputs: Any, targets: Any, size: int, rate: float) -> Any:
         import torch
 
         trained = _network(inputs.shape[1], self.hidden, torch.nn.ReLU, 1)
         averaged = copy.deepcopy(trained)
-        optimizer = torch.optim.Adam(trained.parameters(), lr=self.learning_rate)
+        optimizer = torch.optim.Adam(trained.parameters(), lr=rate)
         step = 0
         for _ in range(self.epochs):
             order = torch.randperm(len(targets))
             batches = zip(
-                torch.split(inputs[order], self.batch_size),
-                torch.split(targets[order], self.batch_size),
+                torch.split(inputs[order], size),
+                torch.split(targets[order], size),
                 strict=True,
             )
             for batch_inputs, batch_targets in batches:

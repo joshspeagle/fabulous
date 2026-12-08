@@ -209,9 +209,11 @@ def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
     sets = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 201), x, [0.68, 0.9])
     with pytest.warns(fab.DataReuseWarning, match="5 of 200"):
         report = fab.power(sets, mixed, level=0.68, n_boot=2, rng=0)
-    expected = fab.power(sets.volume[:, 0], mixed, level=0.68, n_boot=2, rng=0)
-    # equal up to the summation order of the volumes, a rounding of float64
-    np.testing.assert_allclose(report.estimate, expected.estimate, rtol=1e-12)
+    # the volumes of sets at that level alone: those of a column of several levels may
+    # differ in the last bit, as a matrix product's rounding depends on its shape
+    alone = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 201), x, 0.68)
+    expected = fab.power(alone.volume[:, 0], mixed, level=0.68, n_boot=2, rng=0)
+    np.testing.assert_array_equal(report.estimate, expected.estimate)
     assert report.level == 0.68
 
 

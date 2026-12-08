@@ -28,19 +28,23 @@ def case(name, method, *values):
     return pytest.param(name, *values, marks=pytest.mark.xdist_group(f"{name}-{method}"))
 
 
+CONTINUOUS = ("gaussian", "heteroscedastic", "heteroscedastic_2d")
 CASES = [
     case(name, method, method)
-    for name in ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
+    for name in (*CONTINUOUS, "counting")
     for method in ("quantile", "pvalue", "quantile_conformal")
 ]
-CONTINUOUS = ("gaussian", "heteroscedastic", "heteroscedastic_2d")
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("name", "method"), CASES)
+@pytest.mark.parametrize(
+    ("name", "method"), [case for case in CASES if case.values[0] in CONTINUOUS]
+)
 def test_the_worst_local_deficit_shrinks_as_the_calibration_set_grows(name, method):
     # consistency (spec §2.2): the local error's standard deviation falls as 1/√n, here
-    # by a factor 5 from 2,000 to 50,000 pairs, well beyond the seeds' spread
+    # by a factor 5 from 2,000 to 50,000 pairs, well beyond the seeds' spread. Not for
+    # a discrete statistic, whose worst deficit is the mass of one atom left outside the
+    # set, set by the atoms rather than by the estimation error (DECISIONS #87)
     smallest, largest = (
         worst_deficit(name, method, SIZES[0]),
         worst_deficit(name, method, SIZES[-1]),
