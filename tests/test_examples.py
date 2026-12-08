@@ -234,6 +234,7 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
     ("model", "name", "theta", "x", "discrete"),
     [
         (GaussianMean(1), "log_posterior", [[0.5]], [[1.0]], False),
+        (Heteroscedastic(1), None, [[0.5]], [[1.0]], False),
         (Counting(), None, [[1.0]], [[3.0]], True),
         (OnOff(), "fixed_background", [[1.0]], [[60.0, 50.0]], True),
     ],

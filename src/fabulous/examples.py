@@ -70,16 +70,17 @@ class _Named(Generic[_T]):
         >>> statistic.paired([[1.0]], [[3.0]]).round(3)  # θ = 1, n = 3
         array([0.935])
         """
-        self._statistic(name)
-        name = self.statistic_names[0] if name is None else name
-        evaluate = functools.partial(self.evaluate, statistic=name)
+        evaluate = functools.partial(self.evaluate, statistic=self._name(name))
         return Statistic(evaluate, discrete=self._discrete)
 
-    def _statistic(self, statistic: str | None) -> _T:
+    def _name(self, statistic: str | None) -> str:
         name = self.statistic_names[0] if statistic is None else statistic
         if name not in self._statistics:
             raise ValueError(f"statistic must be one of {self.statistic_names}, got {name!r}")
-        return self._statistics[name]
+        return name
+
+    def _statistic(self, statistic: str | None) -> _T:
+        return self._statistics[self._name(statistic)]
 
 
 class _Example(_Named[_StatisticAndLaw], ABC):

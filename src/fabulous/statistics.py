@@ -78,7 +78,7 @@ class Statistic(metaclass=_Immutable):
     ----------
     discrete : bool
         Whether the statistic takes values in a discrete set at each θ; False for every
-        built-in.
+        built-in subclass, True for the statistics of the examples of counts.
     randomized : bool
         Whether the statistic draws random numbers, as `Waldo` from a posterior does.
     """
@@ -743,7 +743,9 @@ def _brief(value: Any) -> str:
         arguments = [_brief(argument) for argument in value.args]
         arguments += [f"{key}={_brief(argument)}" for key, argument in value.keywords.items()]
         return f"partial({', '.join([_brief(value.func), *arguments])})"
-    if callable(value) and not isinstance(value, type):
+    if isinstance(value, type):
+        return value.__qualname__
+    if callable(value):
         name = getattr(value, "__qualname__", None) or getattr(value, "__name__", None)
         if name is not None:
             return str(name)
