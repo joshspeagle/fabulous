@@ -150,17 +150,21 @@ def test_onoff_profile_likelihood_ratio_matches_numerical_maximization():
     np.testing.assert_allclose(model.evaluate(theta, x), expected, atol=1e-7)
 
 
-def test_onoff_critical_value_is_the_largest_exact_cutoff_over_the_nuisance_grid():
+@pytest.mark.parametrize("statistic", ["profile_likelihood_ratio", "fixed_background"])
+def test_onoff_critical_value_is_the_largest_exact_cutoff_over_the_nuisance_grid(statistic):
     model, theta, nu = OnOff(), np.array([[0.25], [2.0]]), np.array([[0.6], [1.0], [1.4]])
     levels = [0.68, 0.9]
     each = np.stack(
         [
-            model.law(np.hstack([theta, np.full_like(theta, value)])).ppf(levels)
+            model.law(np.hstack([theta, np.full_like(theta, value)]), statistic=statistic).ppf(
+                levels
+            )
             for value in nu[:, 0]
         ]
     )  # (g, n, k)
     np.testing.assert_array_equal(
-        model.critical_value(theta, levels, nuisance_grid=nu), each.max(axis=0)
+        model.critical_value(theta, levels, nuisance_grid=nu, statistic=statistic),
+        each.max(axis=0),
     )
 
 
@@ -271,6 +275,11 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
             lambda: OnOff().critical_value([[1.0]], 0.9, nuisance_grid=[[1.0, 1.0]]),
             ValueError,
             r"shape \(g, 1\)",
+        ),
+        (
+            lambda: OnOff().critical_value([[1.0]], 0.9, nuisance_grid=[[0.0]]),
+            ValueError,
+            "nuisance_grid positive",
         ),
     ],
 )

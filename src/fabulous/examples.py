@@ -701,7 +701,8 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
 
         Notes
         -----
-        Costs g calls of `law` at n parameters each, one per ν.
+        Costs g calls of `law` at n parameters each, one per ν: an exact reference for
+        tests and docs, on nuisance grids of a few points.
 
         Examples
         --------
@@ -716,6 +717,8 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         nu = _as_grid("nuisance_grid", nuisance_grid).points
         if nu.shape[1] != 1:
             raise ValueError(f"nuisance_grid must have shape (g, 1), got shape {nu.shape}")
+        if (theta_array < 0).any() or (nu <= 0).any():
+            raise ValueError("theta must be nonnegative and nuisance_grid positive for OnOff")
         # one law per ν: a law over all n · g pairs would hold, for every pair, the counts
         # that any ν reaches
         cutoffs = [
