@@ -1,5 +1,6 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
+import functools
 import inspect
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
@@ -738,6 +739,10 @@ def _inverse_cholesky(cov: FloatArray) -> FloatArray:
 def _brief(value: Any) -> str:
     if value is None or isinstance(value, bool | int | float | str):
         return repr(value)
+    if isinstance(value, functools.partial):
+        arguments = [_brief(argument) for argument in value.args]
+        arguments += [f"{key}={_brief(argument)}" for key, argument in value.keywords.items()]
+        return f"partial({', '.join([_brief(value.func), *arguments])})"
     if callable(value) and not isinstance(value, type):
         name = getattr(value, "__qualname__", None) or getattr(value, "__name__", None)
         if name is not None:

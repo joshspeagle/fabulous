@@ -84,11 +84,7 @@ def coverage(name, method, n, seed, estimator=None):
     # the exact coverage at each grid point and level, (m, 3), and the grid's weights
     # under the proposal, (m,)
     model, statistic_name, grid = example(name)
-
-    def evaluate(theta, x):
-        return model.evaluate(theta, x, statistic=statistic_name)
-
-    statistic = fab.Statistic(evaluate, discrete=name == "counting")
+    statistic = model.statistic(statistic_name)
     levels = LEVELS if method in ("quantile", "quantile_conformal") else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # budget, at 2,000 pairs

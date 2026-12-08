@@ -602,7 +602,7 @@ def test_extrapolation_warns_once_per_call_also_in_a_hole_inside_the_bounding_bo
 
 def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     model = fab.examples.Counting()
-    statistic = fab.Statistic(model.evaluate, discrete=True)
+    statistic = model.statistic()
     theta = model.prior.sample(3000, rng=0)
     x = model.simulate(theta, rng=1)
     grid = np.linspace(0.1, 4.9, 21)[:, None]
@@ -629,7 +629,7 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
     # value, never at the jump (issue #124); the critical value accepts exactly what
     # p̂ > α accepts, for counts the calibration saw and counts it did not
     model = fab.examples.Counting()
-    statistic = fab.Statistic(model.evaluate, discrete=True)
+    statistic = model.statistic()
     theta = model.prior.sample(300, rng=0)
     grid = fab.Grid(np.linspace(0.5, 4.5, 9)[:, None])
     with warnings.catch_warnings():

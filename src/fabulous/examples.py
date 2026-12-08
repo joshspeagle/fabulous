@@ -59,7 +59,7 @@ class _Named(Generic[_T]):
         -------
         Statistic
             λ(x; θ) = ``evaluate(theta, x, statistic=name)``, with ``discrete=True``
-            for the models of counts, `Counting` and `OnOff`.
+            when the example's observations are counts.
 
         Examples
         --------
@@ -71,6 +71,7 @@ class _Named(Generic[_T]):
         array([0.935])
         """
         self._statistic(name)
+        name = self.statistic_names[0] if name is None else name
         evaluate = functools.partial(self.evaluate, statistic=name)
         return Statistic(evaluate, discrete=self._discrete)
 
