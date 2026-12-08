@@ -116,7 +116,8 @@ class Calibrator(BaseEstimator):
         Confidence levels 1 − α in (0, 1). Required for ``"quantile"`` and
         ``"quantile_conformal"``, which fit one regression per level. For the other
         methods they set the budget warning's level and, for ``"partition"``, the
-        cells' minimum size.
+        cells' minimum size. One level, given as a number or a sequence, is the scalar
+        default ``level`` of `critical_values`, `contains` and `confidence_sets`.
     estimator : optional
         The calibration learner. For ``"quantile"`` and ``"quantile_conformal"``, an
         unfitted scikit-learn-compatible quantile regressor, or a pipeline that holds
@@ -320,7 +321,7 @@ class Calibrator(BaseEstimator):
             )
         return self._fit(settings, theta_array, p, t_array, settings.rng, None)
 
-    def critical_values(self, theta: Any, level: Any) -> FloatArray:
+    def critical_values(self, theta: Any, level: Any = None) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
 
         For ``"pvalue"`` it is inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection over the
@@ -339,9 +340,10 @@ class Calibrator(BaseEstimator):
         Parameters
         ----------
         theta : array_like, shape (n, p)
-        level : float or sequence of float
+        level : float, sequence of float or None, optional
             Confidence levels 1 − α in (0, 1); for ``"quantile"`` and
             ``"quantile_conformal"``, among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one.
 
         Returns
         -------
@@ -354,7 +356,8 @@ class Calibrator(BaseEstimator):
             For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
             fitted at, listing the fitted levels; for a ``"pvalue"`` calibrator whose
             estimator's survival function increases in the cutoff at any of the θ, even
-            where the cutoff there would be correct.
+            where the cutoff there would be correct; without ``level``, for a calibrator
+            not fitted at exactly one level.
 
         Examples
         --------
@@ -368,7 +371,7 @@ class Calibrator(BaseEstimator):
                [499., 899.]])
         """
         self._check_fitted()
-        levels = as_levels("level", level)
+        levels = self._levels(level)
         requested = np.atleast_1d(levels)
         if not isinstance(self._method, _methods.AtLevels):
             # the quantile methods accept only their fitted levels, checked at fit
@@ -395,7 +398,7 @@ class Calibrator(BaseEstimator):
         self,
         theta: Any,
         x: Any,
-        level: Any,
+        level: Any = None,
         *,
         randomize: bool = False,
         rng: np.random.Generator | int | None = None,
@@ -416,9 +419,10 @@ class Calibrator(BaseEstimator):
             columns of the calibration's θ: ``theta_dim`` of them when `fit` was given
             it, and otherwise all but the last ``nuisance_grid.dim``.
         x : array_like or tensor, shape (n, *event_shape)
-        level : float or sequence of float
+        level : float, sequence of float or None, optional
             Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
             among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one.
         randomize : bool, default False
             Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
@@ -429,6 +433,13 @@ class Calibrator(BaseEstimator):
         Returns
         -------
         ndarray of bool, shape (n,) for a scalar level or (n, k) for a sequence of k levels
+
+        Raises
+        ------
+        ValueError
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one
+            level.
 
         Warns
         -----
@@ -444,15 +455,15 @@ class Calibrator(BaseEstimator):
         >>> x = model.simulate(theta, rng=1)
         >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9, random_state=2)
         >>> calibrator = calibrator.fit(theta[:2000], x[:2000])
-        >>> inside = calibrator.contains(theta[2000:], x[2000:], 0.9)
+        >>> inside = calibrator.contains(theta[2000:], x[2000:])  # its level, 0.9
         >>> inside.shape
         (1000,)
         >>> inside.dtype
         dtype('bool')
         """
-        levels = as_levels("level", level)
-        requested = np.atleast_1d(levels)
         self._check_fitted()
+        levels = self._levels(level)
+        requested = np.atleast_1d(levels)
         _check_randomize(randomize, self.method_)
         if isinstance(self._method, _methods.AtLevels):
             self._method.check_levels(requested)
@@ -537,7 +548,7 @@ class Calibrator(BaseEstimator):
         self,
         grid: Any,
         x: Any,
-        level: Any,
+        level: Any = None,
         *,
         randomize: bool = False,
         rng: np.random.Generator | int | None = None,
@@ -555,9 +566,10 @@ class Calibrator(BaseEstimator):
         ----------
         grid : Grid or array_like, shape (m, p)
         x : array_like or tensor, shape (n, *event_shape)
-        level : float or sequence of float
+        level : float, sequence of float or None, optional
             Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
             among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one.
         randomize : bool, default False
             Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
@@ -574,7 +586,8 @@ class Calibrator(BaseEstimator):
         ------
         ValueError
             For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
-            fitted at, before the statistic is evaluated.
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one
+            level, before the statistic is evaluated.
         TypeError
             With ``randomize`` for a method other than ``"marginal_conformal"`` and
             ``"partition"``.
@@ -591,8 +604,8 @@ class Calibrator(BaseEstimator):
         >>> sets.mask.shape
         (1, 1, 161)
         """
-        levels = np.atleast_1d(as_levels("level", level)).copy()
         self._check_fitted()
+        levels = np.atleast_1d(self._levels(level)).copy()
         _check_randomize(randomize, self.method_)
         if not isinstance(self._method, _methods.AtLevels):
             return self._pvalues(x, grid, randomize, rng, batch_size, "confidence_sets").sets(
@@ -620,6 +633,14 @@ class Calibrator(BaseEstimator):
     def _warn_budget(self, levels: FloatArray) -> None:
         # the calibration's dimension, p + q under nuisance="max", is the scaler's
         _warn_budget(self._method, levels, self.n_calibration_, self._scaler.n_features_in_)
+
+    def _levels(self, level: Any) -> FloatArray:
+        if level is not None:
+            return as_levels("level", level)
+        if self.levels_ is None or len(self.levels_) != 1:
+            fitted = "without levels" if self.levels_ is None else f"at {self.levels_.tolist()}"
+            raise ValueError(f"level is required for a calibrator fitted {fitted}")
+        return np.array(self.levels_[0])
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")

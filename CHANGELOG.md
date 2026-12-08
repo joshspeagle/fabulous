@@ -7,6 +7,8 @@ semantic versioning.
 
 ### Added
 
+- `Calibrator.critical_values`, `confidence_sets` and `contains` take the calibrator's
+  level when it was fitted at exactly one and `level` is not given (#77, DECISIONS #84).
 - `Waldo.from_moments(mean)` takes a unit covariance when `cov` is not given, for a point
   predictor without a variance (#89, DECISIONS #83).
 - Clearer errors for a model passed where it does not fit: a classifier or ratio
