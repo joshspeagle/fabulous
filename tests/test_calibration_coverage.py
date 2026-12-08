@@ -22,10 +22,14 @@ def mean_bias(name, method, n):
     return np.array([weights @ covered - LEVELS for covered, weights in runs])
 
 
-def case(name, method, *values):
+def group(name, method):
     # pytest-xdist's loadgroup runs one group's tests on one worker, so each fit that
     # coverage() caches per process is made once
-    return pytest.param(name, *values, marks=pytest.mark.xdist_group(f"{name}-{method}"))
+    return pytest.mark.xdist_group(f"{name}-{method}")
+
+
+def case(name, method, *values):
+    return pytest.param(name, *values, marks=group(name, method))
 
 
 CONTINUOUS = ("gaussian", "heteroscedastic", "heteroscedastic_2d")
@@ -38,7 +42,7 @@ CASES = [
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    ("name", "method"), [case for case in CASES if case.values[0] in CONTINUOUS]
+    ("name", "method"), [param for param in CASES if param.values[0] in CONTINUOUS]
 )
 def test_the_worst_local_deficit_shrinks_as_the_calibration_set_grows(name, method):
     # consistency (spec §2.2): the local error's standard deviation falls as 1/√n, here
@@ -74,7 +78,7 @@ def test_quantile_coverage_averaged_over_the_proposal_is_nominal(name):
 
 
 @pytest.mark.slow
-@pytest.mark.xdist_group("counting-quantile")
+@group("counting", "quantile")
 def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nominal():
     # with a discrete statistic a non-randomized test covers at least 1 − α (spec §7.2)
     n = SIZES[-1]

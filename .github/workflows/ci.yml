@@ -82,8 +82,9 @@ jobs:
   slow:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # a run that hangs or grows must not hold main's runs for GitHub's six hours (#163)
-    timeout-minutes: 90
+    # a run that hangs or grows must not hold main's runs for GitHub's six hours: #163's
+    # target of an hour, against 43 min measured on four workers (#174)
+    timeout-minutes: 60
     env:
       # one thread per worker: the workers already take every core
       OMP_NUM_THREADS: 1

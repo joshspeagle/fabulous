@@ -110,6 +110,8 @@ semantic versioning.
 
 ### Changed
 
+- The slow tests run on parallel workers with `pytest-xdist` (`-n auto --dist loadgroup`),
+  which joins the `test` group, and CI's slow job stops after an hour (#173).
 - `NeuralQuantile`'s minibatch grows with the number of pairs n beyond 2,048, to
   b = ⌈n / 32⌉, so that an epoch takes at most 32 steps, and its learning rate by
   √(b / 64); its `batch_size` defaults to None for this, and 64 gives the former
