@@ -94,18 +94,19 @@ for level in [0.9, 0.99]:
 
 The mean error falls by a factor of about 2 with each fourfold budget, the factor that an
 error proportional to 1/√n gives, and by more at level 0.99 from 1,000 to 4,000 pairs,
-where 10 pairs beyond the cutoff are too few to place it. Relative to α it follows
+where 1,000 pairs put only one beyond the cutoff in each neighborhood. Relative to α it follows
 n · α more than n, but level 0.99 needs more than the tenfold budget that n · α
 predicts: at 64,000 pairs it errs about as level 0.9 does at 4,000, sixteen times fewer.
 At 4,000 pairs, twice the warning's budget at level 0.9, the mean error is 0.11 α, below
-the 0.18 α that the rule's 0.22 α, a standard deviation, implies for the mean distance of
-a Gaussian error; at level 0.99 the warning's budget, 20,000 pairs, falls between 16,000
+the 0.18 α that the rule's 0.22 α implies: that is a standard deviation, and the mean
+distance of a Gaussian error is 0.8 of it; at level 0.99 the warning's budget, 20,000 pairs, falls between 16,000
 and 64,000, where the error is 0.19 α to 0.11 α. Take the warning's budget as a floor
 that keeps the error near the rule's, not as a target.
 
-The lowest coverage rises with the budget at both levels, more slowly than the mean
-error falls: the worst θ is still 0.012 below the level at 64,000 pairs for level 0.9,
-and 0.004 for level 0.99.
+The lowest coverage rises with the budget at both levels: the worst θ is still 0.012
+below the level at 64,000 pairs for level 0.9, and 0.004 for level 0.99. At level 0.9 it
+rises more slowly than the mean error falls, by a factor of 5 from 1,000 to 64,000 pairs
+against 8.
 
 ## Spend a small budget well
 

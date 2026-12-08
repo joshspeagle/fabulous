@@ -17,7 +17,7 @@ jobs:
   refresh:
     if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
-    # size-the-budget takes about 20 minutes
+    # size-the-budget takes about 3 minutes alone on four cores (DECISIONS #90)
     timeout-minutes: 120
     permissions:
       contents: write

@@ -135,7 +135,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same held-out pairs; the color scale is narrower than in the figure above.
   image:
-    alt: A square of colored points, between about 0.71 and 0.97, mostly near 0.9, with rings at a few points near the edges.
+    alt: A square of colored points, between about 0.7 and 0.97, mostly near 0.9, with rings at a few points near the edges.
 ---
 calibrated = fab.coverage(sets, theta_test, rng=rng)
 calibrated.plot()
