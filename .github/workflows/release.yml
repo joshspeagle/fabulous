@@ -13,8 +13,6 @@ jobs:
   # no release while a stored docs page's outputs are outdated (#175)
   stored-pages:
     runs-on: ubuntu-latest
-    env:
-      UV_TORCH_BACKEND: cpu
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +21,8 @@ jobs:
         with:
           python-version: "3.13"
           activate-environment: true
-      - run: uv pip install -e ".[sbi]" --group docs
+      # the key is of the repository's files, so the docs tools alone suffice
+      - run: uv pip install --group docs
       - run: python docs/_scripts/stored.py check --strict
 
   build:

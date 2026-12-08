@@ -1,45 +1,56 @@
 name: Refresh stored docs pages
 
 # Executes the docs pages stored with their outputs whose key no longer matches the code,
-# and opens a pull request with their new outputs into the branch it runs on (#175). A
+# and opens a pull request with their new outputs into the branch it runs on (#175). It
+# needs the repository setting that allows GitHub Actions to create pull requests; a
 # pull request opened with the workflow's token starts no CI: push to it to run CI.
 on:
   workflow_dispatch:
 
+concurrency:
+  group: refresh-docs-${{ github.ref }}
+
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   refresh:
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     # size-the-budget takes about 20 minutes
     timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
     env:
       UV_TORCH_BACKEND: cpu
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-      # the environment of the docs build, so that the keys match there
       - run: uv pip install -e ".[sbi]" --group docs
-      - name: Refresh the outdated pages
+      # the pages run without the token, which only the next step holds
+      - run: python docs/_scripts/stored.py refresh
+      - name: Open a pull request with the new outputs
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
         run: |
-          pages=$(python docs/_scripts/stored.py outdated)
-          if [ -z "$pages" ]; then echo "every stored page is current"; exit 0; fi
-          python docs/_scripts/stored.py refresh $pages
-          branch="refresh-docs-$(git rev-parse --short HEAD)"
+          if [ -z "$(git status --porcelain docs/_stored)" ]; then
+            echo "every stored page is current"; exit 0
+          fi
+          branch="refresh-docs-$GITHUB_RUN_ID"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add docs
-          git commit -m "Refresh the stored outputs of $pages"
-          git push origin "$branch"
-          gh api repos/${{ github.repository }}/pulls -f base="${{ github.ref_name }}" -f head="$branch" \
+          git add docs/_stored
+          git commit -m "Refresh the stored docs pages"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$branch"
+          gh api "repos/$GITHUB_REPOSITORY/pulls" -f base="$BASE" -f head="$branch" \
             -f title="Refresh the stored docs pages" \
-            -f body="Executed by the Refresh stored docs pages workflow: $pages."
+            -f body="Executed by the Refresh stored docs pages workflow, run $GITHUB_RUN_ID."

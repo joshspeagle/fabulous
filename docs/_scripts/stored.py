@@ -1,20 +1,20 @@
 """The docs pages too slow to execute at every build, stored with their outputs (#175).
 
-A stored page's source stays `<page>.md`. `refresh` executes it and keeps its outputs in
-`_stored/<page>.ipynb`, with a key of what produced them: the page's code cells, the
-package's sources and the versions of its dependencies. At every build, `render` writes
-`<page>.ipynb` from the current Markdown, with each code cell's stored outputs if its code
-is unchanged, and the site renders it without executing it; a change to the prose alone
-needs no refresh. `check` lists the pages whose key no longer matches, as warnings, or as
-an error with `--strict`.
+A stored page's source stays `<page>.md`. `refresh` executes it and keeps its code cells
+with their outputs in `_stored/<page>.ipynb`, with a key of what produced them: the
+page's code, the package's tracked sources and `pyproject.toml`. At every build, `render`
+writes `<page>.ipynb` from the current Markdown, unexecuted, with the stored outputs of
+the code cells up to the first one whose code changed; a change to the prose alone needs
+no refresh. `check` lists the pages whose key no longer matches, as warnings, or as an
+error with `--strict`; `refresh` with no page refreshes those.
 
     python docs/_scripts/stored.py check [--strict]
-    python docs/_scripts/stored.py outdated
     python docs/_scripts/stored.py refresh [page ...]
 """
 
 import hashlib
 import pathlib
+import platform
 import subprocess
 import sys
 import tempfile
@@ -22,10 +22,15 @@ from importlib.metadata import PackageNotFoundError, version
 
 DOCS = pathlib.Path(__file__).parents[1]
 ROOT = DOCS.parent
-# pages that take over two minutes with the default learner (implementation plan 5.5)
+# pages that take over two minutes with the default learner (implementation plan 5.5);
+# their generated <page>.ipynb is listed in .gitignore
 STORED = ["how-to/size-the-budget"]
-# the distributions whose versions can change a page's outputs
-DEPENDENCIES = ["numpy", "scipy", "scikit-learn", "torch", "matplotlib", "sbi", "catboost"]
+# recorded with the outputs, not keyed: unpinned, they change with every upstream release
+VERSIONS = ["numpy", "scipy", "scikit-learn", "torch", "matplotlib", "sbi"]
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
 
 
 def notebook(page):
@@ -34,20 +39,16 @@ def notebook(page):
     return read_myst_markdown_notebook((DOCS / f"{page}.md").read_text(encoding="utf-8"))
 
 
+def code(cells):
+    return [cell for cell in cells if cell.cell_type == "code"]
+
+
 def key(page):
     digest = hashlib.sha256()
-    for cell in notebook(page).cells:
-        if cell.cell_type == "code":
-            digest.update(cell.source.encode())
-    for path in sorted((ROOT / "src/fabulous").rglob("*.py")):
-        digest.update(path.relative_to(ROOT).as_posix().encode())
-        digest.update(path.read_bytes())
-    for name in DEPENDENCIES:
-        try:
-            installed = version(name)
-        except PackageNotFoundError:
-            installed = "absent"
-        digest.update(f"{name}=={installed}".encode())
+    for cell in code(notebook(page).cells):
+        digest.update(cell.source.encode() + b"\0")
+    for path in ["pyproject.toml", *git("ls-files", "src/fabulous").split()]:
+        digest.update(path.encode() + b"\0" + (ROOT / path).read_bytes())
     return digest.hexdigest()
 
 
@@ -59,29 +60,34 @@ def stored(page):
 
 
 def outdated():
-    pages = []
+    current = []
     for page in STORED:
         kept = stored(page)
         if kept is None or kept.metadata.get("fabulous", {}).get("key") != key(page):
-            pages.append(page)
-    return pages
+            current.append(page)
+    return current
+
+
+def installed(name):
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
 
 
 def refresh(pages):
+    import nbclient
     import nbformat
-    from nbclient import NotebookClient
 
-    commit = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True
-    ).stdout.strip()
+    commit = git("rev-parse", "--short", "HEAD").strip()
+    versions = {"python": platform.python_version()}
+    versions |= {name: installed(name) for name in VERSIONS if installed(name)}
     for page in pages:
-        executed = notebook(page)
+        executed, page_key = notebook(page), key(page)
         with tempfile.TemporaryDirectory() as folder:
-            client = NotebookClient(
-                executed, timeout=None, resources={"metadata": {"path": folder}}
-            )
-            client.execute()
-        executed.metadata["fabulous"] = {"key": key(page), "commit": commit}
+            nbclient.execute(executed, cwd=folder, timeout=None, record_timing=False)
+        executed.cells = code(executed.cells)
+        executed.metadata["fabulous"] = {"key": page_key, "commit": commit, "versions": versions}
         path = DOCS / "_stored" / f"{page}.ipynb"
         path.parent.mkdir(parents=True, exist_ok=True)
         nbformat.write(executed, path)
@@ -92,28 +98,34 @@ def render(page):
     import nbformat
 
     current, kept = notebook(page), stored(page)
-    outputs = {}
+    # executed by refresh, never by the build; Python's lexer for its cells
+    current.metadata["mystnb"] = {"execution_mode": "off"}
+    current.metadata["kernelspec"]["language"] = "python"
+    previous = code(kept.cells) if kept is not None else []
+    # outputs in order up to the first changed cell, since later cells may depend on it
+    for cell, old in zip(code(current.cells), previous, strict=False):
+        if cell.source != old.source:
+            break
+        cell.outputs = old.outputs
     if kept is not None:
-        outputs = {cell.source: cell.outputs for cell in kept.cells if cell.cell_type == "code"}
-        commit = kept.metadata["fabulous"]["commit"]
-        note = (
-            f"This page is stored with its outputs, computed at commit `{commit}`, "
-            "since it takes minutes to run."
-        )
+        commit = kept.metadata.get("fabulous", {}).get("commit", "unknown")
+        note = f"This page is stored with its outputs, computed at commit `{commit}`."
+        if page in outdated():
+            note += (
+                " The code has changed since, and the cells from the first changed one show"
+                " no output until the page is refreshed."
+            )
         current.cells.insert(1, nbformat.v4.new_markdown_cell(f"```{{note}}\n{note}\n```"))
-    for cell in current.cells:
-        if cell.cell_type == "code":
-            cell.outputs = outputs.get(cell.source, [])
-    nbformat.write(current, DOCS / f"{page}.ipynb")
+    path = DOCS / f"{page}.ipynb"
+    text = nbformat.writes(current)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
 
 
 def main(argv):
-    command, *rest = argv
+    command, *rest = argv or [""]
     if command == "refresh":
-        refresh(rest or STORED)
-        return 0
-    if command == "outdated":
-        print(" ".join(outdated()))
+        refresh(rest or outdated())
         return 0
     if command == "check":
         pages = outdated()
