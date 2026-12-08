@@ -42,7 +42,7 @@ import fabulous as fab
 from fabulous.calibration.backends import boosting_quantile
 
 model = fab.examples.Heteroscedastic()
-statistic = fab.Statistic(model.evaluate)
+statistic = model.statistic()
 rng = np.random.default_rng(0)
 theta_calibration = model.prior.sample(10_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
@@ -191,7 +191,7 @@ from sklearn.ensemble import GradientBoostingRegressor
 
 
 gradient_boosting = GradientBoostingRegressor(loss="quantile", max_depth=2)
-statistic = fab.Statistic(model.evaluate)
+statistic = model.statistic()
 theta_calibration = model.prior.sample(10_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
 calibrator = fab.Calibrator(statistic, levels=0.9, estimator=gradient_boosting, random_state=rng)

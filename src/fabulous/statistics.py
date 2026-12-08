@@ -1,5 +1,6 @@
 """Test statistics λ(x; θ), oriented so that larger values mean less agreement."""
 
+import functools
 import inspect
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
@@ -77,7 +78,7 @@ class Statistic(metaclass=_Immutable):
     ----------
     discrete : bool
         Whether the statistic takes values in a discrete set at each θ; False for every
-        built-in.
+        built-in subclass, True for the statistics of the examples of counts.
     randomized : bool
         Whether the statistic draws random numbers, as `Waldo` from a posterior does.
     """
@@ -738,7 +739,13 @@ def _inverse_cholesky(cov: FloatArray) -> FloatArray:
 def _brief(value: Any) -> str:
     if value is None or isinstance(value, bool | int | float | str):
         return repr(value)
-    if callable(value) and not isinstance(value, type):
+    if isinstance(value, functools.partial):
+        arguments = [_brief(argument) for argument in value.args]
+        arguments += [f"{key}={_brief(argument)}" for key, argument in value.keywords.items()]
+        return f"partial({', '.join([_brief(value.func), *arguments])})"
+    if isinstance(value, type):
+        return value.__qualname__
+    if callable(value):
         name = getattr(value, "__qualname__", None) or getattr(value, "__name__", None)
         if name is not None:
             return str(name)

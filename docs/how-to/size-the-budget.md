@@ -42,7 +42,7 @@ import numpy as np
 import fabulous as fab
 
 model = fab.examples.Heteroscedastic()
-statistic = fab.Statistic(model.evaluate)
+statistic = model.statistic()
 rng = np.random.default_rng(0)
 theta_calibration = model.prior.sample(1_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
