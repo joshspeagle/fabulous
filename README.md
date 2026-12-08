@@ -33,15 +33,30 @@ set. With a calibration that depends on θ, the sets cover the true θ at the no
 level *whatever its value*, up to the calibration's error, not only on average over a
 prior. This is the LF2I framework (see Credit).
 
+The idea is close to conformal prediction, which calibrates a model's errors on
+held-out data so that its prediction sets cover at a chosen rate. Split conformal
+calibrates one cutoff for all the data, so it covers on average over θ and can
+under-cover at some values while over-covering at others. fabulous calibrates the cutoff
+as a function of θ, so the coverage holds at each θ
+([local versus average coverage](https://joshspeagle.com/fabulous/concepts/coverage.html)).
+
 The package currently provides:
 
 - statistics from posteriors and ratio estimators (`LogPosterior`, `PosteriorRatio`,
-  `Waldo`, `ACORE`, `BFF`) or from any function (`Statistic`);
-- `Calibrator`, which calibrates them by quantile regression, an amortized monotone
-  classifier or partition conformal (split conformal, which covers only on average,
-  serves as a baseline), handles nuisance parameters by the maximum over a nuisance
-  grid, and inverts them into `ConfidenceSets` on a `Grid`;
-- `fab.examples`, models whose exact Neyman sets are known, used by the tests.
+  `Waldo`, `ACORE`, `BFF`) or from any function (`Statistic`), and adapters for `sbi`
+  and for any model with `log_prob` (`as_posterior`, `as_ratio`);
+- `Calibrator`, which calibrates them by quantile regression, cross-fitted quantile
+  regression with a conformal shift, an amortized monotone classifier or partition
+  conformal (split conformal, which covers only on average, serves as a baseline),
+  handles nuisance parameters by the maximum over a nuisance grid, and inverts them into
+  `ConfidenceSets` on a `Grid`;
+- diagnostics of local coverage for any method that produces regions, estimated from
+  held-out pairs (`coverage`, `expected_coverage`, with `hpd_indicators` for credible
+  regions) or simulated at chosen θ (`coverage_exact`), and of power (`power`,
+  `power_exact`);
+- plots of sets, p-values, coverage and power (`fab.plot`);
+- `fab.examples`, models whose exact Neyman sets are known, used by the tests and the
+  tutorials.
 
 ## Quickstart
 
@@ -51,7 +66,9 @@ inference model (here the posterior is exact, so none are needed), calibrating i
 statistic, and testing the calibrated sets. Calibrating and testing on the same pairs
 would make the coverage look better than it is. Naming the level selects the more
 accurate calibrator for it. With your own simulator, pass a trained `sbi` posterior, or
-any model with `log_prob(theta, x)`, in place of `model.posterior`.
+any model with `log_prob(theta, x)`, in place of `model.posterior`; the
+[flow posterior tutorial](https://joshspeagle.com/fabulous/tutorials/flow-posterior.html)
+trains one with `sbi` and calibrates it.
 
 ```python
 from sklearn.model_selection import train_test_split
