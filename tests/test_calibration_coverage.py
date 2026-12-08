@@ -22,16 +22,28 @@ def mean_bias(name, method, n):
     return np.array([weights @ covered - LEVELS for covered, weights in runs])
 
 
+def group(name, method):
+    # pytest-xdist's loadgroup runs one group's tests on one worker, so each fit that
+    # coverage() caches per process is made once
+    return pytest.mark.xdist_group(f"{name}-{method}")
+
+
+def case(name, method, *values):
+    return pytest.param(name, *values, marks=group(name, method))
+
+
 CONTINUOUS = ("gaussian", "heteroscedastic", "heteroscedastic_2d")
 CASES = [
-    (name, method)
+    case(name, method, method)
     for name in (*CONTINUOUS, "counting")
     for method in ("quantile", "pvalue", "quantile_conformal")
 ]
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("name", "method"), [case for case in CASES if case[0] in CONTINUOUS])
+@pytest.mark.parametrize(
+    ("name", "method"), [param for param in CASES if param.values[0] in CONTINUOUS]
+)
 def test_the_worst_local_deficit_shrinks_as_the_calibration_set_grows(name, method):
     # consistency (spec §2.2): the local error's standard deviation falls as 1/√n, here
     # by a factor 5 from 2,000 to 50,000 pairs, well beyond the seeds' spread. Not for
@@ -52,7 +64,7 @@ def test_the_worst_local_deficit_does_not_regress_from_its_recorded_value(name, 
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", CONTINUOUS)
+@pytest.mark.parametrize("name", [case(name, "quantile") for name in CONTINUOUS])
 def test_quantile_coverage_averaged_over_the_proposal_is_nominal(name):
     # The pinball loss's first-order condition puts a fraction 1 − α of the calibration
     # statistics below a fitted quantile, so averaged over r(θ) the coverage differs
@@ -66,6 +78,7 @@ def test_quantile_coverage_averaged_over_the_proposal_is_nominal(name):
 
 
 @pytest.mark.slow
+@group("counting", "quantile")
 def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nominal():
     # with a discrete statistic a non-randomized test covers at least 1 − α (spec §7.2)
     n = SIZES[-1]
@@ -74,7 +87,9 @@ def test_discrete_quantile_coverage_averaged_over_the_proposal_is_at_least_nomin
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["gaussian", "heteroscedastic", "heteroscedastic_2d", "counting"])
+@pytest.mark.parametrize(
+    "name", [case(name, "quantile_conformal") for name in (*CONTINUOUS, "counting")]
+)
 @pytest.mark.parametrize("n", SIZES)
 def test_quantile_conformal_coverage_averaged_over_the_proposal_meets_the_cv_plus_bound(name, n):
     # CV+ covers at least 1 − 2α − √(2/n) on average over calibration sets and r(θ), for

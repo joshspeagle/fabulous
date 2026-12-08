@@ -82,6 +82,12 @@ jobs:
   slow:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # a run that hangs or grows must not hold main's runs for GitHub's six hours: #163's
+    # target of an hour, against 43 min measured on four workers (#174)
+    timeout-minutes: 60
+    env:
+      # one thread per worker: the workers already take every core
+      OMP_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -90,4 +96,5 @@ jobs:
           activate-environment: true
           enable-cache: true
       - run: uv pip install -e ".[sbi,catboost]" --group test
-      - run: pytest -q -m slow
+      # loadgroup keeps each group of tests sharing cached fits on one worker
+      - run: pytest -q -m slow -n auto --dist loadgroup
