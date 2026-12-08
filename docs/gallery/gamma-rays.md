@@ -26,7 +26,7 @@ rng = np.random.default_rng(0)
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
 x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
 
-profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
+profile = model.statistic()  # the profile likelihood ratio, discrete
 calibrator = fab.Calibrator(
     profile,
     levels=0.9,

@@ -249,6 +249,23 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
 
 
 @pytest.mark.parametrize(
+    ("model", "name", "theta", "x", "discrete"),
+    [
+        (GaussianMean(1), "log_posterior", [[0.5]], [[1.0]], False),
+        (Heteroscedastic(1), None, [[0.5]], [[1.0]], False),
+        (Counting(), None, [[1.0]], [[3.0]], True),
+        (OnOff(), "fixed_background", [[1.0]], [[60.0, 50.0]], True),
+    ],
+)
+def test_an_example_statistic_evaluates_the_named_statistic(model, name, theta, x, discrete):
+    statistic = model.statistic(name)
+    assert statistic.discrete is discrete
+    np.testing.assert_array_equal(
+        statistic.paired(theta, x), model.evaluate(theta, x, statistic=name)
+    )
+
+
+@pytest.mark.parametrize(
     ("call", "error", "match"),
     [
         (lambda: GaussianMean(2).critical_value([[0.0]], 0.9), ValueError, "shape"),
@@ -281,6 +298,7 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
             ValueError,
             "nuisance_grid positive",
         ),
+        (lambda: OnOff().statistic("waldo"), ValueError, "statistic must be one of"),
     ],
 )
 def test_invalid_inputs_raise_naming_the_argument(call, error, match):

@@ -1,5 +1,6 @@
 """Models with exact answers, shared by the tests and the tutorials."""
 
+import functools
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any, Generic, TypeVar
@@ -20,6 +21,7 @@ from fabulous._arrays import (
 )
 from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets
+from fabulous.statistics import Statistic
 
 __all__ = ["Counting", "GaussianMean", "Heteroscedastic", "OnOff"]
 
@@ -35,19 +37,51 @@ _T = TypeVar("_T")
 
 
 class _Named(Generic[_T]):
-    # a model with statistics chosen by name, the first being the default
+    # a model with statistics chosen by name, the first being the default; its statistics
+    # take values in a discrete set at each θ when its observations are counts
     _statistics: dict[str, _T]
+    _discrete = False
+    evaluate: Callable[..., FloatArray]
 
     @property
     def statistic_names(self) -> tuple[str, ...]:
         """The statistics the example computes; the first is the default."""
         return tuple(self._statistics)
 
-    def _statistic(self, statistic: str | None) -> _T:
+    def statistic(self, name: str | None = None) -> Statistic:
+        """The statistic `evaluate` computes, as a `fab.Statistic` to calibrate.
+
+        Parameters
+        ----------
+        name : str, optional
+            One of `statistic_names`; the first by default.
+
+        Returns
+        -------
+        Statistic
+            λ(x; θ) = ``evaluate(theta, x, statistic=name)``, with ``discrete=True``
+            when the example's observations are counts.
+
+        Examples
+        --------
+        >>> from fabulous.examples import Counting
+        >>> statistic = Counting().statistic()
+        >>> statistic.discrete
+        True
+        >>> statistic.paired([[1.0]], [[3.0]]).round(3)  # θ = 1, n = 3
+        array([0.935])
+        """
+        evaluate = functools.partial(self.evaluate, statistic=self._name(name))
+        return Statistic(evaluate, discrete=self._discrete)
+
+    def _name(self, statistic: str | None) -> str:
         name = self.statistic_names[0] if statistic is None else statistic
         if name not in self._statistics:
             raise ValueError(f"statistic must be one of {self.statistic_names}, got {name!r}")
-        return self._statistics[name]
+        return name
+
+    def _statistic(self, statistic: str | None) -> _T:
+        return self._statistics[self._name(statistic)]
 
 
 class _Example(_Named[_StatisticAndLaw], ABC):
@@ -448,6 +482,8 @@ class Counting(_Example):
     True
     """
 
+    _discrete = True
+
     def __init__(self, *, signal: float = 4.0, background: float = 1.0, theta_max: float = 5.0):
         self.signal = _positive("signal", signal)
         self.background = _positive("background", background, allow_zero=True)
@@ -550,6 +586,8 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
     >>> model.evaluate(parameters[:, :1], x).shape
     (3,)
     """
+
+    _discrete = True
 
     def __init__(
         self,

@@ -1,3 +1,4 @@
+import functools
 import pickle
 
 import numpy as np
@@ -409,6 +410,17 @@ def test_a_statistics_repr_names_its_type_and_non_default_arguments():
     assert repr(fab.Statistic(model.evaluate, discrete=True)) == (
         "Statistic(fn=_Example.evaluate, discrete=True)"
     )
+    assert repr(fab.examples.OnOff().statistic()) == (
+        "Statistic(fn=partial(OnOff.evaluate, statistic='profile_likelihood_ratio'), discrete=True)"
+    )
+    assert repr(fab.Statistic(functools.partial(_Distance, scale=2.0))) == (
+        "Statistic(fn=partial(_Distance, scale=2.0))"
+    )
+
+
+class _Distance:
+    def __init__(self, theta, x, *, scale):
+        self.value = scale * ((x - theta) ** 2).sum(axis=1)
 
 
 def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():
