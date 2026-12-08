@@ -102,7 +102,7 @@ mystnb:
 theta_test = rng.uniform(-5, 5, size=(5_000, 1))
 x_test = model.simulate(theta_test, rng=rng)
 
-inside = calibrator.contains(theta_test, x_test)
+inside = calibrator.contains(theta_test, x_test, 0.9)
 report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
 report.plot()
 print(report.summary())

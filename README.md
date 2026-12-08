@@ -71,7 +71,7 @@ sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.5]])
 print(sets.intervals()[0, 0, 0])  # lower and upper end
 
 # whether each held-out θ is in its set, and the local coverage those indicators show
-inside = calibrator.contains(theta_test, x_test)
+inside = calibrator.contains(theta_test, x_test, 0.9)
 print(fab.coverage(inside, theta_test, level=0.9, rng=3).summary())
 ```
 

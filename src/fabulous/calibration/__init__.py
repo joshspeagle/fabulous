@@ -116,7 +116,8 @@ class Calibrator(BaseEstimator):
         Confidence levels 1 − α in (0, 1). Required for ``"quantile"`` and
         ``"quantile_conformal"``, which fit one regression per level. For the other
         methods they set the budget warning's level and, for ``"partition"``, the
-        cells' minimum size.
+        cells' minimum size. One level, given as a number or a sequence, is the scalar
+        default ``level`` of `critical_values`, `contains` and `confidence_sets`.
     estimator : optional
         The calibration learner. For ``"quantile"`` and ``"quantile_conformal"``, an
         unfitted scikit-learn-compatible quantile regressor, or a pipeline that holds
@@ -436,7 +437,9 @@ class Calibrator(BaseEstimator):
         Raises
         ------
         ValueError
-            Without ``level``, for a calibrator not fitted at exactly one level.
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one
+            level.
 
         Warns
         -----
