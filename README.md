@@ -109,7 +109,7 @@ pip install fabulous-sbi
 ```
 
 PyTorch is a core dependency. The extras `sbi` and `catboost` add the `sbi` adapters and
-the CatBoost calibration learners.
+the CatBoost calibration learners, as in `pip install "fabulous-sbi[sbi,catboost]"`.
 
 ## Design and progress
 

@@ -3,6 +3,8 @@
 All notable changes to fabulous. The format follows Keep a Changelog, and versions follow
 semantic versioning.
 
+## Unreleased
+
 ## 0.6.0 - 2026-12-08
 
 The first release on PyPI, an alpha: documentation and identity, and the method and API
