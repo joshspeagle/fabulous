@@ -61,8 +61,8 @@ regressor.fit(x_train, theta_train[:, 0])  # scikit-learn takes a 1-D target
 
 The Waldo statistic measures how far the prediction μ̂(x) lies from θ, in units of a
 variance σ̂²(x): λ(x; θ) = (μ̂(x) − θ)² / σ̂²(x). A point predictor gives no variance, so
-`from_moments` takes σ̂² = 1 when given the mean alone: the calibration learns, at each θ, how far the prediction usually lies
-from θ ({doc}`../concepts/statistics`). The calibration pairs must be new simulations,
+`from_moments` takes σ̂² = 1 when given the mean alone: the calibration learns, at each
+θ, how far the prediction usually lies from θ ({doc}`../concepts/statistics`). The calibration pairs must be new simulations,
 independent of the training pairs.
 
 ```{code-cell} python

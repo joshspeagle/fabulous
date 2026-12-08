@@ -123,8 +123,8 @@ calibrator.confidence_sets(grid, x_obs, 0.9, rng=rng).intervals()[0, 0, 0]
 A regressor that predicts θ from x gives the Waldo statistic through its predictions.
 `Waldo.from_moments` takes a function for the mean and, optionally, one for the
 variance, each called on a NumPy array of observations and returning a NumPy array; a
-PyTorch network needs a function that converts both ways. A regressor without a variance
-is given the mean alone, which takes a variance of one, and the calibration learns how far the prediction usually lies from θ
+PyTorch network needs a function that converts both ways. Without a variance, give the
+mean alone; the calibration learns how far the prediction usually lies from θ
 ({doc}`../tutorials/regressor`).
 
 ```{code-cell} python

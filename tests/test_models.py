@@ -122,16 +122,37 @@ def test_a_model_passed_in_place_of_a_posterior_is_told_the_call_that_makes_one(
     _, ratio, trainer, estimator = sbi_models
     classifier = LogisticRegression().fit(np.eye(2), [0, 1])
     acore = r"fab\.ACORE\(model, reference=\.\.\.\)"
+    build = r"trainer\.build_posterior\(\)"
     for model, call in [
         (classifier, acore),
         (ratio, acore),
-        (trainer, r"trainer\.build_posterior\(\)"),
+        (_Ratio(), acore),
+        (trainer, build),
         (estimator, r"trainer\.build_posterior\(model\)"),
     ]:
         with pytest.raises(TypeError, match=call):
             fab.as_posterior(model)
+    for model, call in [(classifier, acore), (trainer, build)]:
         with pytest.raises(TypeError, match=call):
             fab.Calibrator(model).fit(np.zeros((40, 1)), np.zeros((40, 1)))
+
+
+def test_a_model_passed_in_place_of_a_ratio_is_told_the_call_that_makes_one(sbi_models):
+    posterior, _, trainer, estimator = sbi_models
+    log_posterior = r"fab\.LogPosterior\(model\)"
+    for model, call in [
+        (posterior, log_posterior),
+        (lambda x: torch.distributions.Normal(torch.as_tensor(x), 1.0), log_posterior),
+        (trainer, r"trainer\.train\(\)"),
+        (estimator, r"trainer\.build_posterior\(model\)"),
+    ]:
+        with pytest.raises(TypeError, match=call):
+            fab.ACORE(model, reference=np.zeros((2, 1)))
+
+
+class _Ratio:
+    def log_ratio(self, theta, x):
+        return -0.5 * ((x - theta) ** 2).sum(axis=1)
 
 
 def test_a_model_output_of_the_wrong_shape_raises():

@@ -385,8 +385,7 @@ class Waldo(Statistic):
         cov : callable or None, optional
             ``cov(x)``: Σ̂(x), shape (n, p, p), or its diagonal, shape (n, p), or the
             variances, shape (n,), when p = 1. None takes Σ̂ = I, for a point predictor
-            without a variance: a constant variance only rescales λ, and the
-            calibration learns its critical values on that scale.
+            without a variance.
 
         Returns
         -------
@@ -403,8 +402,10 @@ class Waldo(Statistic):
         >>> fab.Waldo.from_moments(posterior.mean).paired([[1.0]], [[0.0]])  # Σ̂ = 1
         array([1.])
         """
-        if not (callable(mean) and (cov is None or callable(cov))):
-            raise TypeError(f"mean must be a callable of x and cov one or None, got {cov!r}")
+        if not callable(mean):
+            raise TypeError(f"mean must be a callable of x, got {mean!r}")
+        if not (cov is None or callable(cov)):
+            raise TypeError(f"cov must be a callable of x or None, got {cov!r}")
         statistic = cls.__new__(cls)
         statistic.mean, statistic.cov = mean, cov
         statistic._freeze()
@@ -426,9 +427,6 @@ class Waldo(Statistic):
             result[rows] = squared_norm(shift[rows, None] - transformed)
         return result
 
-    def _cov_of(self, x: Any, rows: slice, p: int) -> Any:
-        return np.ones((rows.stop - rows.start, p)) if self.cov is None else self.cov(x[rows])
-
     def _moments(
         self, x: Any, p: int, batch: int, rng: np.random.Generator
     ) -> tuple[FloatArray, FloatArray]:
@@ -436,9 +434,14 @@ class Waldo(Statistic):
         # observation's covariance, so that λ = ‖L⁻¹(μ̂ − θ)‖²
         if self.randomized:
             mean, cov = self._sample_moments(x, p, rng)
+        elif self.cov is None:  # Σ̂ = I, so L⁻¹ = I
+            mean = np.concatenate(
+                [_mean(self.mean(x[rows]), p, rows) for rows in gen_batches(len(x), batch)]
+            )
+            return mean, np.broadcast_to(np.eye(p), (len(mean), p, p))
         else:
             moments = [
-                (_mean(self.mean(x[rows]), p, rows), _cov(self._cov_of(x, rows, p), p, rows))
+                (_mean(self.mean(x[rows]), p, rows), _cov(self.cov(x[rows]), p, rows))
                 for rows in gen_batches(len(x), batch)
             ]
             mean = np.concatenate([m for m, _ in moments])

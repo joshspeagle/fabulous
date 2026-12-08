@@ -258,7 +258,7 @@ def test_waldo_from_a_mean_alone_takes_a_unit_covariance():
         fab.Waldo.from_moments(mean).grid(REFERENCE, X),
         fab.Waldo.from_moments(mean, lambda x: np.ones((len(x), 2))).grid(REFERENCE, X),
     )
-    with pytest.raises(TypeError, match=r"cov one or None, got 1\.0"):
+    with pytest.raises(TypeError, match=r"cov must be a callable of x or None, got 1\.0"):
         fab.Waldo.from_moments(mean, 1.0)
 
 

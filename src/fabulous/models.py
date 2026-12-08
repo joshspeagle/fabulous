@@ -95,21 +95,34 @@ def as_posterior(model: Any) -> PosteriorModel:
             return adapters.DistributionPosterior(model)
     raise TypeError(
         "model must be an sbi posterior, an object with log_prob(theta, x) or a callable "
-        f"x -> torch.distributions.Distribution, got {type(model).__name__}{_hint(model)}"
+        f"x -> torch.distributions.Distribution, got {type(model).__name__}"
+        + _hint(model, "posterior")
     )
 
 
-def _hint(model: Any) -> str:
-    # the call that turns a model often passed by mistake into what was asked for
-    if hasattr(model, "predict_proba") or hasattr(model, "unnormalized_log_ratio"):
+def _hint(model: Any, wanted: str) -> str:
+    # the call that turns a model often passed by mistake into the kind wanted, a
+    # "posterior" or a "ratio"
+    if hasattr(model, "build_posterior"):
+        return (
+            "; an sbi trainer gives a posterior as trainer.build_posterior(), and an NRE "
+            "trainer a ratio estimator for fab.ACORE or fab.BFF as trainer.train()"
+        )
+    if wanted == "posterior" and (
+        isinstance(model, RatioModel)
+        or any(hasattr(model, name) for name in ("predict_proba", "unnormalized_log_ratio"))
+    ):
         return (
             "; a classifier or a ratio estimator gives a statistic as "
             "fab.ACORE(model, reference=...) or fab.BFF(model, reference=...)"
         )
-    if hasattr(model, "build_posterior"):
-        return "; an sbi trainer gives its posterior as trainer.build_posterior()"
-    if from_package(model, "sbi"):
+    if from_package(model, "sbi") and hasattr(model, "state_dict"):
         return "; an sbi density estimator gives a posterior as trainer.build_posterior(model)"
+    if wanted == "ratio" and (hasattr(model, "log_prob") or callable(model)):
+        return (
+            "; a posterior or a callable x -> Distribution gives a statistic as "
+            "fab.LogPosterior(model) or fab.Waldo(model)"
+        )
     return ""
 
 
@@ -159,6 +172,7 @@ def as_ratio(model: Any) -> RatioModel:
     raise TypeError(
         "model must be an sbi ratio estimator, an object with log_ratio(theta, x) or a "
         f"fitted scikit-learn classifier with predict_proba, got {type(model).__name__}"
+        + _hint(model, "ratio")
     )
 
 

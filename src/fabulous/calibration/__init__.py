@@ -665,7 +665,7 @@ class Calibrator(BaseEstimator):
                 "statistic must be a fab.Statistic or a posterior with log_prob(theta, x), "
                 f"got {type(statistic).__name__}; wrap a function fn(theta, x) as "
                 "fab.Statistic(fn), and a conditional distribution as fab.LogPosterior(model)"
-                + _hint(statistic)
+                + _hint(statistic, "posterior")
             )
         # the learner is checked here, before the statistic is evaluated; without levels,
         # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
