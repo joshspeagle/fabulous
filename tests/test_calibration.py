@@ -280,8 +280,10 @@ def test_a_calibrator_fitted_at_one_level_takes_it_when_none_is_given():
         calibrator.confidence_sets(grid, X[:2], 0.9).mask,
     )
     for levels, fitted in [((0.68, 0.9), r"at \[0\.68, 0\.9\]"), (None, "without levels")]:
-        with pytest.raises(TypeError, match=f"level is required for a calibrator fitted {fitted}"):
-            _fit("pvalue", levels=levels).critical_values(INSIDE)
+        several = fab.Calibrator(method="marginal_conformal", levels=levels)
+        several.fit_statistics(_uniform(99), np.arange(99.0))
+        with pytest.raises(ValueError, match=f"level is required for a calibrator fitted {fitted}"):
+            several.critical_values(INSIDE)
 
 
 class _Crossing(_Level):

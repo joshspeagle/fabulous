@@ -355,9 +355,8 @@ class Calibrator(BaseEstimator):
             For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
             fitted at, listing the fitted levels; for a ``"pvalue"`` calibrator whose
             estimator's survival function increases in the cutoff at any of the θ, even
-            where the cutoff there would be correct.
-        TypeError
-            Without ``level``, for a calibrator not fitted at exactly one level.
+            where the cutoff there would be correct; without ``level``, for a calibrator
+            not fitted at exactly one level.
 
         Examples
         --------
@@ -436,7 +435,7 @@ class Calibrator(BaseEstimator):
 
         Raises
         ------
-        TypeError
+        ValueError
             Without ``level``, for a calibrator not fitted at exactly one level.
 
         Warns
@@ -584,10 +583,10 @@ class Calibrator(BaseEstimator):
         ------
         ValueError
             For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
-            fitted at, before the statistic is evaluated.
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one
+            level, before the statistic is evaluated.
         TypeError
-            Without ``level``, for a calibrator not fitted at exactly one level, and
-            with ``randomize`` for a method other than ``"marginal_conformal"`` and
+            With ``randomize`` for a method other than ``"marginal_conformal"`` and
             ``"partition"``.
 
         Examples
@@ -637,7 +636,7 @@ class Calibrator(BaseEstimator):
             return as_levels("level", level)
         if self.levels_ is None or len(self.levels_) != 1:
             fitted = "without levels" if self.levels_ is None else f"at {self.levels_.tolist()}"
-            raise TypeError(f"level is required for a calibrator fitted {fitted}")
+            raise ValueError(f"level is required for a calibrator fitted {fitted}")
         return np.array(self.levels_[0])
 
     def _check_fitted(self) -> None:

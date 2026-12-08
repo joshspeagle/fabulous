@@ -309,7 +309,7 @@ cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  
   `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
   `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
   D-11, D-12). `level=None` in `critical_values`, `confidence_sets` and `contains` takes
-  the calibrator's level when `levels` was one level, and otherwise raises `TypeError`
+  the calibrator's level when `levels` was one level, and otherwise raises `ValueError`
   naming the fitted levels (#77, DECISIONS #84).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
