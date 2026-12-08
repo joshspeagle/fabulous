@@ -7,6 +7,8 @@ semantic versioning.
 
 ### Added
 
+- A release tag publishes to PyPI once the version installs from TestPyPI, after a
+  maintainer approves the `pypi` environment, with the files TestPyPI received (#178).
 - `OnOff.critical_value(theta, level, nuisance_grid=...)`: the exact critical value of
   the maximum over a grid of ν, which a calibrator with `nuisance="max"` learns (#79).
 - `statistic(name)` on the example models: their statistic as a `fab.Statistic`, with
@@ -110,8 +112,6 @@ semantic versioning.
 
 ### Changed
 
-- A release tag publishes to PyPI once the version installs from TestPyPI, after a
-  maintainer approves the `pypi` environment, with the files TestPyPI received (#178).
 - The docs pages `size-the-budget`, `handle-nuisances`, `credible-region` and
   `go-beyond-a-grid` use the default learner; `size-the-budget`, which takes minutes, is
   stored with its outputs, which a manual workflow refreshes, and a release waits until

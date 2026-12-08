@@ -62,6 +62,8 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
+          # a re-run of every job reaches PyPI instead of failing on the earlier upload
+          skip-existing: true
 
   install:
     needs: testpypi
