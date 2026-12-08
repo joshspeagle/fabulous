@@ -102,8 +102,8 @@ changelog line:
 ## Phase 6: release
 
 * Trusted publishing to TestPyPI then PyPI from a tag, behind Josh's approval; a citation
-  file; the changelog; the announcement text. The first PyPI release is 0.6.0, an alpha;
-  1.0 waits until the API is stable (DECISIONS #92).
+  file; the changelog; the announcement text. The first PyPI release is 0.6.0, an alpha
+  (DECISIONS #92).
 * **Gate:** Josh approves the release.
 
 ## Research track (alongside Phases 3 to 6)
