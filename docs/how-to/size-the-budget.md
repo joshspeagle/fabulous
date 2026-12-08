@@ -61,10 +61,7 @@ error, and a budget below it gives coverage further from the level, not useless 
 On `fab.examples.Heteroscedastic`, whose coverage is known exactly
 ({doc}`choose-a-calibrator`), the calibrator is fitted on budgets from 1,000 to 64,000
 pairs at the levels 0.9 and 0.99, three times each on independent simulations,
-and its coverage is computed at 201 values of θ on [−5, 5]. It uses the gradient
-boosting learner, which fits these 510,000 pairs in under two minutes where the default
-network took about eight in this page's build; the network erred less at 10,000 pairs
-({doc}`choose-a-calibrator`). The printed error is the
+and its coverage is computed at 201 values of θ on [−5, 5]. The printed error is the
 mean distance of the coverage from the level, as a fraction of α, and the lowest
 coverage is that over θ; both are averaged over the three fits.
 
@@ -83,7 +80,6 @@ for level in [0.9, 0.99]:
             calibrator = fab.Calibrator(
                 statistic,
                 levels=level,
-                estimator=fab.calibration.backends.boosting_quantile(),
                 random_state=rng,
             )
             calibrator.fit(theta_calibration, x_calibration)
@@ -96,19 +92,21 @@ for level in [0.9, 0.99]:
         )
 ```
 
-The mean error falls by a factor of about 1.4 to 2 with each fourfold budget, near the
-factor of 2 that an error proportional to 1/√n gives. Relative to α it follows n · α
-more than n, but level 0.99 needs more than the tenfold budget that n · α predicts:
-at 64,000 pairs it errs about as level 0.9 does at 4,000, sixteen times fewer. At
-4,000 pairs, twice the warning's budget at level 0.9, the mean error is above 0.22 α,
-though the rule's 0.22 α is a standard deviation and implies a mean distance of only
-about 0.18 α, 0.8 of it for a Gaussian error. Take the warning's budget as a floor, not
-a target.
+The mean error falls by a factor of about 2 with each fourfold budget, the factor that an
+error proportional to 1/√n gives, and by more at level 0.99 from 1,000 to 4,000 pairs,
+where 1,000 pairs put only one beyond the cutoff in each neighborhood. Relative to α it follows
+n · α more than n, but level 0.99 needs more than the tenfold budget that n · α
+predicts: at 64,000 pairs it errs about as level 0.9 does at 4,000, sixteen times fewer.
+At 4,000 pairs, twice the warning's budget at level 0.9, the mean error is 0.11 α, below
+the 0.18 α that the rule's 0.22 α implies: that is a standard deviation, and the mean
+distance of a Gaussian error is 0.8 of it; at level 0.99 the warning's budget, 20,000 pairs, falls between 16,000
+and 64,000, where the error is 0.19 α to 0.11 α. Take the warning's budget as a floor
+that keeps the error near the rule's, not as a target.
 
-The lowest coverage is noisier than the mean error and need not improve at every
-step. It falls at the ends of the proposal's support, where the calibrator pools the
-fewest pairs, or where the trees' step function jumps, and a smoother learner, such as
-the default network, can raise it ({doc}`choose-a-calibrator`).
+The lowest coverage rises with the budget at both levels: the worst θ is still 0.012
+below the level at 64,000 pairs for level 0.9, and 0.004 for level 0.99. At level 0.9 it
+rises more slowly than the mean error falls, by a factor of 5 from 1,000 to 64,000 pairs
+against 8.
 
 ## Spend a small budget well
 

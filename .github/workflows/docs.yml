@@ -28,6 +28,8 @@ jobs:
           enable-cache: true
       # the flow-posterior tutorial trains an sbi posterior
       - run: uv pip install -e ".[sbi]" --group docs
+      # stored pages whose outputs no longer match the code warn, without failing (#175)
+      - run: python docs/_scripts/stored.py check
       # -W: a warning fails the build, so a broken reference or docstring never ships;
       # -d: the build's cache stays out of the published site
       - run: sphinx-build -W --keep-going -b html -d "$RUNNER_TEMP/doctrees" docs docs_build

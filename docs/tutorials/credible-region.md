@@ -108,9 +108,7 @@ critical value is extrapolated; how many pairs a level needs is the subject of
 {doc}`../concepts/calibration`. Some sets of observations far from the origin reach the
 grid's boundary, but the checks below decide whether a set contains θ at θ itself, so a
 set cut off there does not affect them, and the grid's warning about that case is
-silenced. The 120,000 pairs are fitted with the gradient boosting learner, faster than the
-default network, which takes over two minutes for them
-({doc}`../how-to/choose-a-calibrator`).
+silenced.
 
 ```{code-cell} python
 theta_calibration = rng.uniform(-7, 7, size=(120_000, 2))
@@ -118,7 +116,6 @@ x_calibration = model.simulate(theta_calibration, rng=rng)
 calibrator = fab.Calibrator(
     model.posterior,
     levels=0.9,
-    estimator=fab.calibration.backends.boosting_quantile(),
     random_state=rng,
 )
 calibrator.fit(theta_calibration, x_calibration)
@@ -138,7 +135,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same held-out pairs; the color scale is narrower than in the figure above.
   image:
-    alt: A square of colored points, between about 0.79 and 0.97 everywhere, with a few rings near the top and bottom edges.
+    alt: A square of colored points, between about 0.7 and 0.97, mostly near 0.9, with rings at a few points near the edges.
 ---
 calibrated = fab.coverage(sets, theta_test, rng=rng)
 calibrated.plot()
@@ -181,6 +178,6 @@ held-out θ, where the credible region's fell to about 70% in the corner cells o
 table above. Their departures from 90% are the local error of the learned critical
 values, which shrinks as the number of calibration pairs grows
 ({doc}`../concepts/calibration`). The smoothed estimate is less precise: it lies within
-0.03 of the exact coverage at about three quarters of the held-out θ, and its lowest
+0.03 of the exact coverage at about two thirds of the held-out θ, and its lowest
 point is its own error, below the exact minimum. For a model without an exact law,
 counts at chosen θ, as in the lattice above, are the check on it.

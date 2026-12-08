@@ -10,7 +10,23 @@ permissions:
   contents: read
 
 jobs:
+  # no release while a stored docs page's outputs are outdated (#175)
+  stored-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          activate-environment: true
+      # the key is of the repository's files, so the docs tools alone suffice
+      - run: uv pip install --group docs
+      - run: python docs/_scripts/stored.py check --strict
+
   build:
+    needs: stored-pages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

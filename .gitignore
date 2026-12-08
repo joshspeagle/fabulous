@@ -41,3 +41,5 @@ CLAUDE.local.md
 /docs/_static/brand/
 /docs/reference/generated/
 /docs/_figures/
+# the stored docs pages of docs/_scripts/stored.py, written at each build
+/docs/how-to/size-the-budget.ipynb

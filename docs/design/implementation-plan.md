@@ -129,7 +129,9 @@ outputs alone.
 * **5.4 Concepts and theory.** Those pages, with the schematic figures of `brand.md` §5
   drawn by `docs/_scripts/figures.py` at every build, so that they cannot go stale
   (DECISIONS #43).
-* **5.5 Tutorials and how-to guides.** Executed at build, each in under two minutes.
+* **5.5 Tutorials and how-to guides.** Executed at build, each in under two minutes; a
+  page over two minutes with the default learner is stored with its outputs and flagged
+  when they are outdated (DECISIONS #90).
 * **5.6 Landing page and gallery.** The landing page, quickstart and gallery; the README
   points to the site.
 

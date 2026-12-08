@@ -27,9 +27,7 @@ The model below observes θ with Gaussian noise whose scale depends on ν ∈ [�
 statistic λ(x; θ) = (x − θ)² ignores ν, so its law at θ depends on ν, and its 90%
 critical value, 2.706 σ(ν)², is largest at ν = 0.3. The calibration conditions on both
 parameters, and the budget warning asks for 20,000 pairs for two parameters at level 0.9
-({doc}`size-the-budget`); these are 40,000. The calibrations below use the gradient
-boosting learner, which fits them faster than the default network, which takes most of
-a minute for each ({doc}`choose-a-calibrator`).
+({doc}`size-the-budget`); these are 40,000.
 
 ```{code-cell} python
 import numpy as np
@@ -51,12 +49,10 @@ parameters = np.column_stack([rng.uniform(-5, 5, 40_000), rng.uniform(-1, 1, 40_
 x = simulate(parameters, rng)
 statistic = fab.Statistic(lambda theta, x: ((x - theta[:, :1]) ** 2)[:, 0])
 
-learner = fab.calibration.backends.boosting_quantile()
 calibrator = fab.Calibrator(
     statistic,
     levels=0.9,
     nuisance_grid=fab.Grid.regular([-1, 1], 9),
-    estimator=learner,
     random_state=rng,
 )
 calibrator.fit(parameters, x)
@@ -79,7 +75,7 @@ critical value along ν at a few values of θ. The statistic reads only the firs
 so it also accepts the (θ, ν) rows of this calibration.
 
 ```{code-cell} python
-joint = fab.Calibrator(statistic, levels=0.9, estimator=learner, random_state=rng)
+joint = fab.Calibrator(statistic, levels=0.9, random_state=rng)
 joint.fit(parameters, x)
 nu = np.linspace(-1, 1, 9)
 print("ν:          ", nu.round(2))
@@ -118,7 +114,6 @@ for points in [2, 3, 9, 17]:
         statistic,
         levels=0.9,
         nuisance_grid=fab.Grid.regular([-1, 1], points),
-        estimator=learner,
         random_state=rng,
     )
     calibrator.fit(parameters, x)
