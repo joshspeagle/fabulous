@@ -63,7 +63,9 @@ def refresh(pages):
         source = DOCS / f"{page}.md"
         notebook = read_myst_markdown_notebook(source.read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as folder:
-            NotebookClient(notebook, timeout=None, resources={"metadata": {"path": folder}}).execute()
+            NotebookClient(
+                notebook, timeout=None, resources={"metadata": {"path": folder}}
+            ).execute()
         note = nbformat.v4.new_markdown_cell(
             f"```{{note}}\nThis page is stored with its outputs, computed at commit "
             f"`{commit}`, since it takes minutes to run.\n```"
