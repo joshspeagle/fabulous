@@ -16,6 +16,7 @@ from fabulous._arrays import (
     check_paired,
     positive_int,
     squared_norm,
+    with_nuisance,
 )
 from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets
@@ -680,9 +681,8 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
     ) -> FloatArray:
         """The exact critical value of the nuisance maximum, max_ν c_α(θ, ν) over a grid.
 
-        c_α(θ, ν) = inf{t : P(Λ_θ ≤ t ∣ ν) ≥ 1 − α} is the critical value at the
-        background scale ν; its maximum over the grid's ν is what a `Calibrator` with
-        ``nuisance="max"`` and the same ``nuisance_grid`` learns.
+        Its maximum over the grid's ν is what a `Calibrator` with ``nuisance="max"`` and
+        the same ``nuisance_grid`` learns.
 
         Parameters
         ----------
@@ -701,7 +701,7 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
 
         Notes
         -----
-        Costs the exact law at n · g parameters, as `law` does.
+        Costs g calls of `law` at n parameters each, one per ν.
 
         Examples
         --------
@@ -715,12 +715,14 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         theta_array = as_parameters("theta", theta, dim=1)
         nu = _as_grid("nuisance_grid", nuisance_grid).points
         if nu.shape[1] != 1:
-            raise ValueError(f"nuisance_grid must have one column, ν, got {nu.shape[1]}")
-        parameters = np.column_stack(
-            [np.repeat(theta_array, len(nu), axis=0), np.tile(nu, (len(theta_array), 1))]
-        )
-        cutoffs = np.asarray(self.law(parameters, statistic=statistic).ppf(level), np.float64)
-        return cutoffs.reshape(len(theta_array), len(nu), *cutoffs.shape[1:]).max(axis=1)
+            raise ValueError(f"nuisance_grid must have shape (g, 1), got shape {nu.shape}")
+        # one law per ν: a law over all n · g pairs would hold, for every pair, the counts
+        # that any ν reaches
+        cutoffs = [
+            self.law(with_nuisance(theta_array, value[None]), statistic=statistic).ppf(level)
+            for value in nu
+        ]
+        return np.max(np.asarray(cutoffs, dtype=np.float64), axis=0)
 
     def _parameters(self, parameters: Any) -> FloatArray:
         array = as_parameters("parameters", parameters, dim=2)

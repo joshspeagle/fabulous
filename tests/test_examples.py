@@ -270,7 +270,7 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
         (
             lambda: OnOff().critical_value([[1.0]], 0.9, nuisance_grid=[[1.0, 1.0]]),
             ValueError,
-            "one column",
+            r"shape \(g, 1\)",
         ),
     ],
 )
