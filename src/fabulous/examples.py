@@ -17,8 +17,9 @@ from fabulous._arrays import (
     check_paired,
     positive_int,
     squared_norm,
+    with_nuisance,
 )
-from fabulous.grid import Grid
+from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets
 from fabulous.statistics import Statistic
 
@@ -712,6 +713,57 @@ class OnOff(_Named[Callable[[FloatArray, FloatArray], FloatArray]]):
         # the joint pmf as the outer product of the two counts' pmfs, (n, k)
         on, off = (stats.poisson(means[:, j, None]).pmf(ranges[j][None]) for j in range(2))
         return _DiscreteLaw(values, (on[:, :, None] * off[:, None, :]).reshape(len(on), -1))
+
+    def critical_value(
+        self, theta: Any, level: Any, *, nuisance_grid: Any, statistic: str | None = None
+    ) -> FloatArray:
+        """The exact critical value of the nuisance maximum, max_ν c_α(θ, ν) over a grid.
+
+        Its maximum over the grid's ν is what a `Calibrator` with ``nuisance="max"`` and
+        the same ``nuisance_grid`` learns.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, 1)
+            Values of θ ≥ 0.
+        level : float or sequence of float
+            Confidence levels 1 − α, in (0, 1).
+        nuisance_grid : Grid or array_like, shape (g, 1)
+            Values of ν > 0.
+        statistic : str, optional
+            One of `statistic_names`; the first by default.
+
+        Returns
+        -------
+        ndarray, shape (n,) for one level or (n, k) for k levels
+
+        Notes
+        -----
+        Costs g calls of `law` at n parameters each, one per ν: an exact reference for
+        tests and docs, on nuisance grids of a few points.
+
+        Examples
+        --------
+        >>> from fabulous.examples import OnOff
+        >>> model = OnOff()
+        >>> model.critical_value(
+        ...     [[1.0]], 0.9, nuisance_grid=[[0.6], [1.4]], statistic="fixed_background"
+        ... ).round(1)  # the larger of the cutoffs at ν = 0.6 and 1.4
+        array([18.])
+        """
+        theta_array = as_parameters("theta", theta, dim=1)
+        nu = _as_grid("nuisance_grid", nuisance_grid).points
+        if nu.shape[1] != 1:
+            raise ValueError(f"nuisance_grid must have shape (g, 1), got shape {nu.shape}")
+        if (theta_array < 0).any() or (nu <= 0).any():
+            raise ValueError("theta must be nonnegative and nuisance_grid positive for OnOff")
+        # one law per ν: a law over all n · g pairs would hold, for every pair, the counts
+        # that any ν reaches
+        cutoffs = [
+            self.law(with_nuisance(theta_array, value[None]), statistic=statistic).ppf(level)
+            for value in nu
+        ]
+        return np.max(np.asarray(cutoffs, dtype=np.float64), axis=0)
 
     def _parameters(self, parameters: Any) -> FloatArray:
         array = as_parameters("parameters", parameters, dim=2)

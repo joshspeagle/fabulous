@@ -7,6 +7,8 @@ semantic versioning.
 
 ### Added
 
+- `OnOff.critical_value(theta, level, nuisance_grid=...)`: the exact critical value of
+  the maximum over a grid of ν, which a calibrator with `nuisance="max"` learns (#79).
 - `statistic(name)` on the example models: their statistic as a `fab.Statistic`, with
   `discrete=True` for the models of counts, `Counting` and `OnOff` (#79, DECISIONS #85).
 - `Calibrator.critical_values`, `confidence_sets` and `contains` take the calibrator's
