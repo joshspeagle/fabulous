@@ -7,6 +7,8 @@ semantic versioning.
 
 ### Added
 
+- A release tag publishes to PyPI once the version installs from TestPyPI, after a
+  maintainer approves the `pypi` environment, with the files TestPyPI received (#178).
 - `OnOff.critical_value(theta, level, nuisance_grid=...)`: the exact critical value of
   the maximum over a grid of ν, which a calibrator with `nuisance="max"` learns (#79).
 - `statistic(name)` on the example models: their statistic as a `fab.Statistic`, with

@@ -1,7 +1,8 @@
 name: Release
 
 # A tag vX.Y.Z on main publishes that version to TestPyPI, after a maintainer approves
-# the testpypi environment, and then installs it from there.
+# the testpypi environment, installs it from there, and then publishes the same files to
+# PyPI, after a maintainer approves the pypi environment.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -61,6 +62,8 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
+          # a re-run of every job reaches PyPI instead of failing on the earlier upload
+          skip-existing: true
 
   install:
     needs: testpypi
@@ -84,3 +87,19 @@ jobs:
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install wheel/*.whl
           python -c "import fabulous, torch"
+
+  pypi:
+    needs: install
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/fabulous-sbi/
+    permissions:
+      id-token: write
+    steps:
+      # the files TestPyPI received and the install job checked, not a rebuild
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
