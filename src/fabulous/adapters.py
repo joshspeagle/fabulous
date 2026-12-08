@@ -346,10 +346,11 @@ class ClassifierRatio:
         x_array = as_float64("x", as_observations("x", x), copy=False)
         check_paired(theta_array, x_array)
         features = np.hstack([theta_array, x_array.reshape(len(x_array), -1)])
-        fitted = getattr(self.classifier, "n_features_in_", features.shape[1])
-        if fitted != features.shape[1]:
+        # CatBoost predicts on a wrong number of features without raising
+        expected = getattr(self.classifier, "n_features_in_", features.shape[1])
+        if expected != features.shape[1]:
             raise ValueError(
-                f"the classifier was fitted on {fitted} features, but theta and x give "
+                f"the classifier was fitted on {expected} features, but theta and x give "
                 f"{theta_array.shape[1]} + {features.shape[1] - theta_array.shape[1]}; fit "
                 "it on hstack(theta, x.reshape(n, -1))"
             )
