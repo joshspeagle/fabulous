@@ -110,6 +110,10 @@ semantic versioning.
 
 ### Changed
 
+- The docs pages `size-the-budget`, `handle-nuisances`, `credible-region` and
+  `go-beyond-a-grid` use the default learner; `size-the-budget`, which takes minutes, is
+  stored with its outputs, which a manual workflow refreshes, and a release waits until
+  they are current (#175, DECISIONS #90).
 - The README and the site's landing page compare fabulous with conformal prediction,
   list the current API, show the quickstart's output, which `tests/test_readme.py`
   checks (DECISIONS #89), and show a credible region beside a confidence set (#56).

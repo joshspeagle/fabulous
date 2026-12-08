@@ -41,3 +41,5 @@ CLAUDE.local.md
 /docs/_static/brand/
 /docs/reference/generated/
 /docs/_figures/
+# the stored docs pages, written at each build from their Markdown and stored outputs
+/docs/*/*.ipynb

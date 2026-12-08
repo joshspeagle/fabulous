@@ -1,9 +1,12 @@
 """The docs pages too slow to execute at every build, stored with their outputs (#175).
 
-A stored page's source stays `<page>.md`; `refresh` executes it into `<page>.ipynb`,
-which the site renders without executing, with a key of what produced the outputs: the
-page, the package's sources and the versions of its dependencies. `check` lists the
-pages whose key no longer matches, as warnings, or as an error with `--strict`.
+A stored page's source stays `<page>.md`. `refresh` executes it and keeps its outputs in
+`_stored/<page>.ipynb`, with a key of what produced them: the page's code cells, the
+package's sources and the versions of its dependencies. At every build, `render` writes
+`<page>.ipynb` from the current Markdown, with each code cell's stored outputs if its code
+is unchanged, and the site renders it without executing it; a change to the prose alone
+needs no refresh. `check` lists the pages whose key no longer matches, as warnings, or as
+an error with `--strict`.
 
     python docs/_scripts/stored.py check [--strict]
     python docs/_scripts/stored.py outdated
@@ -25,8 +28,17 @@ STORED = ["how-to/size-the-budget"]
 DEPENDENCIES = ["numpy", "scipy", "scikit-learn", "torch", "matplotlib", "sbi", "catboost"]
 
 
+def notebook(page):
+    from myst_nb.core.read import read_myst_markdown_notebook
+
+    return read_myst_markdown_notebook((DOCS / f"{page}.md").read_text(encoding="utf-8"))
+
+
 def key(page):
-    digest = hashlib.sha256((DOCS / f"{page}.md").read_bytes())
+    digest = hashlib.sha256()
+    for cell in notebook(page).cells:
+        if cell.cell_type == "code":
+            digest.update(cell.source.encode())
     for path in sorted((ROOT / "src/fabulous").rglob("*.py")):
         digest.update(path.relative_to(ROOT).as_posix().encode())
         digest.update(path.read_bytes())
@@ -39,41 +51,60 @@ def key(page):
     return digest.hexdigest()
 
 
-def outdated():
+def stored(page):
     import nbformat
 
+    path = DOCS / "_stored" / f"{page}.ipynb"
+    return nbformat.read(path, 4) if path.exists() else None
+
+
+def outdated():
     pages = []
     for page in STORED:
-        path = DOCS / f"{page}.ipynb"
-        stored = nbformat.read(path, 4).metadata.get("fabulous", {}) if path.exists() else {}
-        if stored.get("key") != key(page):
+        kept = stored(page)
+        if kept is None or kept.metadata.get("fabulous", {}).get("key") != key(page):
             pages.append(page)
     return pages
 
 
 def refresh(pages):
     import nbformat
-    from myst_nb.core.read import read_myst_markdown_notebook
     from nbclient import NotebookClient
 
     commit = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True
     ).stdout.strip()
     for page in pages:
-        source = DOCS / f"{page}.md"
-        notebook = read_myst_markdown_notebook(source.read_text(encoding="utf-8"))
+        executed = notebook(page)
         with tempfile.TemporaryDirectory() as folder:
-            NotebookClient(
-                notebook, timeout=None, resources={"metadata": {"path": folder}}
-            ).execute()
-        note = nbformat.v4.new_markdown_cell(
-            f"```{{note}}\nThis page is stored with its outputs, computed at commit "
-            f"`{commit}`, since it takes minutes to run.\n```"
-        )
-        notebook.cells.insert(1, note)
-        notebook.metadata["fabulous"] = {"key": key(page), "commit": commit}
-        nbformat.write(notebook, DOCS / f"{page}.ipynb")
+            client = NotebookClient(
+                executed, timeout=None, resources={"metadata": {"path": folder}}
+            )
+            client.execute()
+        executed.metadata["fabulous"] = {"key": key(page), "commit": commit}
+        path = DOCS / "_stored" / f"{page}.ipynb"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        nbformat.write(executed, path)
         print(f"refreshed {page} at {commit}")
+
+
+def render(page):
+    import nbformat
+
+    current, kept = notebook(page), stored(page)
+    outputs = {}
+    if kept is not None:
+        outputs = {cell.source: cell.outputs for cell in kept.cells if cell.cell_type == "code"}
+        commit = kept.metadata["fabulous"]["commit"]
+        note = (
+            f"This page is stored with its outputs, computed at commit `{commit}`, "
+            "since it takes minutes to run."
+        )
+        current.cells.insert(1, nbformat.v4.new_markdown_cell(f"```{{note}}\n{note}\n```"))
+    for cell in current.cells:
+        if cell.cell_type == "code":
+            cell.outputs = outputs.get(cell.source, [])
+    nbformat.write(current, DOCS / f"{page}.ipynb")
 
 
 def main(argv):
