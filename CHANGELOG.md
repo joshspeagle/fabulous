@@ -16,6 +16,8 @@ semantic versioning.
   an `sbi` density estimator to `build_posterior`, a PyTorch
   distribution over independent coordinates to `torch.distributions.Independent`, and
   `ACORE` or `BFF` without `reference` names its own class (#89).
+- `ClassifierRatio.log_ratio` raises before predicting when the classifier was fitted on
+  another number of features than θ and the flattened x give (#89).
 - `Grid(support=...)`, also on `Grid.regular` and `Grid.sample`: the bounds of each
   parameter's possible values. A set that reaches a bound of the grid that is a bound of
   the support raises no `GridWarning`, nor does a set that covers a grid whose bounds
