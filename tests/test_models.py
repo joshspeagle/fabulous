@@ -79,6 +79,13 @@ def test_a_classifier_ratio_raises_when_theta_and_x_have_different_lengths():
         ClassifierRatio(_Classifier([0.5] * 3)).log_ratio(np.zeros((2, 1)), np.zeros((3, 1)))
 
 
+def test_a_classifier_fitted_on_another_number_of_features_raises_before_predicting():
+    classifier = _Classifier([0.5] * 2)
+    classifier.n_features_in_ = 3
+    with pytest.raises(ValueError, match=r"fitted on 3 features, but theta and x give 1 \+ 4"):
+        ClassifierRatio(classifier).log_ratio(np.zeros((2, 1)), np.zeros((2, 2, 2)))
+
+
 def _gaussian():
     # the posterior N(x, 0.5²) of a one-dimensional parameter
     def model(x):
