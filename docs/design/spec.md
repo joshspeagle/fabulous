@@ -239,7 +239,7 @@ keyword-only.
 | `LogPosterior(posterior)` | −log π̂(θ ∣ x) | `PosteriorModel` | FreB, Carzon et al. 2026 |
 | `PosteriorRatio(posterior, prior)` | −[log π̂(θ ∣ x) − log π(θ)] | `PosteriorModel`, prior with `log_prob` (also PyTorch, evaluated in float64) or SciPy's `logpdf`; for p = 1 a univariate prior of shape (n, 1) | inherited, fixes D-20, D-31 |
 | `Waldo(posterior, *, n_samples=1000)` | (μ̂(x) − θ)ᵀ Σ̂(x)⁻¹ (μ̂(x) − θ), with μ̂, Σ̂ the mean and covariance of `n_samples` posterior draws | `PosteriorModel` with `sample` | Masserano et al. 2023 |
-| `Waldo.from_moments(mean, cov)` | the same, with μ̂ = `mean(x)` of shape (n, p) and Σ̂ = `cov(x)` of shape (n, p, p) or (n, p) for diagonal | two callables | Masserano et al. 2023 |
+| `Waldo.from_moments(mean, cov=None)` | the same, with μ̂ = `mean(x)` of shape (n, p) and Σ̂ = `cov(x)` of shape (n, p, p) or (n, p) for diagonal, or I when `cov` is None (DECISIONS #83) | one or two callables | Masserano et al. 2023 |
 | `ACORE(ratio, *, reference, nuisance_reference=None)` | max_{θ′ ∈ reference} log r̂(x; θ′) − log r̂(x; θ); with nuisances, max over (θ′, ν′) in `reference` minus max over ν in `nuisance_reference` of log r̂(x; θ, ν) | `RatioModel` | Dalmasso et al. 2020 |
 | `BFF(ratio, *, reference, nuisance_reference=None)` | log mean_{θ′ ∈ reference} r̂(x; θ′) − log r̂(x; θ), means taken in log space (`logsumexp`); with nuisances, the second term averages over ν in `nuisance_reference` | `RatioModel` | Dalmasso et al. 2024 |
 
@@ -249,7 +249,10 @@ keyword-only.
   maximum is over the reference only; there is no continuous optimizer in v1 (S5).
 * Waldo from a point predictor and a variance model is `Waldo.from_moments` with the
   fitted predictor's `predict` methods; fabulous fits neither (DECISIONS #5). For
-  p = 1, `cov` may return variances of shape (n,).
+  p = 1, `cov` may return variances of shape (n,). Without `cov`, Σ̂ = I: a constant
+  variance σ²I only rescales λ, and the calibration learns its critical values on that
+  scale; for p > 1, parameters on different scales need `cov`, since Σ̂ = I sets the
+  shape of the sets (valid, but larger).
 * Covariances are inverted by Cholesky solves, batched over observations (D-30); a
   covariance that is not positive definite raises with the observation's index. From a
   posterior, Σ̂ is the sample covariance with divisor `n_samples − 1`, and `n_samples`

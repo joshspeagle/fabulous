@@ -7,6 +7,15 @@ semantic versioning.
 
 ### Added
 
+- `Waldo.from_moments(mean)` takes a unit covariance when `cov` is not given, for a point
+  predictor without a variance (#89, DECISIONS #83).
+- Clearer errors for a model passed where it does not fit: a classifier or ratio
+  estimator given to `fab.Calibrator` or `fab.as_posterior` is pointed to `fab.ACORE`
+  or `fab.BFF`, a posterior given to `fab.ACORE`, `fab.BFF` or `fab.as_ratio` to
+  `fab.LogPosterior` or `fab.Waldo`, an `sbi` trainer to `build_posterior` or `train`,
+  an `sbi` density estimator to `build_posterior`, a PyTorch
+  distribution over independent coordinates to `torch.distributions.Independent`, and
+  `ACORE` or `BFF` without `reference` names its own class (#89).
 - `Grid(support=...)`, also on `Grid.regular` and `Grid.sample`: the bounds of each
   parameter's possible values. A set that reaches a bound of the grid that is a bound of
   the support raises no `GridWarning`, nor does a set that covers a grid whose bounds

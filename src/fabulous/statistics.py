@@ -358,8 +358,8 @@ class Waldo(Statistic):
         model = as_posterior(posterior)
         if not hasattr(model, "sample"):
             raise TypeError(
-                "posterior must have sample(n, x, *, rng) for Waldo; with a point predictor "
-                "and a variance model use Waldo.from_moments"
+                "posterior must have sample(n, x, *, rng) for Waldo; with a point predictor, "
+                "and optionally a variance model, use Waldo.from_moments(mean, cov=None)"
             )
         n_samples = positive_int("n_samples", n_samples)
         if n_samples < 2:
@@ -373,16 +373,19 @@ class Waldo(Statistic):
         return f"Waldo.from_moments(mean={_brief(self.mean)}, cov={_brief(self.cov)})"
 
     @classmethod
-    def from_moments(cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any]) -> "Waldo":
+    def from_moments(
+        cls, mean: Callable[[Any], Any], cov: Callable[[Any], Any] | None = None
+    ) -> "Waldo":
         """The Waldo statistic from functions that give the posterior mean and covariance.
 
         Parameters
         ----------
         mean : callable
             ``mean(x)``: μ̂(x), shape (n, p), or (n,) when p = 1.
-        cov : callable
+        cov : callable or None, optional
             ``cov(x)``: Σ̂(x), shape (n, p, p), or its diagonal, shape (n, p), or the
-            variances, shape (n,), when p = 1.
+            variances, shape (n,), when p = 1. None takes Σ̂ = I, for a point predictor
+            without a variance.
 
         Returns
         -------
@@ -396,9 +399,13 @@ class Waldo(Statistic):
         >>> statistic = fab.Waldo.from_moments(posterior.mean, posterior.cov)
         >>> statistic.paired([[1.0]], [[0.0]])
         array([1.25])
+        >>> fab.Waldo.from_moments(posterior.mean).paired([[1.0]], [[0.0]])  # Σ̂ = 1
+        array([1.])
         """
-        if not (callable(mean) and callable(cov)):
-            raise TypeError("mean and cov must be callables of x")
+        if not callable(mean):
+            raise TypeError(f"mean must be a callable of x, got {type(mean).__name__}")
+        if not (cov is None or callable(cov)):
+            raise TypeError(f"cov must be a callable of x or None, got {type(cov).__name__}")
         statistic = cls.__new__(cls)
         statistic.mean, statistic.cov = mean, cov
         statistic._freeze()
@@ -427,6 +434,11 @@ class Waldo(Statistic):
         # observation's covariance, so that λ = ‖L⁻¹(μ̂ − θ)‖²
         if self.randomized:
             mean, cov = self._sample_moments(x, p, rng)
+        elif self.cov is None:  # Σ̂ = I, so L⁻¹ = I
+            mean = np.concatenate(
+                [_mean(self.mean(x[rows]), p, rows) for rows in gen_batches(len(x), batch)]
+            )
+            return mean, np.broadcast_to(np.eye(p), (len(mean), p, p))
         else:
             moments = [
                 (_mean(self.mean(x[rows]), p, rows), _cov(self.cov(x[rows]), p, rows))
@@ -573,6 +585,10 @@ class ACORE(_ReferenceStatistic):
     array([0.5])
     """
 
+    def __init__(self, ratio: Any, *, reference: Any, nuisance_reference: Any = None):
+        # declared here so that a missing reference names this class, not its base
+        super().__init__(ratio, reference=reference, nuisance_reference=nuisance_reference)
+
     def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray:
         return np.asarray(log_ratio.max(axis=1), np.float64)
 
@@ -611,6 +627,10 @@ class BFF(_ReferenceStatistic):
     >>> statistic.paired([[1.0]], [[0.0]]).round(4)
     array([-0.0662])
     """
+
+    def __init__(self, ratio: Any, *, reference: Any, nuisance_reference: Any = None):
+        # declared here so that a missing reference names this class, not its base
+        super().__init__(ratio, reference=reference, nuisance_reference=nuisance_reference)
 
     def _reduce(self, log_ratio: FloatArray, grid: Grid) -> FloatArray:
         weights = grid.weights
