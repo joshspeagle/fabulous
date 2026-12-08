@@ -67,11 +67,11 @@ theta_cal, theta_test, x_cal, x_test = train_test_split(
 
 # calibrates λ(x; θ) = −log π̂(θ | x); pass fab.Waldo(model.posterior) for another statistic
 calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=2).fit(theta_cal, x_cal)
-sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.5]], 0.9)
+sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.5]])
 print(sets.intervals()[0, 0, 0])  # lower and upper end
 
 # whether each held-out θ is in its set, and the local coverage those indicators show
-inside = calibrator.contains(theta_test, x_test, 0.9)
+inside = calibrator.contains(theta_test, x_test)
 print(fab.coverage(inside, theta_test, level=0.9, rng=3).summary())
 ```
 

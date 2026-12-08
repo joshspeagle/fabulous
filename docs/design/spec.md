@@ -275,10 +275,10 @@ cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=No
                      nuisance="max", nuisance_grid=None, random_state=None)
 cal.fit(theta, x, *, theta_dim=None, batch_size=None)    # evaluates λ(xᵢ; θᵢ), then fits
 cal.fit_statistics(theta, t, *, theta_dim=None)          # when λ was computed elsewhere
-cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
+cal.critical_values(theta, level=None) -> np.ndarray     # (n,) or (n, k) for k levels
 cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
-cal.confidence_sets(grid, x, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
-cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
+cal.confidence_sets(grid, x, level=None, *, rng=None, batch_size=None) -> fab.ConfidenceSets
+cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
@@ -308,7 +308,9 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   it is optional and sets the level of the budget warning (§7.7) and, for
   `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
   `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
-  D-11, D-12).
+  D-11, D-12). `level=None` in `critical_values`, `confidence_sets` and `contains` takes
+  the calibrator's level when `levels` was one level, and otherwise raises `TypeError`
+  naming the fitted levels (#77, DECISIONS #84).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.

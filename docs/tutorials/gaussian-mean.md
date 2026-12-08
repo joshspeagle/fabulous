@@ -50,12 +50,13 @@ calibrator.fit(theta, x);
 ## Build confidence sets
 
 A set is every θ of a grid whose test accepts the observation. The grid should reach
-past every set and be fine enough to resolve each one.
+past every set and be fine enough to resolve each one. A calibrator fitted at one level
+builds its sets at that level unless given another.
 
 ```{code-cell} python
 grid = fab.Grid.regular([-10, 10], 401)
 x_obs = np.array([[0.0], [2.0], [5.0]])
-sets = calibrator.confidence_sets(grid, x_obs, 0.9)
+sets = calibrator.confidence_sets(grid, x_obs)
 sets.intervals()[:, 0]  # each observation's 90% interval
 ```
 
@@ -101,7 +102,7 @@ mystnb:
 theta_test = rng.uniform(-5, 5, size=(5_000, 1))
 x_test = model.simulate(theta_test, rng=rng)
 
-inside = calibrator.contains(theta_test, x_test, 0.9)
+inside = calibrator.contains(theta_test, x_test)
 report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
 report.plot()
 print(report.summary())
@@ -113,7 +114,7 @@ each θ:
 
 ```{code-cell} python
 check = fab.coverage_exact(
-    lambda x: calibrator.confidence_sets(grid, x, 0.9),
+    lambda x: calibrator.confidence_sets(grid, x),
     model.simulate,
     np.linspace(-5, 5, 21)[:, None],
     n_rep=1_000,
