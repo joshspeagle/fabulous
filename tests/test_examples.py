@@ -150,6 +150,24 @@ def test_onoff_profile_likelihood_ratio_matches_numerical_maximization():
     np.testing.assert_allclose(model.evaluate(theta, x), expected, atol=1e-7)
 
 
+@pytest.mark.parametrize("statistic", ["profile_likelihood_ratio", "fixed_background"])
+def test_onoff_critical_value_is_the_largest_exact_cutoff_over_the_nuisance_grid(statistic):
+    model, theta, nu = OnOff(), np.array([[0.25], [2.0]]), np.array([[0.6], [1.0], [1.4]])
+    levels = [0.68, 0.9]
+    each = np.stack(
+        [
+            model.law(np.hstack([theta, np.full_like(theta, value)]), statistic=statistic).ppf(
+                levels
+            )
+            for value in nu[:, 0]
+        ]
+    )  # (g, n, k)
+    np.testing.assert_array_equal(
+        model.critical_value(theta, levels, nuisance_grid=nu, statistic=statistic),
+        each.max(axis=0),
+    )
+
+
 def test_priors_draw_through_grid_sample_and_have_the_right_log_density():
     gaussian = GaussianMean(2, prior_scale=3.0).prior
     points = fab.Grid.sample(gaussian, 5, rng=0).points
@@ -231,6 +249,23 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
 
 
 @pytest.mark.parametrize(
+    ("model", "name", "theta", "x", "discrete"),
+    [
+        (GaussianMean(1), "log_posterior", [[0.5]], [[1.0]], False),
+        (Heteroscedastic(1), None, [[0.5]], [[1.0]], False),
+        (Counting(), None, [[1.0]], [[3.0]], True),
+        (OnOff(), "fixed_background", [[1.0]], [[60.0, 50.0]], True),
+    ],
+)
+def test_an_example_statistic_evaluates_the_named_statistic(model, name, theta, x, discrete):
+    statistic = model.statistic(name)
+    assert statistic.discrete is discrete
+    np.testing.assert_array_equal(
+        statistic.paired(theta, x), model.evaluate(theta, x, statistic=name)
+    )
+
+
+@pytest.mark.parametrize(
     ("call", "error", "match"),
     [
         (lambda: GaussianMean(2).critical_value([[0.0]], 0.9), ValueError, "shape"),
@@ -253,6 +288,17 @@ def test_the_misspecified_posterior_is_shifted_and_widened():
         (lambda: OnOff().evaluate([[-1.0]], [[1.0, 2.0]]), ValueError, "nonnegative"),
         (lambda: OnOff().evaluate([[1.0]], [[1.5, 2.0]]), ValueError, "integer counts"),
         (lambda: OnOff().law([[1.0]]), ValueError, "parameters must"),
+        (
+            lambda: OnOff().critical_value([[1.0]], 0.9, nuisance_grid=[[1.0, 1.0]]),
+            ValueError,
+            r"shape \(g, 1\)",
+        ),
+        (
+            lambda: OnOff().critical_value([[1.0]], 0.9, nuisance_grid=[[0.0]]),
+            ValueError,
+            "nuisance_grid positive",
+        ),
+        (lambda: OnOff().statistic("waldo"), ValueError, "statistic must be one of"),
     ],
 )
 def test_invalid_inputs_raise_naming_the_argument(call, error, match):

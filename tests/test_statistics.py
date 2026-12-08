@@ -1,3 +1,4 @@
+import functools
 import pickle
 
 import numpy as np
@@ -252,6 +253,24 @@ def test_a_reference_statistic_over_its_own_reference_equals_the_paired_values()
         )
 
 
+def test_waldo_from_a_mean_alone_takes_a_unit_covariance():
+    mean = MODEL.posterior.mean
+    np.testing.assert_array_equal(
+        fab.Waldo.from_moments(mean).grid(REFERENCE, X),
+        fab.Waldo.from_moments(mean, lambda x: np.ones((len(x), 2))).grid(REFERENCE, X),
+    )
+    with pytest.raises(TypeError, match=r"cov must be a callable of x or None, got float"):
+        fab.Waldo.from_moments(mean, 1.0)
+
+
+@pytest.mark.parametrize("statistic", [fab.ACORE, fab.BFF])
+def test_a_reference_statistic_without_reference_names_its_class(statistic):
+    with pytest.raises(
+        TypeError, match=rf"^{statistic.__name__}\.__init__\(\) missing .* 'reference'"
+    ):
+        statistic(ExactRatio(MODEL))
+
+
 def test_waldo_needs_a_posterior_with_sample_and_two_draws():
     class LogProbOnly:
         def log_prob(self, theta, x):
@@ -391,6 +410,17 @@ def test_a_statistics_repr_names_its_type_and_non_default_arguments():
     assert repr(fab.Statistic(model.evaluate, discrete=True)) == (
         "Statistic(fn=_Example.evaluate, discrete=True)"
     )
+    assert repr(fab.examples.OnOff().statistic()) == (
+        "Statistic(fn=partial(OnOff.evaluate, statistic='profile_likelihood_ratio'), discrete=True)"
+    )
+    assert repr(fab.Statistic(functools.partial(_Distance, scale=2.0))) == (
+        "Statistic(fn=partial(_Distance, scale=2.0))"
+    )
+
+
+class _Distance:
+    def __init__(self, theta, x, *, scale):
+        self.value = scale * ((x - theta) ** 2).sum(axis=1)
 
 
 def test_the_repr_of_a_subclass_that_renames_its_arguments_does_not_raise():

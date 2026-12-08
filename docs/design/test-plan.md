@@ -37,7 +37,7 @@ interval at 5σ, for a one-sided assertion that a method under-covers.
 | `GaussianMean(dim, sigma, prior_scale)` | X ~ N(θ, σ²I), prior θ ~ N(0, τ²I) | the conjugate posterior (`posterior`, a `PosteriorModel`); the law of the Waldo and log-posterior statistics under θ, a scaled noncentral χ² with p degrees of freedom, hence exact c_α(θ), G(t ∣ θ) and Neyman sets |
 | `Heteroscedastic(dim)` | X ~ N(θ, diag(σ(θ)²)), σ(θ) = 0.3 + 0.2∣θ∣ | the law of ‖X − θ‖² (a weighted χ² mixture, by numerical inversion with stated error): exact c_α(θ) that varies strongly with θ |
 | `Counting(s, b)` | X ~ Poisson(b + sθ), θ ≥ 0 | the exact distribution of the likelihood-ratio statistic by finite Poisson sums: exact c_α(θ) for a discrete statistic; Feldman–Cousins sets as a reference |
-| `OnOff(s, b, tau)` | the on-off counting model of Dalmasso et al. 2024, signal θ, nuisance ν | the exact law of a statistic at each (θ, ν) by finite Poisson sums over the two counts; the nuisance tests of §4 |
+| `OnOff(s, b, tau)` | the on-off counting model of Dalmasso et al. 2024, signal θ, nuisance ν | the exact law of a statistic at each (θ, ν) by finite Poisson sums over the two counts, and the exact critical value of the maximum over a grid of ν; the nuisance tests of §4 |
 | `GaussianMixture()` | the two-component location mixture of the inherited tutorials | none closed-form; tutorials and Waldo-versus-posterior comparisons |
 
 The exact functions are themselves tested against Monte Carlo at large sample sizes

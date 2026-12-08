@@ -60,9 +60,17 @@ class _TorchPosterior(ABC):
         with torch.no_grad():
             values = self._log_prob(theta_tensor, x_tensor)
         if tuple(values.shape) != (len(x_tensor),):
+            hint = ""
+            if values.shape == theta_tensor.shape:
+                # a distribution over θ of p independent coordinates, as Normal(x, 1); an
+                # (n, n) broadcast, as Normal(x[:, 0], 1), would sum over observations
+                hint = (
+                    "; make its last axis the event with "
+                    "torch.distributions.Independent(distribution, 1)"
+                )
             raise ValueError(
                 f"the model's log_prob must have shape ({len(x_tensor)},), one value per "
-                f"pair, got {tuple(values.shape)}"
+                f"pair, got {tuple(values.shape)}{hint}"
             )
         return as_float64("log_prob", values)
 
@@ -320,7 +328,8 @@ class ClassifierRatio:
         Raises
         ------
         ValueError
-            If the classifier returns a NaN probability.
+            If the classifier was fitted on another number of features than
+            p + x[0].size, or returns a NaN probability.
 
         Examples
         --------
@@ -337,6 +346,14 @@ class ClassifierRatio:
         x_array = as_float64("x", as_observations("x", x), copy=False)
         check_paired(theta_array, x_array)
         features = np.hstack([theta_array, x_array.reshape(len(x_array), -1)])
+        # CatBoost predicts on a wrong number of features without raising
+        expected = getattr(self.classifier, "n_features_in_", features.shape[1])
+        if expected != features.shape[1]:
+            raise ValueError(
+                f"the classifier was fitted on {expected} features, but theta and x give "
+                f"{theta_array.shape[1]} + {features.shape[1] - theta_array.shape[1]}; fit "
+                "it on hstack(theta, x.reshape(n, -1))"
+            )
         probability = np.asarray(self.classifier.predict_proba(features))[:, self._column]
         bad = np.isnan(probability)
         if bad.any():

@@ -7,6 +7,23 @@ semantic versioning.
 
 ### Added
 
+- `OnOff.critical_value(theta, level, nuisance_grid=...)`: the exact critical value of
+  the maximum over a grid of ν, which a calibrator with `nuisance="max"` learns (#79).
+- `statistic(name)` on the example models: their statistic as a `fab.Statistic`, with
+  `discrete=True` for the models of counts, `Counting` and `OnOff` (#79, DECISIONS #85).
+- `Calibrator.critical_values`, `confidence_sets` and `contains` take the calibrator's
+  level when it was fitted at exactly one and `level` is not given (#77, DECISIONS #84).
+- `Waldo.from_moments(mean)` takes a unit covariance when `cov` is not given, for a point
+  predictor without a variance (#89, DECISIONS #83).
+- Clearer errors for a model passed where it does not fit: a classifier or ratio
+  estimator given to `fab.Calibrator` or `fab.as_posterior` is pointed to `fab.ACORE`
+  or `fab.BFF`, a posterior given to `fab.ACORE`, `fab.BFF` or `fab.as_ratio` to
+  `fab.LogPosterior` or `fab.Waldo`, an `sbi` trainer to `build_posterior` or `train`,
+  an `sbi` density estimator to `build_posterior`, a PyTorch
+  distribution over independent coordinates to `torch.distributions.Independent`, and
+  `ACORE` or `BFF` without `reference` names its own class (#89).
+- `ClassifierRatio.log_ratio` raises before predicting when the classifier was fitted on
+  another number of features than θ and the flattened x give (#89).
 - `Grid(support=...)`, also on `Grid.regular` and `Grid.sample`: the bounds of each
   parameter's possible values. A set that reaches a bound of the grid that is a bound of
   the support raises no `GridWarning`, nor does a set that covers a grid whose bounds

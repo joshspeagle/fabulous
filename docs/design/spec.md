@@ -118,7 +118,9 @@ fabulous makes, and its documentation states, exactly these claims:
 | Metadata | `__version__` |
 
 `fab.examples` holds the models with exact answers that the tests and tutorials share;
-their list and exact quantities are in `test-plan.md` §2.
+their list and exact quantities are in `test-plan.md` §2. Each gives its statistics,
+by name, as `fab.Statistic` objects through `statistic(name)`, discrete for the models
+of counts (DECISIONS #85).
 
 Anything not listed is private (leading underscore in its module) and may change without
 notice.
@@ -239,7 +241,7 @@ keyword-only.
 | `LogPosterior(posterior)` | −log π̂(θ ∣ x) | `PosteriorModel` | FreB, Carzon et al. 2026 |
 | `PosteriorRatio(posterior, prior)` | −[log π̂(θ ∣ x) − log π(θ)] | `PosteriorModel`, prior with `log_prob` (also PyTorch, evaluated in float64) or SciPy's `logpdf`; for p = 1 a univariate prior of shape (n, 1) | inherited, fixes D-20, D-31 |
 | `Waldo(posterior, *, n_samples=1000)` | (μ̂(x) − θ)ᵀ Σ̂(x)⁻¹ (μ̂(x) − θ), with μ̂, Σ̂ the mean and covariance of `n_samples` posterior draws | `PosteriorModel` with `sample` | Masserano et al. 2023 |
-| `Waldo.from_moments(mean, cov)` | the same, with μ̂ = `mean(x)` of shape (n, p) and Σ̂ = `cov(x)` of shape (n, p, p) or (n, p) for diagonal | two callables | Masserano et al. 2023 |
+| `Waldo.from_moments(mean, cov=None)` | the same, with μ̂ = `mean(x)` of shape (n, p) and Σ̂ = `cov(x)` of shape (n, p, p) or (n, p) for diagonal, or I when `cov` is None (DECISIONS #83) | one or two callables | Masserano et al. 2023 |
 | `ACORE(ratio, *, reference, nuisance_reference=None)` | max_{θ′ ∈ reference} log r̂(x; θ′) − log r̂(x; θ); with nuisances, max over (θ′, ν′) in `reference` minus max over ν in `nuisance_reference` of log r̂(x; θ, ν) | `RatioModel` | Dalmasso et al. 2020 |
 | `BFF(ratio, *, reference, nuisance_reference=None)` | log mean_{θ′ ∈ reference} r̂(x; θ′) − log r̂(x; θ), means taken in log space (`logsumexp`); with nuisances, the second term averages over ν in `nuisance_reference` | `RatioModel` | Dalmasso et al. 2024 |
 
@@ -249,7 +251,10 @@ keyword-only.
   maximum is over the reference only; there is no continuous optimizer in v1 (S5).
 * Waldo from a point predictor and a variance model is `Waldo.from_moments` with the
   fitted predictor's `predict` methods; fabulous fits neither (DECISIONS #5). For
-  p = 1, `cov` may return variances of shape (n,).
+  p = 1, `cov` may return variances of shape (n,). Without `cov`, Σ̂ = I: a constant
+  variance σ²I only rescales λ, and the calibration learns its critical values on that
+  scale; for p > 1, parameters on different scales need `cov`, since Σ̂ = I sets the
+  shape of the sets (valid, but larger).
 * Covariances are inverted by Cholesky solves, batched over observations (D-30); a
   covariance that is not positive definite raises with the observation's index. From a
   posterior, Σ̂ is the sample covariance with divisor `n_samples − 1`, and `n_samples`
@@ -272,10 +277,10 @@ cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=No
                      nuisance="max", nuisance_grid=None, random_state=None)
 cal.fit(theta, x, *, theta_dim=None, batch_size=None)    # evaluates λ(xᵢ; θᵢ), then fits
 cal.fit_statistics(theta, t, *, theta_dim=None)          # when λ was computed elsewhere
-cal.critical_values(theta, level) -> np.ndarray          # (n,) or (n, k) for k levels
+cal.critical_values(theta, level=None) -> np.ndarray     # (n,) or (n, k) for k levels
 cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
-cal.confidence_sets(grid, x, level, *, rng=None, batch_size=None) -> fab.ConfidenceSets
-cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
+cal.confidence_sets(grid, x, level=None, *, rng=None, batch_size=None) -> fab.ConfidenceSets
+cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
@@ -305,7 +310,9 @@ cal.contains(theta, x, level, *, rng=None, batch_size=None) -> np.ndarray  # (n,
   it is optional and sets the level of the budget warning (§7.7) and, for
   `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
   `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
-  D-11, D-12).
+  D-11, D-12). `level=None` in `critical_values`, `confidence_sets` and `contains` takes
+  the calibrator's level when `levels` was one level, and otherwise raises `ValueError`
+  naming the fitted levels (#77, DECISIONS #84).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.

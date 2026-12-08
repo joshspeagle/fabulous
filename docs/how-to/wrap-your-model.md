@@ -15,7 +15,7 @@ use and how to give it to the calibrator:
 | a posterior with `log_prob(theta, x)`, such as an `sbi` posterior | the posterior itself | `LogPosterior` |
 | a conditional distribution, `x -> torch.distributions.Distribution`, such as a `zuko` flow | `fab.LogPosterior(flow)` | `LogPosterior` |
 | a posterior that can also `sample(n, x, *, rng)`, or any of the above | `fab.Waldo(posterior)` | `Waldo` |
-| a point predictor of θ, with or without a variance | `fab.Waldo.from_moments(mean, cov)` | `Waldo` |
+| a point predictor of θ, with or without a variance | `fab.Waldo.from_moments(mean, cov=None)` | `Waldo` |
 | a classifier of joint against marginal pairs, or an `sbi` ratio estimator | `fab.ACORE(ratio, reference=...)` or `fab.BFF(ratio, reference=...)` | `ACORE`, `BFF` |
 | any function of x and θ | `fab.Statistic(fn)` | `Statistic` |
 
@@ -121,15 +121,16 @@ calibrator.confidence_sets(grid, x_obs, 0.9, rng=rng).intervals()[0, 0, 0]
 ## A point predictor
 
 A regressor that predicts θ from x gives the Waldo statistic through its predictions.
-`Waldo.from_moments` takes a function for the mean and one for the variance, each called
-on a NumPy array of observations and returning a NumPy array; a PyTorch network needs a
-function that converts both ways. A regressor without a variance takes a variance of
-one, and the calibration learns how far the prediction usually lies from θ
-({doc}`../tutorials/regressor`).
+`Waldo.from_moments` takes a function for the mean and, optionally, one for the
+variance, each called on a NumPy array of observations and returning a NumPy array; a
+PyTorch network needs a function that converts both ways. Without a variance, give the
+mean alone; the calibration learns how far the prediction usually lies from θ
+({doc}`../tutorials/regressor`). With several parameters on different scales, give a
+`cov` that matches them: the mean alone measures every coordinate in the same units.
 
 ```{code-cell} python
 regressor = LinearRegression().fit(x_train, theta_train[:, 0])
-statistic = fab.Waldo.from_moments(regressor.predict, lambda x: np.ones(len(x)))
+statistic = fab.Waldo.from_moments(regressor.predict)
 calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
 calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]

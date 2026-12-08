@@ -267,6 +267,35 @@ def test_a_quantile_calibrator_refuses_unfitted_levels_and_pvalues(method):
         calibrator.pvalues(fab.Grid.regular([-4, 4], 9), X[:2])
 
 
+@pytest.mark.parametrize("method", ["pvalue", "quantile"])
+def test_a_calibrator_fitted_at_one_level_takes_it_when_none_is_given(method):
+    calibrator, grid = _fit(method, levels=0.9), fab.Grid.regular([-4, 4], 9)
+    np.testing.assert_array_equal(
+        calibrator.critical_values(INSIDE), calibrator.critical_values(INSIDE, 0.9)
+    )
+    np.testing.assert_array_equal(
+        calibrator.contains(INSIDE, X[:3]), calibrator.contains(INSIDE, X[:3], 0.9)
+    )
+    np.testing.assert_array_equal(
+        calibrator.confidence_sets(grid, X[:2]).mask,
+        calibrator.confidence_sets(grid, X[:2], 0.9).mask,
+    )
+    for levels, fitted in [((0.68, 0.9), r"at \[0\.68, 0\.9\]"), (None, "without levels")]:
+        several = fab.Calibrator(method="marginal_conformal", levels=levels)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.CalibrationWarning)  # the budget warning
+            several.fit_statistics(_uniform(99), np.arange(99.0))
+        for name, args in [
+            ("critical_values", (INSIDE,)),
+            ("contains", (INSIDE, X[:3])),
+            ("confidence_sets", (grid, X[:2])),
+        ]:
+            with pytest.raises(
+                ValueError, match=f"level is required for a calibrator fitted {fitted}"
+            ):
+                getattr(several, name)(*args)
+
+
 class _Crossing(_Level):
     # a quantile learner of a standard normal statistic whose fits decrease steeply with
     # the level at θ > 0.9, where few pairs lie, so that CV+'s shift leaves them crossed
@@ -573,7 +602,7 @@ def test_extrapolation_warns_once_per_call_also_in_a_hole_inside_the_bounding_bo
 
 def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
     model = fab.examples.Counting()
-    statistic = fab.Statistic(model.evaluate, discrete=True)
+    statistic = model.statistic()
     theta = model.prior.sample(3000, rng=0)
     x = model.simulate(theta, rng=1)
     grid = np.linspace(0.1, 4.9, 21)[:, None]
@@ -600,7 +629,7 @@ def test_a_discrete_pvalue_reads_below_each_value_and_agrees_with_its_critical_v
     # value, never at the jump (issue #124); the critical value accepts exactly what
     # p̂ > α accepts, for counts the calibration saw and counts it did not
     model = fab.examples.Counting()
-    statistic = fab.Statistic(model.evaluate, discrete=True)
+    statistic = model.statistic()
     theta = model.prior.sample(300, rng=0)
     grid = fab.Grid(np.linspace(0.5, 4.5, 9)[:, None])
     with warnings.catch_warnings():

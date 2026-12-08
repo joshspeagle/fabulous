@@ -79,6 +79,13 @@ def test_a_classifier_ratio_raises_when_theta_and_x_have_different_lengths():
         ClassifierRatio(_Classifier([0.5] * 3)).log_ratio(np.zeros((2, 1)), np.zeros((3, 1)))
 
 
+def test_a_classifier_fitted_on_another_number_of_features_raises_before_predicting():
+    classifier = _Classifier([0.5] * 2)
+    classifier.n_features_in_ = 3
+    with pytest.raises(ValueError, match=r"fitted on 3 features, but theta and x give 1 \+ 4"):
+        ClassifierRatio(classifier).log_ratio(np.zeros((2, 1)), np.zeros((2, 2, 2)))
+
+
 def _gaussian():
     # the posterior N(x, 0.5²) of a one-dimensional parameter
     def model(x):
@@ -108,6 +115,55 @@ def test_distribution_posterior_draws_have_shape_m_n_p_and_follow_the_seed():
     assert abs(draws[1].mean() - 100.0) < 5 * 0.5 / np.sqrt(50)
     np.testing.assert_array_equal(draws, posterior.sample(50, x, rng=0))
     assert not np.array_equal(draws, posterior.sample(50, x, rng=1))
+
+
+def test_a_distribution_of_independent_coordinates_is_told_to_make_them_one_event():
+    posterior = DistributionPosterior(lambda x: torch.distributions.Normal(x, 1.0))
+    with pytest.raises(ValueError, match=r"got \(3, 1\); .*distributions\.Independent"):
+        posterior.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
+    # a batch over observations broadcasts to (n, n), which Independent would sum over
+    broadcast = DistributionPosterior(lambda x: torch.distributions.Normal(x[:, 0], 1.0))
+    with pytest.raises(ValueError, match=r"got \(3, 3\)$"):
+        broadcast.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
+
+
+def test_a_model_passed_in_place_of_a_posterior_is_told_the_call_that_makes_one(sbi_models):
+    from sklearn.linear_model import LogisticRegression
+
+    _, ratio, trainer, estimator = sbi_models
+    classifier = LogisticRegression().fit(np.eye(2), [0, 1])
+    acore = r"fab\.ACORE\(model, reference=\.\.\.\)"
+    build = r"trainer\.build_posterior\(\)"
+    for model, call in [
+        (classifier, acore),
+        (ratio, acore),
+        (_Ratio(), acore),
+        (trainer, build),
+        (estimator, r"trainer\.build_posterior\(model\)"),
+    ]:
+        with pytest.raises(TypeError, match=call):
+            fab.as_posterior(model)
+    for model, call in [(classifier, acore), (trainer, build)]:
+        with pytest.raises(TypeError, match=call):
+            fab.Calibrator(model).fit(np.zeros((40, 1)), np.zeros((40, 1)))
+
+
+def test_a_model_passed_in_place_of_a_ratio_is_told_the_call_that_makes_one(sbi_models):
+    posterior, _, trainer, estimator = sbi_models
+    log_posterior = r"fab\.LogPosterior\(model\)"
+    for model, call in [
+        (posterior, log_posterior),
+        (torch.distributions.Normal(0.0, 1.0), r"got Normal$"),
+        (trainer, r"trainer\.train\(\)"),
+        (estimator, r"trainer\.build_posterior\(model\)"),
+    ]:
+        with pytest.raises(TypeError, match=call):
+            fab.ACORE(model, reference=np.zeros((2, 1)))
+
+
+class _Ratio:
+    def log_ratio(self, theta, x):
+        return -0.5 * ((x - theta) ** 2).sum(axis=1)
 
 
 def test_a_model_output_of_the_wrong_shape_raises():
@@ -219,12 +275,12 @@ def sbi_models():
         estimator = npe.append_simulations(theta_tensor, x_tensor).train(max_num_epochs=3)
         nre = NRE(prior, show_progress_bars=False)
         ratio = nre.append_simulations(theta_tensor, x_tensor).train(max_num_epochs=3)
-    return npe.build_posterior(estimator), ratio
+    return npe.build_posterior(estimator), ratio, npe, estimator
 
 
 def test_an_sbi_posterior_matches_its_unnormalized_log_prob_pair_by_pair(sbi_models):
 
-    sbi_posterior, _ = sbi_models
+    sbi_posterior, *_ = sbi_models
     posterior = fab.as_posterior(sbi_posterior)
     assert isinstance(posterior, SbiPosterior)
     theta = np.array([[0.0], [1.0], [9.0]])  # 9 is outside the prior: −∞
@@ -245,7 +301,7 @@ def test_an_sbi_posterior_matches_its_unnormalized_log_prob_pair_by_pair(sbi_mod
 
 def test_an_sbi_ratio_estimator_gives_its_unnormalized_log_ratio(sbi_models):
 
-    _, estimator = sbi_models
+    _, estimator, *_ = sbi_models
     ratio = fab.as_ratio(estimator)
     theta, x = np.array([[0.0], [1.0]]), np.array([[0.0], [2.0]])
     with torch.no_grad():

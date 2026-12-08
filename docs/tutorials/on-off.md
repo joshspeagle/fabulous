@@ -18,7 +18,6 @@ s = 15 and nominal background b = 70. The parameter of interest is the signal st
 θ ∈ [0, 5], and the nuisance is the background scale ν ∈ [0.6, 1.4].
 
 ```{code-cell} python
-import functools
 import warnings
 
 import numpy as np
@@ -62,13 +61,11 @@ warnings.filterwarnings("ignore", category=fab.GridWarning)
 
 The first statistic is the likelihood ratio of the signal count alone with ν fixed at 1.
 Its distribution depends strongly on ν: a larger background raises the signal count, and
-the statistic reads that as signal. The counts are integers, so the statistic is marked
-`discrete`.
+the statistic reads that as signal. The example gives it as a `fab.Statistic`, marked
+`discrete` since the counts are integers.
 
 ```{code-cell} python
-fixed = fab.Statistic(
-    functools.partial(model.evaluate, statistic="fixed_background"), discrete=True
-)
+fixed = model.statistic("fixed_background")
 ```
 
 One calibrator averages the statistic's law over the proposal's ν. The other takes, at
@@ -125,15 +122,17 @@ over the nuisance grid leaves far fewer under-covering θ:
 check(maximum)
 ```
 
-What remains is the calibration's error, not the strategy's. At small θ the largest
-critical value over ν lies at ν = 1.4, the upper end of the proposal, and there the
-learned critical value falls below the exact one:
+What remains is the calibration's error, not the strategy's. The model gives the exact
+critical value of the maximum over the same grid of ν. At small θ that maximum lies at
+ν = 1.4, the upper end of the proposal, and the learned critical value falls below it:
 
 ```{code-cell} python
 theta_small = np.array([[0.25], [1.25]])
-at_edge = np.hstack([theta_small, np.full_like(theta_small, 1.4)])
+exact = model.critical_value(
+    theta_small, 0.9, nuisance_grid=nuisance_grid, statistic="fixed_background"
+)
 print("learned:", maximum.critical_values(theta_small, 0.9))
-print("exact:  ", model.law(at_edge, statistic="fixed_background").ppf(0.9))
+print("exact:  ", exact)
 ```
 
 A learned critical value is least accurate at the edges of the proposal
@@ -149,7 +148,7 @@ the maximum over ν changes its critical value little, and its sets cover near 9
 every ν checked:
 
 ```{code-cell} python
-profile = fab.Statistic(model.evaluate, discrete=True)  # the profile likelihood ratio
+profile = model.statistic()  # the profile likelihood ratio, the default
 profiled = fab.Calibrator(
     profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
 )
