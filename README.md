@@ -92,6 +92,13 @@ inside = calibrator.contains(theta_test, x_test, 0.9)
 print(fab.coverage(inside, theta_test, level=0.9, rng=3).summary())
 ```
 
+It prints the set's two ends and the coverage estimated from the held-out pairs:
+
+```text
+[-0.925  1.875]
+nominal 0.900, mean 0.909, minimum 0.784 at θ = [-1.059], under-covering 0 of 1000 (0.0%)
+```
+
 ## Install
 
 fabulous needs Python 3.10 or newer. Install it from a clone with
