@@ -181,22 +181,37 @@ def coverage(c):
     law = model.law(theta, statistic="waldo")
     credible = law.cdf(np.full(len(theta), CREDIBLE_CUTOFF))
     neyman = law.cdf(model.critical_value(theta, LEVEL, statistic="waldo"))
-    prior = np.exp(model.prior.log_prob(theta))
-
-    fig, ax = figure(3.0)
-    # the prior, scaled to a third of the axes, under the curves
-    height = prior / prior.max() * 0.35
-    ax.fill_between(theta[:, 0], 0, height, color=c["muted"], alpha=FILL, lw=0)
-    ax.plot(theta[:, 0], height, color=c["muted"], lw=1)
-    ax.annotate("prior", (0, 0.36), ha="center", va="bottom", color=c["muted"])
-    ax.plot(theta[:, 0], credible, color=c["bayes"], lw=2, label="credible interval")
-    ax.plot(
-        theta[:, 0], neyman, color=c["frequentist"], lw=2, label="fabulous set (exact calibration)"
+    fig, ax = figure(3.25)
+    ax.plot(theta[:, 0], credible, color=c["bayes"], lw=2, ls="--")
+    ax.plot(theta[:, 0], neyman, color=c["frequentist"], lw=2.2)
+    ax.annotate(
+        f"{LABEL} Neyman set",
+        (-3.9, LEVEL),
+        xytext=(0, -9),
+        textcoords="offset points",
+        va="top",
+        color=c["ink"],
+        fontsize=13,
     )
-    # the nominal level above the fabulous curve, which lies on it
-    ax.axhline(LEVEL, color=c["nominal"], ls="--", lw=1, zorder=3, label="nominal level")
-    ax.set(xlim=(-4, 4), ylim=(0, 1.02), xlabel="θ", ylabel="coverage C(θ)")
-    ax.legend(loc="center", bbox_to_anchor=(0.5, 0.62), frameon=False)
+    ax.annotate(
+        f"{LABEL} credible interval",
+        (0, 0.53),
+        ha="center",
+        color=c["ink"],
+        fontsize=13,
+    )
+    ax.set(
+        xlim=(-4, 4),
+        ylim=(0, 1.02),
+        xlabel="True mean",
+        ylabel="Coverage",
+        xticks=[-4, -2, 0, 2, 4],
+        yticks=[0, 0.5, LEVEL],
+        yticklabels=["0%", "50%", "90%"],
+    )
+    ax.tick_params(labelsize=12)
+    ax.xaxis.label.set_fontsize(13)
+    ax.yaxis.label.set_fontsize(13)
     return fig
 
 

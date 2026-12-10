@@ -31,9 +31,8 @@ learner. Every comparison in this guide is at the level 0.9.
 statistic changes smoothly but strongly with θ. The model gives that law exactly, so
 the coverage of a calibrated set at θ is the probability that the statistic stays below
 the learned critical value there, with no Monte Carlo error. Each calibrator is fitted
-on the same 10,000 pairs, the budget of the comparison in
-{doc}`../concepts/calibration`, with θ drawn uniformly on [−5, 5], and its coverage is
-computed at 201 values of θ, a spacing of 0.05.
+on the same 10,000 pairs, with θ drawn uniformly on [−5, 5]. Coverage is evaluated
+at 201 values of θ, spaced 0.05 apart.
 
 ```{code-cell} python
 import numpy as np

@@ -6,11 +6,7 @@ kernelspec:
 
 # Handle nuisance parameters
 
-This guide sets up a calibration whose simulator has a nuisance parameter ν, chooses the
-grid of ν, checks the coverage, and counts the cost.
-{doc}`../concepts/nuisances-power-priors` explains the two strategies of
-`fab.Calibrator` for a nuisance, and {doc}`../tutorials/on-off` compares them on a
-counting experiment.
+Pass nuisance parameters in the same simulation array as the parameters of interest. To target coverage at each parameter combination, choose a nuisance grid and check the fitted procedure at fixed nuisance values. The [on-off tutorial](../tutorials/on-off.md) compares this procedure with averaging over a nuisance proposal.
 
 ## Lay out the parameters
 

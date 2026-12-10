@@ -1,51 +1,62 @@
-# fabulous
+# Confidence sets from simulations
 
-```{raw} html
-<div class="fab-hero">
-  <img class="only-light" src="_static/brand/mark-light.svg" alt="">
-  <img class="only-dark" src="_static/brand/mark-dark.svg" alt="">
-  <p>Bayesian power, frequentist guarantees.</p>
-</div>
-```
+::::{container} fab-intro
+:::{container} fab-intro-copy
 
-```{include} ../README.md
-:start-after: "<!-- the site's landing page includes the README from here -->"
-:end-before: "## What it does"
-```
+Build confidence sets from a simulator and a trained model or custom statistic. Fabulous calibrates a test at each candidate parameter value. Use fresh simulations to check how often the resulting sets contain the truth.
 
-```{include} ../README.md
-:start-after: "## What it does"
-:end-before: "## Quickstart"
-```
+[Run the quickstart](quickstart.md) [Browse the API](reference/api.md)
 
-```{fab-figure} credible-and-set
-:alt: A posterior density for one observation x = 2.5, with the 90% credible interval beneath it, and below that a 90% confidence set that is wider and extends past the observation, which is marked by a dotted vertical line.
+:::
 
-For one observation x = 2.5 (dotted line) of a Gaussian mean, the posterior, its 90%
-credible interval, and the exact 90% confidence set of the log-posterior statistic,
-which fabulous calibrates ({doc}`concepts/coverage`).
-```
+:::{fab-figure} coverage
+:alt: Exact coverage is 90% across the parameter range for the Neyman set. The credible interval is above 90% near zero and falls below it farther out.
 
-## Quickstart
+The credible interval covers above 90% near zero and below 90% farther out. The Neyman set reaches 90% at each mean with exact calibration. For learned calibration, [check local coverage](concepts/coverage.md) on fresh simulations.
+:::
+::::
 
-```{include} ../README.md
-:start-after: "## Quickstart"
-:end-before: "## Design and progress"
-:heading-offset: 1
-```
+## Find your starting point
 
-## Credit
+::::{container} fab-paths
+:::{container} fab-path
+### [Build a confidence set](tutorials/gaussian-mean.md)
 
-fabulous builds on `lf2i` and the articles of Lee's group at Carnegie Mellon; see
-[Citing](reference/citing.md).
+Calibrate a Gaussian posterior and compare the learned set with the exact answer.
+:::
+:::{container} fab-path
+### [Use your own model](how-to/wrap-your-model.md)
+
+Choose a test statistic for your posterior, regressor, or ratio estimator.
+:::
+:::{container} fab-path
+### [Check an existing region](tutorials/credible-region.md)
+
+Estimate where a credible region covers below its stated level using independent simulations.
+:::
+:::{container} fab-path
+### [Understand the construction](concepts/neyman.md)
+
+See how tests at individual parameter values become a confidence set for one observation.
+:::
+::::
+
+## From a simulator to a set
+
+1. **Score each candidate.** A statistic measures how incompatible the observed data are with a candidate parameter value.
+2. **Calibrate on simulations.** Use independent simulations to estimate the score threshold at each parameter value.
+3. **Invert the tests.** Keep candidates whose scores fall within their calibrated thresholds.
+4. **Check coverage.** Use fresh simulations to estimate how often the sets retain the true parameter.
+
+[See the workflow in scientific examples](gallery/index.md), including event counts and stellar photometry.
 
 ```{toctree}
 :hidden:
 
-concepts/index
+quickstart
 tutorials/index
-gallery/index
 how-to/index
-theory
+concepts/index
+gallery/index
 reference/index
 ```

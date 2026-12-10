@@ -6,9 +6,9 @@ kernelspec:
 
 # Confidence sets from a regressor
 
-This tutorial starts from a point predictor: a scikit-learn regressor trained to predict
-θ from simulated data. It turns the regressor's predictions into a test statistic,
-calibrates it, and checks the coverage of the resulting sets. The simulator is written
+A point predictor gives one estimate of a decay rate for each measured time series. Use its prediction errors as a test statistic, then calibrate that statistic to get confidence sets. Check coverage on observations independent of training and calibration.
+
+The simulator is written
 here rather than taken from `fab.examples`, and the exact confidence sets of this
 statistic are unknown, so coverage is checked by simulation.
 

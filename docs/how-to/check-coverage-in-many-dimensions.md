@@ -6,10 +6,7 @@ kernelspec:
 
 # Check coverage in many dimensions
 
-The coverage C(θ) of a method with three or more parameters cannot be drawn whole. This
-guide estimates it over one or two parameters at a time, averaging over the others, and
-draws those estimates as a corner of panels with the expected volume of the sets beside
-them, so that a method that covers by drawing large sets shows as such.
+When a model has more than two parameters, inspect coverage over one or two coordinates at a time. Each panel averages over the omitted coordinates in the diagnostic sample. Compare coverage with expected set volume to see where a method produces large regions.
 
 ## A model with three parameters
 

@@ -1,42 +1,30 @@
 # Calibration
 
-Calibration estimates, at every θ, how the statistic behaves when the data come from θ.
-fabulous fits this from n simulated pairs: θᵢ drawn from a proposal r(θ), and xᵢ
-simulated at θᵢ, so that each pair gives one value λ(xᵢ; θᵢ) of the statistic's law at
-θᵢ. A regression across θ then pools neighboring pairs, so one simulation per θ is
-enough.
+A noisy part of parameter space can produce more extreme test statistics than a quiet part. Calibration estimates how extreme a statistic must be before you reject each candidate parameter value.
+
+Draw parameters $\theta_i$ from a proposal $r(\theta)$ and simulate $x_i$ at each draw. Each pair gives one value $\lambda(x_i;\theta_i)$. A fitted model pools information across parameter values to estimate the statistic's conditional quantile or tail probability.
 
 ```{fab-figure} critical-value
-:alt: A cloud of calibration statistics against θ, rising toward both ends. The exact 90% critical value is a dashed curve through the cloud, and the learned critical value follows it closely in the middle, with errors that grow toward the ends of the range and a dip well below the exact curve at the right edge.
+:alt: Calibration statistics spread out toward the edges. A learned critical value tracks the exact curve closely in the middle and deviates near the edges.
 
-Calibration statistics of a Gaussian whose noise grows away from θ = 0
-(`fab.examples.Heteroscedastic`), the exact 90% critical value and the one learned by
-`fab.Calibrator` from 20,000 pairs, of which 2,000 are drawn. The learned curve errs
-most at the edges, where the calibrator pools the fewest pairs.
+For a Gaussian with noise that increases away from zero, the dashed line gives the exact 90% critical value. The solid line uses 20,000 simulated pairs, of which 2,000 are shown.
 ```
 
-`fab.Calibrator` offers five methods:
-
-- **`"quantile"`** fits the critical value $\hat c_\alpha(\theta)$ at each requested level by quantile regression of λ on θ.
-- **`"pvalue"`** fits the survival function G(t ∣ θ) = P(λ ≥ t ∣ θ) at all levels at once, with a classifier that is monotone in the cutoff t; its p-values give every level from one fit. This is the default when no levels are given.
-- **`"quantile_conformal"`** fits `"quantile"` five times, each without one fifth of the pairs, and shifts the five fits by the scores of the pairs each did not see (CV+, a cross-fitted form of conformalized quantile regression). Its coverage on average over r(θ) is at least 1 − 2α − √(2/n) for any number of exchangeable pairs, with n their number rounded down to a multiple of five; at each θ it follows the learned shape, as `"quantile"` does.
-- **`"marginal_conformal"`** uses one cutoff for every θ: split conformal prediction. It covers on average over r(θ), not at each θ, and serves as a baseline.
-- **`"partition"`** applies split conformal within the cells of a regression tree on θ, a middle ground between the two.
-
-A learned critical value is an estimate, so the coverage it gives at θ is close to
-1 − α, not exactly equal. The error is a calibrator's estimation error seen on the
-probability scale. It is largest where the proposal puts few points, at the edges of its
-support, and where the statistic's law changes quickly with θ, and it shrinks as the
-calibration budget grows. fabulous warns when the budget is small for the level, and its
-[diagnostics](coverage.md) measure the coverage that results.
-
 (calibration-levels)=
-When the levels are known, name them: `"auto"` then picks `"quantile"`. On four exact
-examples at level 0.90 with 10,000 pairs, the worst local deficit averaged over five
-seeds was 0.020, 0.025 and 0.047 for `"quantile"` with its default network against
-0.010, 0.033 and 0.086 for `"pvalue"` with its own on the three continuous ones, and
-0.035 against 0.030 on the discrete one: neither method errs less on every example.
-`"quantile"` also covers at the nominal level
-on average over the proposal, up to sampling error: its pinball loss leaves a fraction
-1 − α of the calibration statistics below the fit. A classifier has no such property at
-a fixed level.
+## Choose what to estimate
+
+| Method | What it estimates |
+| --- | --- |
+| `"quantile"` | A conditional critical value for each specified level. |
+| `"pvalue"` | The conditional probability of a statistic at least as large as the observed value. One fit supports multiple levels. |
+| `"quantile_conformal"` | Conditional critical values with a cross-fitted conformal correction. The coverage bound averages over the proposal. |
+| `"partition"` | A split-conformal critical value in each cell of a partition of parameter space. |
+| `"marginal_conformal"` | A single split-conformal critical value, with coverage averaged over the proposal. |
+
+`Calibrator(method="auto")` selects quantile calibration when you supply `levels`, and p-value calibration otherwise. See the [calibrator guide](../how-to/choose-a-calibrator.md) for a comparison on problems with known coverage.
+
+## Check where calibration has support
+
+Learned thresholds can under- or over-cover. A sparse proposal, a boundary, or a rapidly changing conditional distribution can make the fit inaccurate. Put calibration simulations throughout the parameter range where you intend to make inferences. Use independent simulations to [measure local coverage](coverage.md), especially in areas with sparse calibration data.
+
+The [calibration budget guide](../how-to/size-the-budget.md) discusses how many simulated pairs you may need. The [theory and notation](../theory.md) gives the exact tests and the assumptions behind conformal bounds.

@@ -1,18 +1,21 @@
 # Concepts
 
-fabulous turns a model that infers parameters from data into confidence sets that cover
-the true parameters at the stated level, whatever their value: exactly when the
-calibration is exact, and up to an error that its diagnostics measure when the
-calibration is learned from simulations. These pages explain how,
-in pictures and plain terms; the [Theory](../theory.md) page states the same results
-exactly.
+A confidence set is a rule you apply to data. To assess its coverage at a given parameter value, imagine repeating the experiment with that value held fixed. The coverage is the fraction of resulting sets that contain it.
+
+- [Local and average coverage](coverage.md) explains why a credible region's coverage can vary across parameter values.
+- [The Neyman construction](neyman.md) turns tests at individual parameter values into a set for the observed data.
+- [Statistics](statistics.md) connects the score used by each test to an inference model.
+- [Calibration](calibration.md) describes how to estimate the tests' critical values from simulations.
+- [Nuisance parameters, power and priors](nuisances-power-priors.md) explains how the construction handles extra parameters and what changes set size.
+- [Theory and notation](../theory.md) gives the formal definitions and assumptions.
 
 ```{toctree}
-:maxdepth: 1
+:hidden:
 
+coverage
 neyman
 statistics
 calibration
-coverage
 nuisances-power-priors
+Theory and notation <../theory>
 ```

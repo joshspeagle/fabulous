@@ -6,11 +6,7 @@ kernelspec:
 
 # A signal over an unknown background
 
-This tutorial builds confidence sets for a parameter when the simulator has another
-parameter that matters to the data but not to the question: a nuisance. It compares the
-two nuisance strategies of `fab.Calibrator`, explained in
-{doc}`../concepts/nuisances-power-priors`, and two statistics, and checks each
-combination's coverage at several values of the nuisance.
+A detector counts events in a source region and a separate control region. Use the control count to constrain the unknown background while reporting a confidence set for the signal strength. Compare statistics and nuisance treatments by checking coverage at fixed background rates.
 
 The model is an on-off counting experiment, `fab.examples.OnOff`. A count in a signal
 region has mean νb + θs, and a count in a control region has mean νb, with signal scale

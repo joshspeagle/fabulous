@@ -6,10 +6,9 @@ kernelspec:
 
 # A two-mode posterior from a normalizing flow
 
-This tutorial trains a neural posterior with `sbi`, calibrates it into confidence sets,
-and checks their coverage. The posterior has two modes, so a confidence set can be two
-separate intervals. The page needs the `sbi` extra:
-`pip install "fabulous-sbi[sbi]"`.
+Train an `sbi` posterior and calibrate it to form confidence sets. In this example, a single observation can support either sign of the parameter, so a set can have two separate components.
+
+Install the optional dependency with `python -m pip install "fabulous-sbi[sbi]"`.
 
 The simulator observes θ or −θ with equal probability, plus Gaussian noise of unit
 variance, with θ uniform on [−5, 5]. An observation x says how large |θ| is but not its

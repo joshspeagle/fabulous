@@ -6,11 +6,7 @@ kernelspec:
 
 # Diagnosing a credible region
 
-`fab.coverage` diagnoses any method that produces regions, not only the confidence sets
-of fabulous: it needs only whether each region contains its true θ. This tutorial uses
-it to find where the 90% credible region of a two-parameter posterior fails to cover,
-diagnoses a second region built by hand, and then calibrates the same posterior into
-confidence sets and measures how close to 90% they cover.
+A posterior can assign 90% probability to a credible region even where repeat experiments include the true parameter less often. Use held-out simulations to estimate where that happens for a two-parameter posterior. Then calibrate the same posterior and compare the coverage of its confidence sets.
 
 The model is the mean of a two-dimensional Gaussian with unit noise,
 X ∣ θ ~ N(θ, I), and the posterior uses the prior θ ~ N(0, 1.5² I).
