@@ -6,19 +6,15 @@ kernelspec:
 
 # Go beyond a grid
 
-`confidence_sets` evaluates the statistic at every point of a grid for every
-observation, so its cost grows with the number of points, and a regular grid of k points
-per axis in p dimensions has k to the power p of them: 201 points per axis is 8 million
-points in three dimensions. This guide answers three questions with fewer points:
+A regular grid with $k$ points per axis has $k^p$ points for $p$ parameters. Pick the computation that answers your question.
 
-- whether one value of θ is in the set, with no grid;
-- where the set is in many dimensions, with a coarse grid and then a fine one;
-- what share of a prior the set holds, with a grid drawn from the prior.
+- Check membership for a specific candidate with `Calibrator.contains`.
+- Refine a coarse grid around the set to resolve a boundary.
+- Sample candidates from a prior to estimate the prior mass the set contains.
 
-The model is the mean of a three-dimensional Gaussian, `fab.examples.GaussianMean(3)`,
-with unit noise and a prior N(0, 2²) on each coordinate, whose exact sets are known. Its
-statistic is Waldo from the exact posterior moments, calibrated on 200,000 pairs, the
-budget that {doc}`size-the-budget` gives for three parameters at level 0.9.
+Use a three-dimensional Gaussian mean to compare the computations. The example
+uses 200,000 calibration pairs to populate neighborhoods in three dimensions.
+See [how to size the calibration budget](size-the-budget.md).
 
 ```{code-cell} python
 import warnings
@@ -52,12 +48,12 @@ theta = np.array([[1.0, 0.0, 1.5]])
 calibrator.contains(theta, x_obs, 0.9)
 ```
 
-This is a test of the hypothesis that the parameters equal θ, at level α = 0.1. Any
-calibrator but a `"quantile"` one also gives its p-value,
-`calibrator.pvalues(theta, x_obs).values`. `contains` decides membership as the sets that
-`confidence_sets` builds do, and takes `randomize=True` too. Sets already built, randomized or
-not, answer the same question at any θ, on their grid or off it, with
-`sets.contains(theta)`.
+At level 0.90, membership corresponds to a test at significance level 0.10.
+If you fit with `"pvalue"`, `"marginal_conformal"`, or `"partition"`, call
+`calibrator.pvalues(theta, x_obs)` for the p-value. The split-conformal methods
+`"marginal_conformal"` and `"partition"` also support `randomize=True`.
+If you already have a `ConfidenceSets` object, use its `contains(theta)` method
+to check a candidate on or off the original grid.
 
 ## Zoom in on the set
 

@@ -6,10 +6,7 @@ kernelspec:
 
 # Size the calibration budget
 
-The coverage of a calibrated set at θ differs from the nominal level by an error that
-shrinks as the calibration budget, the number of simulated pairs, grows
-({doc}`../concepts/calibration`). This guide says how many pairs a level needs,
-measures what a larger budget buys, and says how to spend a small budget.
+A high confidence level requires estimating a tail quantile. Before choosing a simulation budget, work out how many calibration pairs will reach that tail near the parameter values you care about. Measure the effect of a larger budget where you can compare coverage with a known reference.
 
 ## How many pairs a level needs
 

@@ -49,7 +49,7 @@ exclude_patterns = ["design", "_stored", *(f"{page}.md" for page in STORED["STOR
 templates_path = ["_templates"]
 
 # MyST: $...$ math
-myst_enable_extensions = ["dollarmath"]
+myst_enable_extensions = ["colon_fence", "dollarmath"]
 # notebooks run at every build, and an error fails it
 nb_execution_mode = "force"
 nb_execution_raise_on_error = True

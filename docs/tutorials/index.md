@@ -1,14 +1,23 @@
 # Tutorials
 
-Each tutorial runs a complete workflow on a model. The site runs every tutorial when it
-is built, so the outputs shown are those of the current code.
+Work through a complete example with a simulator. These notebooks run as part of the documentation build.
+
+| I want to… | Start here |
+| --- | --- |
+| Compare a learned confidence set with a known answer | [Calibrate a Gaussian mean](gaussian-mean.md). |
+| Use a point predictor to construct confidence sets | [Build sets from a regressor](regressor.md). |
+| Turn a neural posterior into sets that can have multiple components | [Calibrate a normalizing flow](flow-posterior.md). |
+| Account for an unknown background rate | [Analyze an on-off counting experiment](on-off.md). |
+| Check a region from a model I already have | [Diagnose a credible region](credible-region.md). |
+
+If you are installing Fabulous for the first time, start with the [quickstart](../quickstart.md).
 
 ```{toctree}
-:maxdepth: 1
+:hidden:
 
-gaussian-mean
-on-off
-regressor
-credible-region
-flow-posterior
+Calibrate a Gaussian mean <gaussian-mean>
+Build sets from a regressor <regressor>
+Calibrate a normalizing flow <flow-posterior>
+Analyze an on-off experiment <on-off>
+Diagnose a credible region <credible-region>
 ```

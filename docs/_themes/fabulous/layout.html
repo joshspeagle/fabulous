@@ -1,5 +1,3 @@
-{#- fabulous's theme: the header with mark B and word mark W3, the theme switch and
-    search, and a page of text with its contents beside it (DECISIONS #40, #41) -#}
 {%- extends "basic/layout.html" %}
 
 {%- block extrahead %}
@@ -7,56 +5,94 @@
   <link rel="stylesheet" href="{{ font_url }}">
   <link rel="stylesheet" href="{{ pathto('_static/brand/tokens.css', 1) }}">
   <link rel="stylesheet" href="{{ pathto('_static/brand/pygments-dark.css', 1) }}">
-  <script>
-    // the reader's choice, where storage is allowed, else the system's
-    let theme = null;
-    try { theme = localStorage.getItem("fab-theme"); } catch (e) {}
-    document.documentElement.dataset.theme = theme
-      || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  </script>
+  <script src="{{ pathto('_static/appearance.js', 1) }}"></script>
 {%- endblock %}
 
 {%- block relbar1 %}{% endblock %}
 {%- block relbar2 %}{% endblock %}
 
 {%- block header %}
+  <a class="fab-skip" href="#main-content">Skip to content</a>
   <header class="fab-header">
-    <a class="fab-home" href="{{ pathto(root_doc) }}" aria-label="fabulous: home">
-      <img class="fab-mark only-light" src="{{ pathto('_static/brand/mark-light.svg', 1) }}" alt="">
-      <img class="fab-mark only-dark" src="{{ pathto('_static/brand/mark-dark.svg', 1) }}" alt="">
-      <span class="fab-wordmark">
-        <span class="fab-name"><span class="fab-f">f</span>a<span class="fab-b">b</span>ulous</span>
-        <svg class="fab-under" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
-          <path class="fab-density" d="{{ underline.curve }} L100 10 L0 10 Z"/>
-          <path class="fab-curve" d="{{ underline.curve }}"/>
-          <path class="fab-interval" d="{{ underline.interval }}"/>
-        </svg>
-      </span>
-    </a>
-    <nav class="fab-nav" aria-label="Sections">
-      {{ toctree(maxdepth=1, collapse=True, includehidden=True, titles_only=True) }}
-    </nav>
-    <form class="fab-search" action="{{ pathto('search') }}" method="get" role="search">
-      <input type="search" name="q" placeholder="Search" aria-label="Search the documentation">
-    </form>
-    <button class="fab-theme" type="button" aria-label="Switch between light and dark"
-      onclick="const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-               document.documentElement.dataset.theme = t; try { localStorage.setItem('fab-theme', t); } catch (e) {}">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2 A8 8 0 0 1 10 18 Z" fill="currentColor"/></svg>
-    </button>
+    <div class="fab-header-inner">
+      <a class="fab-home" href="{{ pathto(root_doc) }}" aria-label="Fabulous home">
+        <img class="fab-mark only-light" src="{{ pathto('_static/brand/mark-light.svg', 1) }}" alt="">
+        <img class="fab-mark only-dark" src="{{ pathto('_static/brand/mark-dark.svg', 1) }}" alt="">
+        <span class="fab-wordmark">
+          <span class="fab-name"><span class="fab-f">f</span>a<span class="fab-b">b</span>ulous</span>
+          <svg class="fab-under" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
+            <path class="fab-density" d="{{ underline.curve }} L100 10 L0 10 Z"/>
+            <path class="fab-curve" d="{{ underline.curve }}"/>
+            <path class="fab-interval" d="{{ underline.interval }}"/>
+          </svg>
+        </span>
+      </a>
+      <form class="fab-search" action="{{ pathto('search') }}" method="get" role="search">
+        <input type="search" name="q" placeholder="Search docs" aria-label="Search the documentation" required>
+        <button type="submit">Search</button>
+      </form>
+      <a class="fab-source" href="https://github.com/joshspeagle/fabulous">GitHub</a>
+      <button class="fab-theme" type="button" aria-pressed="false" hidden>Dark mode</button>
+    </div>
   </header>
 {%- endblock %}
 
 {%- block content %}
-  <div class="fab-page">
-    <main class="fab-body" role="main">{% block body %}{% endblock %}</main>
-    <aside class="fab-toc" aria-label="On this page">{% include "localtoc.html" %}</aside>
+  {% set is_home = pagename == root_doc %}
+  {% set sections = toctree(maxdepth=1 if is_home else 2, collapse=True,
+                            includehidden=True, titles_only=True) %}
+  <div class="fab-page{{ ' fab-landing' if is_home else '' }}">
+    {% if sections %}
+    <nav class="fab-sidebar" aria-label="Documentation">
+      <details open>
+        <summary>Browse documentation</summary>
+        {{ sections }}
+      </details>
+    </nav>
+    {% endif %}
+    <main class="fab-body" id="main-content">
+      {% if not is_home and parents %}
+      <nav class="fab-breadcrumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="{{ pathto(root_doc) }}">Home</a></li>
+          {% for parent in parents %}
+          <li><a href="{{ parent.link|e }}">{{ parent.title }}</a></li>
+          {% endfor %}
+        </ol>
+      </nav>
+      {% endif %}
+      {% if not is_home and display_toc %}
+      <details class="fab-inline-toc">
+        <summary>On this page</summary>
+        {{ toc }}
+      </details>
+      {% endif %}
+      {% block body %}{% endblock %}
+      {% if not is_home and ((prev and prev.link != pathto(root_doc)) or next) %}
+      <nav class="fab-pagination" aria-label="Adjacent pages">
+        {% if prev and prev.link != pathto(root_doc) %}
+        <a rel="prev" href="{{ prev.link|e }}"><span>Previous</span>{{ prev.title }}</a>
+        {% endif %}
+        {% if next %}
+        <a rel="next" href="{{ next.link|e }}"><span>Next</span>{{ next.title }}</a>
+        {% endif %}
+      </nav>
+      {% endif %}
+    </main>
+    {% if not is_home and display_toc %}
+    <aside class="fab-toc" aria-label="On this page">
+      <nav><p>On this page</p>{{ toc }}</nav>
+    </aside>
+    {% endif %}
   </div>
 {%- endblock %}
 
 {%- block footer %}
   <footer class="fab-footer">
-    <em>Bayesian power, frequentist guarantees.</em>
-    <span>fabulous {{ release }} · {{ copyright }} · {{ license }} license</span>
+    <span>fabulous {{ release }} · {{ license }} license</span>
+    <nav aria-label="Project">
+      <a href="{{ pathto('reference/citing') }}">Cite Fabulous</a>
+      <a href="https://github.com/joshspeagle/fabulous">GitHub</a>
+    </nav>
   </footer>
 {%- endblock %}

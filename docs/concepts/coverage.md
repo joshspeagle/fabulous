@@ -1,44 +1,36 @@
 # Local and average coverage
 
-The coverage of a method that maps x to a region R(x) is the function
-C(θ) = P(θ ∈ R(X)) when X is drawn from θ. A method is *locally valid* when
-C(θ) ≥ 1 − α at every θ, and *marginally valid* under a prior when its coverage is at
-least 1 − α on average over the prior. fabulous aims at local validity. Bayesian credible
-regions and split conformal sets are marginally valid at best.
+A 90% credible interval for a Gaussian mean under a prior centered at zero may contain the true mean on nearly every repeat of the experiment when the mean is near zero, yet miss most of the time when the mean is far from zero. Averaging over a prior can hide that variation because the prior puts most of its mass near zero.
 
-The difference shows wherever the prior and the truth disagree. A 90% credible interval
-for the mean of a Gaussian, under a prior that shrinks estimates toward zero, covers more
-than 90% of the time near zero and far less in the tails. Averaged over the prior, its
-coverage is exactly 90%.
+For a region rule $R(X)$, the **local coverage** at $\theta$ is
+
+$$
+C(\theta) = \Pr_{X\sim p(\cdot\mid\theta)}[\theta \in R(X)].
+$$
+
+A method has local validity at level $1-\alpha$ when $C(\theta) \ge 1-\alpha$ at every $\theta$. **Marginal coverage** averages $C(\theta)$ over a specified distribution of $\theta$, such as a prior or a simulation proposal.
 
 ```{fab-figure} coverage
-:alt: Coverage against θ. The credible interval's coverage is a hump, near 1 at θ = 0 and falling to about 0.05 at θ = ±4; the fabulous set's coverage is flat at 0.9, on the dashed nominal level. The prior is drawn faintly underneath.
+:alt: The credible interval's coverage peaks near 1 at zero and falls toward the edges. The Neyman set maintains 0.90 coverage across the shown range.
 
-Exact coverage of the 90% credible interval and of the 90% Neyman set for a Gaussian
-mean with noise σ = 1 and prior N(0, 1).
+For a Gaussian mean with unit noise and a standard normal prior, the 90% credible interval has 90% coverage averaged over the prior. The exact 90% Neyman set has 90% coverage at each fixed mean.
 ```
 
-For one observation the two answers differ in place, not only in size. The credible
-interval is pulled toward the prior's center; the confidence set is built from the same
-posterior but placed so that it covers whatever the true θ is.
+## Compare the sets for one observation
+
+The prior pulls the posterior toward zero. For an observation of $x=2.5$, the credible interval follows that posterior. The Neyman set uses thresholds that adjust for the shift separately at each candidate mean.
 
 ```{fab-figure} credible-and-set
-:alt: A posterior density for one observation x = 2.5, with the 90% credible interval beneath it, and below that a 90% confidence set that is wider and extends past the observation, which is marked by a dotted vertical line.
+:alt: The posterior density is centered to the left of the observation at 2.5. The credible interval sits to the left of a wider confidence set.
 
-The posterior of the same model for x = 2.5 (marked by the dotted line), its 90%
-credible interval, and the exact 90% confidence set of the log-posterior statistic.
+The dotted line marks the observation $x=2.5$. The lower bar shows the set obtained by calibrating the log-posterior statistic with exact critical values.
 ```
 
-## Diagnosing coverage
+(diagnosing-coverage)=
+## Estimate coverage on independent simulations
 
-`fab.coverage` estimates C(θ) for any method that produces regions, from held-out
-simulations, with uncertainty bands, and says where coverage falls short:
+Use {func}`~fabulous.coverage_exact` to simulate repeatedly at chosen parameter values. Its estimates have binomial uncertainty even when the simulator is exact. Use {func}`~fabulous.coverage` when you already have independent parameter–observation pairs. It estimates a coverage curve from their membership indicators and can show where to investigate shortfalls.
 
-```python
-sets = calibrator.confidence_sets(grid, x_test, 0.9)
-report = fab.coverage(sets, theta_test)
-report.plot()
-```
-
-It takes either fabulous sets or, for any other method, whether each region contained
-its true θ.
+- {ref}`Check coverage at selected parameter values <quickstart-coverage>`.
+- [Diagnose a credible region](../tutorials/credible-region.md).
+- [Compare local and marginal diagnostics](../how-to/check-marginal-calibration.md).

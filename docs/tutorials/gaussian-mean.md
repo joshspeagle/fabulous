@@ -6,11 +6,9 @@ kernelspec:
 
 # A Gaussian mean, with the exact answer
 
-This tutorial calibrates a posterior's statistic, builds confidence sets and diagnoses
-their coverage, on a model whose exact Neyman sets are known, so that every result can
-be checked. The model is the mean θ of a Gaussian with unit noise, X ∣ θ ~ N(θ, 1), and
-the posterior uses the prior θ ~ N(0, 2²). `fab.examples.GaussianMean` provides the
-simulator, the exact posterior and the exact answers.
+A single observation constrains a Gaussian mean. Build a 90% confidence set from the posterior, then compare the learned endpoints and coverage with the exact Neyman construction.
+
+The simulator draws $X$ from $\mathcal{N}(\theta,1)$ and the posterior uses a $\mathcal{N}(0,2^2)$ prior. `fab.examples.GaussianMean` supplies the simulator, posterior, and exact confidence sets.
 
 ```{code-cell} python
 import numpy as np

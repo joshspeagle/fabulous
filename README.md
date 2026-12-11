@@ -15,32 +15,19 @@
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fjoshspeagle%2Ffabulous%2Fmain%2Fpyproject.toml)](https://github.com/joshspeagle/fabulous/blob/main/pyproject.toml)
 [![License](https://img.shields.io/github/license/joshspeagle/fabulous)](https://github.com/joshspeagle/fabulous/blob/main/LICENSE.txt)
 
-<!-- the site's landing page includes the README from here -->
 
-**F**requentist **a**nd **B**ayes: confidence sets with frequentist coverage at every
-value of the parameters, from any simulation-based inference model.
+Fabulous builds confidence sets from a simulator and a trained inference model.
+It uses simulations to calibrate a test at each candidate parameter value, then
+keeps the candidates whose tests accept the observed data. Estimated thresholds can
+miss the target coverage, so Fabulous also measures local coverage on fresh simulations.
 
-> **Status: alpha.** fabulous is a rebuild of
-> [`lf2i`](https://github.com/lee-group-cmu/lf2i). Its API may still change in a minor
-> release.
+[Quickstart](https://joshspeagle.com/fabulous/quickstart.html) ·
+[User guides](https://joshspeagle.com/fabulous/how-to/index.html) ·
+[API reference](https://joshspeagle.com/fabulous/reference/api.html)
+
+Fabulous is an alpha release and a redevelopment of [`lf2i`](https://github.com/lee-group-cmu/lf2i).
 
 ## What it does
-
-A neural posterior, a likelihood-ratio classifier or a point predictor gives a test
-statistic λ(x; θ). fabulous calibrates its critical values or p-values as functions of
-θ on simulated pairs (θᵢ, xᵢ), and inverts the calibrated test into a Neyman confidence
-set. With a calibration that depends on θ, the sets cover the true θ at the nominal
-level *whatever its value*, up to the calibration's error, not only on average over a
-prior. This is the LF2I framework (see Credit).
-
-The idea is close to conformal prediction, which calibrates a model's errors on
-held-out data so that its prediction sets cover at a chosen rate. Split conformal
-calibrates one cutoff for all the data, so it covers on average over θ and can
-under-cover at some values while over-covering at others. fabulous calibrates the cutoff
-as a function of θ, so the coverage holds at each θ
-([local versus average coverage](https://joshspeagle.com/fabulous/concepts/coverage.html)).
-
-The package currently provides:
 
 - statistics from posteriors and ratio estimators (`LogPosterior`, `PosteriorRatio`,
   `Waldo`, `ACORE`, `BFF`) or from any function (`Statistic`), and adapters for `sbi`,
@@ -59,14 +46,24 @@ The package currently provides:
 - `fab.examples`, models whose exact Neyman sets are known, used by the tests and the
   tutorials.
 
+## Install
+
+fabulous needs Python 3.10 or newer. Install it from PyPI with
+
+```bash
+pip install fabulous-sbi
+```
+
+PyTorch is a core dependency. The extras `sbi` and `catboost` add the `sbi` adapters and
+the CatBoost calibration learners, as in `pip install "fabulous-sbi[sbi,catboost]"`.
+
 ## Quickstart
 
 The following example calibrates a Gaussian mean's posterior and checks its 90%
 confidence sets. Simulations play three parts, each on its own pairs: training the
 inference model (here the posterior is exact, so none are needed), calibrating its
 statistic, and testing the calibrated sets. Calibrating and testing on the same pairs
-would make the coverage look better than it is. Naming the level selects the more
-accurate calibrator for it. With your own simulator, pass a trained `sbi` posterior, or
+would make the coverage look better than it is. Passing `levels=0.9` selects quantile calibration. With your own simulator, pass a trained `sbi` posterior, or
 any model with `log_prob(theta, x)`, in place of `model.posterior`; the
 [flow posterior tutorial](https://joshspeagle.com/fabulous/tutorials/flow-posterior.html)
 trains one with `sbi` and calibrates it.
@@ -99,17 +96,6 @@ It prints the set's two ends and the coverage estimated from the held-out pairs:
 [-0.925  1.875]
 nominal 0.900, mean 0.909, minimum 0.784 at θ = [-1.059], under-covering 0 of 1000 (0.0%)
 ```
-
-## Install
-
-fabulous needs Python 3.10 or newer. Install it from PyPI with
-
-```bash
-pip install fabulous-sbi
-```
-
-PyTorch is a core dependency. The extras `sbi` and `catboost` add the `sbi` adapters and
-the CatBoost calibration learners, as in `pip install "fabulous-sbi[sbi,catboost]"`.
 
 ## Design and progress
 

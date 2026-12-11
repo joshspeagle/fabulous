@@ -2,32 +2,23 @@
 
 ## Nuisance parameters
 
-Often a simulator has parameters ν that matter to the data but not to the question. A
-confidence set for θ alone must cover θ whatever ν is. With `nuisance="max"`, the
-default, fabulous calibrates on (θ, ν) and takes, at each θ, the largest critical value
-over a grid of ν: the set accepts θ if some ν makes the data plausible. This keeps local
-validity in (θ, ν), up to the calibration's error and the grid's resolution, at the cost
-of larger sets. `nuisance="average"` calibrates on θ alone, averaging over the
-proposal's ν. It is cheaper, but valid at θ only on average over ν, and at a fixed ν its
-coverage can be far below the nominal level.
+In a counting experiment, the background rate changes the distribution of the counts. If the question is about the signal strength, the background rate is a nuisance parameter. A set for the signal strength can aim to cover at every combination of signal and background.
 
-## Power
+With `nuisance="max"`, Fabulous calibrates over both parameters. At each candidate signal strength, it takes the largest critical value over the nuisance grid. The test accepts a candidate if the observation is compatible with at least one grid value for the nuisance parameter. Coverage depends on calibration accuracy and how well the grid represents the nuisance range.
 
-Among valid methods, the better one gives smaller sets. `fab.power` estimates the
-expected volume of a method's sets at each θ, V(θ) = E[vol R(X) ∣ θ], from held-out
-simulations. By Pratt's identity this volume is the integral over θ′ of the probability
-that the set covers a wrong value θ′, so a smaller volume means fewer false values
-accepted. The statistic sets the power; the calibration sets the validity.
+With `nuisance="average"`, Fabulous calibrates after averaging the simulator over the proposal for the nuisance parameter. The target then averages over that distribution for each parameter of interest. See [how to choose and check a nuisance grid](../how-to/handle-nuisances.md).
+
+## Power and set size
+
+A powerful test rejects false parameter values more often. Inverting those tests tends to produce smaller sets. Compare methods at a common coverage level before comparing set volumes.
+
+{func}`~fabulous.power` estimates the expected set volume as a function of the true parameter. In the continuous case, integrating the probability of including a candidate over the parameter space gives that expected volume. See the [formal relationship](../theory.md).
 
 (priors-and-proposals)=
 ## Priors and proposals
 
-Two distributions over θ appear, and neither decides validity:
+A **prior** can enter the model that defines the statistic. For example, a prior that concentrates near zero pulls a Gaussian posterior toward zero and changes the ordering induced by its density.
 
-- The **proposal** r(θ) draws the calibration parameters. It affects how accurate the calibration is where it puts few points, so it should cover every θ where sets are built, with some margin.
-- A **prior** π(θ), if the statistic uses one, shapes the statistic and so the power.
+A **proposal** determines where you draw calibration parameters. Give it support across the range where you will use the sets. Sparse regions are harder to calibrate reliably.
 
-Because calibration holds at each θ, the sets stay valid when the true parameters are
-distributed differently from the prior, or chosen by nature rather than drawn at all.
-This is where fabulous parts from credible regions, whose average coverage holds only
-under the prior they assume.
+Exact local coverage holds at each fixed parameter value. Learned calibration needs enough information to approximate the exact test in the region where you use it.
