@@ -2,11 +2,14 @@ import warnings
 
 import numpy as np
 import pytest
+import torch
 from scipy import special
 from sklearn.ensemble import HistGradientBoostingClassifier
 
 import fabulous as fab
+from fabulous import _arrays
 from fabulous.calibration import _pvalue
+from fabulous.calibration.backends import NeuralMonotone
 from tests.calibration_cases import INSIDE, STATISTIC, THETA, X, _fit, _Increasing
 
 
@@ -41,11 +44,22 @@ def test_pvalues_are_zero_for_an_infinite_statistic_and_non_increasing_in_it():
 def test_pvalue_critical_values_do_not_change_with_the_blocks_they_are_bisected_in(monkeypatch):
     calibrator = _fit("pvalue", levels=None)
     whole = calibrator.critical_values(INSIDE, [0.68, 0.9])
-    monkeypatch.setattr(_pvalue, "_BISECTED_ROWS", 2)  # one θ per block
+    monkeypatch.setattr(_arrays, "BLOCK_ENTRIES", 2)  # one θ per block
     # not bitwise: on some BLAS a row's network output changes by 1 ulp with the rows
     # evaluated beside it (#152), which moves a cutoff by rounding; blocks in the wrong
     # order would give another θ's cutoff, which differs at the first significant digit
     np.testing.assert_allclose(calibrator.critical_values(INSIDE, [0.68, 0.9]), whole, rtol=1e-9)
+
+
+def test_a_pvalue_does_not_depend_on_the_number_of_grid_points_beside_it():
+    # the calibrator's own arithmetic, in every bit; the network's outputs, which some BLAS
+    # round by the other rows of a block (#152), are replaced by products of one row each
+    calibrator = _fit("pvalue", levels=None, estimator=NeuralMonotone(epochs=1))
+    calibrator._method.model.network_ = lambda rows: rows * torch.linspace(-2, 2, 18).double()
+    grid = np.linspace(-4, 4, 41)[:, None]
+    whole = calibrator.pvalues(grid, X[:64]).values
+    alone = [calibrator.pvalues(point[None], X[:64]).values for point in grid]
+    np.testing.assert_array_equal(np.hstack(alone), whole)
 
 
 def test_a_pvalue_estimator_that_is_not_monotone_warns_with_the_fraction():

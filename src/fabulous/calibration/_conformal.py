@@ -72,8 +72,8 @@ class Conformal(Method):
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         return np.tile(_conformal_cutoffs(self.sorted, levels), (len(theta), 1))
 
-    def pvalues(self, t: FloatArray, theta: FloatArray, *, strict: bool = False) -> FloatArray:
-        return _conformal_pvalues(self.sorted, t, strict)
+    def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
+        return _conformal_pvalues(self.sorted, t, u)
 
     def neighborhoods(self, p: int) -> int:
         return 1
@@ -126,25 +126,17 @@ class Partition(Method):
         table = np.stack([_conformal_cutoffs(values, levels) for values in self.sorted])
         return np.asarray(table[cells], np.float64)
 
-    def pvalues(self, t: FloatArray, theta: FloatArray, *, strict: bool = False) -> FloatArray:
+    def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
         cells = self.cell_of[self.tree.apply(theta)]
-        values = np.empty(len(t))
+        values = np.empty_like(t)
         for cell in np.unique(cells):
-            rows = cells == cell
-            values[rows] = _conformal_pvalues(self.sorted[cell], t[rows], strict)
+            inside = cells == cell
+            draws = None if u is None else u[..., inside]
+            values[..., inside] = _conformal_pvalues(self.sorted[cell], t[..., inside], draws)
         return values
 
     def neighborhoods(self, p: int) -> int:
         return len(self.sorted)
-
-
-def smoothed_pvalues(
-    method: Conformal | Partition, t: FloatArray, theta: FloatArray, u: FloatArray
-) -> FloatArray:
-    # p = P̂(Λ > t) + u · P̂(Λ = t) (spec §7.2), with one uniform draw u per row
-    at_least = method.pvalues(t, theta)
-    beyond = method.pvalues(t, theta, strict=True)
-    return beyond + u * (at_least - beyond)
 
 
 def _kth_of_shifted(
@@ -200,11 +192,12 @@ def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
     return np.asarray(padded[np.minimum(ranks, n + 1) - 1], np.float64)
 
 
-def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, strict: bool) -> FloatArray:
-    # (1 + #{tᵢ ≥ t}) / (n + 1), or, strict, #{tᵢ > t} / (n + 1): the smoothed conformal
-    # p-value (Vovk et al. 2005) is the strict one plus U times their difference
+def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, u: FloatArray | None) -> FloatArray:
+    # P̂(Λ ≥ t) = (1 + #{tᵢ ≥ t}) / (n + 1), or, with uniform draws u, the smoothed
+    # P̂(Λ > t) + u · P̂(Λ = t), where P̂(Λ > t) = #{tᵢ > t} / (n + 1) (Vovk et al. 2005)
     n = len(sorted_t)
-    if strict:
-        return np.asarray((n - np.searchsorted(sorted_t, t, side="right")) / (n + 1), np.float64)
-    at_least = n - np.searchsorted(sorted_t, t, side="left")
-    return np.asarray((1 + at_least) / (n + 1), np.float64)
+    at_least = (1 + n - np.searchsorted(sorted_t, t, side="left")) / (n + 1)
+    if u is None:
+        return np.asarray(at_least, np.float64)
+    beyond = (n - np.searchsorted(sorted_t, t, side="right")) / (n + 1)
+    return np.asarray(beyond + u * (at_least - beyond), np.float64)

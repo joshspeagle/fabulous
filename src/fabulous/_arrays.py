@@ -15,6 +15,11 @@ FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
 ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 
+# pairs of a statistic and a parameter evaluated at once: a calibrator's temporary arrays
+# then hold a few MB, whatever the size of the result, and those of the bisection for
+# "pvalue" critical values about 50 MB in PyTorch
+BLOCK_ENTRIES = 2**16
+
 
 def from_package(value: object, package: str) -> bool:
     # detects an object of a package not imported yet without importing it (PyTorch is
@@ -134,6 +139,12 @@ def warn_reuse(shared: int, n: int) -> None:
             DataReuseWarning,
             stacklevel=user_stacklevel(),
         )
+
+
+def blocks(n: int, width: int) -> Iterator[slice]:
+    # slices of n rows, each of `width` pairs, that hold BLOCK_ENTRIES pairs, or one row
+    step = max(1, BLOCK_ENTRIES // max(1, width))
+    return (slice(start, start + step) for start in range(0, n, step))
 
 
 def with_nuisance(theta: FloatArray, nuisance: FloatArray) -> FloatArray:

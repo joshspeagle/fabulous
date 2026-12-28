@@ -7,9 +7,8 @@ import numpy as np
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
-from sklearn.utils import gen_batches
 
-from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
+from fabulous._arrays import BoolArray, FloatArray, blocks, miscoverage, user_stacklevel
 from fabulous.calibration._base import BISECTIONS, Method, cloned, seeded
 from fabulous.calibration._networks import NeuralMonotone
 from fabulous.warnings import CalibrationWarning
@@ -19,10 +18,6 @@ from fabulous.warnings import CalibrationWarning
 _NEIGHBORS = 50
 _CUTOFFS = 5
 
-# rows of (θ, level) that the bisection of "pvalue" holds at once: for NeuralMonotone's
-# default 16 knots, about 2¹⁶ rows × 8 B × (18 outputs + 16 softplus terms + 4 temporary
-# arrays of 16 terms in z) = 51 MB
-_BISECTED_ROWS = 2**16
 # points at which critical_values checks a given estimator's Ĝ for increases over the
 # bisection's range: as many as the bisection's steps, so the check at most doubles its cost
 _CHECKS = 60
@@ -72,11 +67,10 @@ class PValue(Method):
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         if self.checked is not None:
-            _refuse_increasing(self._survival, self.checked, theta)
-        # in blocks of θ, which bound the memory of the network's outputs at every row
-        step = max(1, _BISECTED_ROWS // len(levels))
+            for rows in blocks(len(theta), _CHECKS):
+                _refuse_increasing(self._survival, self.checked, theta[rows])
         return np.concatenate(
-            [self._bisect(theta[rows], levels) for rows in gen_batches(len(theta), step)]
+            [self._bisect(theta[rows], levels) for rows in blocks(len(theta), len(levels))]
         )
 
     def _bisect(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
@@ -112,23 +106,26 @@ class PValue(Method):
         # is flat, farthest from both jumps; −inf where nothing is below, read as p = 1
         return np.where(np.isneginf(below), -np.inf, (t + below) / 2)
 
-    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        # an infinite statistic rules θ out (spec §4): its p-value is 0
-        infinite = np.isposinf(t)
-        values = self._survival(np.where(infinite, self.range[1], t), theta)
-        return np.where(infinite, 0.0, values)
+    def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
+        # an infinite statistic rules θ out (spec §4): its p-value is 0; −inf stands for a
+        # value with none below it (discrete_points), whose p-value is 1
+        finite = np.isfinite(t)
+        values = self._curve(theta)(np.where(finite, t, self.range[1]))
+        return np.where(finite, values, np.isneginf(t))
 
     def _curve(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
-        # Ĝ(· ∣ θ) at each row of θ as a function of the cutoffs; a NeuralMonotone
-        # evaluates its θ layers once, for all the cutoffs of the bisection (#152); not a
-        # subclass, whose predict_proba may differ
+        # Ĝ(· ∣ θ) at each row of θ (N, p) as a function of the cutoffs (..., N); a
+        # NeuralMonotone evaluates its θ layers once, for all the cutoffs (#152, #194); not
+        # a subclass, whose predict_proba may differ
         if type(self.model) is NeuralMonotone:
             return self.model._survival_function(theta)
         return lambda t: self._survival(t, theta)
 
     def _survival(self, t: FloatArray, theta: FloatArray) -> FloatArray:
-        probability = self.model.predict_proba(np.column_stack([t, theta]))
-        return np.asarray(probability[:, self.column], np.float64)
+        # a classifier takes one row of features for each pair of t (..., N) and θ (N, p)
+        pairs = np.tile(theta, (t.size // len(theta), 1))
+        probability = self.model.predict_proba(np.column_stack([t.ravel(), pairs]))
+        return np.asarray(probability[:, self.column], np.float64).reshape(t.shape)
 
     def _check_monotone(self, features: FloatArray) -> None:
         # Ĝ must be non-increasing in τ for nested sets that are threshold sets in λ
@@ -150,9 +147,8 @@ class PValue(Method):
 def _refuse_increasing(survival_of: Any, checked: FloatArray, theta: FloatArray) -> None:
     # where Ĝ increases in τ, {t : Ĝ(t ∣ θ) > α} is not an interval of t, so no
     # cutoff describes the sets that the p-values give
-    n = len(checked)
-    survival = survival_of(np.tile(checked, len(theta)), np.repeat(theta, n, axis=0))
-    if (np.diff(survival.reshape(len(theta), n), axis=1) > 0).any():
+    survival = survival_of(np.tile(checked[:, None], len(theta)), theta)
+    if (np.diff(survival, axis=0) > 0).any():
         raise ValueError(
             "the estimator's survival function increases in the cutoff at one of the "
             "values of theta, where the sets are not threshold sets in the statistic "

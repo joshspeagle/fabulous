@@ -35,8 +35,14 @@ class Method(ABC):
     @abstractmethod
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray: ...
 
+    # p̂ of t (..., N) at θ (N, p), of t's shape. What depends on θ alone is computed once
+    # for all the leading axes, and the caller bounds the size of t, so of the temporary
+    # arrays. u, of t's shape, are the uniform draws of a smoothed conformal p-value (spec
+    # §7.2), given only to the methods that have one
     @abstractmethod
-    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray: ...
+    def pvalues(
+        self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
+    ) -> FloatArray: ...
 
     # the number of neighborhoods the budget warning divides n by (spec §7.7)
     def neighborhoods(self, p: int) -> int:
@@ -56,7 +62,7 @@ class AtLevels(Method):
         # test can use (spec §7.2)
         return above
 
-    def pvalues(self, t: FloatArray, theta: FloatArray) -> FloatArray:
+    def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
         raise TypeError(QUANTILE_PVALUES)
 
 

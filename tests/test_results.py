@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import fabulous as fab
+from fabulous import _arrays
 from fabulous.calibration.backends import NeuralQuantile
 
 MODEL = fab.examples.Heteroscedastic(1)
@@ -120,6 +121,15 @@ def test_volume_empty_and_full_of_hand_built_masks():
     weighted = fab.Grid(LINE.points, weights=np.arange(31.0))
     expected = np.arange(5.0, 26).sum() / np.arange(31.0).sum()
     np.testing.assert_allclose(_sets(_between(5, 25), weighted).volume, [[expected]])
+
+
+def test_volume_does_not_change_with_the_blocks_it_is_summed_in(monkeypatch):
+    mask = np.random.default_rng(0).uniform(size=(7, 31)) < 0.5
+    grid = fab.Grid(LINE.points, weights=np.random.default_rng(1).uniform(size=31))
+    sets = _sets(mask, grid)
+    monkeypatch.setattr(_arrays, "BLOCK_ENTRIES", 2 * len(grid))  # two observations each
+    np.testing.assert_array_equal(sets.volume, mask[:, None] @ grid.weights)
+    assert sets[:0].volume.shape == (0, 1)
 
 
 def test_intervals_are_the_outer_projection_clipped_to_the_bounds():

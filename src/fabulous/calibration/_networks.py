@@ -23,6 +23,10 @@ from fabulous._arrays import (
 # result does not depend on the rows beside it
 _BLOCK_ROWS = 512
 
+# cutoffs that NeuralMonotone evaluates at once for several statistics at each θ: its 16
+# terms in z then hold 0.5 MB, within a core's cache
+_BLOCK_CUTOFFS = 2**12
+
 # NeuralMonotone's levels of the cutoffs' distribution, between which it interpolates
 _CUTOFF_LEVELS = np.linspace(0, 1, 1001)
 
@@ -448,18 +452,23 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         return features, labels
 
     def _survival_function(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
-        # Ĝ(· ∣ θ) at each row of θ, a function of the cutoffs, shape (N,): the network
-        # and its softplus terms are evaluated once, so that a bisection in τ evaluates
-        # only the terms in z (#152)
+        # Ĝ(· ∣ θ) at each row of θ, a function of the cutoffs, shape (..., N): the network
+        # and its softplus terms are evaluated once, so that a bisection in τ, or other
+        # statistics at the same θ, evaluate only the terms in z (#152, #194)
         import torch
 
         def evaluate(rows: FloatArray) -> Any:
-            return self.network_(torch.from_numpy(rows))
+            # with the softplus, which PyTorch rounds differently for one row than for several
+            return torch.column_stack(_terms(self.network_(torch.from_numpy(rows))))
 
-        terms = _terms(torch.from_numpy(_in_blocks(evaluate, self.scaler_.transform(theta))))
+        out = torch.from_numpy(_in_blocks(evaluate, self.scaler_.transform(theta)))
+        terms = out[:, 0], out[:, 1], out[:, 2:]
 
         def survival(tau: FloatArray) -> FloatArray:
-            return np.asarray(torch.sigmoid(self._logit(terms, self._z(tau))).numpy())
+            rows = tau.reshape(-1, len(theta))
+            blocks = gen_batches(len(rows), max(1, _BLOCK_CUTOFFS // len(theta)))
+            values = [torch.sigmoid(self._logit(terms, self._z(rows[block]))) for block in blocks]
+            return np.asarray(torch.cat(values).numpy()).reshape(tau.shape)
 
         return survival
 
@@ -477,12 +486,12 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         return torch.from_numpy(special.ndtri(np.clip(levels, 5e-4, 1 - 5e-4)))
 
     def _logit(self, terms: tuple[Any, Any, Any], z: Any) -> Any:
-        # logit Ĝ from the terms a, s and cₖ at each row (_terms) and the cutoffs' z
+        # logit Ĝ from the terms a, s and cₖ at each row (_terms) and the cutoffs' z (..., N)
         import torch
 
         a, s, c = terms
-        steps = torch.sigmoid((z[:, None] - self.knots_) / self.width)
-        return a - s * z - (c * steps).sum(dim=1)
+        steps = torch.sigmoid((z[..., None] - self.knots_) / self.width)
+        return a - s * z - (c * steps).sum(dim=-1)
 
 
 def _terms(out: Any) -> tuple[Any, Any, Any]:

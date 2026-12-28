@@ -12,6 +12,7 @@ from fabulous._arrays import (
     as_float64,
     as_levels,
     as_parameters,
+    blocks,
     miscoverage,
     read_only,
     user_stacklevel,
@@ -74,8 +75,21 @@ class PValues:
     """
 
     def __init__(self, values: Any, grid: Any):
-        self.grid = _as_grid("grid", grid)
-        array = as_float64("values", values)
+        grid = _as_grid("grid", grid)
+        self._assign(as_float64("values", values), grid, None)
+
+    @classmethod
+    def _owned(
+        cls, values: FloatArray, grid: Grid, membership: _MembershipRule | None
+    ) -> "PValues":
+        # from an array that the new p-values own, so without a copy; checked, since a
+        # classifier may give any value
+        pvalues = cls.__new__(cls)
+        pvalues._assign(values, grid, membership)
+        return pvalues
+
+    def _assign(self, array: FloatArray, grid: Grid, membership: _MembershipRule | None) -> None:
+        self.grid, self._membership = grid, membership
         if array.ndim != 2 or array.shape[1] != len(self.grid):
             raise ValueError(
                 f"values must have shape (n, {len(self.grid)}), one column per grid point, "
@@ -84,7 +98,6 @@ class PValues:
         if array.size and not (array.min() >= 0 and array.max() <= 1):
             raise ValueError("values must be p-values in [0, 1]")
         self.values = read_only(array)
-        self._membership: _MembershipRule | None = None
 
     def sets(self, level: Any) -> "ConfidenceSets":
         """The confidence sets {θⱼ : p̂(x; θⱼ) > α} at each level 1 − α.
@@ -326,7 +339,12 @@ class ConfidenceSets:
             weights = self.grid.weights
         else:
             return np.asarray(self.mask.mean(axis=-1), np.float64)
-        return np.asarray(self.mask @ weights, np.float64)
+        # a product with a mask makes a float64 copy of it, so in blocks of observations;
+        # the sum over each set, and its rounding, is that of one product
+        volume = np.empty(self.mask.shape[:2])
+        for rows in blocks(len(self), len(self.levels) * len(self.grid)):
+            volume[rows] = self.mask[rows] @ weights
+        return volume
 
     def intervals(self) -> FloatArray:
         """The projection of each set on each axis, shape (n, k, p, 2).
@@ -530,8 +548,7 @@ class ConfidenceSets:
         if rows is not None:
             membership = None if membership is None else membership[rows]
             if pvalues is not None:
-                pvalues = PValues(pvalues.values[rows], self.grid)
-                pvalues._membership = membership
+                pvalues = PValues._owned(pvalues.values[rows], self.grid, membership)
         return ConfidenceSets._trusted(
             self.mask[slice(None) if rows is None else rows][:, columns],
             self.grid,
