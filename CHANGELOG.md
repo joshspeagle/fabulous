@@ -3,9 +3,7 @@
 All notable changes to fabulous. The format follows Keep a Changelog, and versions follow
 semantic versioning.
 
-## Unreleased
-- Rebuild the documentation around a runnable quickstart, task-based navigation, and
-  explanations of local coverage and calibration.
+<!-- towncrier release notes start -->
 
 ## 0.6.0 - 2026-12-08
 

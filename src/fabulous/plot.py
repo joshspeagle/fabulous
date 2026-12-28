@@ -2,7 +2,7 @@
 
 import itertools
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -129,7 +129,7 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, ax: Any = None) -> Any:
         key.set_ticklabels([f"{level:g}" for level in sorted(sets.levels, reverse=True)])
         return ax
     p = grid.dim
-    axes = _axis(ax, (p, p))
+    axes = _corner(ax, p)
     for low, high in itertools.combinations(range(p), 2):
         axes[low, high].set_axis_off()
         _shade(axes[high, low], grid, (low, high), depth, k)
@@ -265,7 +265,7 @@ def expected_coverage(report: "ExpectedCoverageReport", *, ax: "Axes | None" = N
     ... )
     >>> ax = fab.plot.expected_coverage(report)
     """
-    ax = cast("Axes", _axis(ax))
+    ax = _axis(ax)
     colors, _ = _theme(ax)
     ax.plot([0, 1], [0, 1], color=colors["nominal"], linestyle="--", label="nominal")
     below = report._below()
@@ -364,7 +364,7 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
             raise ValueError(f"reports must hold one per panel, got two for axes {report.axes}")
         panels[panel] = report
     p = 1 + max(map(max, panels))
-    grid = _axis(ax, (p, p))
+    grid = _corner(ax, p)
     # coverage in the frequentist color; volume, which has no role of its own, in the
     # other color, so that the two triangles read apart (DECISIONS #64)
     # keyed by whether a report is a coverage
@@ -486,22 +486,25 @@ def compare(
     return ax
 
 
-def _axis(ax: Any, shape: tuple[int, int] | None = None) -> Any:
-    # the given axis, or (p, p) array of axes, or a new one
+def _axis(ax: "Axes | None") -> "Axes":
+    # the given axis, or a new one
+    if ax is not None:
+        return ax
+    import matplotlib.pyplot as plt
+
+    return plt.subplots()[1]
+
+
+def _corner(ax: Any, p: int) -> Any:
+    # the given (p, p) array of axes, or a new one
     if ax is None:
         import matplotlib.pyplot as plt
 
-        if shape is None:
-            return plt.subplots()[1]
-        # a corner: every panel keeps its tick labels, so the layout makes room for them
-        size = (3 * shape[1], 3 * shape[0])
-        return plt.subplots(*shape, figsize=size, squeeze=False, layout="constrained")[1]
-    if shape is None:
-        return ax
-    if np.shape(ax) != shape:
-        raise ValueError(
-            f"ax must be a {shape} array of axes for p = {shape[0]}, got {np.shape(ax)}"
-        )
+        # every panel keeps its tick labels, so the layout makes room for them
+        size = (3 * p, 3 * p)
+        return plt.subplots(p, p, figsize=size, squeeze=False, layout="constrained")[1]
+    if np.shape(ax) != (p, p):
+        raise ValueError(f"ax must be a {(p, p)} array of axes for p = {p}, got {np.shape(ax)}")
     return np.asarray(ax, dtype=object)
 
 
@@ -555,7 +558,7 @@ def _row(
 def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str) -> "Axes":
     p = report.theta.shape[1]
     _at_most_two(p, "report")
-    ax = cast("Axes", _axis(ax))
+    ax = _axis(ax)
     _names(ax, report._labels(), p, tuple(range(p)))
     if p == 1:
         _curve(ax, report)

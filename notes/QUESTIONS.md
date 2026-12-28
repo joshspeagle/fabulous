@@ -1,4 +1,4 @@
 # Open questions for Josh
 
 Each item has the default that work proceeds on until Josh answers. When Josh answers,
-the item moves to `DECISIONS.md`.
+the item moves to `decisions/`.

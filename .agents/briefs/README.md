@@ -72,8 +72,8 @@ starts from the tracking issue, not from a state folder.
    reviewer one group and one lens (the lenses are defined in `review.md`). An issue
    under the task's epic states the scope and the method.
 2. **Review.** Reviewers work blind to earlier audits, probe what they suspect, then
-   check their candidates against `notes/DECISIONS.md`, `notes/QUESTIONS.md`,
-   the issues, and score each finding.
+   check their candidates against `notes/DECISIONS.md`, `notes/decisions/`,
+   `notes/QUESTIONS.md`, the issues, and score each finding.
 3. **Validate.** A validator that did not produce a finding re-reads the cited lines,
    traces one dependency further than the claim does, and reproduces bugs and
    measurements with its own script. Its verdict is one of `confirmed`,

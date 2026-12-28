@@ -1,0 +1,56 @@
+name: Slow tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [labeled, opened, reopened, synchronize]
+  workflow_dispatch:
+
+concurrency:
+  # one group for each commit of main: GitHub cancels a group's older waiting run
+  group: slow-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # PyTorch's CPU wheels: the tests never use a GPU
+  UV_TORCH_BACKEND: cpu
+  # one thread per worker: the workers already take every core
+  OMP_NUM_THREADS: 1
+
+jobs:
+  slow:
+    name: slow (${{ matrix.part }})
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'slow-tests')
+    runs-on: ubuntu-latest
+    # a run that hangs or grows must not hold a runner for GitHub's six hours
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # -k expressions that together select every slow test once: A and B, A and not B,
+        # not A
+        include:
+          - part: conformal calibration
+            select: test_calibration_coverage and quantile_conformal
+          - part: calibration
+            select: test_calibration_coverage and not quantile_conformal
+          - part: rest
+            select: not test_calibration_coverage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+      - run: uv pip install -e ".[sbi,catboost]" --group test
+      # loadgroup keeps each group of tests sharing cached fits on one worker
+      - run: pytest -q -m slow -k "$SELECT" -n auto --dist loadgroup --durations=25
+        env:
+          SELECT: ${{ matrix.select }}

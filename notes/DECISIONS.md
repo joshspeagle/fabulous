@@ -2,7 +2,8 @@
 
 Decisions taken with Josh, or after the specification was written. Design decisions
 taken while writing the specification are in its decision table
-(`docs/design/spec.md`). Outcomes: **adopted**, **changed** (cite the commit or issue),
+(`docs/design/spec.md`), and those taken after #93 are in `decisions/`, one file for each
+issue. Outcomes: **adopted**, **changed** (cite the commit or issue),
 **deferred**, **revisit**, **proposed** (awaiting Josh; work proceeds on it).
 
 | # | Date | Topic | Decision | Reason | Alternatives | Outcome |

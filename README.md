@@ -100,7 +100,7 @@ nominal 0.900, mean 0.909, minimum 0.784 at θ = [-1.059], under-covering 0 of 1
 ## Design and progress
 
 The vision, roadmap, specification and test plan are in `docs/design/`, decisions in
-`notes/DECISIONS.md`, and the current position on the phase's tracking issue among the
+`notes/DECISIONS.md` and `notes/decisions/`, and the current position on the phase's tracking issue among the
 [issues](https://github.com/joshspeagle/fabulous/issues).
 
 ## Credit

@@ -49,6 +49,7 @@ dev = [
     "scipy-stubs>=1.11",
     "codespell>=2.3",
     "pre-commit>=4",
+    "towncrier>=24.8",
 ]
 
 [tool.hatch.version]
@@ -111,6 +112,20 @@ addopts = [
     "--strict-markers", "--import-mode=importlib", "--doctest-modules", "-m", "not slow",
 ]
 markers = ["slow: statistical tests with many replicates or longer than 5 s"]
+
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+# with an ignore list, any other misnamed fragment is an error
+ignore = ["README.md"]
+title_format = "## {version} - {project_date}"
+type = [
+    { directory = "added", name = "Added", showcontent = true },
+    { directory = "changed", name = "Changed", showcontent = true },
+    { directory = "deprecated", name = "Deprecated", showcontent = true },
+    { directory = "removed", name = "Removed", showcontent = true },
+    { directory = "fixed", name = "Fixed", showcontent = true },
+]
 
 [tool.codespell]
 skip = "*.ipynb,*.npz,*.json"

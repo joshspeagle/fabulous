@@ -2,7 +2,7 @@
 
 This is the requirement. Every change in Phases 2 to 6 implements part of it, and every
 review checks the code against it. A change that departs from it edits it in the same
-commit and records the departure in `notes/DECISIONS.md`. Decisions taken while writing
+commit and records the departure in `notes/decisions/`. Decisions taken while writing
 it are in §15, numbered S1, S2, and so on. Section numbers are stable; cite them as
 "spec §5.3".
 

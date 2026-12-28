@@ -9,7 +9,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ## Start here
 
-- Read the tracking issue of the current phase on GitHub, now #181 (this line is
+- Read the tracking issue of the current phase on GitHub, now #188 (this line is
   updated when a new phase opens its issue). Its
   State table is the current position, and its last log comments say what the latest
   sessions did. Then read the open items of `notes/QUESTIONS.md`.
@@ -38,13 +38,14 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 pip install -e ".[sbi,catboost]" --group dev  # once (pip ≥ 25.1): the package, extras, tools
 pre-commit install                                  # once: runs the gate before each push
 scripts/verify.sh                                   # the gate: ruff lint and format check, codespell, mypy, fast tests
-OMP_NUM_THREADS=1 pytest -m slow -n auto --dist loadgroup  # the statistical tests (CI runs them on main)
+OMP_NUM_THREADS=1 pytest -m slow -n auto --dist loadgroup  # the statistical tests
 sphinx-build -W -b html docs docs_build             # the site (needs --group docs), failing on any warning
 ```
 
-`pyproject.toml` holds every tool's configuration; `.github/workflows/ci.yml` runs the
-gate's commands and the slow tests, and `docs.yml` builds the site and, on `main`,
-deploys it to GitHub Pages.
+`pyproject.toml` holds every tool's configuration. `.github/workflows/ci.yml` runs the
+gate's commands, `slow.yml` runs the slow tests on `main` and on a pull request with the
+label `slow-tests`, and `docs.yml` builds the site and, on `main`, deploys it to GitHub
+Pages.
 
 ## Plan
 
@@ -58,8 +59,9 @@ deploys it to GitHub Pages.
 - A decision is a choice that another competent developer could make differently and
   that affects behavior, the public API, a number, a tolerance, a dependency or the
   process. Record it with its reason and alternatives: in the spec's decision table
-  while the spec is being written, in `notes/DECISIONS.md` afterwards. Never choose
-  silently.
+  while the spec is being written, in `notes/decisions/<issue>.md` afterwards, cited as
+  DECISIONS #<issue>. The numbers up to 93 are taken, so a decision for one of those
+  issues has the number of its pull request. Never choose silently.
 - A change that departs from the spec edits the spec in the same commit and records the
   departure as a decision.
 - A question only Josh can answer goes to `notes/QUESTIONS.md` with a recommended
@@ -79,9 +81,9 @@ request, whose description holds its checks, decisions and reviews.
    criteria. Branch `<issue>-<slug>` from `main`, and open a draft pull request that
    closes the issue after the first commit. The repository is a fork: always set the
    pull request's base to `joshspeagle/fabulous`, never the upstream repository.
-2. Implement it with its tests, docstrings and CHANGELOG line, in commits that each make
-   one logical change. Record each decision in the pull request and in
-   `notes/DECISIONS.md`.
+2. Implement it with its tests, docstrings and changelog fragment (`changelog.d/README.md`),
+   in commits that each make one logical change. Record each decision in the pull request
+   and in `notes/decisions/<issue>.md`.
 3. Run the gate until it passes, then the `slow` tests of the changed modules. Fix a
    failing test at its cause: never by loosening a tolerance, skipping the test or
    changing its seed.
@@ -193,7 +195,7 @@ needs no issue.
   non-obvious why, such as a numerical subtlety or the paper equation it implements.
 - Docs state only what the code does now, except `docs/design/`. Each fact has one home.
   Why a change was made goes in its commit and its pull request, and a decision in
-  `notes/DECISIONS.md`.
+  `notes/decisions/`.
 - Colors and the fill opacity come from `src/fabulous/_brand.py`; fonts, marks and CSS
   tokens from `docs/_scripts/brand.py`; and figures follow the drawing rules of
   `docs/design/brand.md`. The site's design is
@@ -224,7 +226,7 @@ and the path of a review and of a research direction.
   issue numbers), with a log comment for each session that names the agents run and
   what each returned in a line; its epics and sub-issues; each ruling as a comment on
   the issue ruled on; a review's report as a comment on its epic, or on its issue when
-  it has none; and each change's pull request. In `notes/`: `DECISIONS.md`,
+  it has none; and each change's pull request. In `notes/`: `DECISIONS.md`, `decisions/`,
   `QUESTIONS.md`, `inventory.md` and `experiments/`. What lives only in a session is
   lost.
 
