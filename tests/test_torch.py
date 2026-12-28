@@ -448,7 +448,7 @@ def test_a_default_network_is_the_same_in_every_context_of_the_caller(evaluate, 
         return (
             torch.is_grad_enabled(),
             torch.is_inference_mode_enabled(),
-            torch.get_default_device(),
+            torch.empty(0).device,
             torch.get_default_dtype(),
         )
 
