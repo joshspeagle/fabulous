@@ -1,0 +1,468 @@
+import abc
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from fabulous import plot as plotting
+from fabulous._arrays import (
+    BoolArray,
+    FloatArray,
+    as_float64,
+    as_levels,
+    as_parameters,
+    positive_int,
+)
+
+
+class CoverageBins(NamedTuple):
+    """The binned estimate of coverage: a partition of θ at quantiles of each axis.
+
+    Attributes
+    ----------
+    edges : tuple of ndarray
+        The inner cell edges along each axis, quantiles of the diagnostic θ; in one
+        dimension the cells hold equal counts.
+    size : ndarray of int, shape (c,)
+        The number of indicators in each cell, in C order over the axes' cells.
+    estimate, lower, upper : ndarray, shape (c,)
+        The fraction covered and its two-sided 95% Clopper–Pearson interval, an exact
+        statement about the average of C(θ) over the cell; NaN for an empty cell.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> rng = np.random.default_rng(0)
+    >>> theta = rng.uniform(-1, 1, size=(1000, 1))
+    >>> covered = rng.uniform(size=1000) < 0.9
+    >>> bins = fab.coverage(covered, theta, level=0.9, bins=4, n_boot=2, rng=1).bins
+    >>> bins.size.tolist()
+    [250, 250, 250, 250]
+    """
+
+    edges: tuple[FloatArray, ...]
+    size: npt.NDArray[np.int64]
+    estimate: FloatArray
+    lower: FloatArray
+    upper: FloatArray
+
+
+class _Report(abc.ABC):
+    # a quantity estimated at each θ, with its band, for regions of a nominal level
+    def __init__(
+        self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float, *, axes: Any
+    ):
+        self.theta = as_parameters("theta", theta)
+        self.axes = _report_axes(axes, self.theta.shape[1])
+        k = len(self.theta)
+        self.estimate, self.lower, self.upper = (
+            _per_point(name, value, k)
+            for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
+        )
+        self.level = float(as_levels("level", level))
+
+    @abc.abstractmethod
+    def summary(self) -> str: ...
+
+    def _labels(self) -> tuple[str, ...]:
+        # the names of θ's columns, θ1 for the parameter's first, that plots and summaries use
+        return tuple(f"θ{j + 1}" for j in self.axes)
+
+    def _at(self, theta: FloatArray) -> str:
+        # "θ = [..]" over all the parameter's columns in order, "(θ2, θ4) = [..]" otherwise
+        where = "θ" if self.axes == tuple(range(len(self.axes))) else ", ".join(self._labels())
+        if len(self.axes) > 1 and where != "θ":
+            where = f"({where})"
+        return f"{where} = {np.array2string(theta, precision=3)}"
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.summary()})"
+
+
+class CoverageReport(_Report):
+    """The estimated coverage C(θ) = P(θ ∈ R(X) ∣ θ) of a region method, with bands.
+
+    Parameters
+    ----------
+    theta : array_like, shape (k, p)
+        The parameter values at which coverage is reported.
+    estimate, lower, upper : array_like, shape (k,)
+        The estimate of C(θ) and its band.
+    level : float
+        The nominal level of the regions.
+    bins : CoverageBins, optional
+        The binned estimate, for reports of `coverage`.
+    axes : sequence of int, optional
+        The parameter's columns that ``theta``'s are, for a report over chosen axes
+        (`coverage`'s ``axes``); 0, …, p − 1 by default.
+
+    Attributes
+    ----------
+    theta : ndarray, shape (k, p)
+    estimate, lower, upper : ndarray, shape (k,)
+    level : float
+    bins : CoverageBins or None
+    axes : tuple of int
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.85, 0.6], [0.95, 0.8], 0.9)
+    >>> report.undercovered()
+    array([[1.]])
+    >>> print(report.summary())
+    nominal 0.900, mean 0.800, minimum 0.700 at θ = [1.], under-covering 1 of 2 (50.0%)
+    """
+
+    def __init__(
+        self,
+        theta: Any,
+        estimate: Any,
+        lower: Any,
+        upper: Any,
+        level: float,
+        bins: CoverageBins | None = None,
+        *,
+        axes: Any = None,
+    ):
+        super().__init__(theta, estimate, lower, upper, level, axes=axes)
+        self.bins = bins
+
+    def undercovered(self, tol: float = 0.0) -> FloatArray:
+        """The θ whose upper band is below the nominal level minus ``tol``, shape (u, p).
+
+        A screening flag for where to look, not a test with a stated error rate.
+
+        Parameters
+        ----------
+        tol : float, optional
+            A margin below the nominal level, nonnegative.
+
+        Returns
+        -------
+        ndarray, shape (u, p)
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
+        >>> report.undercovered(tol=0.05)
+        array([[1.]])
+        """
+        if not tol >= 0:
+            raise ValueError(f"tol must be nonnegative, got {tol!r}")
+        return self.theta[self._below(tol)]
+
+    def _below(self, tol: float) -> BoolArray:
+        # the screening flag of undercovered, which plot marks too
+        return self.upper < self.level - tol
+
+    def plot(self, *, ax: Any = None) -> Any:
+        """Draw the estimate, its band and the nominal level: `fabulous.plot.coverage`.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
+        >>> ax = report.plot()
+        """
+        return plotting.coverage(self, ax=ax)
+
+    def worst(self) -> tuple[FloatArray, float]:
+        """The θ of lowest estimated coverage and its estimate.
+
+        Returns
+        -------
+        theta : ndarray, shape (p,)
+        estimate : float
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
+        >>> report.worst()
+        (array([1.]), 0.7)
+        """
+        i = int(np.argmin(self.estimate))
+        return self.theta[i].copy(), float(self.estimate[i])
+
+    def summary(self) -> str:
+        """A one-line summary: nominal level, mean and minimum estimate, under-covering θ.
+
+        Returns
+        -------
+        str
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.CoverageReport([[0.0]], [0.91], [0.9], [0.92], 0.9)
+        >>> report.summary()
+        'nominal 0.900, mean 0.910, minimum 0.910 at θ = [0.], under-covering 0 of 1 (0.0%)'
+        """
+        theta, minimum = self.worst()
+        under = len(self.undercovered())
+        return (
+            f"nominal {self.level:.3f}, mean {self.estimate.mean():.3f}, minimum "
+            f"{minimum:.3f} at {self._at(theta)}, under-covering "
+            f"{under} of {len(self.theta)} ({under / len(self.theta):.1%})"
+        )
+
+
+class PowerReport(_Report):
+    """The expected volume V(θ) = E[|R(X)| ∣ θ] of a region method's sets, with bands.
+
+    By Pratt's identity, V(θ) = ∫ P(θ′ ∈ R(X) ∣ θ) dθ′, the probability of covering each
+    value θ′ integrated over them: of two methods that cover at the nominal level, the one
+    of smaller expected volume covers false values less often on average over them, which
+    is more power on average, not against every alternative.
+
+    Parameters
+    ----------
+    theta : array_like, shape (k, p)
+        The parameter values at which the volume is reported.
+    estimate, lower, upper : array_like, shape (k,)
+        The estimate of V(θ) and its band.
+    level : float
+        The nominal level of the regions.
+    axes : sequence of int, optional
+        The parameter's columns that ``theta``'s are, for a report over chosen axes
+        (`coverage`'s ``axes``); 0, …, p − 1 by default.
+
+    Attributes
+    ----------
+    theta : ndarray, shape (k, p)
+    estimate, lower, upper : ndarray, shape (k,)
+    level : float
+    axes : tuple of int
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
+    >>> print(report.summary())
+    nominal 0.900, mean volume 2.5, largest 3 at θ = [1.]
+    """
+
+    def __init__(
+        self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float, *, axes: Any = None
+    ):
+        super().__init__(theta, estimate, lower, upper, level, axes=axes)
+
+    def plot(self, *, ax: Any = None) -> Any:
+        """Draw the expected volume and its band: `fabulous.plot.power`.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
+        >>> ax = report.plot()
+        """
+        return plotting.power(self, ax=ax)
+
+    def worst(self) -> tuple[FloatArray, float]:
+        """The θ of largest expected volume and its estimate.
+
+        Returns
+        -------
+        theta : ndarray, shape (p,)
+        estimate : float
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
+        >>> report.worst()
+        (array([1.]), 3.0)
+        """
+        i = int(np.argmax(self.estimate))
+        return self.theta[i].copy(), float(self.estimate[i])
+
+    def summary(self) -> str:
+        """A one-line summary: nominal level, mean and largest expected volume.
+
+        Returns
+        -------
+        str
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> fab.PowerReport([[0.0]], [2.0], [1.9], [2.1], 0.9).summary()
+        'nominal 0.900, mean volume 2, largest 2 at θ = [0.]'
+        """
+        theta, largest = self.worst()
+        return (
+            f"nominal {self.level:.3f}, mean volume {self.estimate.mean():.4g}, largest "
+            f"{largest:.4g} at {self._at(theta)}"
+        )
+
+
+class ExpectedCoverageReport:
+    """The result of `expected_coverage`: the fraction covered at each nominal level.
+
+    Parameters
+    ----------
+    levels : array_like, shape (L,)
+        The nominal levels.
+    estimate, lower, upper : array_like, shape (L,)
+        The fraction covered at each level and its interval.
+    n : int
+        The number of held-out pairs.
+
+    Attributes
+    ----------
+    levels, estimate, lower, upper : ndarray, shape (L,)
+    n : int
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> report = fab.ExpectedCoverageReport(
+    ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+    ... )
+    >>> print(report.summary())
+    500 pairs; below nominal at 1 of 2 levels: 0.9 (0.850, 95% interval 0.820 to 0.880)
+    """
+
+    def __init__(self, levels: Any, estimate: Any, lower: Any, upper: Any, n: int):
+        self.levels = np.atleast_1d(as_levels("levels", levels))
+        k = len(self.levels)
+        self.estimate, self.lower, self.upper = (
+            _per_point(name, value, k, "level")
+            for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
+        )
+        self.n = positive_int("n", n)
+        if (
+            not (
+                (0 <= self.lower) & (self.lower <= self.estimate) & (self.estimate <= self.upper)
+            ).all()
+            or not (self.upper <= 1).all()
+        ):
+            raise ValueError(
+                "estimate, lower and upper must satisfy 0 <= lower <= estimate <= upper <= 1 "
+                "at each level"
+            )
+
+    def undercovered(self) -> FloatArray:
+        """The levels whose interval lies wholly below them, shape (u,).
+
+        Each interval is exact at its own level; over several levels some fall below
+        by chance more often than at one.
+
+        Returns
+        -------
+        ndarray, shape (u,)
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.ExpectedCoverageReport(
+        ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+        ... )
+        >>> report.undercovered()
+        array([0.9])
+        """
+        return self.levels[self._below()]
+
+    def _below(self) -> BoolArray:
+        # the flag of undercovered, which summary and plot use too
+        return self.upper < self.levels
+
+    def plot(self, *, ax: Any = None) -> Any:
+        """Draw the coverage against the nominal level: `fabulous.plot.expected_coverage`.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Where to draw; a new axis by default.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
+        Examples
+        --------
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> import fabulous as fab
+        >>> report = fab.ExpectedCoverageReport(
+        ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+        ... )
+        >>> ax = report.plot()
+        """
+        return plotting.expected_coverage(self, ax=ax)
+
+    def summary(self) -> str:
+        """A one-line summary: the number of pairs and the levels below their interval.
+
+        Returns
+        -------
+        str
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> fab.ExpectedCoverageReport([0.9], [0.91], [0.88], [0.93], 500).summary()
+        '500 pairs; below nominal at 0 of 1 levels'
+        """
+        below = self._below()
+        found = "; ".join(
+            f"{level:g} ({estimate:.3f}, 95% interval {lower:.3f} to {upper:.3f})"
+            for level, estimate, lower, upper in zip(
+                self.levels[below],
+                self.estimate[below],
+                self.lower[below],
+                self.upper[below],
+                strict=True,
+            )
+        )
+        text = f"{self.n} pairs; below nominal at {int(below.sum())} of {len(self.levels)} levels"
+        return f"{text}: {found}" if found else text
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.summary()})"
+
+
+def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
+    # a report's axes: one distinct nonnegative column of the parameter per column of θ
+    if axes is None:
+        return tuple(range(p))
+    array = np.asarray(axes)
+    if array.ndim != 1 or not np.issubdtype(array.dtype, np.integer):
+        raise TypeError(f"axes must be a sequence of integers, got {axes!r}")
+    if len(array) != p or len(np.unique(array)) != p or (array < 0).any():
+        raise ValueError(
+            f"axes must be {p} distinct nonnegative columns, one per column of theta, got {axes!r}"
+        )
+    return tuple(int(j) for j in array)
+
+
+def _per_point(name: str, value: Any, k: int, each: str = "θ") -> FloatArray:
+    array = as_float64(name, value)
+    if array.shape != (k,):
+        raise ValueError(f"{name} must have shape ({k},), one value per {each}, got {array.shape}")
+    return array

@@ -36,6 +36,7 @@ def test_one_dimensional_sets_draw_each_level_as_the_cells_of_its_interval():
     # the widest set holds the whole grid, whose end cells are clipped to its bounds
     sets = _sets(REGULAR[1], [1.0, 2.0, 5.0], [0.68, 0.9, 0.99])
     ax = sets.plot()
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("θ1", "level")
     for collection, interval in zip(ax.collections, sets.intervals()[0], strict=True):
         (low, high), *_ = collection.get_paths()[0].get_extents().get_points().T
         np.testing.assert_allclose([low, high], interval[0])
@@ -53,7 +54,10 @@ def test_sets_draw_in_any_dimension_on_any_grid(grids, p):
 def test_pvalues_draw_one_and_two_dimensions_with_the_grids_names(grids, p):
     grid = fab.Grid(grids[p].points, names=["a", "b"][:p])
     values = np.exp(-np.sum(grid.points**2, axis=1))[None]
-    assert fab.PValues(values, grid).plot().get_xlabel() == "a"
+    ax = fab.PValues(values, grid).plot()
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("a", "p-value" if p == 1 else "b")
+    if p == 2:
+        assert ax.collections[0].colorbar.ax.get_ylabel() == "p-value"
 
 
 @pytest.mark.parametrize("grids", [REGULAR, SAMPLED], ids=["regular", "sampled"])
@@ -65,6 +69,13 @@ def test_compare_draws_one_entry_per_method(grids, p):
         assert [label.get_text() for label in ax.get_yticklabels()] == ["narrow", "wide"]
     else:
         assert [text.get_text() for text in ax.get_legend().get_texts()] == ["narrow", "wide"]
+
+
+@pytest.mark.parametrize("p", [1, 2])
+def test_compare_names_its_axes_by_the_grids_names(p):
+    grid = fab.Grid.regular([[-3, 3]] * p, 21, names=["a", "b"][:p])
+    ax = fab.plot.compare({"one": _sets(grid, [1.0], 0.9)})
+    assert (ax.get_xlabel(), ax.get_ylabel()) == (("a", "") if p == 1 else ("a", "b"))
 
 
 def test_a_two_dimensional_coverage_report_rings_its_undercovered_theta():
@@ -107,6 +118,7 @@ def test_coverage_draws_each_role_in_the_theme_of_the_axes_background_whatever_t
 def test_expected_coverage_draws_the_levels_below_their_interval_in_the_alert_color():
     report = fab.ExpectedCoverageReport([0.5, 0.9], [0.5, 0.85], [0.45, 0.82], [0.55, 0.88], 500)
     ax = report.plot()
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("nominal level", "expected coverage")
     colors = {role: matplotlib.colors.to_rgba(hex) for role, hex in THEMES["light"].items()}
     drawn = {
         matplotlib.colors.to_rgba(container.lines[0].get_color()): container.lines[0].get_xdata()
@@ -115,6 +127,34 @@ def test_expected_coverage_draws_the_levels_below_their_interval_in_the_alert_co
     assert drawn.keys() == {colors["frequentist"], colors["alert"]}
     np.testing.assert_array_equal(drawn[colors["alert"]], report.undercovered())
     np.testing.assert_array_equal(drawn[colors["frequentist"]], [0.5])
+
+
+@pytest.mark.parametrize(
+    ("report", "drawn"),
+    [
+        (
+            fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.85, 0.6], [0.95, 0.8], 0.9),
+            {"band", "estimate", "nominal", "below nominal"},
+        ),
+        (
+            fab.ExpectedCoverageReport([0.5, 0.9], [0.5, 0.8], [0.4, 0.7], [0.6, 0.85], 50),
+            {"estimate", "nominal", "below nominal"},
+        ),
+    ],
+    ids=["coverage", "expected_coverage"],
+)
+def test_the_legend_of_a_coverage_names_the_nominal_level_and_the_estimates_below_it(report, drawn):
+    assert {text.get_text() for text in report.plot().get_legend().get_texts()} == drawn
+
+
+@pytest.mark.parametrize(
+    ("kind", "quantity"), [(fab.CoverageReport, "coverage"), (fab.PowerReport, "expected volume")]
+)
+def test_a_report_names_its_quantity_on_the_axis_or_the_colorbar(kind, quantity):
+    values = [0.9, 0.7], [0.85, 0.6], [0.95, 0.8]
+    assert kind([[0.0], [1.0]], *values, 0.9).plot().get_ylabel() == quantity
+    points = kind([[0.0, 2.0], [1.0, 3.0]], *values, 0.9).plot().collections[0]
+    assert points.colorbar.ax.get_ylabel() == quantity
 
 
 def test_maps_on_given_axes_start_from_those_axes_background():
@@ -211,6 +251,7 @@ def test_two_dimensional_sets_key_one_labeled_color_per_level_at_its_center():
     np.testing.assert_allclose(key.cmap.colors, fab.plot._sequential(ax)(np.arange(1, 4) / 3))
     np.testing.assert_allclose(key.get_ticks(), (edges[:-1] + edges[1:]) / 2)
     assert [label.get_text() for label in key.ax.get_yticklabels()] == ["0.99", "0.95", "0.68"]
+    assert key.ax.get_ylabel() == "level"
 
 
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # many small sets, by design
@@ -253,6 +294,15 @@ def test_pairs_put_each_report_in_the_panel_of_its_axes_and_hide_the_rest():
         (0, 2): ("θ3", "θ1"),
         (1, 1): ("θ2", "coverage"),
     }
+    keys = {axes[i, j].collections[0].colorbar.ax.get_ylabel() for i, j in [(2, 0), (0, 2)]}
+    assert keys == {"coverage", "expected volume"}
+
+
+def test_pairs_ring_the_undercovered_theta_in_the_panels_order_of_the_axes():
+    # a report over (θ3, θ1), drawn with θ1 across: its columns are reversed
+    report = _report("coverage", [2, 0])
+    ring = fab.plot.pairs([report])[2, 0].collections[1]
+    np.testing.assert_array_equal(ring.get_offsets(), report.undercovered()[:, [1, 0]])
 
 
 @pytest.mark.parametrize(
