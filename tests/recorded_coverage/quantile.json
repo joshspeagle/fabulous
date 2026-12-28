@@ -1,0 +1,33 @@
+{
+  "source": "Measured by tests/exact_coverage.py when the default learner became NeuralQuantile (#154), at the commit that made it so. On \"counting\" at 0.9 the value rose from 0.028 to 0.035, which a change of learner may do. Setting the network's intercept to its pinball minimizer (DECISIONS #74 (g)) moved each by less than its standard deviation, so these stand.",
+  "worst_deficit": {
+    "gaussian": {"mean": [0.023, 0.02, 0.012], "sd": [0.008, 0.007, 0.006]},
+    "heteroscedastic": {"mean": [0.036, 0.022, 0.018], "sd": [0.011, 0.013, 0.006]},
+    "heteroscedastic_2d": {"mean": [0.076, 0.043, 0.035], "sd": [0.017, 0.011, 0.009]},
+    "counting": {"mean": [0.009, 0.035, 0.035], "sd": [0.009, 0.012, 0.013]}
+  },
+  "expected_failures": {
+    "scale": {
+      "levels": [0.68, 0.9, 0.95],
+      "reason": "#80, a scale that varies with θ: normal scores, planned in #188"
+    },
+    "infinite": {
+      "levels": [0.9, 0.95],
+      "reason": "infinite statistics, phase 7 (#188)"
+    },
+    "step": {
+      "levels": [0.68, 0.9, 0.95],
+      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; a warning is planned in #188"
+    },
+    "edge": {
+      "levels": [0.68, 0.9, 0.95],
+      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; a warning is planned in #188"
+    }
+  },
+  "undecided": {
+    "nuisance": {
+      "levels": [0.68],
+      "reason": "at 0.68, mean deficit 0.062 with standard error 0.014 over the five seeds, against the bound 0.069"
+    }
+  }
+}
