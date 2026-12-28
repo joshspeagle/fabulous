@@ -8,8 +8,8 @@ import pytest
 from scipy import stats
 
 import fabulous as fab
-from fabulous import diagnostics
 from fabulous.calibration.backends import NeuralQuantile
+from fabulous.diagnostics._estimate import _binned
 
 MODEL = fab.examples.GaussianMean()
 STATISTIC = fab.Waldo.from_moments(MODEL.posterior.mean, MODEL.posterior.cov)
@@ -148,7 +148,7 @@ def test_coverage_fits_samples_too_small_for_early_stopping():
 def test_binned_cells_stay_within_the_requested_count_in_several_dimensions():
     rng = np.random.default_rng(0)
     theta = rng.uniform(size=(400, 3))
-    bins = diagnostics._binned(theta, rng.uniform(size=400) < 0.9, 10)
+    bins = _binned(theta, rng.uniform(size=400) < 0.9, 10)
     assert len(bins.size) == 8  # ⌊10^(1/3)⌋ = 2 per axis
 
 
@@ -173,6 +173,36 @@ def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_chec
         warnings.simplefilter("error", fab.DataReuseWarning)
         with pytest.raises(ValueError, match="theta"):
             fab.coverage(sets, theta[:7], n_boot=2, rng=0)
+
+
+def test_the_estimate_is_the_fit_to_the_pairs_themselves():
+    # ten pairs are too few for a split or for early stopping, so a fit by squared error
+    # is the mean of the volumes it is given
+    volumes = np.random.default_rng(0).exponential(size=10)
+    report = fab.power(volumes, np.zeros((10, 1)), grid=[[0.0]], level=0.9, n_boot=2, rng=1)
+    np.testing.assert_allclose(report.estimate, [volumes.mean()])
+
+
+def test_bootstrap_bands_are_the_central_quantiles_of_refits_on_resamples_of_all_pairs():
+    # at one θ nothing splits, so a refit gives the fraction covered in its resample of
+    # the n pairs, whose count is Binomial(n, p̂): the jth smallest of the refits is that
+    # law's quantile at the jth smallest of n_boot uniforms, a Beta(j, n_boot + 1 − j)
+    # variable. A band's end lies between the two refits around its position in the
+    # sorted ones; each of the four bounds fails by chance with probability at most
+    # 0.00025, and all four hold with probability at least 0.999. Over seeds, the test
+    # rejects bands 1.4 or 0.7 times as wide as they should be in about 99% of runs or
+    # more; 1.2 times passes about two times in three, and 0.8 times one time in two
+    n, n_boot, tail = 1_000, 400, 0.00025
+    covered = np.arange(n) < 800
+    report = fab.coverage(covered, np.zeros((n, 1)), grid=[[0.0]], level=0.9, n_boot=n_boot, rng=0)
+    for end, probability in ((report.lower, 0.025), (report.upper, 0.975)):
+        j = 1 + int(probability * (n_boot - 1))
+        uniform = [
+            stats.beta(j, n_boot + 1 - j).ppf(tail),
+            stats.beta(j + 1, n_boot - j).ppf(1 - tail),
+        ]
+        low, high = stats.binom(n, covered.mean()).ppf(uniform) / n
+        assert low <= end[0] <= high
 
 
 def _interval_sets(x, half, grid):
@@ -339,7 +369,7 @@ def test_binned_intervals_hold_the_exact_cell_averages_at_their_nominal_rate():
         rng = np.random.default_rng(seed)
         theta = rng.uniform(-1, 1, size=(4_000, 1))
         indicators = rng.uniform(size=4_000) < _known(theta)
-        bins = diagnostics._binned(theta, indicators, 10)
+        bins = _binned(theta, indicators, 10)
         edges = np.concatenate([[-1.0], bins.edges[0], [1.0]])
         # the exact average of C over [a, b] under the uniform θ
         average = 0.9 - 0.1 * (edges[1:] ** 3 - edges[:-1] ** 3) / np.diff(edges)

@@ -37,10 +37,21 @@ fabulous/
 │   │   ├── _conformal.py     # "quantile_conformal", "marginal_conformal" and "partition" (spec §7.4, §7.5)
 │   │   ├── _networks.py      # NeuralQuantile and NeuralMonotone (spec §7.6)
 │   │   └── backends.py       # the learners' public module: the networks, gradient boosting, and CatBoost behind an extra
-│   ├── results.py            # ConfidenceSets, PValues, CoverageReport, PowerReport (spec §8.3, §8.4, §10.2)
-│   ├── diagnostics.py        # coverage, coverage_exact, power, power_exact (spec §10)
+│   ├── results.py            # ConfidenceSets, PValues (spec §8.3, §8.4)
+│   ├── diagnostics/          # spec §10 (public submodule)
+│   │   ├── __init__.py       # the public names
+│   │   ├── _reports.py       # CoverageBins, CoverageReport, ExpectedCoverageReport, PowerReport (spec §10.2)
+│   │   ├── _regions.py       # membership at one level and binomial intervals, shared by _estimate.py and _exact.py
+│   │   ├── _estimate.py      # coverage, expected_coverage, power: from held-out pairs
+│   │   ├── _exact.py         # coverage_exact, power_exact: from replicates at each θ
+│   │   └── _hpd.py           # hpd_indicators
 │   ├── plot.py               # spec §12 (public submodule)
-│   └── examples.py           # test-plan §2 (public submodule)
+│   └── examples/             # test-plan §2 (public submodule)
+│       ├── __init__.py       # the public names
+│       ├── _base.py          # what every model shares: named statistics, exact sets, priors
+│       ├── _laws.py          # the exact laws of the statistics
+│       ├── _gaussian.py      # GaussianMean, Heteroscedastic
+│       └── _counting.py      # Counting, OnOff
 ├── tests/                    # test-plan §1
 ├── benchmarks/               # timing scripts, run by hand
 ├── docs/                     # Phase 5
@@ -90,7 +101,7 @@ outputs alone.
 
 * **3.1 Foundations of the new package.** `src/fabulous/` with `__init__.py`,
   `_arrays.py`, `warnings.py`, `grid.py`; tests of test-plan §3 Inputs and Grid.
-* **3.2 Examples.** `examples.py` with `GaussianMean`, `Heteroscedastic` and `Counting`,
+* **3.2 Examples.** `examples/` with `GaussianMean`, `Heteroscedastic` and `Counting`,
   the exact quantities of test-plan §2 and their slow Monte Carlo checks. Built early
   because every later test needs them. `OnOff` comes with the nuisances (3.7) and
   `GaussianMixture` with the first test or tutorial that uses it (DECISIONS #20).
@@ -114,7 +125,7 @@ outputs alone.
 
 ### Phase 4: diagnostics and plots
 
-* **4.1 Coverage and power.** `diagnostics.py`, `CoverageReport`, `PowerReport` (spec
+* **4.1 Coverage and power.** `diagnostics/`, `CoverageReport`, `PowerReport` (spec
   §10), with the calibrator's row hashes and the data-reuse check (§11.3); "diagnostics
   find failure".
 * **4.2 Plots.** `plot.py` (spec §12) with matplotlib defaults, restyled in Phase 5.
