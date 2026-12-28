@@ -1,0 +1,33 @@
+{
+  "source": "Measured by tests/exact_coverage.py. Lowered when the method began to early-stop on held-out pairs (#120), on \"counting\" when it began to read its survival function below each value (#124), and when its default learner became NeuralMonotone (#148).",
+  "worst_deficit": {
+    "gaussian": {"mean": [0.023, 0.01, 0.011], "sd": [0.013, 0.004, 0.005]},
+    "heteroscedastic": {"mean": [0.05, 0.033, 0.031], "sd": [0.012, 0.008, 0.008]},
+    "heteroscedastic_2d": {"mean": [0.112, 0.086, 0.068], "sd": [0.022, 0.019, 0.013]},
+    "counting": {"mean": [0.038, 0.03, 0.021], "sd": [0.042, 0.023, 0.014]}
+  },
+  "expected_failures": {
+    "infinite": {
+      "levels": [0.9, 0.95],
+      "reason": "infinite statistics, phase 7 (#188)"
+    },
+    "step": {
+      "levels": [0.68, 0.9],
+      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; a warning is planned in #188"
+    },
+    "edge": {
+      "levels": [0.68],
+      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; a warning is planned in #188"
+    }
+  },
+  "undecided": {
+    "step": {
+      "levels": [0.95],
+      "reason": "at 0.95, mean deficit 0.062 with standard error 0.010 over the five seeds, against the bound 0.055"
+    },
+    "nuisance": {
+      "levels": [0.68, 0.9],
+      "reason": "at 0.68, mean deficit 0.097 with standard error 0.013 over the five seeds, against the bound 0.086; at 0.9, 0.055 with 0.009, against 0.057"
+    }
+  }
+}

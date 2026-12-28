@@ -1,5 +1,5 @@
 """The exact local coverage of a fitted calibrator on the examples, shared by the slow
-coverage tests, `benchmarks/calibrators` and the experiments of
+coverage tests, `benchmarks/calibrators`, `benchmarks/coverage` and the experiments of
 `notes/experiments/2026-12-05-calibrators`.
 
 At each θ of an evaluation grid the coverage of a fitted calibrator, C(θ) = P(λ(X; θ) ≤
@@ -8,7 +8,9 @@ error enters the evaluation; the randomness is that of the calibration set alone
 """
 
 import functools
+import json
 import warnings
+from pathlib import Path
 
 import numpy as np
 from scipy import stats
@@ -19,37 +21,39 @@ LEVELS = np.array([0.68, 0.9, 0.95])
 SIZES = (2_000, 10_000, 50_000)
 SEEDS = range(5)
 EXAMPLES = ("gaussian", "heteroscedastic", "heteroscedastic_2d", "counting")
+HARD = ("scale", "infinite", "step", "edge", "nuisance")
+NUISANCE_GRID = np.linspace(0.6, 1.4, 9)[:, None]  # of "nuisance", over OnOff's range of ν
 
-# The worst deficit at n = 10,000 per level (0.68, 0.90, 0.95), mean and standard
-# deviation over the five seeds, as measured for this implementation in
-# notes/experiments/2026-12-05-calibrators/e3; where a model is one of issue #4's (M2 is
-# "heteroscedastic", M4 "counting"), the values agree with e1 and e2 within their seed
-# standard deviations. Lower these when a change lowers the measured deficits; those of
-# "pvalue" were lowered to the values this file measures (the five seeds' mean and
-# standard deviation of worst_deficit in tests/test_calibration_coverage.py at 10,000
-# pairs) when it began to early-stop on held-out pairs (#120), on "counting" when it
-# began to read Ĝ below each value (#124), and when its default learner became
-# NeuralMonotone (#148), with the sample standard deviation. Those of "quantile" and
-# "quantile_conformal" were measured by this file when their default learner became
-# NeuralQuantile (#154), at the commit that made it so; on "counting" some rose, which a
-# change of learner may do (0.028 to 0.035 for "quantile" at 0.9, and 0.016 to 0.035
-# and 0.017 to 0.027 for "quantile_conformal" at 0.9 and 0.95). Setting the network's
-# intercept to its pinball minimizer (DECISIONS #74 (g)) moved each by less than its
-# standard deviation, so these stand.
-RECORDED = {
-    ("gaussian", "quantile"): ([0.023, 0.020, 0.012], [0.008, 0.007, 0.006]),
-    ("gaussian", "pvalue"): ([0.023, 0.010, 0.011], [0.013, 0.004, 0.005]),
-    ("heteroscedastic", "quantile"): ([0.036, 0.022, 0.018], [0.011, 0.013, 0.006]),
-    ("heteroscedastic", "pvalue"): ([0.050, 0.033, 0.031], [0.012, 0.008, 0.008]),
-    ("heteroscedastic_2d", "quantile"): ([0.076, 0.043, 0.035], [0.017, 0.011, 0.009]),
-    ("heteroscedastic_2d", "pvalue"): ([0.112, 0.086, 0.068], [0.022, 0.019, 0.013]),
-    ("counting", "quantile"): ([0.009, 0.035, 0.035], [0.009, 0.012, 0.013]),
-    ("counting", "pvalue"): ([0.038, 0.030, 0.021], [0.042, 0.023, 0.014]),
-    ("gaussian", "quantile_conformal"): ([0.021, 0.017, 0.012], [0.006, 0.008, 0.006]),
-    ("heteroscedastic", "quantile_conformal"): ([0.034, 0.019, 0.014], [0.007, 0.007, 0.003]),
-    ("heteroscedastic_2d", "quantile_conformal"): ([0.070, 0.042, 0.028], [0.013, 0.013, 0.009]),
-    ("counting", "quantile_conformal"): ([0.004, 0.035, 0.027], [0.008, 0.012, 0.015]),
+# One file for each method, so that changes to different methods edit different files. It
+# holds the worst deficit at n = 10,000 per level (0.68, 0.90, 0.95) on the smooth
+# examples, mean and standard deviation over the five seeds. For the hard cases it names
+# the levels that the method fails, with the cause and the plan, and the levels that are
+# undecided: their mean deficit is within two standard errors of the bound of
+# tests/test_calibration_coverage.py, so it shows neither a failure nor a pass. Lower a
+# value when a change lowers the measured deficits.
+_RECORDS = {
+    path.stem: json.loads(path.read_text(encoding="utf-8"))
+    for path in sorted((Path(__file__).parent / "recorded_coverage").glob("*.json"))
 }
+RECORDED = {
+    (name, method): (values["mean"], values["sd"])
+    for method, record in _RECORDS.items()
+    for name, values in record["worst_deficit"].items()
+}
+
+
+def _by_level(key):
+    # {(hard case, method, level): reason} of the entries under key
+    return {
+        (name, method, level): entry["reason"]
+        for method, record in _RECORDS.items()
+        for name, entry in record[key].items()
+        for level in entry["levels"]
+    }
+
+
+EXPECTED_FAILURES = _by_level("expected_failures")
+UNDECIDED = _by_level("undecided")
 
 
 class ExactRatio:
@@ -64,8 +68,83 @@ class ExactRatio:
         return likelihood - evidence.sum(axis=1)
 
 
+class _Uniform:
+    def __init__(self, low, high):
+        self.low, self.high = low, high
+
+    def sample(self, m, *, rng):
+        return rng.uniform(self.low, self.high, (m, 1))
+
+    def log_prob(self, theta):
+        return stats.uniform(self.low, self.high - self.low).logpdf(theta[:, 0])
+
+
+class ScaledNoise:
+    # X ∣ θ ~ N(0, s(θ)²) with probability 1 − q and X = +inf with probability q, θ uniform
+    # on [low, high], and λ(x; θ) = x². The standard normal X/s(θ) has a χ²₁ square, so
+    # P(Λ_θ ≤ t) = (1 − q) F(t/s(θ)²) for finite t, with F the cdf of χ²₁
+    def __init__(self, scale, low, high, infinite=0.0):
+        self.scale, self.infinite, self.prior = scale, infinite, _Uniform(low, high)
+
+    def simulate(self, theta, *, rng):
+        x = self.scale(theta) * rng.standard_normal(theta.shape)
+        x[rng.random(len(x)) < self.infinite] = np.inf
+        return x
+
+    def statistic(self, name=None):
+        return fab.Statistic(_square)
+
+    def law(self, theta, *, statistic=None):
+        return _ScaledLaw(self.scale(theta[:, 0]), self.infinite)
+
+
+class _ScaledLaw:
+    # its cdf is P(Λ_θ ≤ t, Λ_θ < ∞), without the atom q even at t = +inf, since a set can
+    # reject λ = +inf there
+    def __init__(self, scale, infinite):
+        self.scale, self.infinite = scale, infinite
+
+    def cdf(self, t):
+        return (1 - self.infinite) * stats.chi2(1).cdf(t / self.scale**2)
+
+
+def _square(theta, x):
+    return x[:, 0] ** 2
+
+
+def _hard_example(name):
+    # each case isolates one property that the smooth examples lack
+    if name == "scale":
+        # the statistic's scale s² varies by a factor 10⁶ over the proposal
+        model = ScaledNoise(lambda theta: 10**theta, -1.5, 1.5)
+        return model, None, np.linspace(-1.5, 1.5, 200)[:, None]
+    if name == "infinite":
+        # P(Λ_θ = +inf) = 0.3 > α at the levels 0.9 and 0.95, whose sets cover only if they
+        # accept +inf
+        model = ScaledNoise(np.ones_like, -1, 1, infinite=0.3)
+        return model, None, np.linspace(-1, 1, 200)[:, None]
+    if name == "step":
+        # s jumps from 1 to 2 at θ = 0, halfway between two points of the grid
+        model = ScaledNoise(lambda theta: np.where(theta < 0, 1.0, 2.0), -1, 1)
+        return model, None, np.linspace(-1, 1, 200)[:, None]
+    if name == "edge":
+        # s falls from 10 at θ = 0 toward 1, its excess by a factor e for each 1% of the
+        # range, which ten steps of the grid resolve
+        model = ScaledNoise(lambda theta: 1 + 9 * np.exp(-100 * theta), 0, 1)
+        return model, None, np.linspace(0, 1, 1_001)[:, None]
+    # the counts of OnOff, whose background is ν times its nominal value: each θ with every
+    # ν of the nuisance grid, over which the calibrator takes its maximum. The law of the
+    # likelihood ratio at ν = 1 moves strongly with ν. A step of 0.5 in θ moves the mean of
+    # N_on by 7.5, about its smallest standard deviation, √(0.6 · 70) = 6.5
+    theta = np.linspace(0, 5, 11)
+    nu = NUISANCE_GRID[:, 0]
+    grid = np.column_stack([np.repeat(theta, len(nu)), np.tile(nu, len(theta))])
+    return fab.examples.OnOff(), "fixed_background", grid
+
+
 def example(name):
-    # the example, its statistic's name and the evaluation grid on the proposal's support
+    # the example, its statistic's name and the evaluation grid on the proposal's support,
+    # of (θ, ν) with a nuisance
     if name == "gaussian":
         return fab.examples.GaussianMean(1), "waldo", np.linspace(-4, 4, 200)[:, None]
     if name == "heteroscedastic":
@@ -76,39 +155,88 @@ def example(name):
         return fab.examples.Heteroscedastic(2), None, grid
     if name == "counting":
         return fab.examples.Counting(), None, np.linspace(0, 5, 200)[:, None]
-    raise ValueError(f"name must be one of {', '.join(EXAMPLES)}, got {name!r}")
+    if name in HARD:
+        return _hard_example(name)
+    raise ValueError(f"name must be one of {', '.join(EXAMPLES + HARD)}, got {name!r}")
 
 
 @functools.cache
-def coverage(name, method, n, seed, estimator=None):
-    # the exact coverage at each grid point and level, (m, 3), and the grid's weights
+def coverage(name, method, n, seed, estimator=None, levels=tuple(LEVELS)):
+    # the exact coverage at each grid point and level, (m, k), and the grid's weights
     # under the proposal, (m,)
-    model, statistic_name, grid = example(name)
-    statistic = model.statistic(statistic_name)
-    levels = LEVELS if method in ("quantile", "quantile_conformal") else None
+    calibrator = calibrate(name, method, n, seed, levels=levels, estimator=estimator)
+    return evaluate(name, calibrator, levels)
+
+
+def calibrate(name, method, n, seed, *, levels=LEVELS, estimator=None):
+    model, statistic_name, _ = example(name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fab.CalibrationWarning)  # budget, at 2,000 pairs
-        calibrator = fit(
-            model, statistic, n, seed, method=method, levels=levels, estimator=estimator
+        return fit(
+            model,
+            model.statistic(statistic_name),
+            n,
+            seed,
+            method=method,
+            levels=levels if method in ("quantile", "quantile_conformal") else None,
+            estimator=estimator,
+            nuisance_grid=NUISANCE_GRID if name == "nuisance" else None,
         )
-        law = model.law(grid, statistic=statistic_name)
-        if method == "pvalue" and name == "counting":
-            # the accepted atoms are those with p̂ > α, as the calibrator computes p̂ at a
-            # value t of the statistic at θ
-            pvalues = calibrator._pvalues_at(law.support.T, grid).T
-            accepted = pvalues[:, None, :] > 1 - LEVELS[:, None]
-            covered = (law.pmf[:, None] * accepted).sum(axis=2)
+
+
+def evaluate(name, calibrator, levels=LEVELS):
+    # coverage's result for a fitted calibrator
+    model, statistic_name, grid = example(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        warnings.simplefilter("ignore", fab.GridWarning)
+        if name in ("counting", "nuisance"):
+            covered = _count_coverage(calibrator, model, grid, levels)
         else:
-            covered = law_coverage(law, calibrator.critical_values(grid, LEVELS))
+            cutoffs = calibrator.critical_values(grid, levels)
+            covered = law_coverage(model.law(grid, statistic=statistic_name), cutoffs)
+            if name == "infinite":
+                # whether a set holds θ at λ = +inf is read from the sets, since a p-value
+                # of 0 there rejects θ whatever the critical value (spec §7.3)
+                accepted = calibrator.confidence_sets(grid, [[np.inf]], levels).mask[0].T
+                covered = covered + model.infinite * accepted
     weights = np.exp(model.prior.log_prob(grid))
     return covered, weights / weights.sum()
 
 
-def fit(model, statistic, n, seed, **options):
-    # a calibrator fitted on n pairs from the model's prior, seeded by (seed, n)
+def _count_coverage(calibrator, model, grid, levels):
+    # Σₓ P(X = x) 1[the set at x holds θ] over the counts x, at each grid point, (m, k); the
+    # counts left out at either end of a range have a probability below 1e-9 at every
+    # point, far below the 1e-3 to which deficits are read
+    if grid.shape[1] == 1:
+        means = model.background + model.signal * grid
+    else:
+        background = model.background * grid[:, 1]
+        means = np.column_stack([background + model.signal * grid[:, 0], model.tau * background])
+    ranges = [
+        np.arange(stats.poisson(mean.min()).ppf(1e-9), stats.poisson(mean.max()).isf(1e-9) + 1)
+        for mean in means.T
+    ]
+    x = np.stack(np.meshgrid(*ranges, indexing="ij"), axis=-1).reshape(-1, len(ranges))
+    theta, index = np.unique(grid[:, 0], return_inverse=True)
+    mask = calibrator.confidence_sets(theta[:, None], x, levels).mask  # (counts, k, θ)
+    covered = []
+    for mean, j in zip(means, index, strict=True):
+        pmfs = [stats.poisson(mu).pmf(counts) for mu, counts in zip(mean, ranges, strict=True)]
+        covered.append(functools.reduce(np.multiply.outer, pmfs).ravel() @ mask[:, :, j])
+    return np.array(covered)
+
+
+def simulate(model, n, seed):
+    # n pairs from the model's prior and the generator that goes on to fit them, seeded by
+    # (seed, n)
     rng = np.random.default_rng([seed, n])
     theta = model.prior.sample(n, rng=rng)
-    x = model.simulate(theta, rng=rng)
+    return theta, model.simulate(theta, rng=rng), rng
+
+
+def fit(model, statistic, n, seed, **options):
+    theta, x, rng = simulate(model, n, seed)
     return fab.Calibrator(statistic, **options, random_state=rng).fit(theta, x)
 
 
