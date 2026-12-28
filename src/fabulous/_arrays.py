@@ -2,7 +2,6 @@ import importlib
 import sys
 import warnings
 from collections.abc import Iterator
-from contextlib import contextmanager
 from types import FrameType
 from typing import Any, TypeVar
 
@@ -184,15 +183,3 @@ def as_rng(name: str, rng: np.random.Generator | int | None) -> np.random.Genera
         f"{name} must be a numpy.random.Generator, an integer seed or None, got "
         f"{type(rng).__name__}"
     )
-
-
-@contextmanager
-def torch_seeded(rng: np.random.Generator) -> Iterator[None]:
-    # torch.distributions and sbi's samplers take no torch.Generator, so PyTorch's global
-    # state is forked and seeded from rng; manual_seed seeds every CUDA device as well, so
-    # all of them are forked, and the user's state is restored on exit
-    import torch
-
-    with torch.random.fork_rng(devices=range(torch.cuda.device_count())):
-        torch.manual_seed(int(rng.integers(2**63 - 1)))
-        yield

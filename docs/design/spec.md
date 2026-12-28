@@ -143,10 +143,17 @@ notice.
   `numpy.random.Generator`, an integer seed or `None` (a fresh unseeded generator). The
   same `rng` gives the same result. An estimator's fit is seeded instead by its
   constructor's `random_state`, which takes the same values, so that `clone` and
-  scikit-learn's model selection carry the seed (#73). Where PyTorch draws (posterior
-  sampling for Waldo, PyTorch priors), PyTorch's global random state is forked and seeded
-  from the NumPy generator for the draw and restored afterwards, because
-  `torch.distributions` and `sbi`'s samplers take no `torch.Generator`.
+  scikit-learn's model selection carry the seed (#73). The default networks draw from a
+  `torch.Generator` of their own. Where a PyTorch sampler draws (posterior sampling for
+  Waldo, PyTorch priors), PyTorch's global random state is forked and seeded from the
+  NumPy generator for the draw and restored afterwards, because `torch.distributions` and
+  `sbi`'s samplers take no `torch.Generator`. A lock keeps fabulous's own draws apart in
+  threads (DECISIONS #195).
+* **PyTorch's state**: results do not depend on the caller's gradient mode, default device
+  or default dtype where fabulous trains or evaluates its default networks, nor on the
+  training mode of the modules that a model holds or that its functions refer to, which are
+  evaluated in evaluation mode. The caller's settings, random state and module modes are
+  unchanged afterwards (DECISIONS #195).
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
   or −inf statistic raises `ValueError` with the index of the offending pair; `+inf` is
@@ -191,7 +198,8 @@ writes one vectorized method.
   any callable `x -> torch.distributions.Distribution` (covers conditional `zuko`
   flows; `fab.adapters.DistributionPosterior`). Observations given as NumPy arrays reach
   a PyTorch model as tensors of the dtype and device of its parameters; tensors are
-  passed as they are.
+  passed as they are. The density of a returned distribution is −∞ outside its support
+  (DECISIONS #195).
 * `fab.as_ratio(obj)` returns a `RatioModel` for: an object satisfying the protocol; an
   `sbi` ratio estimator (`fab.adapters.SbiRatio`); a fitted scikit-learn classifier with
   `predict_proba` trained to separate (θ, x) pairs from the joint (label 1) and from the
@@ -259,7 +267,8 @@ keyword-only.
   covariance that is not positive definite raises with the observation's index. From a
   posterior, Σ̂ is the sample covariance with divisor `n_samples − 1`, and `n_samples`
   must exceed p.
-* Where log π(θ) = −inf, `PosteriorRatio` is +inf: θ is outside the prior's support.
+* Where log π(θ) = −inf, `PosteriorRatio` is +inf: θ is outside the prior's support. A
+  PyTorch prior has log π(θ) = −inf outside the support it declares (DECISIONS #195).
 * Without `batch_size`, a batch gathers about 2²³ observation entries (64 MB in float64),
   whatever the size of one observation (DECISIONS #22).
 * Waldo from a posterior is a randomized statistic. It overrides `grid` to draw

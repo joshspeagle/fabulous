@@ -17,6 +17,7 @@ fabulous/
 ├── src/fabulous/
 │   ├── __init__.py           # the public names of spec §3.1, __version__
 │   ├── _arrays.py            # input normalization (spec §4): as_parameters, as_observations, rng handling, chunking
+│   ├── _torch.py             # PyTorch's state (DECISIONS #195): evaluation mode, seeded draws, densities outside the support
 │   ├── warnings.py           # FabulousWarning and subclasses (spec §11)
 │   ├── grid.py               # Grid (spec §8.1)
 │   ├── models.py             # PosteriorModel, RatioModel protocols; as_posterior, as_ratio (spec §5)
@@ -58,7 +59,7 @@ outputs alone.
   included, at the public entry; grid evaluations then batch with scikit-learn's
   `gen_batches(n, batch_size)`.
 * `_arrays.as_rng(rng) -> np.random.Generator`, and the context manager
-  `_arrays.torch_seeded(rng)` for every PyTorch draw (spec §4).
+  `_torch.torch_seeded(rng)` for every PyTorch draw (spec §4).
 * `_arrays.read_only(array)` freezes the arrays that immutable results hold.
 * Calibration back ends share one internal shape:
   `fit(theta (n, p), t (n,), *, rng) -> self`, `critical_values(theta, alphas) -> (n, k)`,

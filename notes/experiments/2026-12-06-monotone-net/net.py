@@ -20,7 +20,7 @@ import torch
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.preprocessing import StandardScaler
 
-from fabulous._arrays import torch_seeded
+from fabulous._torch import torch_seeded
 
 KNOTS = 16
 CUTOFFS = 5  # the rows of each pair, laid out together by PValue.fit

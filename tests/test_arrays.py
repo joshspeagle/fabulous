@@ -8,8 +8,8 @@ from fabulous._arrays import (
     from_package,
     positive_int,
     row_keys,
-    torch_seeded,
 )
+from fabulous._torch import torch_seeded
 
 
 @pytest.mark.parametrize(

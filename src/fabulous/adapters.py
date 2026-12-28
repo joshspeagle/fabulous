@@ -16,8 +16,14 @@ from fabulous._arrays import (
     as_rng,
     check_paired,
     positive_int,
-    torch_seeded,
     user_stacklevel,
+)
+from fabulous._torch import (
+    TORCH_LOCK,
+    evaluation_mode,
+    log_density,
+    torch_ready,
+    torch_seeded,
 )
 from fabulous.warnings import CalibrationWarning
 
@@ -57,7 +63,7 @@ class _TorchPosterior(ABC):
         import torch
 
         theta_tensor, x_tensor = _paired_tensors(theta, x, self._network)
-        with torch.no_grad():
+        with evaluation_mode(*vars(self).values()), torch.no_grad():
             values = self._log_prob(theta_tensor, x_tensor)
         if tuple(values.shape) != (len(x_tensor),):
             hint = ""
@@ -98,7 +104,8 @@ class _TorchPosterior(ABC):
 
         n = positive_int("n", n)
         x_tensor = _observations(x, self._network)
-        with torch_seeded(as_rng("rng", rng)), torch.no_grad():
+        seeded = torch_seeded(as_rng("rng", rng))
+        with evaluation_mode(*vars(self).values()), seeded, torch.no_grad():
             draws = self._draws(n, x_tensor)
         if draws.ndim != 3 or tuple(draws.shape[:2]) != (n, len(x_tensor)):
             raise ValueError(
@@ -162,12 +169,13 @@ class SbiPosterior(_TorchPosterior):
         unique, inverse = torch.unique(x, dim=0, return_inverse=True)
         order = torch.argsort(inverse)
         groups = torch.split(order, torch.bincount(inverse).tolist())
-        values = torch.cat(
-            [
-                self.posterior.potential(theta[rows], x=unique[index][None]).reshape(-1)
-                for index, rows in enumerate(groups)
-            ]
-        )
+        with TORCH_LOCK:  # potential stores the observation on the posterior
+            values = torch.cat(
+                [
+                    self.posterior.potential(theta[rows], x=unique[index][None]).reshape(-1)
+                    for index, rows in enumerate(groups)
+                ]
+            )
         return torch.empty_like(values).index_copy_(0, order, values)
 
     def _draws(self, n: int, x: Any) -> Any:
@@ -185,7 +193,9 @@ class DistributionPosterior(_TorchPosterior):
 
     ``model(x)`` takes observations of shape (n, *event_shape) and returns a
     `torch.distributions.Distribution` of batch shape (n,) and event shape (p,), such as
-    a conditional `zuko` flow called on x.
+    a conditional `zuko` flow called on x. Its log density is −∞ outside the support that
+    the distribution declares, and the modules that the model holds or that its functions
+    refer to are evaluated in evaluation mode.
 
     Parameters
     ----------
@@ -219,7 +229,7 @@ class DistributionPosterior(_TorchPosterior):
         self._network = model
 
     def _log_prob(self, theta: Any, x: Any) -> Any:
-        return self.model(x).log_prob(theta)
+        return log_density(self.model(x), theta)
 
     def _draws(self, n: int, x: Any) -> Any:
         return self.model(x).sample((n,))
@@ -269,7 +279,7 @@ class SbiRatio:
         import torch
 
         theta_tensor, x_tensor = _paired_tensors(theta, x, self.estimator)
-        with torch.no_grad():
+        with evaluation_mode(self.estimator), torch.no_grad():
             values = self.estimator.unnormalized_log_ratio(theta_tensor, x_tensor)
         return as_float64("log_ratio", values)
 
@@ -354,7 +364,9 @@ class ClassifierRatio:
                 f"{theta_array.shape[1]} + {features.shape[1] - theta_array.shape[1]}; fit "
                 "it on hstack(theta, x.reshape(n, -1))"
             )
-        probability = np.asarray(self.classifier.predict_proba(features))[:, self._column]
+        with evaluation_mode(self.classifier):
+            probabilities = self.classifier.predict_proba(features)
+        probability = np.asarray(probabilities)[:, self._column]
         bad = np.isnan(probability)
         if bad.any():
             raise ValueError(
@@ -414,8 +426,6 @@ def _paired_tensors(theta: Any, x: Any, network: Any) -> tuple[Any, Any]:
 
 
 def _tensor(array: FloatArray, dtype: Any, device: Any) -> Any:
-    # PyTorch warns on a read-only array even when the dtype conversion copies it, so a
-    # read-only array is copied here, and a writable one is converted once
     import torch
 
-    return torch.as_tensor(np.require(array, requirements="W"), dtype=dtype, device=device)
+    return torch.as_tensor(torch_ready(array), dtype=dtype, device=device)

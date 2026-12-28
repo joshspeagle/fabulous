@@ -4,6 +4,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from fabulous import adapters
 from fabulous._arrays import FloatArray, as_float64, from_package
+from fabulous._torch import distribution_device, log_density
 
 __all__ = ["PosteriorModel", "RatioModel", "as_posterior", "as_ratio"]
 
@@ -195,8 +196,9 @@ class _Prior:
         if from_package(self.prior, "torch"):
             import torch
 
+            points = torch.tensor(theta, device=distribution_device(self.prior))
             with torch.no_grad():
-                values = self.prior.log_prob(torch.tensor(theta, device=_device(self.prior)))
+                values = log_density(self.prior, points)
             values = values.cpu()
         elif hasattr(self.prior, "log_prob"):
             values = self.prior.log_prob(theta)
@@ -212,16 +214,3 @@ class _Prior:
                 f"the prior's log density must have shape ({len(theta)},), got {array.shape}"
             )
         return array
-
-
-def _device(distribution: Any) -> Any:
-    # the device of a PyTorch distribution's parameters, found among its tensor
-    # attributes and those of the distribution it wraps (a transformed or independent one)
-    import torch
-
-    while distribution is not None:
-        for value in vars(distribution).values():
-            if isinstance(value, torch.Tensor):
-                return value.device
-        distribution = getattr(distribution, "base_dist", None)
-    return None

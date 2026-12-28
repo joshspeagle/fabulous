@@ -27,7 +27,7 @@ import torch
 from net import CUTOFFS, Gaussianize, MonotoneNet
 from sklearn.preprocessing import StandardScaler
 
-from fabulous._arrays import torch_seeded
+from fabulous._torch import torch_seeded
 
 
 class RegularizedNet(MonotoneNet):
