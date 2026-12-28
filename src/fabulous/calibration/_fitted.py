@@ -9,6 +9,7 @@ from fabulous._arrays import (
     BoolArray,
     FloatArray,
     as_observations,
+    distinct_rows,
     from_package,
     read_only,
     row_keys,
@@ -16,10 +17,12 @@ from fabulous._arrays import (
     with_nuisance,
 )
 from fabulous.calibration._base import AtLevels, Method
-from fabulous.calibration._budget import Extrapolation, warn_budget, warn_infinite
+from fabulous.calibration._budget import warn_budget, warn_infinite
 from fabulous.calibration._conformal import Conformal, Partition, smoothed_pvalues
-from fabulous.calibration._discrete import BLOCK_ENTRIES, Atoms, distinct_rows
+from fabulous.calibration._discrete import BLOCK_ENTRIES, Atoms
+from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._pvalue import PValue
+from fabulous.calibration._settings import check_levels
 from fabulous.results import _above
 from fabulous.statistics import Statistic
 
@@ -35,19 +38,22 @@ class Fitted:
     dim: int
     n: int
     # the nuisance grid (g, q), one point of dimension 0 without nuisances
-    nuisance: FloatArray
+    nuisance_points: FloatArray
     extrapolation: Extrapolation
     # the calibration θ, by row, for the data-reuse check of the diagnostics (§11.3)
-    rows: npt.NDArray[np.void]
+    theta_keys: npt.NDArray[np.void]
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         # ĉ_α(θ) at θ (N, p), (N, k), the maximum over the nuisance grid; each distinct θ
         # is evaluated once
+        if isinstance(self.method, AtLevels):
+            # also for sets.contains, whose sets' public levels may have been changed
+            check_levels(levels, self.method.levels)
         distinct, inverse = distinct_rows(theta)
-        pairs = with_nuisance(distinct, self.nuisance)
+        pairs = with_nuisance(distinct, self.nuisance_points)
         values = self.method.critical_values(pairs, levels)
         values = values.reshape(len(distinct), -1, values.shape[1]).max(axis=1)
-        self.extrapolation.warn(pairs, len(self.nuisance))
+        self.extrapolation.warn(pairs, len(self.nuisance_points))
         if self.atoms is not None:
             values = self.atoms.project(values, distinct, cast(AtLevels | PValue, self.method))
         values = values[inverse]
@@ -63,8 +69,8 @@ class Fitted:
             values = self._largest_pvalues(rows, theta, draws)
         else:
             values = self._discrete_pvalues(rows, theta, self.atoms)
-        pairs = with_nuisance(distinct_rows(theta)[0], self.nuisance)
-        self.extrapolation.warn(pairs, len(self.nuisance))
+        pairs = with_nuisance(distinct_rows(theta)[0], self.nuisance_points)
+        self.extrapolation.warn(pairs, len(self.nuisance_points))
         return values.reshape(t.shape)
 
     def _discrete_pvalues(self, t: FloatArray, theta: FloatArray, atoms: Atoms) -> FloatArray:
@@ -81,7 +87,7 @@ class Fitted:
         # the maximum over the nuisance grid, of size g, of p̂ of t (R, N) at θ (N, p). In
         # blocks of rows, so that the tiled parameters stay bounded, as in the statistic's
         # evaluation
-        points, g = with_nuisance(theta, self.nuisance), len(self.nuisance)
+        points, g = with_nuisance(theta, self.nuisance_points), len(self.nuisance_points)
         values = np.empty_like(t)
         for block in gen_batches(len(t), max(1, BLOCK_ENTRIES // len(points))):
             tiled = np.tile(points, (block.stop - block.start, 1))
@@ -107,11 +113,11 @@ class Fitted:
 
     def shared(self, theta: FloatArray) -> int:
         # how many rows of θ (n, p) were among the calibration's (spec §11.3)
-        return int(np.isin(row_keys(theta), self.rows).sum())
+        return int(np.isin(row_keys(theta), self.theta_keys).sum())
 
-    def warn_budget(self, levels: FloatArray) -> None:
+    def warn_budget(self, levels: FloatArray | None) -> None:
         # the calibration's dimension is p + q under nuisance="max", else p
-        warn_budget(self.method, levels, self.n, self.dim + self.nuisance.shape[1])
+        warn_budget(self.method, levels, self.n, self.dim + self.nuisance_points.shape[1])
 
     def membership(
         self, x: Any, batch_size: int | None, u: FloatArray | None = None

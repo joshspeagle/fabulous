@@ -28,18 +28,17 @@ METHODS: dict[str, type[Method]] = {
 class Settings(NamedTuple):
     # a calibrator's parameters, checked and "auto" resolved
     statistic: Statistic | None
-    method: str
+    method: Method
     levels: FloatArray | None
     nuisance: str
     nuisance_grid: Grid | None
-    learner: Method
     rng: np.random.Generator
 
     @property
     def uses_atoms(self) -> bool:
         # whether the cutoffs or p-values use the discrete statistic's values (§7.2)
         return (
-            isinstance(self.learner, AtLevels | PValue)
+            isinstance(self.method, AtLevels | PValue)
             and self.statistic is not None
             and self.statistic.discrete
         )
@@ -55,15 +54,15 @@ def resolve(
     nuisance_grid: Any,
     random_state: Any,
 ) -> Settings:
-    method, levels = _resolve_method(method, levels)
-    grid = _resolve_nuisance(nuisance, nuisance_grid, method)
+    name, levels = _resolve_method(method, levels)
+    grid = _resolve_nuisance(nuisance, nuisance_grid, name)
     statistic = _resolve_statistic(statistic)
-    # the learner is checked here, before the statistic is evaluated; without levels,
-    # the budget warning and partition's α_min use α = 0.05 (§7.7, S8)
+    # the estimator is checked here, before the statistic is evaluated; without levels, the
+    # budget warning and partition's α_min use α = 0.05 (§7.7, S8)
     budget = levels if levels is not None else np.array([DEFAULT_LEVEL])
-    learner = METHODS[method](budget, estimator)
+    unfitted = METHODS[name](budget, estimator)
     rng = as_rng("random_state", random_state)
-    return Settings(statistic, method, levels, nuisance, grid, learner, rng)
+    return Settings(statistic, unfitted, levels, nuisance, grid, rng)
 
 
 def _resolve_method(method: Any, levels: Any) -> tuple[str, FloatArray | None]:
@@ -111,14 +110,14 @@ def _resolve_statistic(statistic: Any) -> Statistic | None:
     return statistic
 
 
-def split_parameters(d: int, theta_dim: Any, settings: Settings) -> int:
+def interest_dim(d: int, theta_dim: Any, settings: Settings) -> int:
     # the number p of parameters of interest among the d columns of θ, checked against the
     # nuisance strategy and, before the statistic is evaluated, against a "pvalue"
     # classifier's constraint
     p = _interest(d, theta_dim, settings.nuisance, settings.nuisance_grid)
-    if isinstance(settings.learner, PValue):
+    if isinstance(settings.method, PValue):
         grid = settings.nuisance_grid
-        settings.learner.check_columns(p + (0 if grid is None else grid.dim))
+        settings.method.check_columns(p + (0 if grid is None else grid.dim))
     return p
 
 

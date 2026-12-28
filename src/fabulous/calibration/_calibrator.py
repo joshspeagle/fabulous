@@ -18,16 +18,16 @@ from fabulous._arrays import (
     warn_reuse,
 )
 from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method
-from fabulous.calibration._budget import Extrapolation, warn_budget
 from fabulous.calibration._discrete import Atoms, distinct_observations
+from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._fitted import Fitted
 from fabulous.calibration._settings import (
     Settings,
     check_levels,
     check_randomize,
+    interest_dim,
     requested_levels,
     resolve,
-    split_parameters,
 )
 from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets, PValues
@@ -235,7 +235,7 @@ class Calibrator(BaseEstimator):
         theta_array = as_parameters("theta", theta)
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
-        p = split_parameters(theta_array.shape[1], theta_dim, settings)
+        p = interest_dim(theta_array.shape[1], theta_dim, settings)
         statistic_rng, fit_rng = settings.rng.spawn(2)
         t = settings.statistic.paired(
             theta_array[:, :p], x_array, batch_size=batch_size, rng=statistic_rng
@@ -288,7 +288,7 @@ class Calibrator(BaseEstimator):
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
-        p = split_parameters(theta_array.shape[1], theta_dim, settings)
+        p = interest_dim(theta_array.shape[1], theta_dim, settings)
         if settings.uses_atoms:
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations its "
@@ -356,8 +356,6 @@ class Calibrator(BaseEstimator):
             # the quantile methods accept only their fitted levels, checked at fit
             self._fitted.warn_budget(requested)
         theta_array = as_parameters("theta", theta, dim=self._fitted.dim)
-        if isinstance(self._method, AtLevels):
-            check_levels(requested, self._method.levels)
         values = self._fitted.critical_values(theta_array, requested)
         return values[:, 0] if levels.ndim == 0 else values
 
@@ -631,22 +629,23 @@ class Calibrator(BaseEstimator):
         nuisance = np.empty((1, 0)) if grid is None else grid.points
         theta = theta[:, : p + nuisance.shape[1]]
         extrapolation = Extrapolation.from_parameters(theta)
-        # a fresh learner, so that a fit that fails leaves a fitted calibrator as it was
-        method = settings.learner.fit(theta, t, rng)
-        # before any state is replaced, so that a warning raised as an error leaves the
-        # calibrator as it was
-        warn_budget(method, settings.levels, len(t), theta.shape[1])
-        self._fitted = Fitted(
+        # a fresh method, so that a fit that fails leaves a fitted calibrator as it was
+        method = settings.method.fit(theta, t, rng)
+        fitted = Fitted(
             method=method,
             statistic=settings.statistic,
             atoms=atoms,
             dim=p,
             n=len(t),
-            nuisance=nuisance,
+            nuisance_points=nuisance,
             extrapolation=extrapolation,
-            rows=np.unique(row_keys(theta[:, :p])),
+            theta_keys=np.unique(row_keys(theta[:, :p])),
         )
-        self.statistic_, self.method_ = settings.statistic, settings.method
+        # before any state is replaced, so that a warning raised as an error leaves the
+        # calibrator as it was
+        fitted.warn_budget(settings.levels)
+        self._fitted = fitted
+        self.statistic_, self.method_ = settings.statistic, method.name
         self.levels_, self.n_calibration_ = settings.levels, len(t)
         return self
 

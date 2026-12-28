@@ -5,7 +5,7 @@ import numpy as np
 import numpy.typing as npt
 from sklearn.utils import gen_batches
 
-from fabulous._arrays import FloatArray, from_package, row_keys
+from fabulous._arrays import FloatArray, distinct_rows, from_package
 from fabulous.calibration._base import AtLevels
 from fabulous.calibration._pvalue import PValue
 from fabulous.statistics import Statistic
@@ -42,18 +42,12 @@ class Atoms:
         below, above = np.empty_like(t), np.empty_like(t)
         for columns in gen_batches(len(distinct), max(1, BLOCK_ENTRIES // len(self.observations))):
             # λ(xᵢ; θ), (n_distinct, C)
-            atoms = self.statistic.grid(distinct[columns], self.observations)
+            values = self.statistic.grid(distinct[columns], self.observations)
             mine = np.flatnonzero((inverse >= columns.start) & (inverse < columns.stop))
             for rows in gen_batches(len(t), max(1, BLOCK_ENTRIES // len(mine))):
-                found = _neighbors(t[rows][:, mine], atoms, inverse[mine] - columns.start)
+                found = _neighbors(t[rows][:, mine], values, inverse[mine] - columns.start)
                 below[rows, mine], above[rows, mine] = found
         return below, above
-
-
-def distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]:
-    # the distinct rows of θ, and the index of each row among them
-    _, first, inverse = np.unique(row_keys(theta), return_index=True, return_inverse=True)
-    return theta[first], inverse
 
 
 def distinct_observations(x: Any) -> Any:

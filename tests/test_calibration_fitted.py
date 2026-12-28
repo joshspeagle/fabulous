@@ -47,6 +47,18 @@ def test_contains_agrees_with_the_membership_of_sets_and_needs_no_grid(method):
         np.testing.assert_array_equal(calibrator.contains(theta, x, 0.9, rng=3), expected[:, 1])
 
 
+def test_sets_whose_levels_were_changed_refuse_a_level_that_was_not_fitted():
+    calibrator = fab.Calibrator(STATISTIC, levels=[0.5, 0.9], estimator=QUICK, random_state=2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        warnings.simplefilter("ignore", fab.GridWarning)
+        calibrator.fit(THETA[:2000], X[:2000])
+        sets = calibrator.confidence_sets(fab.Grid.regular([-6, 6], 11), X[2000:2005], [0.5, 0.9])
+    sets.levels = np.array([0.7, 0.8])
+    with pytest.raises(ValueError, match=r"level 0\.7 was not fitted"):
+        sets.contains(THETA[2000:2005])
+
+
 class _NoisyRounded(fab.Statistic):
     # a randomized statistic with ties, where the order of the draws shows
     randomized = True

@@ -6,7 +6,7 @@ from scipy import stats
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
 from fabulous.calibration._base import AtLevels, cloned, seeded
-from fabulous.calibration.backends import NeuralQuantile
+from fabulous.calibration._networks import NeuralQuantile
 from fabulous.warnings import CalibrationWarning
 
 # a quantile learner of level 1 − α leaves at most α of its training statistics strictly

@@ -11,7 +11,7 @@ from sklearn.utils import gen_batches
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
 from fabulous.calibration._base import BISECTIONS, Method, cloned, seeded
-from fabulous.calibration.backends import NeuralMonotone
+from fabulous.calibration._networks import NeuralMonotone
 from fabulous.warnings import CalibrationWarning
 
 # "pvalue" draws each pair's cutoffs among its 50 nearest neighbors in θ (spec S13), five
