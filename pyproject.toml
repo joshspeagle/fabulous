@@ -92,7 +92,7 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # the calibrator and the neural learner are scikit-learn estimators, whose untyped bases
 # are Any
-module = ["fabulous.calibration", "fabulous.calibration.backends"]
+module = ["fabulous.calibration._calibrator", "fabulous.calibration._networks"]
 disallow_subclassing_any = false
 
 [tool.coverage.run]

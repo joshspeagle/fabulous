@@ -23,11 +23,18 @@ fabulous/
 │   ├── adapters.py           # SbiPosterior, SbiRatio, DistributionPosterior, ClassifierRatio, HPD indicators (public submodule)
 │   ├── statistics.py         # Statistic and the built-ins (spec §6)
 │   ├── calibration/
-│   │   ├── __init__.py       # Calibrator (spec §7.1)
-│   │   ├── _quantile.py      # spec §7.2
-│   │   ├── _pvalue.py        # spec §7.3, the augmentation
-│   │   ├── _conformal.py     # spec §7.4, §7.5
-│   │   └── backends.py       # CatBoost learners behind an extra, and the neural quantile learner (spec §7.6)
+│   │   ├── __init__.py       # exports Calibrator
+│   │   ├── _calibrator.py    # Calibrator (spec §7.1)
+│   │   ├── _settings.py      # the checks of the calibrator's parameters, θ columns, levels and randomize
+│   │   ├── _fitted.py        # what one fit evaluates: critical values, p-values, membership, the maximum over ν (spec §9)
+│   │   ├── _discrete.py      # the values of a discrete statistic at the calibration observations (spec §7.2)
+│   │   ├── _budget.py        # the warnings: budget (spec §7.7), infinite critical values, extrapolation (§7.1)
+│   │   ├── _base.py          # the interface of the methods, and the cloning and seeding of learners
+│   │   ├── _quantile.py      # "quantile" (spec §7.2)
+│   │   ├── _pvalue.py        # "pvalue" (spec §7.3), the augmentation
+│   │   ├── _conformal.py     # "quantile_conformal", "marginal_conformal" and "partition" (spec §7.4, §7.5)
+│   │   ├── _networks.py      # NeuralQuantile and NeuralMonotone (spec §7.6)
+│   │   └── backends.py       # the learners' public module: the networks, gradient boosting, and CatBoost behind an extra
 │   ├── results.py            # ConfidenceSets, PValues, CoverageReport, PowerReport (spec §8.3, §8.4, §10.2)
 │   ├── diagnostics.py        # coverage, coverage_exact, power, power_exact (spec §10)
 │   ├── plot.py               # spec §12 (public submodule)
