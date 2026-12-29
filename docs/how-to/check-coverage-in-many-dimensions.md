@@ -86,7 +86,7 @@ mystnb:
   figure:
     caption: Coverage of the 90% sets over each parameter (diagonal) and each pair (below it), and their expected volume over each pair (above it), each averaged over the parameters not shown.
   image:
-    alt: A three by three corner of panels. On the diagonal, coverage curves with bands, and the intervals of ten cells, around the dashed nominal line at 0.9. Below the diagonal, grids of points, mostly gray, the color of the nominal level, some tending to orange, for lower coverage, or to indigo, for higher. Above the diagonal, grids of points in shades of green, lighter near the center, where the noise and so the sets are smallest.
+    alt: A three by three corner of panels. On the diagonal, coverage curves with bands, and the intervals of ten cells, around the dashed nominal line at 0.9. Below the diagonal, grids of points, mostly gray, the color of the nominal level, some tending to orange, for lower coverage, or to indigo, for higher. Above the diagonal, grids of points in shades of green, fainter near the center, where the noise and so the sets are smallest.
 ---
 fab.plot.pairs(reports);
 ```

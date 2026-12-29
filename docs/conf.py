@@ -1,5 +1,6 @@
 """Sphinx configuration of fabulous's documentation site (DECISIONS #41)."""
 
+import html
 import pathlib
 import re
 import runpy
@@ -23,6 +24,8 @@ BRAND["main"](STATIC)
 # the Concepts pages' figures, drawn from the package as it is at every build
 FIGURES = runpy.run_path(str(HERE / "_scripts/figures.py"))
 FIGURES["main"](HERE / "_figures")
+# the dark images of the figures that the pages' code draws
+RECOLOR = runpy.run_path(str(HERE / "_scripts/dark.py"))["recolor"]
 # code colors for the dark theme, scoped to it; the light theme's are the theme's style
 (STATIC / "pygments-dark.css").write_text(
     HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')
@@ -149,8 +152,50 @@ class Figure(SphinxDirective):
         return [figure]
 
 
+# beside the image of a figure that a page's code draws, which MyST-NB writes to its output
+# folder, the dark one, under the same caption and the hidden theme's image never loaded
+def follow_theme(app, doctree):
+    for image in list(doctree.findall(nodes.image)):
+        light = pathlib.Path(app.env.relfn2path(image["uri"])[1])
+        if light.parent.name != "jupyter_execute" or (recolored := RECOLOR(light)) is None:
+            continue
+        dark = image.deepcopy()
+        dark["uri"] = image["uri"].replace(light.stem, f"{light.stem}-dark")
+        recolored.save(light.with_stem(f"{light.stem}-dark"))
+        for each, theme in (image, "light"), (dark, "dark"):
+            each["classes"] = [*each["classes"], f"only-{theme}"]
+            each["loading"] = "lazy"
+        image.parent.insert(image.parent.index(image) + 1, dark)
+
+
+# the text of an output
+OUTPUT = re.compile(r'(<div class="output [^"]*"><div class="highlight"><pre>)(.*?)</pre>', re.S)
+# the characters of fabulous.css's code font that an output holds in a 1280 px window
+FITS = 78
+
+
+def wrap_output(app, pagename, templatename, context, doctree):
+    # marks the lines that no window shows whole, such as a warning, for fabulous.css to
+    # wrap. The shorter ones scroll on a phone, so that the rows of a table and of an array
+    # stay aligned. Pygments closes its spans at the end of each line
+    def lines(match):
+        marked = [
+            f'<span class="fab-wrap">{line}</span>'
+            if len(html.unescape(re.sub(r"<[^>]+>", "", line))) > FITS
+            else line
+            for line in match[2].split("\n")
+        ]
+        return match[1] + "\n".join(marked) + "</pre>"
+
+    if "body" in context:
+        context["body"] = OUTPUT.sub(lines, context["body"])
+
+
 def setup(app):
+    # before Sphinx collects the images, at priority 500
+    app.connect("doctree-read", follow_theme, priority=400)
     app.add_directive("fab-figure", Figure)
     # before numpydoc, which writes markup of its own
     app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)
+    app.connect("html-page-context", wrap_output)

@@ -132,6 +132,15 @@ $$
 the integrated probability of accepting each false value. `fab.power` estimates it from
 held-out simulations by a regression of the observed volumes on $\theta$.
 
+(bff-power)=
+With the exact ratio and exact critical values, `BFF` has the smallest expected volume on
+average over $\theta$, for the weights that $\mathcal{R}$ gives to $\theta$. By Pratt's
+identity, that average is an integral over $\theta'$ of the probability that a set contains
+$\theta'$, when $x$ is drawn from the average of $p(x \mid \theta)$ over those weights. Among
+the tests of $\theta'$ at level $\alpha$, the one that rejects when the ratio of this average
+density to $p(x \mid \theta')$ is large minimizes the probability, by the Neyman–Pearson lemma.
+The logarithm of the ratio is the statistic of `BFF`.
+
 ## References
 
 - Neyman, J. (1937). Outline of a theory of statistical estimation based on the

@@ -200,6 +200,9 @@ needs no issue.
   the number with MyST-NB's `glue`, as a Python float, and the text inserts it with the
   role `glue:text`. A claim that a rebuild could falsify is an `assert` in that cell, and
   an alt text describes a figure's shape without measured numbers (DECISIONS #216).
+- A page whose code draws sets `fab.plot.style("light")` in a `remove-cell` cell and draws in
+  the colors of that style. The build recolors each figure for the dark theme, and
+  `tests/test_docs.py` searches the pages for other colors (DECISIONS #216).
 - Pages, docstrings and messages cite no internal record: no spec section, DECISIONS,
   issue number or path in `notes/`. `tests/test_docs.py` searches for them.
 - Colors and the fill opacity come from `src/fabulous/_brand.py`; fonts, marks and CSS

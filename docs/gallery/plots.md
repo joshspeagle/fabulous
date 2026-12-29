@@ -299,7 +299,7 @@ mystnb:
   figure:
     caption: The 68% and 95% confidence sets of three means for one observation, projected onto each parameter and each pair. The lines and crosses mark the true values.
   image:
-    alt: A corner of six panels. On the diagonal, two bars for each parameter, the darker 68% set inside the lighter 95% set, with a vertical line at the true value. Below it, three pairs of nested discs with a cross, each lined up with the bars above and beside it.
+    alt: A corner of six panels. On the diagonal, two bars for each parameter, the 68% set, in the full color, inside the paler 95% set, with a vertical line at the true value. Below it, three pairs of nested discs with a cross, each lined up with the bars above and beside it.
 ---
 model = fab.examples.GaussianMean(dim=3)
 truth = np.array([[1.0, 0.0, -1.0]])

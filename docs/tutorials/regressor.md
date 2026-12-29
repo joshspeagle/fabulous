@@ -40,7 +40,6 @@ rng = np.random.default_rng(0)
 
 ```{code-cell} python
 :tags: [remove-cell]
-import textwrap
 import warnings
 
 import matplotlib.pyplot as plt
@@ -52,10 +51,10 @@ shown = []
 
 def show(message, category, *_):
     shown.append(message)
-    print(textwrap.fill(f"{category.__name__}: {message}", 88))
+    print(f"{category.__name__}: {message}")
 
 
-warnings.showwarning = show  # a long warning wraps on the page
+warnings.showwarning = show  # without the path of the cell's file
 ```
 
 ## Train a point predictor

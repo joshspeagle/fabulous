@@ -8,13 +8,17 @@ from itertools import combinations
 import colorspacious
 import numpy as np
 import pytest
+from matplotlib import rc_context
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
+from PIL import Image
 
+import fabulous as fab
 from fabulous._brand import FILL, THEMES
 from fabulous.plot import style
 from fabulous.plot._colors import _diverging
 
+SCRIPTS = pathlib.Path(__file__).parents[1] / "docs/_scripts"
 # each role as a figure draws it: (color, opacity over the background); a region is a
 # translucent fill, outlined by a solid line of its color
 DRAWN = {
@@ -140,9 +144,43 @@ def test_every_color_the_plots_cycle_through_is_a_measured_role(theme):
 
 
 def test_the_brand_script_writes_every_color_and_draws_a_mark():
-    brand = runpy.run_path(str(pathlib.Path(__file__).parents[1] / "docs/_scripts/brand.py"))
+    brand = runpy.run_path(str(SCRIPTS / "brand.py"))
     css = brand["tokens"]()
     assert all(color in css for colors in THEMES.values() for color in colors.values())
     svg = io.BytesIO()
     brand["mark"](THEMES["dark"], svg)
     assert THEMES["dark"]["bayes"].lower() in svg.getvalue().decode().lower()
+
+
+def _overlapping_sets(ax):
+    # the translucent fills of two sets, whose overlap is a color of neither theme's list
+    grid = fab.Grid.regular([[-3, 3]] * 2, 201)
+    centers = {"one": [0, 0], "another": [1, 0.5]}
+    inside = {k: np.linalg.norm(grid.points - c, axis=1) <= 2 for k, c in centers.items()}
+    sets = {k: fab.ConfidenceSets(mask[None, None], grid, [0.95]) for k, mask in inside.items()}
+    fab.plot.compare(sets, points=[[0.5, 0.0]], ax=ax)
+
+
+def _coverage_map(ax):
+    estimate = np.linspace(0.8, 1, 200)
+    theta = np.random.default_rng(0).uniform(-3, 3, size=(200, 2))
+    band = estimate - 0.02, np.minimum(estimate + 0.02, 1)
+    fab.CoverageReport(theta, estimate, *band, 0.9).plot(ax=ax)
+
+
+@pytest.mark.parametrize("draw", [_overlapping_sets, _coverage_map])
+def test_a_page_figure_recolored_for_the_dark_theme_is_the_one_drawn_in_its_style(draw):
+    files = {}
+    for theme in THEMES:
+        with rc_context(style(theme)):
+            fig = Figure()
+            draw(fig.subplots())
+            files[theme] = io.BytesIO()
+            fig.savefig(files[theme], dpi=100)
+    recolor = runpy.run_path(str(SCRIPTS / "dark.py"))["recolor"]
+    assert recolor(files["dark"]) is None
+    drawn = np.asarray(Image.open(files["dark"]).convert("RGB"))
+    off = colorspacious.deltaE(np.asarray(recolor(files["light"])), drawn, input_space="sRGB255")
+    # no pixel is as far from its color as the nearest two roles are from each other. The
+    # largest distances, at smoothed edges, are 6.0 in the sets and 5.4 in the map
+    assert off.max() < SEPARATION
