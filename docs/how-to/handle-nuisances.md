@@ -85,23 +85,14 @@ value is 2.706 σ(0.25)² = 6.04, so a grid of the range's ends alone misses the
 check below fits grids of 2 to 17 points and estimates their coverage at ν = 0.3, the
 peak, and at ν = 1, an end of the range, with 1,000 simulations at each of nine values
 of θ. The mean over the nine then has a Monte Carlo standard error of about
-√(0.9 · 0.1 / 9000) ≈ 0.003. `fab.coverage_exact` takes a function that says whether a
-set contains θ, so no grid of θ is needed ({doc}`choose-a-calibrator`).
+√(0.9 · 0.1 / 9000) ≈ 0.003. `fab.coverage_exact` simulates at each (θ, ν) and asks the
+calibrator whether its set contains θ, which needs no grid of θ. For a method other than a
+calibrator, `theta_dim` says how many columns are of interest.
 
 ```{code-cell} python
-theta_check = np.linspace(-4, 4, 9)[:, None]
-
-
 def coverage_at(calibrator, nu):
-    def simulate_at(theta, rng):
-        return simulate(np.hstack([theta, np.full_like(theta, nu)]), rng)
-
-    def contains(x):
-        return lambda theta: calibrator.contains(theta, x, 0.9)
-
-    check = fab.coverage_exact(
-        contains, simulate_at, theta_check, n_rep=1_000, level=0.9, rng=1
-    )
+    points = np.column_stack([np.linspace(-4, 4, 9), np.full(9, nu)])
+    check = fab.coverage_exact(calibrator, simulate, points, n_rep=1_000, rng=1)
     return check.estimate.mean()
 
 

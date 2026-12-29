@@ -10,13 +10,13 @@ from fabulous._arrays import (
     as_levels,
     as_rng,
     from_package,
-    positive_int,
     read_only,
     user_stacklevel,
 )
 from fabulous.calibration._base import AtLevels, Method
 from fabulous.calibration._budget import DEFAULT_LEVEL
 from fabulous.calibration._conformal import Conformal, Partition, QuantileConformal
+from fabulous.calibration._inputs import check_theta_dim
 from fabulous.calibration._pvalue import PValue
 from fabulous.calibration._quantile import Quantile
 from fabulous.grid import Grid, _as_grid
@@ -146,9 +146,7 @@ def _interest(d: int, theta_dim: Any, nuisance: str, grid: Grid | None) -> int:
                 f"the {q} nuisance parameters of nuisance_grid"
             )
         return d - q
-    p = positive_int("theta_dim", theta_dim)
-    if p > d:
-        raise ValueError(f"theta_dim must be at most {d}, the columns of theta, got {p}")
+    p = check_theta_dim(theta_dim, d)
     q = d - p
     if nuisance == "max" and q > 0 and grid is None:
         raise ValueError(

@@ -699,7 +699,7 @@ or cutoff by g. The hybrid (profile) construction of LF2I is research track (§1
 
 ```python
 fab.coverage(sets_or_indicators, theta, *, grid=None, level=None, n_boot=100, bins=10, axes=None, rng=None) -> fab.CoverageReport
-fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.CoverageReport
+fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, theta_dim=None, rng=None) -> fab.CoverageReport
 fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, L) for L levels
 ```
 
@@ -727,8 +727,12 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
   report without a band (DECISIONS #207).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
-  that returns `ConfidenceSets` or a bool membership function), and reports the
+  that returns `ConfidenceSets` or a bool membership function, or a fitted `Calibrator`,
+  whose `contains` decides), and reports the
   empirical coverage with Clopper–Pearson intervals. It is the reference the tests use.
+  With `theta_dim=p`, the rows of `theta` are (θ, ν): the simulator gets them whole, and
+  membership is decided on the first p columns. The report holds the whole rows and does not
+  reduce over ν (`notes/decisions/79.md`).
 * Region methods that are not fabulous sets plug in through indicators;
   `fab.hpd_indicators` computes them for highest-posterior-density regions of a
   `PosteriorModel` on a grid (in `fabulous.diagnostics`, not `fab.adapters`, which the
@@ -742,7 +746,9 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
 Holds `theta` (k, d), `estimate`, `lower`, `upper` (k,), `level` (nominal), `axes` (the
 d columns of the parameter that `theta`'s are, which name them in `plot` and `summary`;
 all p in order by default), `names` (the names of those columns: from the report's grid,
-or else the sets' grid), and for the binned estimate `bins`. `lower` and `upper` are
+which is `theta` for `coverage_exact`, when it is a `Grid`, or else from the calibration given
+to `coverage_exact` or from the sets' grid; with nuisance parameters, columns without a name
+are called θ and ν), and for the binned estimate `bins`. `lower` and `upper` are
 None in a report without a band. NaN, coverage outside [0, 1] by more than rounding
 error and `lower` above `upper` raise. Methods: `undercovered(tol=0)` (the θ whose upper
 band is below the nominal level minus `tol`; a screening flag for where to look, not a
@@ -753,13 +759,14 @@ text table: nominal, mean, minimum, fraction under-covering), `plot(*, ax=None)`
 
 ```python
 fab.power(sets_or_volumes, theta, *, grid=None, level=None, n_boot=100, axes=None, rng=None) -> fab.PowerReport
-fab.power_exact(method, simulator, theta, *, n_rep, level=None, rng=None) -> fab.PowerReport
+fab.power_exact(method, simulator, theta, *, n_rep, level=None, theta_dim=None, rng=None) -> fab.PowerReport
 ```
 
 `fab.power` estimates the expected set volume V(θ) = E[|R(X)| ∣ θ] from the volumes of
 held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
 regression on θ with the learner setting of §7.6, bootstrap variability bands and
-`axes`, as `coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ
+`axes`, as `coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ,
+or per (θ, ν) with `theta_dim`, as `coverage_exact` does,
 and reports the mean volume with a 95% Student t interval. Both return a `PowerReport`:
 `theta`, `estimate`, `lower`, `upper` (nonnegative), `level`, `axes`, `names`, with `worst()` (the θ of largest expected volume)
 and `summary()`; it has no `undercovered` or bins, which belong to coverage

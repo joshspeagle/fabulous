@@ -27,6 +27,26 @@ def _calibrator():
     return calibrator.fit(theta, MODEL.simulate(theta, rng=1)), theta
 
 
+ON_OFF = fab.examples.OnOff()
+
+
+@functools.cache
+def _nuisance_calibrator():
+    # of a statistic whose law moves strongly with ν, so that coverage does too
+    parameters = ON_OFF.prior.sample(4_000, rng=0)
+    calibrator = fab.Calibrator(
+        ON_OFF.statistic("fixed_background"),
+        method="partition",
+        levels=0.9,
+        nuisance_grid=fab.Grid.regular(ON_OFF.nuisance_range, 3),
+        random_state=2,
+    )
+    x = ON_OFF.simulate(parameters, rng=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)  # few pairs
+        return calibrator.fit(parameters, x), parameters
+
+
 def _fresh(n, seed):
     theta = MODEL.prior.sample(n, rng=seed)
     return theta, MODEL.simulate(theta, rng=seed + 1)
@@ -745,3 +765,190 @@ def test_theta_of_more_columns_than_the_named_grid_of_the_sets_is_refused(estima
     sets = fab.ConfidenceSets(np.ones((100, 1, 9), bool), mesh, 0.9)
     with pytest.raises(ValueError, match="theta must have shape \\(n, 2\\)"):
         estimate(sets, np.zeros((100, 3)), n_boot=0, rng=0)
+
+
+def test_exact_intervals_at_theta_and_nuisance_hold_the_exact_coverage_of_the_on_off_law():
+    # each interval holds the exact coverage P(Λ_θ ≤ ĉ(θ) ∣ θ, ν) with probability at least
+    # 0.95, so the number that do is refuted by a binomial test at 0.001
+    calibrator, _ = _nuisance_calibrator()
+    low, high = ON_OFF.nuisance_range
+    points = fab.Grid.regular([[0.25, 4.75], [low, high]], [10, 5])
+    report = fab.coverage_exact(calibrator, ON_OFF.simulate, points, n_rep=500, rng=3)
+    law = ON_OFF.law(points.points, statistic="fixed_background")
+    exact = law.cdf(calibrator.critical_values(points.points[:, :1], 0.9))
+    inside = (report.lower <= exact) & (exact <= report.upper)
+    assert np.ptp(exact) > 0.05  # so an estimate that ignores ν would not pass
+    assert stats.binomtest(int(inside.sum()), 50, 0.95, alternative="less").pvalue > 1e-3
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def test_points_with_a_nuisance_give_the_results_of_a_simulator_wrapped_at_each_nuisance():
+    calibrator, _ = _nuisance_calibrator()
+    theta = np.array([[0.5], [2.5], [4.5]])
+    points = np.vstack([np.hstack([theta, np.full_like(theta, nu)]) for nu in (0.6, 1.4)])
+    grid = fab.Grid.regular([0, 5], 51)
+
+    def sets(x):
+        return calibrator.confidence_sets(grid, x, 0.9)
+
+    def membership(x):
+        return lambda theta: calibrator.contains(theta, x, 0.9)
+
+    options = {"n_rep": 40, "level": 0.9}
+    for exact, methods in (
+        (fab.coverage_exact, (sets, membership, calibrator)),
+        (fab.power_exact, (sets,)),
+    ):
+        rng = np.random.default_rng(4)
+        wrapped = [
+            exact(
+                sets,
+                lambda theta, rng, nu=nu: ON_OFF.simulate(
+                    np.hstack([theta, np.full_like(theta, nu)]), rng=rng
+                ),
+                theta,
+                rng=rng,
+                **options,
+            ).estimate
+            for nu in (0.6, 1.4)
+        ]
+        assert not np.array_equal(*wrapped)
+        for method in methods:
+            report = exact(method, ON_OFF.simulate, points, theta_dim=1, rng=4, **options)
+            np.testing.assert_array_equal(report.estimate, np.concatenate(wrapped))
+            np.testing.assert_array_equal(report.theta, points)
+
+
+def test_a_calibrator_as_the_method_uses_its_level_and_its_parameters_of_interest():
+    calibrator, _ = _calibrator()
+    theta = [[0.0], [1.0]]
+    report = fab.coverage_exact(calibrator, MODEL.simulate, theta, n_rep=50, level=0.68, rng=0)
+    assert report.level == 0.68
+    calibrator, parameters = _nuisance_calibrator()
+    with warnings.catch_warnings():
+        # a point of the calibration, at which every x is new, is no reuse of data
+        warnings.simplefilter("error", fab.DataReuseWarning)
+        report = fab.coverage_exact(calibrator, ON_OFF.simulate, parameters[:1], n_rep=50, rng=0)
+    assert report.level == 0.9
+    assert report.theta.shape == (1, 2)
+
+
+def test_coverage_exact_gives_a_randomized_statistic_its_own_rng():
+    theta = MODEL.prior.sample(500, rng=0)
+    calibrator = fab.Calibrator(
+        fab.Waldo(MODEL.posterior, n_samples=5), method="marginal_conformal", levels=0.9
+    ).fit(theta, MODEL.simulate(theta, rng=1))
+    points = np.linspace(-2, 2, 20)[:, None]
+    report = fab.coverage_exact(calibrator, MODEL.simulate, points, n_rep=50, rng=3)
+    rng = np.random.default_rng(3)
+    repeated = np.repeat(points, 50, axis=0)
+    inside = calibrator.contains(repeated, MODEL.simulate(repeated, rng=rng), rng=rng)
+    np.testing.assert_array_equal(report.estimate, inside.reshape(20, 50).mean(axis=1))
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # grids of a few points
+@pytest.mark.parametrize("exact", [fab.coverage_exact, fab.power_exact])
+def test_exact_diagnostics_say_which_columns_of_theta_the_sets_are_of(exact):
+    def method(x):
+        grid = fab.Grid.regular([[-1, 1]] * 2, 3)
+        return fab.ConfidenceSets(np.ones((len(x), 1, 9), bool), grid, 0.9)
+
+    def simulate(theta, rng):
+        return theta
+
+    with pytest.raises(ValueError, match=r"the sets have 2; .* pass theta_dim=2"):
+        exact(method, simulate, np.zeros((1, 3)), n_rep=2)
+    with pytest.raises(ValueError, match=r"theta must have shape \(k, 2\)") as error:
+        exact(method, simulate, np.zeros((1, 1)), n_rep=2)
+    assert "theta_dim" not in str(error.value)
+
+
+def test_points_with_too_few_columns_for_a_calibrator_are_not_told_of_theta_dim():
+    theta = np.random.default_rng(0).normal(size=(200, 2))
+    calibrator = fab.Calibrator(
+        fab.Statistic(lambda theta, x: ((x - theta) ** 2).sum(axis=1)),
+        method="marginal_conformal",
+        levels=0.9,
+    ).fit(theta, theta)
+    for theta_dim in (None, 2):
+        with pytest.raises(ValueError, match=r"theta must have shape \(k, 2\)") as error:
+            fab.coverage_exact(calibrator, None, [[0.0]], n_rep=2, theta_dim=theta_dim)
+        assert "theta_dim" not in str(error.value)
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a one-point grid
+def test_an_exact_report_names_the_worst_theta_and_nuisance():
+    def simulate(parameters, rng):
+        return rng.normal(size=(len(parameters), 1))
+
+    def method(name):
+        grid = fab.Grid([[0.0]], names=[name] if name else None)
+        return lambda x: fab.ConfidenceSets(np.ones((len(x), 1, 1), bool), grid, 0.9)
+
+    points = [[1.0, 2.0]]
+    named = fab.Grid(points, names=["mass", "noise"])
+    options = {"n_rep": 2, "theta_dim": 1, "rng": 0}
+    for given, name, expected in (
+        (points, None, ("θ", "ν")),
+        (points, "mass", ("mass", "ν")),
+        (points, "ν", ("θ", "ν")),  # a name that is the symbol of the nuisance
+        (named, "m", ("mass", "noise")),
+    ):
+        report = fab.power_exact(method(name), simulate, given, **options)
+        assert report.names == expected
+        assert f"({', '.join(expected)}) = [1. 2.]" in report.summary()
+    ones = fab.coverage_exact(
+        lambda x: lambda theta: np.ones(len(theta), bool),
+        simulate,
+        [[1.0, 2.0, 3.0, 4.0]],
+        n_rep=2,
+        level=0.9,
+        theta_dim=2,
+        rng=0,
+    )
+    assert ones.names == ("θ1", "θ2", "ν1", "ν2")
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (
+            lambda run: fab.coverage_exact(_calibrator()[0], run, [[1.0]], n_rep=2),
+            "level is required",
+        ),
+        (
+            lambda run: fab.coverage_exact(_calibrator()[0], run, [[1.0, 1.0]], n_rep=2, level=0.9),
+            "pass theta_dim=1",
+        ),
+        (
+            lambda run: fab.coverage_exact(_calibrator()[0], run, [[1.0]], n_rep=2, level=0.5),
+            "0.5 was not fitted",
+        ),
+        (
+            lambda run: fab.coverage_exact(
+                _calibrator()[0], run, [[1.0]], n_rep=2, level=0.9, theta_dim=2
+            ),
+            "theta_dim must be at most 1",
+        ),
+        (
+            lambda run: fab.coverage_exact(
+                fab.Calibrator(method="marginal_conformal").fit_statistics([[0.0], [1.0]], [1, 2]),
+                run,
+                [[1.0]],
+                n_rep=2,
+                level=0.9,
+            ),
+            "coverage_exact evaluates the statistic, and this calibrator has none",
+        ),
+        (
+            lambda run: fab.power_exact(_calibrator()[0], run, [[1.0]], n_rep=2),
+            r"confidence_sets\(grid, x, level\)",
+        ),
+    ],
+)
+def test_exact_diagnostics_refuse_a_calibrator_that_does_not_fit_before_they_simulate(call, match):
+    def simulate(theta, rng):
+        raise AssertionError("the simulator ran")
+
+    with pytest.raises((ValueError, TypeError), match=match):
+        call(simulate)

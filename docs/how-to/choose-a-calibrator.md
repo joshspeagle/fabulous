@@ -121,9 +121,9 @@ calibration pairs grows ({doc}`../concepts/calibration`).
 ## Measure on your own model
 
 A model of your own has no exact law, but its simulator can be run at chosen θ, and
-`fab.coverage_exact` counts the coverage there. A function that says whether each set
-contains its θ, `calibrator.contains`, is enough: no grid is needed. Using the same seed for every calibrator makes the comparison paired, with
-the same simulations for each.
+`fab.coverage_exact` counts the coverage there. It takes the calibrator and needs no grid,
+since `calibrator.contains` decides whether each set contains its θ. Using the same seed for
+every calibrator makes the comparison paired, with the same simulations for each.
 
 The model below has a step in its law, as a simulator with thresholds or regimes can:
 the noise is 0.5 for θ < 0 and 3 for θ ≥ 0. The check concentrates its θ near the step,
@@ -149,13 +149,7 @@ for name, calibrator in {
     ),
 }.items():
     calibrator.set_params(random_state=rng).fit(theta_calibration, x_calibration)
-
-    def contains(x, calibrator=calibrator):
-        return lambda theta: calibrator.contains(theta, x, 0.9)
-
-    check = fab.coverage_exact(
-        contains, simulate, theta_near_step, n_rep=2_000, level=0.9, rng=1
-    )
+    check = fab.coverage_exact(calibrator, simulate, theta_near_step, n_rep=2_000, rng=1)
     print(f"{name:26}", check.estimate.round(3))
 ```
 
