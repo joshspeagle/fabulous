@@ -47,7 +47,13 @@ fabulous/
 │   │   ├── _estimate.py      # coverage, expected_coverage, power: from held-out pairs
 │   │   ├── _exact.py         # coverage_exact, power_exact: from replicates at each θ
 │   │   └── _hpd.py           # hpd_indicators
-│   ├── plot.py               # spec §12 (public submodule)
+│   ├── plot/                 # spec §12 (public submodule)
+│   │   ├── __init__.py       # the public names
+│   │   ├── _colors.py        # style, and the identity's colors on the background behind an axis
+│   │   ├── _axes.py          # new axes and corners, names, legends and marked values, shared by the plots
+│   │   ├── _sets.py          # sets, pvalues, compare: the cells or points of a grid
+│   │   ├── _reports.py       # coverage, power, expected_coverage, pairs
+│   │   └── _critical.py      # critical_values
 │   └── examples/             # test-plan §2 (public submodule)
 │       ├── __init__.py       # the public names
 │       ├── _base.py          # what every model shares: named statistics, exact sets, priors
@@ -130,7 +136,7 @@ outputs alone.
 * **4.1 Coverage and power.** `diagnostics/`, `CoverageReport`, `PowerReport` (spec
   §10), with the calibrator's row hashes and the data-reuse check (§11.3); "diagnostics
   find failure".
-* **4.2 Plots.** `plot.py` (spec §12) with matplotlib defaults, restyled in Phase 5.
+* **4.2 Plots.** `fabulous.plot` (spec §12) with matplotlib defaults, restyled in Phase 5.
 * **4.3 Release 0.5 to TestPyPI.** CHANGELOG, `CITATION.cff` crediting the `lf2i` authors
   and papers, `release.yml` with trusted publishing behind an approval environment.
 
@@ -141,7 +147,7 @@ outputs alone.
 * **5.1 Identity board.** The options of `brand.md` rendered, with contrast and
   color-vision measurements, in `notes/experiments/`; Josh picks.
 * **5.2 Identity.** `src/fabulous/_brand.py` holds the chosen colors, and `docs/_scripts/brand.py` the fonts;
-  `fab.plot.style` gives the matplotlib style, which `plot.py` draws by; and
+  `fab.plot.style` gives the matplotlib style, which `fab.plot` draws by; and
   `docs/_scripts/brand.py` writes the marks and CSS tokens (DECISIONS #37). The tests
   check contrast and color-vision separation; `brand.md` records the choice.
 * **5.3 Documentation site.** The stack, chosen for the design and recorded as a decision;

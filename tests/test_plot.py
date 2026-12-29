@@ -12,6 +12,7 @@ from sklearn.dummy import DummyRegressor
 
 import fabulous as fab
 from fabulous._brand import FILL, THEMES
+from fabulous.plot._colors import _sequential
 
 plt.switch_backend("Agg")
 
@@ -546,7 +547,7 @@ def test_one_dimensional_nested_sets_take_the_shade_of_cells_as_deep_and_an_outl
     # the sets of the levels at or above it, on the axes' own map
     levels = [0.9, 0.68, 0.99, 0.9]
     ax = _sets(REGULAR[1], [2.0, 1.0, 5.0, 2.0], levels).plot()
-    shades = fab.plot._sequential(ax)(np.array([3, 4, 1, 3]) / 4)
+    shades = _sequential(ax)(np.array([3, 4, 1, 3]) / 4)
     for bars, shade in zip(ax.collections, shades, strict=True):
         np.testing.assert_allclose(bars.get_facecolor()[0], shade)
         assert tuple(bars.get_edgecolor()[0]) == LIGHT["frequentist"]
@@ -623,7 +624,7 @@ def test_two_dimensional_sets_key_one_labeled_color_per_level_at_its_center():
     edges = key.norm.boundaries
     assert key.cmap.N == len(edges) - 1 == 3
     # each depth keeps the shade of the 1-D rows of the levels at or above it
-    np.testing.assert_allclose(key.cmap.colors, fab.plot._sequential(ax)(np.arange(1, 4) / 3))
+    np.testing.assert_allclose(key.cmap.colors, _sequential(ax)(np.arange(1, 4) / 3))
     np.testing.assert_allclose(key.get_ticks(), (edges[:-1] + edges[1:]) / 2)
     assert [label.get_text() for label in key.ax.get_yticklabels()] == ["0.99", "0.95", "0.68"]
     assert key.ax.get_ylabel() == "level"

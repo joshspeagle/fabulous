@@ -12,7 +12,8 @@ from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 
 from fabulous._brand import FILL, THEMES
-from fabulous.plot import _diverging, style
+from fabulous.plot import style
+from fabulous.plot._colors import _diverging
 
 # each role as a figure draws it: (color, opacity over the background); a region is a
 # translucent fill, outlined by a solid line of its color
