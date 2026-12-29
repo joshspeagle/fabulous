@@ -27,10 +27,14 @@ For a Gaussian with noise that increases away from zero, the dashed line gives t
 
 Learned thresholds can under- or over-cover. A sparse proposal, a boundary, or a rapidly changing conditional distribution can make the fit inaccurate. Put calibration simulations throughout the parameter range where you intend to make inferences. Use independent simulations to [measure local coverage](coverage.md), especially in areas with sparse calibration data.
 
+## Infinite statistics
+
+A statistic can be infinite, for example where a posterior gives the true parameter no density. Infinity counts as its largest value. Where more than a fraction $\alpha$ of the statistics at $\theta$ are infinite, the exact critical value is infinite, and the sets contain $\theta$ whatever the observation. Such sets cover and say little about $\theta$, so a `CalibrationWarning` gives the share of infinite critical values. Where infinite statistics are rarer, the critical value is finite and an infinite statistic excludes $\theta$. It also excludes every $\theta$ outside the calibration parameters or in a gap between them, whatever the critical value, since no pair there shows how often the statistic is infinite.
+
 (calibration-check)=
 ### What `fit` checks
 
-With exact critical values, a fraction $\alpha$ of the calibration pairs near any $\theta$ has a statistic above the critical value at its own $\theta$. `fit` counts these pairs among the 100 nearest to each $\theta$ and, beyond 10,000 pairs, also among the nearest 1%. Where there are more than chance explains, a `CalibrationWarning` names the range of $\theta$, the share of its pairs above the critical value, and what to do: simulate more pairs there, or use a learner that follows sharper changes, such as `boosting_quantile()`. Where the excess consists of infinite statistics, which the sets exclude, it says so instead. The [regressor tutorial](../tutorials/regressor.md) needs both. For one parameter, `fab.plot.critical_values` shades every range that `fit` flagged, over the statistics of held-out pairs ([example](../gallery/plots.md)).
+With exact critical values, a fraction $\alpha$ of the calibration pairs near any $\theta$ has a statistic above the critical value at its own $\theta$. `fit` counts these pairs among the 100 nearest to each $\theta$ and, beyond 10,000 pairs, also among the nearest 1%. Where there are more than chance explains, a `CalibrationWarning` names the range of $\theta$, the share of its pairs above the critical value, and what to do: simulate more pairs there, or use a learner that follows sharper changes, such as `boosting_quantile()`. The [regressor tutorial](../tutorials/regressor.md) needs both. For one parameter, `fab.plot.critical_values` shades every range that `fit` flagged, over the statistics of held-out pairs ([example](../gallery/plots.md)).
 
 At most 5% of fits with exact critical values give the warning. It finds a large error over a range that holds about 100 pairs, and misses smaller or narrower ones. The table gives the fits that warn with `"quantile"` at level 0.9:
 

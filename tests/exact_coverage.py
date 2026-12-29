@@ -99,13 +99,13 @@ class ScaledNoise:
 
 
 class _ScaledLaw:
-    # its cdf is P(Λ_θ ≤ t, Λ_θ < ∞), without the atom q even at t = +inf, since a set can
-    # reject λ = +inf there
+    # s² χ²₁, infinite with probability q, so that its cdf is 1 only at t = +inf
     def __init__(self, scale, infinite):
         self.scale, self.infinite = scale, infinite
 
     def cdf(self, t):
-        return (1 - self.infinite) * stats.chi2(1).cdf(t / self.scale**2)
+        finite = (1 - self.infinite) * stats.chi2(1).cdf(t / self.scale**2)
+        return np.where(np.isposinf(t), 1.0, finite)
 
 
 def _square(theta, x):
@@ -195,11 +195,6 @@ def evaluate(name, calibrator, levels=LEVELS):
         else:
             cutoffs = calibrator.critical_values(grid, levels)
             covered = law_coverage(model.law(grid, statistic=statistic_name), cutoffs)
-            if name == "infinite":
-                # whether a set holds θ at λ = +inf is read from the sets, since a p-value
-                # of 0 there rejects θ whatever the critical value (spec §7.3)
-                accepted = calibrator.confidence_sets(grid, [[np.inf]], levels).mask[0].T
-                covered = covered + model.infinite * accepted
     weights = np.exp(model.prior.log_prob(grid))
     return covered, weights / weights.sum()
 

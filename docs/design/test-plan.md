@@ -72,8 +72,7 @@ Per module, the contracts of the spec:
   fraction repaired; asking for an unfitted level raises with the fitted levels listed;
   `pvalues` on `"quantile"` raises `TypeError`; split conformal's cutoff index and p-value
   formula against a hand-computed example, including ties, and ĉ = ∞ when
-  α < 1/(n + 1); `"pvalue"` never draws tᵢ as a cutoff for pair i and never draws an
-  infinite cutoff; partition conformal uses disjoint halves for the tree and the
+  α < 1/(n + 1); `"pvalue"` never draws tᵢ as a cutoff for pair i; partition conformal uses disjoint halves for the tree and the
   quantiles and no cell's conformal half is below `min_cell_size`; the budget warning fires exactly at the
   threshold of S9, including for a level first requested after fitting; extrapolation warns
   once per call, also for a θ inside the bounding box but in a hole of the calibration

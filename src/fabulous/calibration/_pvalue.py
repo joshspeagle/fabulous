@@ -1,4 +1,5 @@
 import inspect
+import math
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -9,7 +10,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
 from fabulous._arrays import BoolArray, FloatArray, blocks, miscoverage, user_stacklevel
-from fabulous.calibration._base import BISECTIONS, Method, cloned, seeded
+from fabulous.calibration._base import BISECTIONS, SPAN, Method, cloned, seeded, typical_size
 from fabulous.calibration._networks import NeuralMonotone
 from fabulous.warnings import CalibrationWarning
 
@@ -41,6 +42,24 @@ class PValue(Method):
                 )
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "PValue":
+        finite = t[np.isfinite(t)]
+        if len(finite) < 2:
+            raise ValueError("calibration needs at least two finite statistics for p-values")
+        low, high = self.range = (float(finite.min()), float(finite.max()))
+        # where one large statistic makes the range about 2³⁰ times the typical size or more,
+        # the bisection takes the steps that resolve 2⁻³⁰ of that size
+        doublings = math.frexp(high - low)[1] - math.frexp(typical_size(finite))[1]
+        self.steps = max(BISECTIONS, doublings + 1 + BISECTIONS // 2)
+        self.infinite = len(finite) < len(t)
+        if self.infinite:
+            # an infinite statistic counts as a value of its own beyond the finite ones, by
+            # their range, as a cutoff too, so that Ĝ there is fitted to the share of
+            # infinite statistics (spec §7.3)
+            stand_in = high + ((high - low) or abs(high) or 1.0)
+            if not np.isfinite(stand_in):
+                raise ValueError(SPAN)
+            self.range = (low, stand_in)
+            t = np.minimum(t, stand_in)
         cutoffs = augment(theta, t, rng)
         features = np.column_stack([t[cutoffs].ravel(), np.repeat(theta, _CUTOFFS, axis=0)])
         labels = (t[:, None] >= t[cutoffs]).ravel().astype(np.int64)
@@ -56,13 +75,11 @@ class PValue(Method):
             validation = {"X_val": features[held], "y_val": labels[held]}
         self.model = seeded(model, rng).fit(features[train], labels[train], **validation)
         self.column = int(np.flatnonzero(np.asarray(self.model.classes_) == 1)[0])
-        finite = t[np.isfinite(t)]
-        self.range = (float(finite.min()), float(finite.max()))
         # the default learner is monotone by construction
         self.checked = None
         if self.estimator is not None:
             self._check_monotone(features)
-            self.checked = np.quantile(finite, np.linspace(0, 1, _CHECKS))
+            self.checked = np.quantile(t, np.linspace(0, 1, _CHECKS))
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
@@ -74,44 +91,54 @@ class PValue(Method):
         )
 
     def _bisect(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range,
-        # all levels at once: Ĝ is non-increasing, so {Ĝ > α} is the values up to c
+        # c = inf{t : Ĝ(t ∣ θ) ≤ α}, by bisection over the calibration statistics' range, up
+        # to the stand-in for infinity if any is infinite, all levels at once: Ĝ is
+        # non-increasing, so {Ĝ > α} is the values up to c
         alpha = np.tile(miscoverage(levels), len(theta))
         survival = self._curve(np.repeat(theta, len(levels), axis=0))
         below, above = np.full(len(alpha), self.range[0]), np.full(len(alpha), self.range[1])
-        for _ in range(BISECTIONS):
+        for _ in range(self.steps):
             middle = (below + above) / 2
             accepted = survival(middle) > alpha
             below = np.where(accepted, middle, below)
             above = np.where(accepted, above, middle)
-        # beyond the range Ĝ is extrapolated; where even the largest value is accepted, so
-        # is every value
+        # above the range Ĝ keeps its value at the top; where the top is accepted, so is every
+        # finite value, and infinity if it is the top
         values = np.where(survival(above) > alpha, np.inf, below)
         return values.reshape(len(theta), len(levels))
 
     def discrete_cutoffs(
-        self, cutoffs: FloatArray, below: FloatArray, above: FloatArray
+        self, cutoffs: FloatArray, below: FloatArray, value: FloatArray, edge: FloatArray
     ) -> FloatArray:
-        # the largest t whose read point (discrete_points) is below c, so that λ ≤ ĉ
-        # accepts what p̂ > α accepts: b if b < 2c − a, else just below 2c − a; with
-        # nothing below c, only the smallest value, whose p̂ is 1
+        # the largest t whose read point (discrete_points) is below c, so that λ ≤ ĉ accepts
+        # what p̂ > α accepts. Up to the edge of b, that point is (min(t, b) + a)/2, and past
+        # it (t + b)/2. With nothing below c, p̂ is 1 at the smallest value, and Ĝ is read at t
+        # itself where no value is finite
         bound = 2 * cutoffs - below
-        moved = np.where(above < bound, above, np.nextafter(bound, -np.inf))
-        return np.where(np.isneginf(below), above, moved)
+        at_value = np.maximum(edge, np.nextafter(2 * cutoffs - value, -np.inf))
+        moved = np.where(value < bound, at_value, np.nextafter(bound, -np.inf))
+        return np.where(np.isneginf(below) & np.isposinf(value), cutoffs, moved)
 
-    def discrete_points(self, t: FloatArray, below: FloatArray) -> FloatArray:
+    def discrete_points(self, t: FloatArray, below: FloatArray, value: FloatArray) -> FloatArray:
         # G(· ∣ θ) jumps at each value of a discrete statistic, where a cutoff drawn at
         # another θ never lands, so the learner averages across the jump (issue #124);
         # G(t ∣ θ) = P(Λ ≥ t) is read halfway down to a, the next lower value, where G
-        # is flat, farthest from both jumps; −inf where nothing is below, read as p = 1
-        return np.where(np.isneginf(below), -np.inf, (t + below) / 2)
+        # is flat, farthest from both jumps; −inf where nothing is below, read as p = 1. A t
+        # above b by rounding alone is read as b. Infinity, a value at every θ, is read at
+        # itself, as is every t where the statistic has no finite value
+        with np.errstate(invalid="ignore"):
+            points = (np.minimum(t, value) + below) / 2
+        return np.where(np.isneginf(below) & np.isposinf(value), t, points)
 
     def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
-        # an infinite statistic rules θ out (spec §4): its p-value is 0; −inf stands for a
+        # above the range Ĝ keeps its value at the top, as in _bisect. The top is infinity, or
+        # else no calibration statistic is infinite, and its p-value is 0. −inf stands for a
         # value with none below it (discrete_points), whose p-value is 1
-        finite = np.isfinite(t)
-        values = self._curve(theta)(np.where(finite, t, self.range[1]))
-        return np.where(finite, values, np.isneginf(t))
+        lowest = np.isneginf(t)
+        values = self._curve(theta)(np.where(lowest, self.range[1], np.minimum(t, self.range[1])))
+        if not self.infinite:
+            values = np.where(np.isposinf(t), 0.0, values)
+        return np.where(lowest, 1.0, values)
 
     def _curve(self, theta: FloatArray) -> Callable[[FloatArray], FloatArray]:
         # Ĝ(· ∣ θ) at each row of θ (N, p) as a function of the cutoffs (..., N); a
@@ -185,15 +212,11 @@ def _held_pairs(model: Any, n: int, rng: np.random.Generator) -> BoolArray:
 
 def augment(theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> np.ndarray:
     # the index of each pair's five cutoffs, (n, 5): the statistics of pairs among the 50
-    # nearest neighbors of θᵢ, standardized per coordinate, never pair i itself and never
-    # an infinite statistic (spec §7.3, S13)
-    candidates = np.flatnonzero(np.isfinite(t))
-    if len(candidates) < 2:
-        raise ValueError("calibration needs at least two finite statistics for p-values")
+    # nearest neighbors of θᵢ, standardized per coordinate, never pair i itself (spec §7.3,
+    # S13)
     z = StandardScaler().fit_transform(theta)
-    k = min(_NEIGHBORS + 1, len(candidates))
-    index = NearestNeighbors(n_neighbors=k).fit(z[candidates])
-    neighbors = candidates[index.kneighbors(z, return_distance=False)]
+    k = min(_NEIGHBORS + 1, len(t))
+    neighbors = NearestNeighbors(n_neighbors=k).fit(z).kneighbors(z, return_distance=False)
     # drop pair i where it is among its own neighbors, else the farthest neighbor
     own = neighbors == np.arange(len(t))[:, None]
     own[~own.any(axis=1), -1] = True

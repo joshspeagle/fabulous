@@ -178,7 +178,7 @@ def _conformal_draws(method, n):
         else:
             fitted = calibrator._method
             cells = fitted.cell_of[fitted.tree.apply(MIDPOINTS)]
-            sizes = np.array([len(values) for values in fitted.sorted])
+            sizes = np.array([len(upper) for _, upper in fitted.edges])
         coverage = np.stack([covered[cells == cell].mean(axis=0) for cell in range(len(sizes))])
         ranks = np.ceil(np.round((sizes[:, None] + 1) * LEVELS, 9))
         expected = ranks / (sizes[:, None] + 1)

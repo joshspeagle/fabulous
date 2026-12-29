@@ -316,7 +316,8 @@ class PosteriorRatio(LogPosterior):
 
     The ratio is computed as a difference of log densities, so it stays finite where
     both densities underflow. A θ outside the prior's support, log π(θ) = −inf, has
-    λ = +inf whatever the posterior says, so that no confidence set contains it.
+    λ = +inf whatever the posterior says, so that no confidence set contains it, unless the
+    calibration parameters include such θ.
 
     Parameters
     ----------
@@ -681,7 +682,7 @@ def _values(name: str, values: Any, n: int) -> FloatArray:
 
 
 def _no_nan(values: FloatArray, where: str) -> FloatArray:
-    # +inf rules a θ out; NaN and −inf, which would accept θ at every level, are errors
+    # +inf is the largest value; NaN and −inf, which would accept θ at every level, are errors
     bad = np.isnan(values) | np.isneginf(values)
     if bad.any():
         index = tuple(np.argwhere(bad)[0])

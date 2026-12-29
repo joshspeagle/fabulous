@@ -12,8 +12,7 @@ if TYPE_CHECKING:
 
     from fabulous.calibration import Calibrator
 
-# the least value drawn as infinite: a calibrator can give the largest float64 as a critical
-# value, and the limits of an axis that holds it overflow
+# the least value drawn as infinite: matplotlib overflows near the largest float64
 _LARGE = 1e300
 
 

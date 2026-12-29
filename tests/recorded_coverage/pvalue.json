@@ -7,10 +7,6 @@
     "counting": {"mean": [0.038, 0.03, 0.021], "sd": [0.042, 0.023, 0.014]}
   },
   "expected_failures": {
-    "infinite": {
-      "levels": [0.9, 0.95],
-      "reason": "infinite statistics, phase 7 (#188)"
-    },
     "step": {
       "levels": [0.68, 0.9],
       "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; fit warns in some of the fits (#204)"

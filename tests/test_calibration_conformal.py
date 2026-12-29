@@ -197,7 +197,7 @@ def test_partition_conformal_uses_disjoint_halves_and_cells_of_the_minimum_size(
     assert method.min_cell_size == 200  # max(100, ⌈20 / 0.1⌉)
     theta = rng.uniform(size=(4000, 2))
     method.fit(theta, rng.exponential(size=4000) * (1 + theta[:, 0]), rng)
-    sizes = [len(values) for values in method.sorted]
+    sizes = [len(upper) for _, upper in method.edges]
     assert len(sizes) > 1
     assert min(sizes) >= method.min_cell_size
     assert sum(sizes) == 2000  # the conformal half alone; the tree saw the other
