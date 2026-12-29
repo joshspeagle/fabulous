@@ -122,7 +122,16 @@ derived, not tuned.
     by more than three seed standard deviations: a regression guard, not a property of
     the method, recorded in `notes/experiments/2026-12-05-calibrators/e3`, which agrees
     with the benchmarks of issue #4 on the models they share, and lowered when a change
-    lowers the measured deficits.
+    lowers the measured deficits;
+  * on five hard cases with an exact law (a scale that varies by a factor 10³ over the
+    proposal, a share 0.3 of infinite statistics, a step in the law, a law that changes
+    within 1% of the range at an edge, and the maximum over ν on `OnOff` with the
+    likelihood ratio at ν = 1, whose law moves with ν), the worst deficit at n = 10,000, in
+    the five seeds' mean, is within the same bound for the method on `Heteroscedastic`,
+    whose scale is smooth. A level that a method fails on a case is a strict expected
+    failure that names its cause and the plan, in the method's file of
+    `tests/recorded_coverage/`. A level whose mean is within two standard errors of its
+    bound is listed there with its numbers and not tested.
   Levels 0.68, 0.90 and 0.95.
 * **End to end.** On `GaussianMean(1)` and `GaussianMean(2)`, with the default
   calibrator fitted on 10,000 pairs: for `LogPosterior`, `PosteriorRatio` and
