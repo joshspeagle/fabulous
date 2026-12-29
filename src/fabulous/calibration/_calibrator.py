@@ -138,7 +138,7 @@ class Calibrator(BaseEstimator):
         The number of calibration pairs.
     n_features_in_ : int
         The number of columns of the calibration θ, nuisance parameters included.
-    feature_names_in_ : ndarray of str, shape (n_features_in_,)
+    feature_names_in_ : ndarray of str, shape (p,) or (p + q,)
         The names of those columns; defined only when θ was a data frame whose column names
         are all strings. The names of the parameters of interest in a data frame at inference
         must be the same in the same order, and so must those of a `Grid` that has one of them;
