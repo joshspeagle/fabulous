@@ -148,11 +148,9 @@ When simulations are expensive, these choices lower the error at a given budget:
   included ({ref}`priors-and-proposals`).
 
 And one that keeps the error from being worse than it looks: do not reuse simulations.
-Pairs that trained the model make its critical values too small when they calibrate it,
-which no diagnostic detects ({doc}`../concepts/statistics`). Pairs that check the
-coverage must also be new; `fab.coverage` warns when the θ it is given were used to
-calibrate.
+The pairs that calibrate must be separate from those that trained the model, and the pairs
+that check the coverage from both ({doc}`../concepts/data-split`).
 
 Checking coverage costs simulations too: `fab.coverage_exact` with 1,000 simulations
 at each of k values of θ costs 1,000 k, for a standard error of about 0.01 per value at
-level 0.9. `fab.coverage` uses a held-out set instead ({doc}`../concepts/coverage`).
+level 0.9. `fab.coverage` uses a set of test pairs instead ({doc}`../concepts/coverage`).

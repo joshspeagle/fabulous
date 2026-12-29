@@ -74,7 +74,8 @@ independent neighborhoods sits about $\sqrt{2 \log K}$ standard deviations below
 typical one. Averaged over $r(\theta)$ the errors nearly
 cancel. The package estimates the local error with its diagnostics and warns when the
 budget makes it large. Calibration pairs reused from training make $\hat c_\alpha$ too
-small, which no diagnostic can detect.
+small. No warning detects this, and the coverage on new pairs shows it
+([an example](concepts/data-split.md)).
 
 **Conformal calibrators** carry finite-sample guarantees when the calibration pairs are
 i.i.d. draws of $(\theta, x)$ from $r(\theta) F_\theta$ and the test pair is drawn from
@@ -130,7 +131,7 @@ V(\theta) = \mathbb{E}\bigl[\operatorname{vol} R(X) \mid \theta\bigr]
 $$
 
 the integrated probability of accepting each false value. `fab.power` estimates it from
-held-out simulations by a regression of the observed volumes on $\theta$.
+test pairs by a regression of the observed volumes on $\theta$.
 
 (bff-power)=
 With the exact ratio and exact critical values, `BFF` has the smallest expected volume on

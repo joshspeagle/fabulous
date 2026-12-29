@@ -31,6 +31,7 @@ The dotted line marks the observation $x=2.5$. The lower bar shows the set obtai
 
 Use {func}`~fabulous.coverage_exact` to simulate repeatedly at chosen parameter values. Its estimates have binomial uncertainty even when the simulator is exact. Use {func}`~fabulous.coverage` when you already have independent parameter–observation pairs. It estimates a coverage curve from their membership indicators and can show where to investigate shortfalls. For a fitted calibrator, `calibrator.coverage(theta, x)` computes those indicators and the estimate in one call.
 
-- {ref}`Check coverage at selected parameter values <quickstart-coverage>`.
+- {ref}`Check coverage on test pairs <quickstart-coverage>`.
+- [Count coverage at selected parameter values](../tutorials/gaussian-mean.md).
 - [Diagnose a credible region](../tutorials/credible-region.md).
 - [Compare local and marginal diagnostics](../how-to/check-marginal-calibration.md).

@@ -40,6 +40,11 @@ def proposal(n, rng):
 
 
 rng = np.random.default_rng(0)
+theta_train = proposal(5_000, rng)
+x_train = simulate(theta_train, rng)
+theta_calibration = proposal(20_000, rng)
+x_calibration = simulate(theta_calibration, rng)
+# no test pairs: the coverage is counted in new simulations at chosen θ
 ```
 
 ```{code-cell} python
@@ -59,8 +64,6 @@ from `rng`.
 
 ```{code-cell} python
 :tags: [remove-stdout]
-theta_train = proposal(5_000, rng)
-x_train = simulate(theta_train, rng)
 torch.manual_seed(int(rng.integers(2**31)))
 
 prior = BoxUniform(torch.tensor([low]), torch.tensor([high]))
@@ -74,11 +77,10 @@ posterior = inference.build_posterior(inference.append_simulations(theta_t, x_t)
 
 `fab.Calibrator` takes the `sbi` posterior as it is, with its negative log-posterior,
 λ(x; θ) = −log π̂(θ ∣ x), as the statistic, and learns the 90% critical value at each θ
-from 20,000 new simulations ({doc}`how many a level needs <../concepts/calibration>`):
+from the 20,000 calibration pairs ({doc}`how many a level needs <../concepts/calibration>`),
+which are {doc}`separate from the training pairs <../concepts/data-split>`:
 
 ```{code-cell} python
-theta_calibration = proposal(20_000, rng)
-x_calibration = simulate(theta_calibration, rng)
 calibrator = fab.Calibrator(posterior, levels=0.9, random_state=rng)
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")

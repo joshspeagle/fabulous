@@ -19,11 +19,12 @@ import fabulous as fab
 
 model = fab.examples.Counting(signal=1.0, background=3.0, theta_max=15.0)
 rng = np.random.default_rng(0)
-theta = model.prior.sample(20_000, rng=rng)
-x = model.simulate(theta, rng=rng)
+theta_calibration = model.prior.sample(20_000, rng=rng)
+x_calibration = model.simulate(theta_calibration, rng=rng)
 
 statistic = model.statistic()  # the likelihood ratio, discrete
-calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng).fit(theta, x)
+calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+calibrator.fit(theta_calibration, x_calibration)
 
 grid = fab.Grid.regular([0, model.theta_max], 1501, support=[0, np.inf])  # θ ≥ 0
 counts = np.arange(11.0)[:, None]

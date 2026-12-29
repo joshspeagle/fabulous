@@ -203,7 +203,7 @@ distance from 90% over the six θ is {glue:text}`worst_quantile:.3f` for the net
 at thresholds, regime changes and the ends of the proposal. `fit` warns where the
 calibration pairs show a miss, but it finds only the largest ones
 ({ref}`how often <calibration-check>`). When the simulator cannot be run at chosen θ,
-`calibrator.coverage(theta, x)` estimates the coverage from held-out pairs,
+`calibrator.coverage(theta, x)` estimates the coverage from test pairs,
 with a smoothing error of its own.
 
 ## Use another learner

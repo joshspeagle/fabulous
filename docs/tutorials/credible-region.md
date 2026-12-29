@@ -6,7 +6,7 @@ kernelspec:
 
 # Diagnosing a credible region
 
-A posterior can assign 90% probability to a credible region even where repeat experiments include the true parameter less often. Use held-out simulations to estimate where that happens for a two-parameter posterior. Then calibrate the same posterior and compare the coverage of its confidence sets.
+A posterior can assign 90% probability to a credible region even where repeat experiments include the true parameter less often. Use test simulations to estimate where that happens for a two-parameter posterior. Then calibrate the same posterior and compare the coverage of its confidence sets.
 
 The model is the mean of a two-dimensional Gaussian with unit noise,
 X ∣ θ ~ N(θ, I), and the posterior uses the prior θ ~ N(0, 1.5² I).
@@ -21,6 +21,12 @@ import fabulous as fab
 
 model = fab.examples.GaussianMean(dim=2, sigma=1.0, prior_scale=1.5)
 rng = np.random.default_rng(0)
+
+# no training pairs: the posterior is exact here
+theta_test = rng.uniform(-4, 4, size=(4_000, 2))
+x_test = model.simulate(theta_test, rng=rng)
+theta_calibration = rng.uniform(-7, 7, size=(120_000, 2))  # for the last section
+x_calibration = model.simulate(theta_calibration, rng=rng)
 ```
 
 ```{code-cell} python
@@ -33,22 +39,20 @@ plt.rcParams.update(fab.plot.style("light"))
 
 ## Diagnose the credible region
 
-Coverage is a function of θ, so the held-out pairs draw θ uniformly over the region of
+Coverage is a function of θ, so the test pairs draw θ uniformly over the region of
 interest, here the square [−4, 4]², rather than from the prior. `fab.hpd_indicators`
 says whether each θᵢ lies in the 90% highest-posterior-density region of its xᵢ,
 computed on a grid that holds nearly all of the posterior's mass, with a spacing of
 0.2, a quarter of the posterior's standard deviation of 0.83.
 
 ```{code-cell} python
-theta_test = rng.uniform(-4, 4, size=(4_000, 2))
-x_test = model.simulate(theta_test, rng=rng)
 grid = fab.Grid.regular([[-7, 7], [-7, 7]], 71)
 
 credible = fab.hpd_indicators(model.posterior, theta_test, x_test, grid, 0.9)
 ```
 
 `fab.coverage` estimates the coverage C(θ) from these indicators. In two dimensions its
-plot colors each held-out θ by the estimate, on a scale centered on the nominal level: orange
+plot colors each test θ by the estimate, on a scale centered on the nominal level: orange
 below it, indigo above it and gray at it. The scale runs from 0.8, where the region misses
 twice as often as it should, to 1. Rings mark the θ whose band excludes the nominal level, on
 either side:
@@ -119,7 +123,8 @@ It fails in the same way, since it is built from the same posterior.
 ## Calibrate the posterior
 
 `fab.Calibrator` turns the same posterior into confidence sets, with its negative
-log-posterior as the statistic. The calibration pairs cover the whole grid, so that no
+log-posterior as the statistic. The calibration pairs are
+{doc}`separate from the test pairs <../concepts/data-split>` and cover the whole grid, so that no
 critical value is extrapolated; how many pairs a level needs is the subject of
 {doc}`../concepts/calibration`. Some sets of observations far from the origin reach the
 grid's boundary, but the checks below decide whether a set contains θ at θ itself, so a
@@ -127,8 +132,6 @@ set cut off there does not affect them, and the grid's warning about that case i
 silenced.
 
 ```{code-cell} python
-theta_calibration = rng.uniform(-7, 7, size=(120_000, 2))
-x_calibration = model.simulate(theta_calibration, rng=rng)
 calibrator = fab.Calibrator(
     model.posterior,
     levels=0.9,
@@ -142,14 +145,14 @@ warnings.filterwarnings(
 sets = calibrator.confidence_sets(grid, x_test, 0.9)
 ```
 
-The same diagnostic, run on the same held-out pairs, estimates the coverage of the
+The same diagnostic, run on the same test pairs, estimates the coverage of the
 calibrated sets:
 
 ```{code-cell} python
 ---
 mystnb:
   figure:
-    caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same held-out pairs and the same scale of colors.
+    caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same test pairs and the same scale of colors.
   image:
     alt: A square of colored points, mostly gray, the color of the nominal level, with some patches tending to indigo or to orange.
 ---
@@ -177,16 +180,16 @@ check.estimate.reshape(3, 3).round(3)  # rows: θ₁ = −4, 0, 4; columns: θ�
 
 Each count has a Monte Carlo standard error of √(0.9 · 0.1 / 1000) ≈ 0.01. This model
 also gives the exact law of the statistic, so the exact coverage of the calibrated sets
-at each held-out θ is the probability that the statistic stays below the learned
+at each test θ is the probability that the statistic stays below the learned
 critical value there:
 
 ```{code-cell} python
 critical = calibrator.critical_values(theta_test, 0.9)
 exact = model.law(theta_test, statistic="log_posterior").cdf(critical)
 print(f"exact coverage from {exact.min():.3f} to {exact.max():.3f}")
-print(f"below 0.87 at {np.mean(exact < 0.87):.1%} of the held-out θ")
+print(f"below 0.87 at {np.mean(exact < 0.87):.1%} of the test θ")
 close = np.mean(np.abs(calibrated.estimate - exact) < 0.03)
-print(f"smoothed estimate within 0.03 of it at {close:.0%} of the held-out θ")
+print(f"smoothed estimate within 0.03 of it at {close:.0%} of the test θ")
 ```
 
 ```{code-cell} python
@@ -201,11 +204,11 @@ assert exact.min() > corners.max()
 ```
 
 The exact coverage of the calibrated sets stays between {glue:text}`exact_low:.2f` and
-{glue:text}`exact_high:.2f` at the held-out θ, where the credible region's fell to
+{glue:text}`exact_high:.2f` at the test θ, where the credible region's fell to
 {glue:text}`corner_low:.2f` in a corner cell of the table above. The departures from 90% are
 the local error of the learned critical values, which shrinks as the number of calibration
 pairs grows ({doc}`../concepts/calibration`). The smoothed estimate has a larger error: it
-lies within 0.03 of the exact coverage at {glue:text}`close:.0%` of the held-out θ, and at the
+lies within 0.03 of the exact coverage at {glue:text}`close:.0%` of the test θ, and at the
 θ of its lowest value, {glue:text}`smoothed_low:.2f`, the exact coverage is
 {glue:text}`exact_there:.2f`. For a model without an exact law,
 counts at chosen θ, as in the lattice above, are the check on it.
