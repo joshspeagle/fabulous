@@ -3,8 +3,10 @@ import warnings
 import numpy as np
 import pytest
 from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import QuantileRegressor
 
 import fabulous as fab
+from fabulous.calibration._quantile import NormalScores, Quantile
 from tests.calibration_cases import STATISTIC, THETA, X, _Level, _uniform
 
 
@@ -164,6 +166,21 @@ def test_a_quantile_fitted_at_an_atom_is_not_mapped_back_below_it():
     assert (values[0] >= np.quantile(t, levels, method="inverted_cdf")).all()
 
 
+def test_a_normal_score_fitted_a_few_ulps_below_an_atom_is_mapped_back_to_the_atom(monkeypatch):
+    # the linear program returns the atom's score up to its rounding; without the margin
+    # half of these cutoffs fall just below the atom
+    monkeypatch.setattr(Quantile, "target", NormalScores)
+    rng = np.random.default_rng(8)
+    theta, t = rng.random((1000, 1)), 0.1 * rng.poisson(1.5, 1000)
+    levels = [0.68, 0.9]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(levels=levels, estimator=QuantileRegressor(alpha=0.0))
+        values = calibrator.fit_statistics(theta, t).critical_values(_uniform(50), levels)
+    below = np.unique(t)[:, None, None] - values
+    assert not ((below > 0) & (below < 1e-6)).any()
+
+
 def test_statistics_whose_interquartile_range_overflows_them_are_scaled_by_their_range():
     t = (
         np.concatenate([np.zeros(90), np.full(10, 1e10)])
@@ -204,3 +221,46 @@ def test_quantile_learners_see_the_same_targets_under_an_affine_map(atom):
             targets.append(calibrator._method.models[0].target)
     for other in targets[1:]:
         np.testing.assert_allclose(other, targets[0], rtol=1e-9, atol=1e-9)
+
+
+def test_normal_scores_are_the_same_targets_under_any_increasing_map(monkeypatch):
+    # ties share a score, and the infinite statistics' stand-in is one above the largest
+    monkeypatch.setattr(Quantile, "target", NormalScores)
+    t = np.r_[np.round(np.random.default_rng(0).gamma(2.0, size=100), 1), np.full(10, np.inf)]
+    targets = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        for values in (t, np.exp(t), 1e8 + 1e-3 * t):
+            calibrator = fab.Calibrator(levels=0.9, estimator=_Recording())
+            calibrator.fit_statistics(_uniform(110), values)
+            targets.append(calibrator._method.models[0].target)
+    for other in targets[1:]:
+        np.testing.assert_array_equal(other, targets[0])
+    assert targets[0][-1] == targets[0][:100].max() + 1
+
+
+@pytest.mark.parametrize(
+    "t",
+    [
+        np.full(9, 3.0),
+        np.zeros(9),
+        np.random.default_rng(0).poisson(1.0, 200).astype(float),
+        1e12 + np.random.default_rng(0).standard_normal(300),
+    ],
+    ids=["constant", "zero", "atoms", "offset"],
+)
+def test_normal_scores_map_back_at_or_just_above_values_and_increase_beyond_the_largest(t):
+    # a cutoff fitted at an atom accepts it (#103), and its score is that of the atom within
+    # 8 units of roundoff, the margin, and the rounding of the two maps, as many again; past
+    # the largest statistic a higher score still gives a higher cutoff, and none falls below
+    # the smallest
+    scores = NormalScores(t)
+    values = np.unique(t)
+    fitted = scores.forward(values)
+    mapped = scores.inverse(fitted)
+    assert (mapped >= values).all()
+    assert (scores.forward(mapped) - fitted <= 8 * np.finfo(float).eps * (1 + abs(fitted))).all()
+    assert scores.inverse(scores.scores[:1] - 1) == values[0]
+    beyond = scores.inverse(scores.scores[-1] + np.array([0.0, 0.5, 1.0]))
+    assert (np.diff(beyond) > 0).all()
+    np.testing.assert_allclose(scores.forward(beyond) - scores.scores[-1], [0, 0.5, 1], atol=1e-3)
