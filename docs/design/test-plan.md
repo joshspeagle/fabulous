@@ -53,7 +53,9 @@ Per module, the contracts of the spec:
   comparing copies, for every public function, in one parametrized test); the same seed
   gives the same result and different seeds different results for every function that
   draws; results do not depend on `batch_size` (parametrized over 1, 7 and the
-  default).
+  default). Inputs of inference that differ from the calibration pairs in shape or in names
+  raise with the fix, and scikit-learn's `check_estimator` passes but for the name of the
+  argument `x` and one-dimensional θ.
 * **Adapters (spec §5).** Each adapter on a minimal fake object and, with the extra
   installed, on a real `sbi` posterior and ratio estimator trained in seconds on
   `GaussianMean(1)`; `ClassifierRatio` clipping warns past 1%; unknown objects raise with

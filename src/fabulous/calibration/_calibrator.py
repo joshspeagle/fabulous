@@ -13,6 +13,8 @@ from fabulous._arrays import (
     as_parameters,
     as_rng,
     check_paired,
+    column_names,
+    read_only,
     row_keys,
     user_stacklevel,
     warn_reuse,
@@ -21,6 +23,7 @@ from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method
 from fabulous.calibration._discrete import Atoms, distinct_observations
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._fitted import Fitted
+from fabulous.calibration._inputs import Inputs, evaluate
 from fabulous.calibration._settings import (
     Settings,
     check_levels,
@@ -29,7 +32,7 @@ from fabulous.calibration._settings import (
     requested_levels,
     resolve,
 )
-from fabulous.grid import Grid, _as_grid
+from fabulous.grid import Grid
 from fabulous.results import ConfidenceSets, PValues
 from fabulous.statistics import Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
@@ -133,6 +136,20 @@ class Calibrator(BaseEstimator):
         The sorted distinct levels, None when none were given.
     n_calibration_ : int
         The number of calibration pairs.
+    n_features_in_ : int
+        The number of columns of the calibration θ, nuisance parameters included.
+    feature_names_in_ : ndarray of str, shape (n_features_in_,)
+        The names of those columns; defined only when θ was a data frame whose column names
+        are all strings. The names of the parameters of interest in a data frame at inference
+        must be the same in the same order, and so must those of a `Grid` that has one of them;
+        a grid whose names are all others is taken to have labels for plots. Unnamed parameters
+        are taken to be in that order.
+    event_shape_ : tuple of int or None
+        The shape of one calibration observation, None after `fit_statistics`. The
+        observations at inference must have the same shape, since the calibration holds for
+        the law of the statistic of such observations: another number of draws per
+        observation gives it another law. When x is a data frame at `fit` and at inference,
+        its column names must be the same too, in the same order.
 
     Examples
     --------
@@ -237,15 +254,21 @@ class Calibrator(BaseEstimator):
         check_paired(theta_array, x_array)
         p = interest_dim(theta_array.shape[1], theta_dim, settings)
         statistic_rng, fit_rng = settings.rng.spawn(2)
-        t = settings.statistic.paired(
-            theta_array[:, :p], x_array, batch_size=batch_size, rng=statistic_rng
+        t = evaluate(
+            settings.statistic.paired,
+            theta_array[:, :p],
+            x_array,
+            batch_size,
+            statistic_rng,
         )
         atoms = (
             Atoms(settings.statistic, distinct_observations(x_array))
             if settings.uses_atoms
             else None
         )
-        return self._fit(settings, theta_array, p, t, fit_rng, atoms)
+        event_shape = tuple(x_array.shape[1:])
+        inputs = Inputs(p, theta_array.shape[1], column_names(theta), event_shape, column_names(x))
+        return self._fit(settings, theta_array, inputs, t, fit_rng, atoms)
 
     def fit_statistics(
         self,
@@ -298,7 +321,8 @@ class Calibrator(BaseEstimator):
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        return self._fit(settings, theta_array, p, t_array, settings.rng, None)
+        inputs = Inputs(p, theta_array.shape[1], column_names(theta))
+        return self._fit(settings, theta_array, inputs, t_array, settings.rng, None)
 
     def critical_values(self, theta: Any, level: Any = None) -> FloatArray:
         """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
@@ -355,7 +379,7 @@ class Calibrator(BaseEstimator):
         if not isinstance(self._method, AtLevels):
             # the quantile methods accept only their fitted levels, checked at fit
             self._fitted.warn_budget(requested)
-        theta_array = as_parameters("theta", theta, dim=self._fitted.dim)
+        theta_array = self._fitted.inputs.parameters(theta)
         values = self._fitted.critical_values(theta_array, requested)
         return values[:, 0] if levels.ndim == 0 else values
 
@@ -431,16 +455,16 @@ class Calibrator(BaseEstimator):
         requested = np.atleast_1d(levels)
         check_randomize(randomize, self.method_)
         if isinstance(self._method, AtLevels):
-            check_levels(requested, self._method.levels)
+            requested = check_levels(requested, self._method.levels)
         else:
             self._fitted.warn_budget(requested)
         statistic = self._check_statistic("contains")
-        theta_array = as_parameters("theta", theta, dim=self._fitted.dim)
-        x_array = as_observations("x", x)
+        theta_array = self._fitted.inputs.parameters(theta)
+        x_array = self._fitted.inputs.observations(x)
         check_paired(theta_array, x_array)
         warn_reuse(self._fitted.shared(theta_array), len(theta_array))
         generator = as_rng("rng", rng)
-        t = statistic.paired(theta_array, x_array, batch_size=batch_size, rng=generator)
+        t = evaluate(statistic.paired, theta_array, x_array, batch_size, generator)
         # after the statistic's draws, so that randomize leaves the statistic as it is
         u = generator.random(len(theta_array)) if randomize else None
         inside = self._fitted.accepts(t, theta_array, requested, u).T
@@ -579,14 +603,14 @@ class Calibrator(BaseEstimator):
                 levels
             )
         # before the statistic, which may take long, is evaluated
-        check_levels(levels, self._method.levels)
-        grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
+        levels = check_levels(levels, self._method.levels)
+        grid_object, x_array, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
         return ConfidenceSets._trusted(
             self._fitted.accepts(t, grid_object.points, levels),
             grid_object,
             levels,
             None,
-            self._fitted.membership(x, batch_size),
+            self._fitted.membership(x_array, batch_size),
         )
 
     def __sklearn_clone__(self) -> "Calibrator":
@@ -596,6 +620,12 @@ class Calibrator(BaseEstimator):
         statistic = parameters.pop("statistic")
         cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
         return type(self)(statistic=statistic, **cloned)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        super().__setstate__(state)
+        # unpickling and copying restore every array as writable
+        if state.get("levels_") is not None:
+            read_only(state["levels_"])
 
     @property
     def _method(self) -> Method:
@@ -621,7 +651,7 @@ class Calibrator(BaseEstimator):
         self,
         settings: Settings,
         theta: FloatArray,
-        p: int,
+        inputs: Inputs,
         t: FloatArray,
         rng: np.random.Generator,
         atoms: Atoms | None,
@@ -629,7 +659,7 @@ class Calibrator(BaseEstimator):
         # "max" calibrates on (θ, ν), "average" on θ alone
         grid = settings.nuisance_grid
         nuisance = np.empty((1, 0)) if grid is None else grid.points
-        theta = theta[:, : p + nuisance.shape[1]]
+        theta = theta[:, : inputs.dim + nuisance.shape[1]]
         extrapolation = Extrapolation.from_parameters(theta)
         # a fresh method, so that a fit that fails leaves a fitted calibrator as it was
         method = settings.method.fit(theta, t, rng)
@@ -637,11 +667,11 @@ class Calibrator(BaseEstimator):
             method=method,
             statistic=settings.statistic,
             atoms=atoms,
-            dim=p,
+            inputs=inputs,
             n=len(t),
             nuisance_points=nuisance,
             extrapolation=extrapolation,
-            theta_keys=np.unique(row_keys(theta[:, :p])),
+            theta_keys=np.unique(row_keys(theta[:, : inputs.dim])),
         )
         # before any state is replaced, so that a warning raised as an error leaves the
         # calibrator as it was
@@ -649,6 +679,11 @@ class Calibrator(BaseEstimator):
         self._fitted = fitted
         self.statistic_, self.method_ = settings.statistic, method.name
         self.levels_, self.n_calibration_ = settings.levels, len(t)
+        self.n_features_in_, self.event_shape_ = inputs.columns, inputs.event_shape
+        if inputs.names is not None:
+            self.feature_names_in_ = np.array(inputs.names, dtype=object)
+        elif hasattr(self, "feature_names_in_"):
+            del self.feature_names_in_  # of an earlier fit, as scikit-learn does
         return self
 
     def _pvalues(
@@ -656,13 +691,13 @@ class Calibrator(BaseEstimator):
     ) -> PValues:
         check_randomize(randomize, self.method_)
         generator = as_rng("rng", rng)
-        grid_object, t = self._statistic_on(x, grid, generator, batch_size, name)
+        grid_object, x_array, t = self._statistic_on(x, grid, generator, batch_size, name)
         # one uniform draw per observation, after the statistic's, so that randomize=False
         # leaves the statistic's draws as they were
         u = generator.random(len(t)) if randomize else None
         draws = None if u is None else np.broadcast_to(u[:, None], t.shape)
         values = self._pvalues_at(t, grid_object.points, draws)
-        return PValues._owned(values, grid_object, self._fitted.membership(x, batch_size, u))
+        return PValues._owned(values, grid_object, self._fitted.membership(x_array, batch_size, u))
 
     def _pvalues_at(
         self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
@@ -671,17 +706,17 @@ class Calibrator(BaseEstimator):
 
     def _statistic_on(
         self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
-    ) -> tuple[Grid, FloatArray]:
-        # λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
+    ) -> tuple[Grid, Any, FloatArray]:
+        # the grid, the observations and λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
         statistic = self._check_statistic(name)
-        grid_object = _as_grid("grid", grid)
-        dim = self._fitted.dim
-        if grid_object.dim != dim:
-            raise ValueError(
-                f"grid must have {dim} parameters, as in the calibration, got {grid_object.dim}"
+        if isinstance(x, Grid):
+            raise TypeError(
+                f"x is a grid; pass the grid before the observations, as {name}(grid, x)"
             )
-        t = statistic.grid(grid_object, x, batch_size=batch_size, rng=rng)
-        return grid_object, t
+        grid_object = self._fitted.inputs.grid(grid)
+        x_array = self._fitted.inputs.observations(x)
+        t = evaluate(statistic.grid, grid_object, x_array, batch_size, rng)
+        return grid_object, x_array, t
 
     def _check_statistic(self, name: str) -> Statistic:
         if self.statistic_ is None:

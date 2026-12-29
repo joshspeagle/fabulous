@@ -16,7 +16,7 @@ benchmarks of issue #4 (`notes/experiments/`).
 |---|---|
 | θ ∈ Θ ⊂ ℝᵖ | the parameters of interest, `p = theta_dim` |
 | ν ∈ N ⊂ ℝ^q | nuisance parameters, when present (§9) |
-| x | one observation: an array of any shape `event_shape`, which may itself hold a batch of n i.i.d. draws; fabulous never looks inside it |
+| x | one observation: an array of any shape `event_shape`, which may itself hold a batch of n i.i.d. draws; fabulous reads its shape and never its content (DECISIONS #206) |
 | F_θ | the law of x under θ, available only through a simulator |
 | λ(x; θ) | a test statistic, oriented so that **larger values mean x agrees less with θ** (S1) |
 | Λ_θ | the random variable λ(X; θ) with X ~ F_θ |
@@ -134,6 +134,13 @@ notice.
   indexes observations; a single observation must keep its leading axis of length 1. A
   function that receives observations and parameters checks that their leading lengths
   agree where they must be paired.
+* **The form of the calibration pairs** is recorded at `fit` and compared at inference: the
+  number of parameters of interest, the column names of θ and of x when they are data
+  frames, and `event_shape`. A difference raises `ValueError` that says what to pass, since
+  the calibration holds for the law of the statistic of such pairs. A `Grid` whose names
+  include none of the calibration's passes, since they may be labels for a plot.
+  `event_shape` `()` and `(1,)` are the same, and x takes the form of the fit. Unnamed input
+  passes without a warning (DECISIONS #206).
 * **Accepted types**: NumPy arrays, anything `numpy.asarray` accepts, and PyTorch
   tensors. Tensors are passed to PyTorch models unconverted, on the model's device;
   everything fabulous computes itself is NumPy float64. **Outputs** are NumPy float64
@@ -321,7 +328,8 @@ cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  
   `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
   D-11, D-12). `level=None` in `critical_values`, `confidence_sets` and `contains` takes
   the calibrator's level when `levels` was one level, and otherwise raises `ValueError`
-  naming the fitted levels (#77, DECISIONS #84).
+  naming the fitted levels (#77, DECISIONS #84). A level within 1e-12 of a fitted one is that
+  level, and a level within 1e-12 of 0 or 1 is refused (DECISIONS #206).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
@@ -331,7 +339,8 @@ cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  
   are more, so that p-values and sets add to the statistic's peak memory their own size and
   about 10 MB. For a discrete statistic they also add its evaluation at the calibration
   observations, one block at a time (DECISIONS #194).
-* `fit` and `fit_statistics` return `self`. A calibrator records the number of
+* `fit` and `fit_statistics` return `self`. A calibrator records `n_features_in_`,
+  `feature_names_in_` and `event_shape_`, the form of the pairs (§4), the number of
   calibration pairs and the statistic it was fitted with, `statistic_`, which comes from
   its `statistic` parameter, so that `get_params` and `clone` carry it (DECISIONS #44): the
   parameter itself, or `LogPosterior` of a posterior given in its place, an `sbi`
@@ -606,7 +615,8 @@ fab.Grid.regular(bounds, n, *, names=None, support=None)        # Cartesian prod
 fab.Grid.sample(dist_or_callable, m, *, rng=None, names=None, support=None)  # from a prior
 ```
 
-A `Grid` holds `points` (m, p) float64, optional parameter `names`, `bounds` (p, 2),
+A `Grid` holds `points` (m, p) float64, optional parameter `names`, by default those of a
+data frame's columns (DECISIONS #206), `bounds` (p, 2),
 optional `weights` (m,) summing to one (used by BFF and by `volume`), `support` (p, 2),
 the bounds of each parameter's possible values (−∞ and ∞ unless given; it must contain
 `bounds`, and a bound of the grid is one of the support only when exactly equal), and,

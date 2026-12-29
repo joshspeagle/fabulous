@@ -4,16 +4,11 @@ import warnings
 import numpy as np
 import pytest
 from sklearn.base import clone
-from sklearn.utils.estimator_checks import (
-    check_get_params_invariance,
-    check_no_attributes_set_in_init,
-    check_parameters_default_constructible,
-    check_set_params,
-)
+from sklearn.utils.estimator_checks import check_estimator
 
 import fabulous as fab
 from fabulous.calibration.backends import NeuralQuantile
-from tests.calibration_cases import INSIDE, STATISTIC, THETA, X, _fit, _Level
+from tests.calibration_cases import INSIDE, THETA, X, _fit, _Level
 
 
 @pytest.mark.parametrize(
@@ -61,15 +56,28 @@ def test_fits_with_one_seed_are_identical():
     )
 
 
-def test_the_calibrator_follows_scikit_learns_parameter_conventions():
-    calibrator = fab.Calibrator(STATISTIC, levels=0.9)
-    for check in (
-        check_get_params_invariance,
-        check_no_attributes_set_in_init,
-        check_parameters_default_constructible,
-        check_set_params,
-    ):
-        check("Calibrator", calibrator)
+def _first_coordinates(theta, x):
+    # defined for θ and x of any width, as scikit-learn's checks pass them
+    return (x.reshape(len(x), -1)[:, 0] - theta[:, 0]) ** 2
+
+
+def test_the_calibrator_passes_scikit_learns_estimator_checks():
+    expected = {
+        "check_fit_score_takes_y": "the second argument is x, the observations",
+        "check_fit1d": "a 1-D theta holds the values of one parameter",
+    }
+    results = check_estimator(
+        fab.Calibrator(fab.Statistic(_first_coordinates), method="marginal_conformal", levels=0.5),
+        expected_failed_checks=expected,
+        on_skip=None,
+        on_fail=None,
+    )
+    missed = {
+        result["check_name"]: str(result["exception"])
+        for result in results
+        if result["status"] not in ("passed", "skipped")
+    }
+    assert set(missed) == set(expected), missed
 
 
 def test_a_clone_keeps_the_statistic_and_refits_with_new_parameters():

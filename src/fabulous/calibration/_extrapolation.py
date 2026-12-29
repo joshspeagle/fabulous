@@ -35,7 +35,8 @@ class Extrapolation:
         distinct = np.unique(scaler.transform(theta), axis=0)
         if len(distinct) < 2:
             raise ValueError(
-                f"theta must hold at least two distinct parameter values, got {len(distinct)}"
+                f"theta must hold at least two distinct parameter values, got {len(distinct)} "
+                f"in {len(theta)} sample(s); simulate pairs at more values"
             )
         neighbors = NearestNeighbors(n_neighbors=1).fit(distinct)
         # kneighbors without points leaves each calibration point out of its own neighbors

@@ -7,7 +7,6 @@ import numpy.typing as npt
 from fabulous._arrays import (
     BoolArray,
     FloatArray,
-    as_observations,
     blocks,
     distinct_rows,
     from_package,
@@ -20,6 +19,7 @@ from fabulous.calibration._base import AtLevels, Method
 from fabulous.calibration._budget import warn_budget, warn_infinite
 from fabulous.calibration._discrete import Atoms
 from fabulous.calibration._extrapolation import Extrapolation
+from fabulous.calibration._inputs import Inputs
 from fabulous.calibration._pvalue import PValue
 from fabulous.calibration._settings import check_levels
 from fabulous.results import _above
@@ -34,7 +34,7 @@ class Fitted:
     statistic: Statistic | None
     # a discrete statistic's values, by which cutoffs and p-values are placed, else None
     atoms: Atoms | None
-    dim: int
+    inputs: Inputs
     n: int
     # the nuisance grid (g, q), one point of dimension 0 without nuisances
     nuisance_points: FloatArray
@@ -47,7 +47,7 @@ class Fitted:
         # is evaluated once
         if isinstance(self.method, AtLevels):
             # also for sets.contains, whose sets' public levels may have been changed
-            check_levels(levels, self.method.levels)
+            levels = check_levels(levels, self.method.levels)
         distinct, inverse = distinct_rows(theta)
         values, g = np.empty((len(distinct), len(levels))), len(self.nuisance_points)
         for rows in blocks(len(distinct), g * len(levels)):
@@ -112,13 +112,12 @@ class Fitted:
 
     def warn_budget(self, levels: FloatArray | None) -> None:
         # the calibration's dimension is p + q under nuisance="max", else p
-        warn_budget(self.method, levels, self.n, self.dim + self.nuisance_points.shape[1])
+        warn_budget(self.method, levels, self.n, self.inputs.dim + self.nuisance_points.shape[1])
 
     def membership(
         self, x: Any, batch_size: int | None, u: FloatArray | None = None
     ) -> "Membership":
         # of a copy of x, whose buffer the caller may reuse
-        x = as_observations("x", x)
         owned = x.detach().clone() if from_package(x, "torch") else read_only(np.array(x))
         return Membership(self, owned, batch_size, u)
 
@@ -133,6 +132,9 @@ class Membership:
     def __getitem__(self, rows: Any) -> "Membership":
         u = None if self.u is None else self.u[rows]
         return Membership(self.fitted, take(self.x, rows), self.batch_size, u)
+
+    def parameters(self, theta: Any) -> FloatArray:
+        return self.fitted.inputs.parameters(theta)
 
     def shared(self, theta: FloatArray) -> int:
         return self.fitted.shared(theta)
