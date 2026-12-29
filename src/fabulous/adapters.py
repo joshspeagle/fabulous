@@ -135,8 +135,8 @@ class SbiPosterior(_TorchPosterior):
     (`DirectPosterior`), and otherwise with its ``potential``, once per distinct
     observation. Both are `sbi`'s unnormalized log posterior, −∞ outside the prior's
     support: `sbi` can renormalize by the posterior mass inside the support, but that
-    mass is estimated by sampling, so the density would be random and depend on the batch
-    (DECISIONS #21). Draws use the batched sampler where the posterior has one.
+    mass is estimated by sampling, so the density would be random and depend on the
+    batch. Draws use the batched sampler where the posterior has one.
 
     For a posterior built from a likelihood network, use `SbiLikelihood` with the network.
 

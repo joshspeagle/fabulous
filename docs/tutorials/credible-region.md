@@ -26,6 +26,7 @@ rng = np.random.default_rng(0)
 ```{code-cell} python
 :tags: [remove-cell]
 import matplotlib.pyplot as plt
+from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))
 ```
@@ -58,7 +59,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the posterior's 90% credible region over the square [−4, 4]², with rings on the θ whose band excludes 0.9.
   image:
-    alt: A square of colored points, indigo in the center, where many are ringed, gray around it, and orange toward the border, where rings mark most of the points along all four edges.
+    alt: A square of colored points, indigo in the center, gray around it, and orange toward the border, with rings around many of the indigo and the orange points.
 ---
 report = fab.coverage(credible, theta_test, level=0.9, bins=9, rng=rng)
 report.plot()
@@ -68,7 +69,7 @@ print(report.summary())
 The region over-covers near θ = 0 and under-covers far from it, where the prior shrinks
 the posterior toward zero and away from the true θ. Its coverage averaged over the prior
 is 90% ({doc}`../concepts/coverage`), but the square gives more weight to the edges than
-the prior does, so the average over the square is well below.
+the prior does, and the average over the square is {glue:text}`square_mean:.2f`.
 
 The estimate is smoothed by a classifier. Beside it, the report holds the fraction
 covered in quantile cells of θ, here `bins=9` cells in a 3 × 3 table, each with an
@@ -79,7 +80,19 @@ exact Clopper–Pearson interval for the cell's average, in `report.bins.lower` 
 report.bins.estimate.reshape(3, 3).round(2)  # rows: θ₁ low to high; columns: θ₂
 ```
 
-The center cell covers more than 90%, and the corner cells cover about 70%.
+```{code-cell} python
+:tags: [remove-cell]
+cells = report.bins.estimate.reshape(3, 3)
+corners = cells[::2, ::2]
+glue("square_mean", float(report.estimate.mean()))
+glue("center", float(cells[1, 1]))
+glue("corner_low", float(corners.min()))
+glue("corner_high", float(corners.max()))
+assert cells[1, 1] > 0.9 and corners.max() < 0.85 and report.estimate.mean() < 0.87
+```
+
+The center cell covers {glue:text}`center:.2f`, more than 90%, and the corner cells cover from
+{glue:text}`corner_low:.2f` to {glue:text}`corner_high:.2f`.
 
 ## Diagnose a region built by hand
 
@@ -94,6 +107,11 @@ mean = model.posterior.mean(x_test)
 sd = np.sqrt(model.posterior.cov(x_test))  # cov gives the variance of each coordinate
 box = np.all(np.abs(theta_test - mean) <= z * sd, axis=1)
 print(fab.coverage(box, theta_test, level=0.9, rng=rng).summary())
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+assert np.mean(box) < 0.87
 ```
 
 It fails in the same way, since it is built from the same posterior.
@@ -133,7 +151,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same held-out pairs and the same scale of colors.
   image:
-    alt: A square of colored points, mostly gray, some tending to indigo or to orange, with a few stronger orange patches near the edges and rings around a few of the indigo points.
+    alt: A square of colored points, mostly gray, the color of the nominal level, with some patches tending to indigo or to orange.
 ---
 calibrated = fab.coverage(sets, theta_test, rng=rng)
 calibrated.plot()
@@ -171,11 +189,23 @@ close = np.mean(np.abs(calibrated.estimate - exact) < 0.03)
 print(f"smoothed estimate within 0.03 of it at {close:.0%} of the held-out θ")
 ```
 
-The exact coverage of the calibrated sets stays within a few points of 90% at every
-held-out θ, where the credible region's fell to about 70% in the corner cells of the
-table above. Their departures from 90% are the local error of the learned critical
-values, which shrinks as the number of calibration pairs grows
-({doc}`../concepts/calibration`). The smoothed estimate is less precise: it lies within
-0.03 of the exact coverage at about two thirds of the held-out θ, and its lowest
-point is its own error, below the exact minimum. For a model without an exact law,
+```{code-cell} python
+:tags: [remove-cell]
+lowest = calibrated.estimate.argmin()
+glue("exact_low", float(exact.min()))
+glue("exact_high", float(exact.max()))
+glue("close", float(close))
+glue("smoothed_low", float(calibrated.estimate[lowest]))
+glue("exact_there", float(exact[lowest]))
+assert exact.min() > corners.max()
+```
+
+The exact coverage of the calibrated sets stays between {glue:text}`exact_low:.2f` and
+{glue:text}`exact_high:.2f` at the held-out θ, where the credible region's fell to
+{glue:text}`corner_low:.2f` in a corner cell of the table above. The departures from 90% are
+the local error of the learned critical values, which shrinks as the number of calibration
+pairs grows ({doc}`../concepts/calibration`). The smoothed estimate has a larger error: it
+lies within 0.03 of the exact coverage at {glue:text}`close:.0%` of the held-out θ, and at the
+θ of its lowest value, {glue:text}`smoothed_low:.2f`, the exact coverage is
+{glue:text}`exact_there:.2f`. For a model without an exact law,
 counts at chosen θ, as in the lattice above, are the check on it.

@@ -78,7 +78,7 @@ def boosting_monotone(dim: int, **options: Any) -> HistGradientBoostingClassifie
     its early-stopping share of whole calibration pairs, drawn from its rng, and passes
     them as ``X_val`` and ``y_val``, for this learner and for any unwrapped
     ``HistGradientBoostingClassifier`` given as ``estimator``: each pair gives several
-    rows that share its statistic, so a split of rows would leak (spec §7.6).
+    rows that share its statistic, so a split of rows would leak.
 
     Parameters
     ----------

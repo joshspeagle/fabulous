@@ -74,7 +74,7 @@ class Statistic(metaclass=_Immutable):
         Whether ``fn`` takes values in a discrete set at each θ, as a function of counts
         does; a calibrator then places its cutoffs relative to those values: a
         ``"quantile"`` calibrator projects them onto the values, and a ``"pvalue"``
-        calibrator reads its survival function just below each value (spec §7.2).
+        calibrator reads its survival function just below each value.
 
     Examples
     --------

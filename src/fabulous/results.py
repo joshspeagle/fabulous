@@ -454,7 +454,7 @@ class ConfidenceSets(ReadOnlyArrays):
         """Whether θᵢ is in the set of observation i at each level, shape (n, k).
 
         Membership is decided by evaluating the statistic and the calibrator at θᵢ
-        itself, never at the nearest grid point (spec §2.6), as they were when the sets
+        itself, never at the nearest grid point, as they were when the sets
         were built.
 
         Parameters

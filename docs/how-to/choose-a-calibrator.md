@@ -16,7 +16,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
 | a fit in seconds, or a critical value that follows a law that jumps in θ | `estimator=boosting_quantile()`, gradient boosting |
-| a little less local error from the default network, at about 3.5 times its cost | `estimator=NeuralQuantile(folds=5)` |
+| a little less local error from the default network, at 3 to 4 times its cost | `estimator=NeuralQuantile(folds=5)` |
 | a learner of your own | `estimator=` an unfitted quantile regressor |
 
 {doc}`../concepts/calibration` describes the five methods, including `"marginal_conformal"`, a
@@ -79,6 +79,7 @@ for name, calibrator in choices.items():
 ```{code-cell} python
 :tags: [remove-cell]
 import matplotlib.pyplot as plt
+from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))
 ```
@@ -92,7 +93,7 @@ mystnb:
   figure:
     caption: Exact coverage of the 90% sets from three calibrators of the same statistic, each fitted on the same 10,000 pairs, against the nominal level. The coverage is exact, so it has no Monte Carlo band.
   image:
-    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The quantile curve, from the default network, is smooth, with a peak of about 0.92 at θ = 0, and elsewhere stays within about 0.025 of the line; the p-value curve is smooth, with a peak of about 0.97 at θ = 0 and its lowest value, about 0.86, at the right edge; the boosting quantile curve jumps between about 0.82 and 0.95.
+    alt: Three coverage curves over θ from −5 to 5 around a dashed line at 0.9. The quantile and p-value curves are smooth and lie above the line near θ = 0; the boosting quantile curve jumps between values on either side of it.
 ---
 fig, ax = plt.subplots()
 for name in ["quantile", "pvalue", "quantile, boosting"]:
@@ -102,14 +103,25 @@ ax.set(xlabel="θ", ylabel="exact coverage")
 ax.legend();
 ```
 
+```{code-cell} python
+:tags: [remove-cell]
+errors = {name: np.abs(each - 0.9).mean() for name, each in coverage.items()}
+glue("boosting", float(errors["quantile, boosting"]))
+glue("quantile", float(errors["quantile"]))
+glue("pvalue", float(errors["pvalue"]))
+assert min(coverage["quantile"][100], coverage["pvalue"][100]) > 0.9  # θ = 0
+assert max(errors["quantile"], errors["pvalue"]) < errors["quantile, boosting"]
+assert max(errors, key=errors.get) == "marginal_conformal"
+```
+
 The default learners of `"quantile"` and `"pvalue"` are networks, which fit smooth
 functions of θ, so their coverage changes smoothly with θ; both over-cover near θ = 0,
 where σ(θ) has its kink, which a smooth function rounds off. Gradient boosting fits a
-critical value that is a step function of θ, so its coverage moves a few points either
-side of 90% from one θ to the next, with its lowest values at isolated θ; it errs more
-than the networks here. `"partition"` errs about as much as the trees on this model, and
-`"marginal_conformal"`, with one cutoff for every θ, is far from 90% wherever the
-statistic's law differs from its average. The quantile network's cost is
+critical value that is a step function of θ, so its coverage jumps from one θ to the next. It
+errs more than the networks here: its mean distance from 90% is {glue:text}`boosting:.3f`,
+against {glue:text}`quantile:.3f` for `"quantile"` and {glue:text}`pvalue:.3f` for `"pvalue"`.
+`"marginal_conformal"`, with one cutoff for every θ, has the largest error, since it is far from
+90% wherever the statistic's law differs from its average. The quantile network's cost is
 `epochs · n / batch_size` gradient steps per level, 3,200 at its defaults on these
 10,000 pairs, in minibatches of 313, against seconds or less for the trees.
 `"pvalue"`'s network fits once for all levels, in at most `epochs · 5n / batch_size`
@@ -141,6 +153,7 @@ theta_calibration = rng.uniform(-5, 5, size=(10_000, 1))
 x_calibration = simulate(theta_calibration, rng)
 theta_near_step = np.array([[-2.0], [-0.2], [0.05], [0.15], [0.3], [2.0]])
 
+near_step = {}
 for name, calibrator in {
     "quantile": fab.Calibrator(statistic, levels=0.9),
     "partition": fab.Calibrator(statistic, method="partition", levels=0.9),
@@ -150,15 +163,30 @@ for name, calibrator in {
 }.items():
     calibrator.set_params(random_state=rng).fit(theta_calibration, x_calibration)
     check = fab.coverage_exact(calibrator, simulate, theta_near_step, n_rep=2_000, rng=1)
+    near_step[name] = check.estimate
     print(f"{name:26}", check.estimate.round(3))
 ```
 
-Here the ranking reverses. The default network smooths over the step, so it
-over-covers just below θ = 0 and under-covers just above it, while the partition's cells
-follow the step and the trees mostly do. The θ to check are where the statistic's law changes fastest:
+```{code-cell} python
+:tags: [remove-cell]
+worst = {name: np.abs(each - 0.9).max() for name, each in near_step.items()}
+glue("below", float(near_step["quantile"][1]))
+glue("above", float(near_step["quantile"][2]))
+glue("worst_quantile", float(worst["quantile"]))
+glue("worst_partition", float(worst["partition"]))
+glue("worst_boosting", float(worst["quantile, boosting"]))
+assert near_step["quantile"][2] < 0.88
+assert max(worst["partition"], worst["quantile, boosting"]) < worst["quantile"]
+```
+
+Here the ranking reverses. The default network smooths over the step, so it covers
+{glue:text}`below:.2f` just below θ = 0 and {glue:text}`above:.2f` just above it. The largest
+distance from 90% over the six θ is {glue:text}`worst_quantile:.3f` for the network,
+{glue:text}`worst_partition:.3f` for the partition, whose cells follow the step, and
+{glue:text}`worst_boosting:.3f` for the trees. The θ to check are where the statistic's law changes fastest:
 at thresholds, regime changes and the ends of the proposal. `fit` warns where the
 calibration pairs show a miss, but it finds only the largest ones
-({ref}`how often <calibration-check>`), and none here. When the simulator cannot
+({ref}`how often <calibration-check>`). When the simulator cannot
 be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
 with a smoothing error of its own.
 
@@ -177,7 +205,7 @@ standardized statistics (t − m)/s, with m
 their median and s their interquartile range, and maps its predictions back by
 m + s·ĉ, so a learner's own tolerances need not suit the statistic's scale, and its
 targets are negative about half the time. A learner of your own starts from
-its own defaults, not from those of the default learner (spec §7.6), so measure it the
+its own defaults, not from those of the default learner, so measure it the
 same way. Here, scikit-learn's gradient boosting with depth-two trees, on the
 heteroscedastic model:
 

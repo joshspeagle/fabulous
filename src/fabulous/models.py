@@ -79,7 +79,7 @@ def as_posterior(model: Any) -> PosteriorModel:
     ------
     TypeError
         If the model is none of these, for example an `sbi` density estimator, a PyTorch
-        distribution such as a prior, or an `nflows` flow (DECISIONS #21).
+        distribution such as a prior, or an `nflows` flow.
 
     Examples
     --------

@@ -61,12 +61,12 @@ class Calibrator(BaseEstimator):
     the values the statistic takes at the calibration observations, so that an estimate
     just below an atom of Λ_θ does not lose the atom's probability, and ``"pvalue"``
     evaluates Ĝ(t ∣ θ) halfway between t and the next lower of those values, where the
-    step function G is constant, rather than at its jump (spec §7.2).
+    step function G is constant, rather than at its jump.
 
     With nuisance parameters ν, the calibration parameters are (θ, ν), the statistic
     depends on θ alone, and the number p of parameters of interest is the number of
     columns of θ less the dimension of ``nuisance_grid``, or is given to `fit` as
-    ``theta_dim`` (spec §9). Two strategies:
+    ``theta_dim``. Two strategies:
 
     - ``"max"``: calibrate on (θ, ν), then p̂(x; θ) = max over the nuisance grid of
       p̂(x; θ, ν) and ĉ_α(θ) = max over the grid of ĉ_α(θ, ν), the supremum p-value of
@@ -108,12 +108,12 @@ class Calibrator(BaseEstimator):
         the standardized statistics (t − m)/s, m their median and s their
         interquartile range, and its predictions are mapped back, so it must not assume
         non-negative or raw-scale targets, and a learner whose fit ignores its targets
-        has its predictions mapped back too (spec §7.6); for
+        has its predictions mapped back too; for
         ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
         ``predict_proba``, which should be non-increasing in its first feature, the
         cutoff τ. By default, the networks `fabulous.calibration.backends.NeuralQuantile`
         for ``"quantile"`` and ``"quantile_conformal"`` and
-        `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"`` (spec §7.6).
+        `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"``.
     nuisance : {"max", "average"}, default "max"
         The strategy for nuisance parameters, used when θ has columns beyond the p
         parameters of interest.
@@ -357,7 +357,7 @@ class Calibrator(BaseEstimator):
         For ``"pvalue"`` it is inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection over the
         range of the calibration statistics, so that λ ≤ ĉ_α(θ) agrees with p̂ > α up
         to a tie at the cutoff wherever Ĝ is non-increasing in t. With a discrete
-        statistic, p̂ reads Ĝ below each value (spec §7.2), and the critical value is the
+        statistic, p̂ reads Ĝ below each value, and the critical value is the
         largest t whose p̂ exceeds α, for values the calibration observations take and
         values they do not. With an estimator of
         one's own, Ĝ is checked at each θ on 60 quantiles of the calibration
@@ -386,7 +386,7 @@ class Calibrator(BaseEstimator):
             infinite statistics at some θ alone, or very rare ones, the ``"pvalue"`` value can
             be +inf at other θ too, where the sets are then larger than they need to be.
             For a discrete statistic, the value holds the tolerance within which a statistic
-            counts as one of its values (spec §7.2).
+            counts as one of its values.
 
         Raises
         ------
@@ -514,7 +514,7 @@ class Calibrator(BaseEstimator):
 
         The statistic is evaluated once for every observation and grid point, and, for
         ``"pvalue"`` with a discrete statistic, once more for every distinct calibration
-        observation and distinct grid point, to read Ĝ below each value (spec §7.2). The
+        observation and distinct grid point, to read Ĝ below each value. The
         calibration runs in blocks, so that its memory beside the statistic's is about
         that of the p-values.
 
@@ -528,7 +528,7 @@ class Calibrator(BaseEstimator):
             per observation, shared by its grid points and levels. Its sets cover
             exactly 1 − α on average over calibration sets, or within each cell for
             ``"partition"``, where ties or a discrete statistic make the default sets
-            conservative (spec §7.2). For ``"marginal_conformal"`` and ``"partition"`` only.
+            conservative. For ``"marginal_conformal"`` and ``"partition"`` only.
             With a nuisance grid, the maximum over the grid of these p-values is valid
             but no longer exact.
         rng : numpy.random.Generator, int or None, optional

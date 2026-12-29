@@ -53,16 +53,15 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     over minibatches, on θ scaled to [0, 1] by the training range; at prediction θ is
     clipped to that range, so f extrapolates as a constant. This is the network of `lf2i`
     (hidden widths 64 and 64, 100 epochs, minibatches of 64, Adam's learning rate 10⁻³),
-    whose local coverage error was the lowest of the general learners of issue #4, in
-    float64, except for larger minibatches and steps past 2,048 pairs (DECISIONS #79). The
+    in float64, except for larger minibatches and steps past 2,048 pairs. The
     fitted weights are an exponential moving average of the trained ones,
     w̄ ← d w̄ + (1 − d) w after each step t with d = min(``average``, (1 + t)/(10 + t)),
-    which narrows the spread of the coverage over initializations (DECISIONS #69). With
+    which narrows the spread of the coverage over initializations. With
     ``folds`` k > 1, k such networks are each fitted on all but one of k random folds of the
     pairs, and f is their mean. Last, f is shifted by the q-quantile of the residuals
     t − f(θ) over all the pairs, its exact minimizer, so that a fraction q of the statistics
     lie at or below the fit, as the pinball loss's first-order condition requires and the
-    averaged weights alone do not ensure (DECISIONS #74). A calibrator clones it for each of
+    averaged weights alone do not ensure. A calibrator clones it for each of
     its levels and sets ``quantile`` to the level.
 
     Parameters
@@ -93,8 +92,8 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
     O(batch_size · Σ widths²), and about (k − 1) times that with k ``folds``. The
     overhead of each step is most of it, so at the default ``batch_size``, at most 3,200
     steps, one CPU thread took about 3 s per level at n = 2,000, 4 s at 10,000 and 10 s
-    at 50,000 (#163). Five folds lowered the worst coverage deficit a little, at 3.1 to
-    3.9 times the cost (DECISIONS #73).
+    at 50,000. Five folds lowered the worst coverage deficit a little, at 3.1 to
+    3.9 times the cost.
 
     Examples
     --------
@@ -262,9 +261,8 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
     Notes
     -----
     The cost is at most epochs · N / batch_size steps for N rows (five per calibration
-    pair), each of cost O(batch_size · Σ widths²). The design and its settings come from
-    ``notes/experiments/2026-12-07-net-regularization``, where the averaging divided the
-    spread of Ĝ over initializations by about 4 (DECISIONS #68).
+    pair), each of cost O(batch_size · Σ widths²). The averaging narrows the
+    spread of Ĝ over initializations.
 
     Examples
     --------

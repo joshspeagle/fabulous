@@ -35,6 +35,7 @@ np.column_stack([counts[:, 0], learned, exact]).round(2)  # n, learned, exact
 ```{code-cell} python
 :tags: [remove-cell]
 import matplotlib.pyplot as plt
+from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))
 ```
@@ -45,7 +46,7 @@ mystnb:
   figure:
     caption: The 90% confidence intervals for the signal θ at each observed count n, with a background of 3, learned from simulations and computed exactly.
   image:
-    alt: Pairs of vertical bars over the observed count n from 0 to 10, learned and exact. Each learned bar reaches at least as far as the exact one beside it at both ends. For the smallest counts both bars start at θ = 0; as n grows they lift off zero and rise.
+    alt: Pairs of vertical bars over the observed count n from 0 to 10, learned and exact, which start and end at similar values of θ. For the smallest counts both bars start at θ = 0; as n grows they lift off zero and rise.
 ---
 fig, ax = plt.subplots()
 ax.vlines(counts[:, 0] - 0.12, *learned.T, linewidth=6, color="C0", label="learned")
@@ -54,7 +55,16 @@ ax.set(xlabel="observed count n", ylabel="signal θ")
 ax.legend(loc="upper left");
 ```
 
-The table above lists both intervals. At every count the learned interval contains the
-exact one, so the learned sets give up some width but none of the exact belt's coverage.
+```{code-cell} python
+:tags: [remove-cell]
+contained = (learned[:, 0] <= exact[:, 0]) & (learned[:, 1] >= exact[:, 1])
+glue("contained", int(contained.sum()))
+glue("gap", float(np.abs(learned - exact).max()))
+```
+
+The table above lists both intervals. The learned interval contains the exact one at
+{glue:text}`contained:d` of the 11 counts, and their endpoints differ by at most
+{glue:text}`gap:.2f`. Where it contains the exact one, a learned interval gives up some width
+but none of the exact belt's coverage.
 At n = 0 the exact upper limit is below the 1.08 of Feldman and Cousins' Table IV, which
 lengthens some intervals, as `fab.examples.Counting` explains.
