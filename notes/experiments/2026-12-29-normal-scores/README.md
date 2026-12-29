@@ -197,4 +197,6 @@ halfway statistic. This agrees with the sign of the loss.
 
 **Outcome.** Criterion 2 fails for normal scores and for the alternative, so by the rule of
 the issue the target stays as it is. The evidence is recorded for a decision on the default
-(`notes/decisions/202.md`).
+(`notes/decisions/202.md`). On 2026-12-29 the maintainer decided for normal scores with this
+evidence. The present target of this page is no longer in the package, so the scripts run on the
+commit f47e75f and earlier.

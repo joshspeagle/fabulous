@@ -29,7 +29,7 @@ The dotted line marks the observation $x=2.5$. The lower bar shows the set obtai
 (diagnosing-coverage)=
 ## Estimate coverage on independent simulations
 
-Use {func}`~fabulous.coverage_exact` to simulate repeatedly at chosen parameter values. Its estimates have binomial uncertainty even when the simulator is exact. Use {func}`~fabulous.coverage` when you already have independent parameter–observation pairs. It estimates a coverage curve from their membership indicators and can show where to investigate shortfalls.
+Use {func}`~fabulous.coverage_exact` to simulate repeatedly at chosen parameter values. Its estimates have binomial uncertainty even when the simulator is exact. Use {func}`~fabulous.coverage` when you already have independent parameter–observation pairs. It estimates a coverage curve from their membership indicators and can show where to investigate shortfalls. For a fitted calibrator, `calibrator.coverage(theta, x)` computes those indicators and the estimate in one call.
 
 - {ref}`Check coverage at selected parameter values <quickstart-coverage>`.
 - [Diagnose a credible region](../tutorials/credible-region.md).

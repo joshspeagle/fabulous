@@ -109,7 +109,7 @@ fabulous makes, and its documentation states, exactly these claims:
 |---|---|
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
-| Calibration | `Calibrator` |
+| Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1) |
 | Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport` |
 | Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
@@ -306,11 +306,19 @@ cal.critical_values(theta, level=None) -> np.ndarray     # (n,) or (n, k) for k 
 cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
 cal.confidence_sets(grid, x, level=None, *, rng=None, batch_size=None) -> fab.ConfidenceSets
 cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
+cal.pvalues_at(theta, x, *, randomize=False, rng=None, batch_size=None) -> np.ndarray  # (n,)
+cal.coverage(theta, x, level=None, *, grid=None, n_boot=100, bins=10, axes=None,
+             randomize=False, rng=None, batch_size=None) -> fab.CoverageReport
+cal.power(grid, theta, x, level=None, *, report_grid=None, n_boot=100, axes=None,
+          randomize=False, rng=None, batch_size=None) -> fab.PowerReport
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
   `confidence_sets` decides at a grid point, with n evaluations of the statistic and no
   grid: the indicators that `fab.coverage` takes for held-out pairs (§10.1, #77).
+* `pvalues_at` gives p̂(xᵢ; θᵢ) for the same pairs, where `pvalues` is available. `coverage`
+  and `power` are `fab.coverage` of `contains` and `fab.power` of `confidence_sets` at one
+  level, on held-out pairs (§10, DECISIONS #108).
 
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
   `"quantile"` (critical values at the levels given in `levels`),
@@ -335,10 +343,10 @@ cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  
   it is optional and sets the level of the budget warning (§7.7) and, for
   `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
   `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
-  D-11, D-12). `level=None` in `critical_values`, `confidence_sets` and `contains` takes
-  the calibrator's level when `levels` was one level, and otherwise raises `ValueError`
-  naming the fitted levels (#77, DECISIONS #84). A level within 1e-12 of a fitted one is that
-  level, and a level within 1e-12 of 0 or 1 is refused (DECISIONS #206).
+  D-11, D-12). `level=None` in `critical_values`, `confidence_sets`, `contains`, `coverage`
+  and `power` takes the calibrator's level when `levels` was one level, and otherwise raises
+  `ValueError` naming the fitted levels (#77, DECISIONS #84). A level within 1e-12 of a
+  fitted one is that level, and a level within 1e-12 of 0 or 1 is refused (DECISIONS #206).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
@@ -429,13 +437,13 @@ coverage below the nominal level (DECISIONS #26); a randomized `"pvalue"` is an
 experiment first.
 
 **Infinite statistics.** The learners of `"quantile"` fit an infinite tᵢ as the largest
-finite target plus one, and a fitted value at least halfway from the one to the other is an
-infinite critical value. A fit at the largest finite target is a finite one, since a value
-there can have probability above α. When the finite targets have a long tail, the fit does
-not reach the infinite ones, so with infinite tᵢ a copy of each level's learner is also
-fitted to 1{tᵢ = ∞}, whose 1 − α quantile is 1 where P(Λ_θ = ∞) > α and 0 where it is less.
-Where its fit is at least ½, the critical value is infinite too. This doubles the time of
-such a fit (DECISIONS #203).
+finite normal score (§7.6) plus one, and a fitted value at least halfway from the one to the
+other is an infinite critical value. A fit at the largest finite score is a finite one, since
+a value there can have probability above α. Where P(Λ_θ = ∞) passes through α, the fit can
+cross from the finite scores to the infinite one too late, so with infinite tᵢ a copy of each
+level's learner is also fitted to 1{tᵢ = ∞}, whose 1 − α quantile is 1 where P(Λ_θ = ∞) > α
+and 0 where it is less. Where its fit is at least ½, the critical value is infinite too. This
+doubles the time of such a fit (DECISIONS #203).
 
 #### 7.2.1 Cross-fitted conformalized quantiles (`"quantile_conformal"`)
 
@@ -444,24 +452,30 @@ jackknife+", Eq. 11) on the one-sided score of conformalized quantile regression
 Patterson & Candès 2019). The n pairs are permuted at random; the first K⌊n/K⌋ form
 K = 5 folds of equal size, as the theorem assumes (their §3), and the n mod K left over
 join every fold's training set and are never scored, which keeps the scored pairs and a
-new pair exchangeable given them, so n below stands for K⌊n/K⌋. q̂₋ₖ is
-`"quantile"` fitted without fold k, with the same learner and levels; each pair's score
-is sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), from the fit that did not see it; and ĉ_α(θ) is the
-⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, +∞ past n. Their
+new pair exchangeable given them, so n below stands for K⌊n/K⌋. `"quantile"` fitted
+without fold k, with the same learner and levels, gives the map g₋ₖ to normal scores and the
+learner's fit f₋ₖ on them (§7.6); each pair's score is sᵢ = g₋ₖ₍ᵢ₎(tᵢ) − f₋ₖ₍ᵢ₎(θᵢ), from the
+fit that did not see it; and ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of
+g₋ₖ₍ᵢ₎⁻¹(f₋ₖ₍ᵢ₎(θ) + sᵢ) over the n pairs, +∞ past n. A pair whose f₋ₖ₍ᵢ₎(θ) + sᵢ is below
+every score of g₋ₖ₍ᵢ₎ counts as below every cutoff, and no cutoff is below the smallest value
+of the maps (DECISIONS #202). Their
 Theorem 4, with the asymmetric form of their Appendix A, bounds the coverage averaged
 over r(θ) below by 1 − 2α − √(2/n) under §2.3, for a learner that treats its training
-pairs symmetrically; it is not a local guarantee, and the coverage at each θ follows the
+pairs symmetrically, as the ranks behind g₋ₖ do, and for any score sᵢ that does not decrease
+with tᵢ; it is not a local guarantee, and the coverage at each θ follows the
 shape of the five fits. It costs five fits on 80% of the pairs, and the cutoffs at
 m θ cost five predictions and O(m · log n) per step of a 60-step bisection, which finds
-the order statistic without sorting the n values at each θ and errs only upward, by at
-most 16 units of roundoff of the values' scale. The cutoffs are made monotone in the
-level by a running maximum over the fitted levels, ĉ_α(θ) ← max over levels 1 − α' ≤
-1 − α of ĉ_α'(θ), which only raises a cutoff, so each level keeps its own guarantee;
-sorting across levels, as `"quantile"` does, could lower one. An infinite tᵢ is scored by
-the target its fold's learners give it, min(tᵢ, that value) − q̂₋ₖ₍ᵢ₎(θᵢ), and a cutoff at
-least halfway from the largest finite target of a fold to that value is infinite. The score
-is non-decreasing in t and the reading only raises cutoffs, so the theorem applies. For a
-discrete statistic they are projected as `"quantile"`'s are (§7.2). The
+the order statistic without sorting the n values at each θ and errs only upward, by about
+16 units of roundoff of the scores' scale and 2⁻⁶⁰ of the range of the n values. The
+cutoffs are made monotone in the level by a running maximum over the fitted levels, ĉ_α(θ)
+← max over levels 1 − α' ≤ 1 − α of ĉ_α'(θ), which only raises a cutoff, so each level
+keeps its own guarantee; sorting across levels, as `"quantile"` does, could lower one. An
+infinite tᵢ is scored as its fold's learners fit it: g₋ₖ₍ᵢ₎(tᵢ) is replaced by the least
+of itself and the largest finite score of g₋ₖ₍ᵢ₎ plus one, when an infinite statistic is
+among the pairs of that fit. A cutoff at least halfway from the one to the other, on the
+scores of some fold, is infinite. The score is non-decreasing in t and the reading only
+raises cutoffs, so the theorem applies. For a discrete statistic they are projected as
+`"quantile"`'s are (§7.2). The
 evidence for K = 5 and for this form is
 `notes/experiments/2026-12-07-crossfit-cqr` (DECISIONS #67).
 
@@ -528,17 +542,20 @@ inference model behind the statistic (a posterior, a ratio, a regressor) is trai
 elsewhere and wrapped (§5); fabulous never trains it. The calibration learner, a
 regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier for
 `"pvalue"`), *is* the calibration step, so fabulous fits it, and it is pluggable.
-`"quantile"` fits its learners to the standardized statistics (tᵢ − m)/s, with m their
-median and s their interquartile range (the range, then |m|, then 1 where that is 0),
-and maps the fitted cutoffs back by c = m + s·ĉ, which is exact because quantiles are
-equivariant under increasing affine maps. Where the IQR would overflow the extremes, s
-is the range; a cutoff is raised by 8 units of roundoff of |m| + |s·ĉ|, the bound on the
-error of the round trip, so that a cutoff fitted at an atom does not reject it; a
-learner's absolute tolerances and float32 labels then do not depend on the statistic's
-scale (DECISIONS #51). `"pvalue"` gives its classifier the raw cutoff τ: the default network maps τ through
-the training cutoffs' empirical distribution and the boosting classifiers split it by
-rank (histogram bins, CatBoost borders), so they need no such step, but a user's
-classifier that is sensitive to scale should be given a scaled τ. The learners:
+`"quantile"` fits its learners to the normal scores g(tᵢ) of the finite statistics,
+g(t) = Φ⁻¹(F̂(t)), and maps the fitted cutoffs back by c = g⁻¹(ĉ), because quantiles are
+equivariant under increasing maps. Tied statistics share their middle rank,
+F̂(a) = (#{tᵢ < a} + ½ #{tᵢ = a})/n, and g is linear between the distinct values. Above the
+largest statistic g and g⁻¹ continue along the line from the median, whose score is 0, to the
+largest; below the smallest g is constant and g⁻¹ gives the smallest. A fitted value within
+4ε(1 + |z|) of the score z of a statistic, with ε the spacing of float32 at 1, is taken as z, so
+that a learner that rounds to float32 keeps the atoms that it fits. A learner's absolute
+tolerances then do not depend on the statistic's scale, and its errors do not grow where that
+scale varies with θ (DECISIONS #202).
+`"pvalue"` gives its classifier the raw cutoff τ: the default network maps τ through the
+training cutoffs' empirical distribution and the boosting classifiers split it by rank
+(histogram bins, CatBoost borders), so they need no such step, but a user's classifier
+that is sensitive to scale should be given a scaled τ. The learners:
 
 * `estimator=` takes any scikit-learn-compatible estimator of the kind §7.1 describes,
   so a user can bring any learner.
@@ -599,12 +616,12 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   fixed form, and entered with its evidence (DECISIONS #24, #68).
 * The clones of a quantile learner are checked after their fit (DECISIONS #49). A
   learner of level 1 − α leaves at most α of the calibration statistics strictly above
-  its fitted values and at least α at or above them, counting as ties the fitted values
-  within 10⁻⁹ of a standardized statistic relative to their size, and the infinite
-  statistics where the fit is an infinite critical value. One `CalibrationWarning` names
-  the levels whose bracket misses the band whose odds are within a factor of 2 of α's,
-  widened by four binomial standard deviations √(α(1 − α)/n), and the pairs of levels
-  fitted with identical values whose brackets do not hold both levels' α. A NaN fitted
+  its fitted values and at least α at or above them, where a fitted value at an atom, up
+  to the learner's rounding above, ties with it, and an infinite critical value with the
+  infinite statistics. One `CalibrationWarning` names the levels whose bracket misses the
+  band whose odds are within a factor of 2 of α's, widened by four binomial standard
+  deviations √(α(1 − α)/n), and the pairs of levels fitted with identical values whose
+  brackets do not hold both levels' α. A NaN fitted
   value raises. The check costs one prediction over the calibration θ per level, and
   skips the reference learner. Where n · α is small it also flags a fit far from its
   quantile, and a valid cutoff placed in the gap above atoms that move with θ can leave
@@ -785,7 +802,7 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
   quantiles, d the number of columns fitted, at most `bins` cells (DECISIONS #32). With
   `axes`, distinct columns of θ, the fit, the grid and the cells use those columns
   alone, and estimate coverage averaged over the others under the held-out distribution
-  of θ (DECISIONS #63).
+  of θ (DECISIONS #63). `Calibrator.coverage` starts from the held-out pairs (§7.1).
 * The fit's leaves hold at least 50 pairs, or a third of the pairs below 112, where
   leaves of 50 leave the fit too few to split. Below 30 pairs the estimate is the fraction
   covered over all pairs, with its Clopper–Pearson interval as the band, and a
@@ -834,7 +851,8 @@ fab.power_exact(method, simulator, theta, *, n_rep, level=None, theta_dim=None, 
 `fab.power` estimates the expected set volume V(θ) = E[|R(X)| ∣ θ] from the volumes of
 held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
 regression on θ with the learner setting of §7.6, bootstrap variability bands and
-`axes`, as `coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ,
+`axes`, as `coverage` does; `Calibrator.power` starts from the held-out pairs (§7.1).
+`fab.power_exact` simulates `n_rep` ≥ 2 observations per θ,
 or per (θ, ν) with `theta_dim`, as `coverage_exact` does,
 and reports the mean volume with a 95% Student t interval. Both return a `PowerReport`:
 `theta`, `estimate`, `lower`, `upper` (nonnegative), `level`, `axes`, `names`, with `worst()` (the θ of largest expected volume)
@@ -876,11 +894,12 @@ passed, through `tqdm` if installed.
 
 ### 11.3 Data reuse
 
-A calibrator stores the distinct rows of its calibration θ. `Calibrator.contains`, and
-`coverage` and `power` given `ConfidenceSets` from a calibrator, match each diagnostic θ against them exactly
-(DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
-the calibration set is caught as well as reuse of all of it; they cannot detect reuse
-of training data, which the documentation warns about instead.
+A calibrator stores the distinct rows of its calibration θ. `Calibrator.contains`,
+`pvalues_at`, `coverage` and `power`, and `fab.coverage` and `fab.power` given
+`ConfidenceSets` from a calibrator, match each diagnostic θ against them exactly
+(DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared,
+so reuse of part of the calibration set is caught as well as reuse of all of it; they
+cannot detect reuse of training data, which the documentation warns about instead.
 
 ## 12. Plotting (`fab.plot`)
 
