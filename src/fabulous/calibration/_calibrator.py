@@ -61,6 +61,11 @@ class Calibrator(BaseEstimator):
     - ``"partition"``: split conformal within the cells of a regression tree on θ;
     - ``"auto"``: ``"quantile"`` when ``levels`` is given, ``"pvalue"`` otherwise.
 
+    Give ``levels`` for two or more calibration parameters, where the levels are known.
+    At the same number of pairs, the worst local coverage of ``"pvalue"`` was below that
+    of ``"quantile"`` for two parameters of interest, and on one of two examples with a
+    nuisance parameter.
+
     For a discrete statistic (`Statistic.discrete`), quantile cutoffs are projected onto
     the values the statistic takes at the calibration observations, so that an estimate
     just below an atom of Λ_θ does not lose the atom's probability, and ``"pvalue"``
