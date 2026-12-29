@@ -19,7 +19,7 @@ from fabulous._arrays import (
     user_stacklevel,
     warn_reuse,
 )
-from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method
+from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method, typical_size
 from fabulous.calibration._discrete import Atoms, distinct_observations
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._fitted import Fitted
@@ -283,7 +283,7 @@ class Calibrator(BaseEstimator):
             statistic_rng,
         )
         atoms = (
-            Atoms(settings.statistic, distinct_observations(x_array))
+            Atoms(settings.statistic, distinct_observations(x_array), typical_size(t))
             if settings.uses_atoms
             else None
         )
@@ -305,7 +305,8 @@ class Calibrator(BaseEstimator):
         theta : array_like, shape (n, p) or (n, p + q)
             The calibration parameters, followed by the nuisance parameters if any.
         t : array_like, shape (n,)
-            The statistic at each calibration pair. NaN and −inf raise; +inf is kept.
+            The statistic at each calibration pair. NaN and −inf raise; +inf is kept, as the
+            largest value of the statistic.
         theta_dim : int, optional
             The number p of parameters of interest, as in `fit`.
 
@@ -377,7 +378,15 @@ class Calibrator(BaseEstimator):
         Returns
         -------
         ndarray, shape (n,) for one level or (n, k) for k levels
-            +inf where every value of the statistic is accepted.
+            +inf where every finite value of the statistic is accepted. An infinite one is
+            accepted there too, as is exact where the statistic is infinite with a probability
+            above α, with two exceptions, where no calibration pair shows that infinite
+            statistics occur: at a θ outside the calibration parameters or in a gap between
+            them, and for ``"pvalue"`` when every calibration statistic is finite. With
+            infinite statistics at some θ alone, or very rare ones, the ``"pvalue"`` value can
+            be +inf at other θ too, where the sets are then larger than they need to be.
+            For a discrete statistic, the value holds the tolerance within which a statistic
+            counts as one of its values (spec §7.2).
 
         Raises
         ------
@@ -709,7 +718,7 @@ class Calibrator(BaseEstimator):
         # calibrator as it was
         fitted.warn_budget(settings.levels)
         if misfit is not None:
-            misfit.warn(fitted, t, self.estimator)
+            misfit.warn(fitted, self.estimator)
         self._fitted, self._misfit = fitted, misfit
         self.statistic_, self.method_ = settings.statistic, method.name
         self.levels_, self.n_calibration_ = settings.levels, len(t)

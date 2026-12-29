@@ -6,7 +6,8 @@ from scipy import stats
 from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import FloatArray, miscoverage
-from fabulous.calibration._base import BISECTIONS, AtLevels, Method, seed
+from fabulous.calibration._base import BISECTIONS, AtLevels, Method, seed, typical_size
+from fabulous.calibration._discrete import upper_edges
 from fabulous.calibration._quantile import NormalScores, Quantile
 
 # "quantile_conformal" fits on all but one of 5 folds: CV+ with K = 5, as in the
@@ -29,7 +30,11 @@ class QuantileConformal(AtLevels):
     # and uses that the pairs are exchangeable and the fit symmetric in them, so it holds for
     # any such score. A statistic above ĉ_α(θ) has a score above sᵢ for at least
     # ⌈(1 − α)(n + 1)⌉ of the pairs i, the event whose probability the theorem bounds,
-    # because g₋ₖ is constant below its smallest value and strictly increasing from there
+    # because g₋ₖ is constant below its smallest value and strictly increasing from there.
+    # An infinite tᵢ is scored as "quantile" fits it, by a finite stand-in, and a cutoff at
+    # least halfway from the largest finite statistic to it, on the learner's scale, is
+    # infinite. The score is still non-decreasing in t, and the reading only raises cutoffs,
+    # so the bound holds
     name = "quantile_conformal"
 
     def __init__(self, levels: FloatArray, estimator: Any):
@@ -53,13 +58,16 @@ class QuantileConformal(AtLevels):
             rest = np.ones(len(t), dtype=bool)
             rest[fold] = False
             fitted.fit(theta[rest], t[rest], rng)
+            # an infinite statistic as the learners fit it
+            held = np.minimum(t[fold, None], fitted.map.inverse(np.array(fitted.stand_in)))
             if isinstance(fitted.map, NormalScores):
                 # on the learner's scale, where a residual is relative to the statistic's
                 # own scale at θ
-                scores = fitted.map.forward(t[fold, None]) - fitted.predict_target(theta[fold])
+                scores = fitted.map.forward(held) - fitted.predict_target(theta[fold])
             else:
-                scores = t[fold, None] - fitted.predict(theta[fold])
+                scores = held - fitted.predict(theta[fold])
             self.scores.append(np.sort(scores, axis=0))
+        self.threshold = min(float(f.map.inverse(np.array(f.threshold))) for f in self.fits)
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
@@ -74,6 +82,7 @@ class QuantileConformal(AtLevels):
                 else _kth_of_shifted(shifts, scores, rank)
             )
         values = np.column_stack(columns)
+        values = np.where(values >= self.threshold, np.inf, values)
         # monotone in the level by a running maximum, which only raises a cutoff, so each
         # level keeps its own CV+ guarantee; sorting, as "quantile" does, could lower one
         values = np.maximum.accumulate(values, axis=1)
@@ -84,14 +93,14 @@ class Conformal(Method):
     name = "marginal_conformal"
 
     def fit(self, theta: FloatArray, t: FloatArray, rng: np.random.Generator) -> "Conformal":
-        self.sorted = np.sort(t)
+        self.edges = _edges(np.sort(t), typical_size(t) if self.discrete else None)
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        return np.tile(_conformal_cutoffs(self.sorted, levels), (len(theta), 1))
+        return np.tile(_conformal_cutoffs(self.edges[1], levels), (len(theta), 1))
 
     def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
-        return _conformal_pvalues(self.sorted, t, u)
+        return _conformal_pvalues(self.edges, t, u)
 
     def neighborhoods(self, p: int) -> int:
         return 1
@@ -119,7 +128,10 @@ class Partition(Method):
         cells = self.cell_of[self.tree.apply(theta[conformal_half])]
         values = t[conformal_half]
         by_cell = values[np.lexsort((values, cells))]
-        self.sorted = np.split(by_cell, np.cumsum(np.bincount(cells))[:-1])
+        typical = typical_size(t) if self.discrete else None
+        self.edges = [
+            _edges(own, typical) for own in np.split(by_cell, np.cumsum(np.bincount(cells))[:-1])
+        ]
         return self
 
     def _cells(self, counts: np.ndarray) -> np.ndarray:
@@ -141,7 +153,7 @@ class Partition(Method):
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
         cells = self.cell_of[self.tree.apply(theta)]
-        table = np.stack([_conformal_cutoffs(values, levels) for values in self.sorted])
+        table = np.stack([_conformal_cutoffs(upper, levels) for _, upper in self.edges])
         return np.asarray(table[cells], np.float64)
 
     def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
@@ -150,11 +162,11 @@ class Partition(Method):
         for cell in np.unique(cells):
             inside = cells == cell
             draws = None if u is None else u[..., inside]
-            values[..., inside] = _conformal_pvalues(self.sorted[cell], t[..., inside], draws)
+            values[..., inside] = _conformal_pvalues(self.edges[cell], t[..., inside], draws)
         return values
 
     def neighborhoods(self, p: int) -> int:
-        return len(self.sorted)
+        return len(self.edges)
 
 
 def _kth_of_shifted(
@@ -234,6 +246,14 @@ def _conformal_ranks(n: int, levels: FloatArray) -> npt.NDArray[np.intp]:
     return np.ceil(np.round((n + 1) * levels, 9)).astype(np.intp)
 
 
+def _edges(sorted_t: FloatArray, typical: float | None) -> tuple[FloatArray, FloatArray]:
+    # the smallest and the largest t that tie with each statistic: the statistic itself, unless
+    # the statistic is discrete, with a typical size, whose ties are exact only up to rounding
+    if typical is None:
+        return sorted_t, sorted_t
+    return -upper_edges(-sorted_t[::-1], typical)[::-1], upper_edges(sorted_t, typical)
+
+
 def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
     # the ⌈(n + 1)(1 − α)⌉-th smallest statistic, +inf past n (spec §7.4)
     n = len(sorted_t)
@@ -242,12 +262,15 @@ def _conformal_cutoffs(sorted_t: FloatArray, levels: FloatArray) -> FloatArray:
     return np.asarray(padded[np.minimum(ranks, n + 1) - 1], np.float64)
 
 
-def _conformal_pvalues(sorted_t: FloatArray, t: FloatArray, u: FloatArray | None) -> FloatArray:
+def _conformal_pvalues(
+    edges: tuple[FloatArray, FloatArray], t: FloatArray, u: FloatArray | None
+) -> FloatArray:
     # P̂(Λ ≥ t) = (1 + #{tᵢ ≥ t}) / (n + 1), or, with uniform draws u, the smoothed
     # P̂(Λ > t) + u · P̂(Λ = t), where P̂(Λ > t) = #{tᵢ > t} / (n + 1) (Vovk et al. 2005)
-    n = len(sorted_t)
-    at_least = (1 + n - np.searchsorted(sorted_t, t, side="left")) / (n + 1)
+    lower, upper = edges
+    n = len(upper)
+    at_least = (1 + n - np.searchsorted(upper, t, side="left")) / (n + 1)
     if u is None:
         return np.asarray(at_least, np.float64)
-    beyond = (n - np.searchsorted(sorted_t, t, side="right")) / (n + 1)
+    beyond = (n - np.searchsorted(lower, t, side="right")) / (n + 1)
     return np.asarray(beyond + u * (at_least - beyond), np.float64)

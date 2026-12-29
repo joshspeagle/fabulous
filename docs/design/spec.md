@@ -164,11 +164,16 @@ notice.
 * **Validation**: public inputs are validated on entry with `ValueError` or `TypeError`
   whose message names the argument and what was expected; never `assert` (D-15). A NaN
   or −inf statistic raises `ValueError` with the index of the offending pair; `+inf` is
-  allowed (a θ the model rules out). In calibration, an infinite tᵢ is kept: it labels
-  every cutoff as exceeded (§7.3) but is never itself a cutoff, it counts as larger than
-  every finite value in conformal ranks (§7.4), and for quantile regression it is
-  replaced by the largest finite standardized statistic plus one (§7.6). Dropping
-  infinite values would be anti-conservative and is not done.
+  allowed.
+* **Infinite statistics** (DECISIONS #203): +inf is the largest value of the statistic.
+  Where P(Λ_θ = ∞) > α, the exact critical value is +∞, and the set that covers holds θ
+  also when λ(x; θ) = +∞. Where P(Λ_θ = ∞) ≤ α, the critical value is finite and an
+  infinite statistic excludes θ. Every method calibrates with the infinite tᵢ (§7.2 to
+  §7.4), since dropping them would be anti-conservative. The calibration pairs show how
+  often the statistic is infinite in their own range of θ. Where every pair of θ with the
+  nuisance grid extrapolates by the rule of §7.1, outside the calibration θ or in a gap
+  between them, an infinite statistic excludes θ, as a prior without mass there does: its
+  p-value is 0, and an infinite critical value accepts every finite value alone.
 * **Batching**: every function that evaluates a model over many pairs takes
   `batch_size` (keyword-only, default chosen per model, §5) so memory stays bounded;
   results, including random draws, do not depend on it.
@@ -380,11 +385,20 @@ move with θ, so it can land just below the atom it should include and lose its 
 probability. When the statistic declares a discrete law (`Statistic.discrete`), each
 ĉ_α(θ) is therefore replaced by the smallest value of λ(xᵢ; θ) at least ĉ_α(θ) over the
 distinct calibration observations xᵢ: the projection of the estimate onto the cutoffs a
-non-randomized test can use. Any estimate between two consecutive atoms maps to the
-upper one, so only errors larger than an atom's gap remain (S15). It costs one
+non-randomized test can use. The critical value is that value plus the tolerance below.
+Any estimate between two consecutive atoms maps to the upper one, so only errors larger than
+an atom's gap remain (S15). A finite estimate above every finite value stays. It costs one
 evaluation of the statistic per distinct calibration observation and θ. `fit_statistics`
 has no observations to project onto, so with a discrete statistic it warns that the
 cutoffs are not projected.
+
+A model rounds the same value differently when it evaluates other pairs beside it, so
+equality to the last bit does not identify a value (DECISIONS #203). The size of a value v
+is |v|, or the typical size of the statistic if that is larger: the median of the distinct
+finite nonzero |tᵢ|. A t above v counts as v up to 64 units of roundoff of float32 (2⁻¹⁷)
+times that size, or up to half the gap to the next value if that is less. Values closer than
+16 units of roundoff of float64 (2⁻⁴⁸) times their size are copies of one, and no others are
+merged. The conformal methods count the ties of the calibration statistics by the same rule.
 
 `"pvalue"` meets the same atoms in another form. G(· ∣ θ) is a step function that jumps
 at each value of λ(x; θ), and a cutoff τ drawn from a neighbor's statistic, at another θ,
@@ -414,6 +428,15 @@ P̂(Λ > t ∣ θ) would be an estimate, and taken at the next calibration atom 
 coverage below the nominal level (DECISIONS #26); a randomized `"pvalue"` is an
 experiment first.
 
+**Infinite statistics.** The learners of `"quantile"` fit an infinite tᵢ as the largest
+finite target plus one, and a fitted value at least halfway from the one to the other is an
+infinite critical value. A fit at the largest finite target is a finite one, since a value
+there can have probability above α. When the finite targets have a long tail, the fit does
+not reach the infinite ones, so with infinite tᵢ a copy of each level's learner is also
+fitted to 1{tᵢ = ∞}, whose 1 − α quantile is 1 where P(Λ_θ = ∞) > α and 0 where it is less.
+Where its fit is at least ½, the critical value is infinite too. This doubles the time of
+such a fit (DECISIONS #203).
+
 #### 7.2.1 Cross-fitted conformalized quantiles (`"quantile_conformal"`)
 
 CV+ (Barber, Candès, Ramdas & Tibshirani 2021, "Predictive inference with the
@@ -434,8 +457,11 @@ the order statistic without sorting the n values at each θ and errs only upward
 most 16 units of roundoff of the values' scale. The cutoffs are made monotone in the
 level by a running maximum over the fitted levels, ĉ_α(θ) ← max over levels 1 − α' ≤
 1 − α of ĉ_α'(θ), which only raises a cutoff, so each level keeps its own guarantee;
-sorting across levels, as `"quantile"` does, could lower one. For a discrete statistic
-they are projected as `"quantile"`'s are (§7.2). The
+sorting across levels, as `"quantile"` does, could lower one. An infinite tᵢ is scored by
+the target its fold's learners give it, min(tᵢ, that value) − q̂₋ₖ₍ᵢ₎(θᵢ), and a cutoff at
+least halfway from the largest finite target of a fold to that value is infinite. The score
+is non-decreasing in t and the reading only raises cutoffs, so the theorem applies. For a
+discrete statistic they are projected as `"quantile"`'s are (§7.2). The
 evidence for K = 5 and for this form is
 `notes/experiments/2026-12-07-crossfit-cqr` (DECISIONS #67).
 
@@ -450,23 +476,28 @@ Estimates the survival function Ĝ(t ∣ θ) for all t at once.
    of tᵢ given θᵢ, the label's conditional mean is exactly G(τ ∣ θ) for any cutoff
    distribution; including tᵢ itself would bias the target up by about 1/K for
    neighborhoods of K pairs and forbid rejection at α ≤ 1/K. (The inherited binned
-   resampling is in effect marginal, D-27.) Infinite tᵢ are never
-   drawn as cutoffs (§4).
+   resampling is in effect marginal, D-27.) An infinite tᵢ counts as a value t_∞ of its
+   own, beyond the largest finite tᵢ by the range of the finite ones, as a cutoff too, so
+   that Ĝ(t_∞ ∣ θ) is fitted to the share of infinite statistics near θ (DECISIONS #203).
 2. Fit a probabilistic classifier of the label on (τ, θ) that is monotone
    non-increasing in τ.
-3. p̂(x; θ) = Ĝ(λ(x; θ) ∣ θ), and 0 where λ = +inf.
+3. p̂(x; θ) = Ĝ(min(λ(x; θ), t_top) ∣ θ), where t_top is t_∞, or the largest tᵢ when all
+   are finite. The p-value of +∞ is Ĝ(t_∞ ∣ θ), and 0 when all are finite. Where infinite
+   statistics occur at other θ alone, or are very rare, Ĝ(t_∞ ∣ θ) can exceed α although
+   P(Λ_θ = ∞) does not, and the sets are then larger than they need to be.
 
 The critical value at level 1 − α is ĉ_α(θ) = inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection
-over the range of the finite calibration statistics, and +inf where Ĝ exceeds α at the
-top of that range. With a `NeuralMonotone` learner the bisection evaluates its θ layers
-once at each row of (θ, level) and only its terms in z at each step (DECISIONS #75). It describes the sets
-only where Ĝ is non-increasing in τ. For an
-estimator other than the default, which is monotone by its constraint, `critical_values`
-evaluates Ĝ at each requested θ on 60 quantiles of the finite calibration statistics,
-as many points as the bisection has steps, and raises `ValueError` if Ĝ increases
-between any two of them; the p-values and sets are unchanged. The check is necessary,
-not sufficient: an increase confined between two of the points goes unseen
-(DECISIONS #48).
+from the smallest calibration statistic to t_top, and +inf where Ĝ(t_top ∣ θ) > α. With a
+`NeuralMonotone` learner the bisection evaluates its θ layers once at each row of (θ, level)
+and only its terms in z at each step (DECISIONS #75). When all tᵢ are finite, an infinite
+critical value accepts every finite value alone. The bisection takes 60 steps, or more where
+one large tᵢ makes the range about 2³⁰ times the typical |tᵢ| or wider. It describes the
+sets only where Ĝ is non-increasing in τ. For an estimator other than the default, which is
+monotone by its constraint, `critical_values` evaluates Ĝ at each requested θ on 60
+quantiles of the calibration statistics, with t_∞ for the infinite ones, and raises
+`ValueError` if Ĝ increases between any two of them; the p-values and sets are unchanged.
+The check is necessary, not sufficient: an increase confined between two of the points goes
+unseen (DECISIONS #48).
 
 Ties: the label uses ≥, so for a discrete statistic Ĝ estimates P(Λ ≥ t), and the
 resulting test is conservative, as the Neyman construction requires.
@@ -475,9 +506,9 @@ resulting test is conservative, as the Neyman construction requires.
 
 ĉ_α is the ⌈(n + 1)(1 − α)⌉-th smallest calibration statistic, independent of θ, and
 +∞ when that index exceeds n (α < 1/(n + 1): the set is the whole grid, with a
-`CalibrationWarning`); the p-value is (1 + #{i : tᵢ ≥ λ(x; θ)}) / (n + 1), which gives
-the same sets. It is the baseline the documentation compares against: valid marginally
-over r(θ) under the conditions of §2.3, not locally.
+`CalibrationWarning`) or falls on an infinite statistic; the p-value is
+(1 + #{i : tᵢ ≥ λ(x; θ)}) / (n + 1), which gives the same sets. It is the baseline the
+documentation compares against: valid marginally over r(θ) under the conditions of §2.3, not locally.
 
 ### 7.5 Partition conformal (`"partition"`)
 
@@ -570,7 +601,7 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   learner of level 1 − α leaves at most α of the calibration statistics strictly above
   its fitted values and at least α at or above them, counting as ties the fitted values
   within 10⁻⁹ of a standardized statistic relative to their size, and the infinite
-  statistics where the fit reaches their clipped value. One `CalibrationWarning` names
+  statistics where the fit is an infinite critical value. One `CalibrationWarning` names
   the levels whose bracket misses the band whose odds are within a factor of 2 of α's,
   widened by four binomial standard deviations √(α(1 − α)/n), and the pairs of levels
   fitted with identical values whose brackets do not hold both levels' α. A NaN fitted
@@ -643,9 +674,8 @@ not depend on it.
   evaluated again with them.
 
 The warning names the neighborhood with the smallest probability by its range of θ, the
-share of its pairs beyond the cutoff, the nominal share, and the remedies. Where most of
-those pairs, and more than a share α of the neighborhood, have an infinite statistic, it says
-so in place of the remedies. `Calibrator._misfit` keeps the counts and the θ with an excess.
+share of its pairs beyond the cutoff, the nominal share, and the remedies.
+`Calibrator._misfit` keeps the counts and the θ with an excess.
 
 ## 8. Inversion and results
 
@@ -927,5 +957,5 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S11 | Coverage bands from a bootstrap of the learner (variability) plus binned Clopper–Pearson intervals | the learner gives a smooth estimate, the binned intervals an exact statement about bin averages that does not depend on it | the learner alone (D-24); Wilson intervals, which under-cover near 0 and 1 where coverage lives; GAM smoothing in R, as `lf2i` once did |
 | S12 | `GridWarning` when a set spans fewer than 10 grid spacings on some axis | at 10 spacings the outer projection of §8.3 adds at most 10% to the width; the threshold is in spacings so it does not depend on the dimension | a count of grid points (5), which depends on p |
 | S13 | `"pvalue"` cutoffs drawn from the 50 nearest calibration pairs in θ, leaving pair i out | the label's mean is then exactly G(τ ∣ θ), rejection is possible at small α, and it works in any dimension; the inherited binned draw is in effect marginal (D-27) | binned resampling (p ≤ 3 only); marginal draws; including tᵢ |
-| S14 | Infinite calibration statistics kept as labels, never as cutoffs | dropping them would be anti-conservative | drop them; raise |
+| S14 | Infinity is the largest value of the statistic, so a critical value can be infinite; outside the calibrated range it excludes θ (DECISIONS #203) | dropping infinite statistics would be anti-conservative, and sets that always exclude them cover at most 1 − P(Λ_θ = ∞) | drop them; raise; always exclude θ (the rule before #203) |
 | S15 | Discrete statistics: non-randomized, conservative tests by default, with estimated cutoffs projected up onto the statistic's support; randomized tests as `randomize=True` | the Neyman construction with a discrete statistic is conservative unless randomized (Clopper–Pearson, Feldman–Cousins); projection removes the loss of a whole atom from small estimation errors (Poisson benchmark, issue #4 e2: worst deficit at 0.90 from 0.164 to 0.039); randomization is exact but not reproducible from the data | randomized by default; mid-p values (not valid); no projection |

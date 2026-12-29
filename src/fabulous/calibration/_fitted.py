@@ -43,8 +43,12 @@ class Fitted:
     theta_keys: npt.NDArray[np.void]
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        # ĉ_α(θ) at θ (N, p), (N, k), the maximum over the nuisance grid; each distinct θ
-        # is evaluated once
+        # ĉ_α(θ) at θ (N, p), (N, k), the maximum over the nuisance grid
+        return self._cutoffs(theta, levels)[0]
+
+    def _cutoffs(self, theta: FloatArray, levels: FloatArray) -> tuple[FloatArray, BoolArray]:
+        # ĉ_α(θ), and which θ (N,) lie outside the calibrated range, where an infinite
+        # statistic excludes θ whatever ĉ_α(θ) (spec §4); each distinct θ is evaluated once
         if isinstance(self.method, AtLevels):
             # also for sets.contains, whose sets' public levels may have been changed
             levels = check_levels(levels, self.method.levels)
@@ -54,12 +58,12 @@ class Fitted:
             pairs = with_nuisance(distinct[rows], self.nuisance_points)
             cutoffs = self.method.critical_values(pairs, levels)
             values[rows] = cutoffs.reshape(-1, g, len(levels)).max(axis=1)
-        self.extrapolation.warn(distinct, self.nuisance_points)
+        outside = self.extrapolation.warn(distinct, self.nuisance_points)
         if self.atoms is not None:
             values = self.atoms.project(values, distinct, cast(AtLevels | PValue, self.method))
         values = values[inverse]
         warn_infinite(values)
-        return values
+        return values, outside[inverse]
 
     def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
         # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; with uniform
@@ -70,9 +74,9 @@ class Fitted:
             # "pvalue" reads Ĝ below each value of a discrete statistic (spec §7.2), at
             # points that the p-values then replace
             read = values
-            for columns, below, _ in self.atoms.around(rows, theta):
+            for columns, below, value, _ in self.atoms.around(rows, theta):
                 values[:, columns] = cast(PValue, self.method).discrete_points(
-                    rows[:, columns], below
+                    rows[:, columns], below, value
                 )
         draws = None if u is None else u.reshape(rows.shape)
         # whole columns, so that the method is evaluated once at each θ
@@ -80,7 +84,9 @@ class Fitted:
             values[:, block] = self._largest_pvalues(
                 read[:, block], theta[block], None if draws is None else draws[:, block]
             )
-        self.extrapolation.warn(distinct_rows(theta)[0], self.nuisance_points)
+        distinct, inverse = distinct_rows(theta)
+        outside = self.extrapolation.warn(distinct, self.nuisance_points)
+        values[np.isposinf(rows) & outside[inverse]] = 0
         return values.reshape(t.shape)
 
     def _largest_pvalues(
@@ -104,7 +110,9 @@ class Fitted:
         # shape: shape (..., k, N)
         if not isinstance(self.method, AtLevels):
             return _above(self.pvalues(t, theta, u), levels)
-        return np.asarray(t[..., None, :] <= self.critical_values(theta, levels).T)
+        cutoffs, outside = self._cutoffs(theta, levels)
+        excluded = np.isposinf(t) & outside
+        return np.asarray((t[..., None, :] <= cutoffs.T) & ~excluded[..., None, :])
 
     def shared(self, theta: FloatArray) -> int:
         # how many rows of θ (n, p) were among the calibration's (spec §11.3)

@@ -2,6 +2,7 @@ import warnings
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
@@ -46,23 +47,24 @@ class Extrapolation:
         reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
         return cls(scaler, neighbors, reach)
 
-    def beyond(self, theta: FloatArray, nuisance: FloatArray) -> BoolArray:
-        # whether each value of θ (N, p) extrapolates: when any of its pairs with the
-        # nuisance grid (g, q) does
-        far = np.empty(len(theta), dtype=bool)
+    def beyond(self, theta: FloatArray, nuisance: FloatArray) -> npt.NDArray[np.intp]:
+        # how many of the pairs of each θ (N, p) with the nuisance grid (g, q) extrapolate
+        far = np.empty(len(theta), dtype=np.intp)
         for rows in blocks(len(theta), len(nuisance)):
             points = self.scaler.transform(with_nuisance(theta[rows], nuisance))
             distances = self.neighbors.kneighbors(points)[0][:, 0]
-            far[rows] = (distances > self.reach).reshape(-1, len(nuisance)).any(axis=1)
+            far[rows] = (distances > self.reach).reshape(-1, len(nuisance)).sum(axis=1)
         return far
 
-    def warn(self, theta: FloatArray, nuisance: FloatArray) -> None:
+    def warn(self, theta: FloatArray, nuisance: FloatArray) -> BoolArray:
+        # warns where a pair of θ extrapolates, and returns whether every pair does
         far = self.beyond(theta, nuisance)
         if far.any():
             warnings.warn(
-                f"{far.sum()} of {len(far)} parameter values lie in a gap of the "
+                f"{np.count_nonzero(far)} of {len(far)} parameter values lie in a gap of the "
                 "calibration parameters or outside them, so the calibration extrapolates "
                 "there; simulate calibration pairs that cover them",
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
+        return far == len(nuisance)

@@ -41,11 +41,7 @@ class Settings(NamedTuple):
     @property
     def uses_atoms(self) -> bool:
         # whether the cutoffs or p-values use the discrete statistic's values (§7.2)
-        return (
-            isinstance(self.method, AtLevels | PValue)
-            and self.statistic is not None
-            and self.statistic.discrete
-        )
+        return isinstance(self.method, AtLevels | PValue) and self.method.discrete
 
 
 def resolve(
@@ -65,6 +61,7 @@ def resolve(
     # budget warning and partition's α_min use α = 0.05 (§7.7, S8)
     budget = levels if levels is not None else np.array([DEFAULT_LEVEL])
     unfitted = METHODS[name](budget, estimator)
+    unfitted.discrete = statistic is not None and statistic.discrete
     rng = as_rng("random_state", random_state)
     return Settings(statistic, unfitted, levels, nuisance, grid, rng)
 

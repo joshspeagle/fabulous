@@ -11,10 +11,6 @@
       "levels": [0.68, 0.9, 0.95],
       "reason": "#80, a scale that varies with θ: normal scores, planned in #188"
     },
-    "infinite": {
-      "levels": [0.9, 0.95],
-      "reason": "infinite statistics, phase 7 (#188)"
-    },
     "step": {
       "levels": [0.68, 0.9, 0.95],
       "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; fit warns in some of the fits (#204)"

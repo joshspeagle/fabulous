@@ -13,15 +13,12 @@ from fabulous.calibration.backends import NeuralMonotone
 from tests.calibration_cases import INSIDE, STATISTIC, THETA, X, _fit, _Increasing
 
 
-def test_pvalue_cutoffs_are_never_the_pairs_own_statistic_nor_infinite():
+def test_pvalue_cutoffs_are_never_the_pairs_own_statistic():
     rng = np.random.default_rng(3)
     theta = rng.uniform(size=(300, 2))
-    t = rng.exponential(size=300)
-    t[::7] = np.inf
-    cutoffs = _pvalue.augment(theta, t, rng)
+    cutoffs = _pvalue.augment(theta, rng.exponential(size=300), rng)
     assert cutoffs.shape == (300, 5)
     assert not (cutoffs == np.arange(300)[:, None]).any()
-    assert np.isfinite(t[cutoffs]).all()
 
 
 def test_pvalue_cutoffs_come_from_neighbors_in_theta():
@@ -33,12 +30,14 @@ def test_pvalue_cutoffs_come_from_neighbors_in_theta():
     assert ((np.arange(200)[:, None] < 100) == (cutoffs < 100)).all()
 
 
-def test_pvalues_are_zero_for_an_infinite_statistic_and_non_increasing_in_it():
+def test_pvalues_are_non_increasing_in_the_statistic_and_constant_above_the_calibrations():
+    # and 0 at infinity, which no calibration statistic is
     calibrator = _fit("pvalue", levels=None)
-    t = np.array([0.0, 0.5, 1.0, 4.0, np.inf])
-    values = calibrator._method.pvalues(t, np.zeros((5, 1)))
-    assert values[-1] == 0
+    largest = calibrator._method.range[1]
+    t = np.array([0.0, 0.5, 1.0, 4.0, largest, 2 * largest, np.inf])
+    values = calibrator._method.pvalues(t, np.zeros((7, 1)))
     assert (np.diff(values) <= 0).all()
+    assert values[-1] == 0 < values[-2] == values[-3] < values[0]
 
 
 def test_pvalue_critical_values_do_not_change_with_the_blocks_they_are_bisected_in(monkeypatch):
@@ -75,7 +74,8 @@ def test_a_non_monotone_pvalue_calibrator_refuses_critical_values_but_gives_pval
     with pytest.raises(ValueError, match="no critical value; use pvalues or confidence_sets"):
         calibrator.critical_values(INSIDE, 0.9)
     grid = fab.Grid.regular([-5, 5], 11)
-    statistics = STATISTIC.grid(grid, X[:3])
+    # above the calibration statistics Ĝ keeps its value at the largest
+    statistics = np.minimum(STATISTIC.grid(grid, X[:3]), calibrator._method.range[1])
     np.testing.assert_allclose(calibrator.pvalues(grid, X[:3]).values, special.expit(statistics))
 
 

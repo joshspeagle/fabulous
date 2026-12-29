@@ -39,16 +39,15 @@ def _caught(call):
     [
         ("quantile", 5.0, "simulate more .*, such as boosting_quantile()"),
         ("quantile_conformal", 5.0, "simulate more .*, such as boosting_quantile()"),
-        # no learner has a finite cutoff that accepts an infinite statistic
-        ("quantile", np.inf, "100% have an infinite statistic, .* removes the excess"),
-        ("pvalue", np.inf, "100% have an infinite statistic, .* removes the excess"),
+        # a learner that follows θ there gives an infinite cutoff, so the remedy is the same
+        ("quantile", np.inf, "simulate more .*, such as boosting_quantile()"),
     ],
 )
 def test_a_fit_warns_once_with_the_range_where_its_cutoffs_are_too_low(method, value, remedy):
     theta, t = _pairs(value=value)
-    levels = None if method == "pvalue" else [0.68, 0.9]
-    estimator = None if method == "pvalue" else CONSTANT
-    calibrator = fab.Calibrator(method=method, levels=levels, estimator=estimator, random_state=1)
+    calibrator = fab.Calibrator(
+        method=method, levels=[0.68, 0.9], estimator=CONSTANT, random_state=1
+    )
     _, messages = _caught(lambda: calibrator.fit_statistics(theta, t))
     assert len(messages) == 1
     # 120 of the pairs are in the range on average, so the worst 100 all are
@@ -87,7 +86,7 @@ def test_the_warning_names_the_columns_the_nominal_share_and_a_learner_not_yet_g
         method=fab.Calibrator(method=method, levels=0.9)._resolve().method,
         inputs=SimpleNamespace(names=("mass", "radius"), dim=2),
     )
-    _, messages = _caught(lambda: misfit.warn(fitted, np.zeros(4000), given))
+    _, messages = _caught(lambda: misfit.warn(fitted, given))
     assert "level 0.95, where 5% should" in messages[0]
     assert messages[0].endswith(named)
     ranges = re.findall(r"(\w+) in \[(.*?), (.*?)\]", messages[0])

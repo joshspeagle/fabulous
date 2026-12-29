@@ -16,11 +16,14 @@ QUANTILE_PVALUES = (
     "levels, not p-values; "
     'use method="pvalue", "marginal_conformal" or "partition" for p-values'
 )
+SPAN = "the finite calibration statistics span more than float64 can hold; rescale the statistic"
 
 
 class Method(ABC):
     # one method's calibration; the constructor validates the method's own options
     name: ClassVar[str]
+    # whether the statistic is discrete, so that values equal up to rounding are one value
+    discrete = False
 
     def __init__(self, levels: FloatArray, estimator: Any):
         if estimator is not None:
@@ -54,16 +57,24 @@ class AtLevels(Method):
     levels: FloatArray
 
     def discrete_cutoffs(
-        self, cutoffs: FloatArray, below: FloatArray, above: FloatArray
+        self, cutoffs: FloatArray, below: FloatArray, value: FloatArray, edge: FloatArray
     ) -> FloatArray:
-        # a cutoff c of a discrete statistic, given a, the largest of its values λ(xᵢ; θ)
-        # over the distinct calibration observations below c (−inf if none), and b, the
-        # smallest at least c (inf if none), moves up to b: the cutoffs a non-randomized
-        # test can use (spec §7.2)
-        return above
+        # a cutoff c of a discrete statistic, given b, the smallest of its values λ(xᵢ; θ) over
+        # the distinct calibration observations whose edge is at least c (inf if none), and a,
+        # the next lower one (−inf if none), moves to the edge of b: the cutoffs a
+        # non-randomized test can use (spec §7.2). A finite c above every finite value stays,
+        # since infinity lies outside it
+        return np.where(np.isposinf(value), cutoffs, edge)
 
     def pvalues(self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None) -> FloatArray:
         raise TypeError(QUANTILE_PVALUES)
+
+
+def typical_size(t: FloatArray) -> float:
+    # the median size of the distinct finite nonzero statistics, so that no share of the
+    # pairs at 0 or at one large value sets it; 0 where there is none
+    size = np.unique(np.abs(t[np.isfinite(t) & (t != 0)]))
+    return float(np.median(size)) if len(size) else 0.0
 
 
 def cloned(estimator: Any, method: str, kind: str) -> Any:

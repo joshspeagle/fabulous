@@ -3,9 +3,10 @@ from typing import Any, ClassVar
 
 import numpy as np
 from scipy import special, stats
+from sklearn.base import clone
 
 from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
-from fabulous.calibration._base import AtLevels, cloned, seeded
+from fabulous.calibration._base import SPAN, AtLevels, cloned, seeded
 from fabulous.calibration._networks import NeuralQuantile
 from fabulous.warnings import CalibrationWarning
 
@@ -21,7 +22,6 @@ _DEVIATIONS = 4.0
 # float64 epsilons, room for a learner's rounding, and far below any gap a statistic
 # resolves
 _TIE = 1e-9
-_SPAN = "the finite calibration statistics span more than float64 can hold; rescale the statistic"
 
 
 class Standardized:
@@ -35,7 +35,7 @@ class Standardized:
             # an interquartile range far below the range overflows the extremes
             self.spread = float(np.ptp(t))
             if not np.isfinite(self.forward(t)).all():
-                raise ValueError(_SPAN)
+                raise ValueError(SPAN)
 
     def forward(self, t: FloatArray) -> FloatArray:
         return (t - self.center) / self.spread
@@ -62,7 +62,7 @@ class NormalScores:
         self.scores = special.ndtri((np.cumsum(counts) - counts / 2) / len(t))
         top = self.values[-1]
         if not np.isfinite(top - self.values[0]):
-            raise ValueError(_SPAN)
+            raise ValueError(SPAN)
         # a constant statistic has the one score 0 and no line, and one whose values differ
         # by a few units of roundoff may have a rise of 0
         rise = top - np.interp(0, self.scores, self.values)
@@ -98,19 +98,31 @@ class Quantile(AtLevels):
             raise ValueError("calibration needs at least one finite statistic")
         self.map = self.target(t[finite])
         z = self.map.forward(t)
-        # an infinite zᵢ becomes the largest finite one plus one: it still exceeds every
-        # cutoff the regression could place among the finite values (spec §4)
-        target = np.where(finite, z, z[finite].max() + 1)
+        # the learners fit an infinite zᵢ as the largest finite one plus one, and a fit at
+        # least halfway from the one to the other is an infinite cutoff (spec §7.2). A fit at
+        # the largest finite value is finite, since that value can have probability above α
+        largest = z[finite].max()
+        target = np.where(finite, z, largest + 1)
         self.models = [seeded(model, rng).fit(theta, target) for model in self.models]
+        self.stand_in, self.threshold, self.infinite = np.inf, np.inf, []
+        if not finite.all():
+            self.stand_in, self.threshold = largest + 1, largest + 0.5
+            # where the finite values have a long tail, the fit above does not reach the
+            # stand-in. The 1 − α quantile of 1{Λ = ∞} is 1 exactly where P(Λ = ∞ ∣ θ) > α,
+            # which does not depend on that tail
+            self.infinite = [clone(model).fit(theta, 1.0 - finite) for model in self.models]
         if self.given:
-            _check_quantiles(self.models, self.levels, theta, finite, target)
+            _check_quantiles(
+                self.predict_target(theta).T, self.levels, finite, target, self.threshold
+            )
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        values = self.predict(theta)
+        target = self.predict_target(theta)
+        values = np.where(target >= self.threshold, np.inf, self.map.inverse(target))
         # rearrangement (Chernozhukov, Fernández-Val & Galichon 2010): sorting across the
         # fitted levels makes the cutoffs monotone in the level at each θ (fixes D-25)
-        crossed = (np.diff(values, axis=1) < 0).any(axis=1)
+        crossed = (values[:, 1:] < values[:, :-1]).any(axis=1)
         if crossed.any():
             warnings.warn(
                 f"the quantile estimates crossed at {crossed.mean():.1%} of the parameter "
@@ -123,37 +135,39 @@ class Quantile(AtLevels):
 
     def predict(self, theta: FloatArray) -> FloatArray:
         # the fitted quantiles at every fitted level, (m, k), mapped back to the
-        # statistic's scale
+        # statistic's scale, where an infinite cutoff is at least the stand-in's value
         return self.map.inverse(self.predict_target(theta))
 
     def predict_target(self, theta: FloatArray) -> FloatArray:
         # the same on the scale of the learners' targets
-        return np.column_stack(
-            [np.asarray(model.predict(theta), np.float64) for model in self.models]
-        )
+        fitted = _predictions(self.models, theta)
+        if self.infinite:
+            infinite = _predictions(self.infinite, theta) >= 0.5
+            fitted = np.where(infinite, np.maximum(fitted, self.stand_in), fitted)
+        return fitted
+
+
+def _predictions(models: list[Any], theta: FloatArray) -> FloatArray:
+    return np.column_stack([np.asarray(model.predict(theta), np.float64) for model in models])
 
 
 def _check_quantiles(
-    models: list[Any],
+    fitted: FloatArray,
     levels: FloatArray,
-    theta: FloatArray,
     finite: BoolArray,
     target: FloatArray,
+    threshold: float,
 ) -> None:
-    fitted = np.stack(
-        [np.asarray(model.predict(theta), np.float64).reshape(len(target)) for model in models]
-    )
     nan = np.isnan(fitted).any(axis=1)
     if nan.any():
         raise ValueError(f"the estimator for level {levels[nan][0]:g} predicts NaN on the θ")
-    # ties: atoms at the fit, and infinite statistics where the fit reaches their clipped
-    # value, above every finite statistic
+    # ties: atoms at the fit, and infinite statistics where the fit is an infinite cutoff
     # the tolerance is relative to each pair's own size, floored at the standardized
     # statistics' median size for atoms at the median, which standardizing maps to 0, so
     # that one large statistic does not widen it elsewhere
     floor = max(float(np.median(np.abs(target))), np.finfo(np.float64).tiny)
     size = np.maximum(np.maximum(np.abs(target), np.abs(fitted)), floor)
-    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= target[finite].max()))
+    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= threshold))
     above = target > fitted
     lower, upper = np.mean(above & ~ties, axis=1), np.mean(above | ties, axis=1)
     alpha = miscoverage(levels)

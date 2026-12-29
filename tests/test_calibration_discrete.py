@@ -26,8 +26,13 @@ def test_a_discrete_statistic_projects_quantile_cutoffs_onto_its_values():
         raw.fit(theta, x)
     cutoffs = projected.critical_values(grid, 0.9)
     law = model.law(grid)
-    on_support = np.isclose(law.support, cutoffs[:, None], rtol=0, atol=1e-12).any(axis=1)
-    assert on_support.all()
+    # each cutoff is one of the values plus their tolerance, 2⁻¹⁷ of the largest of the values
+    # at θ over the calibration counts, or half the gap to the next of them (#203)
+    largest = np.abs(statistic.grid(grid, x)).max(axis=0)
+    above = cutoffs[:, None] - law.support
+    nearest = np.where(above >= 0, above, np.inf).min(axis=1)
+    # with the rounding of the subtraction
+    assert (nearest <= 2.0**-17 * largest * (1 + 1e-9)).all()
     # projection never lowers coverage: it only raises cutoffs
     assert (law.cdf(cutoffs) >= law.cdf(raw.critical_values(grid, 0.9))).all()
 

@@ -57,10 +57,9 @@ class Misfit:
     counts: npt.NDArray[np.intp]
     # whether that is more than exact cutoffs explain, (s, m, k)
     excess: BoolArray
-    # the size, θ and level, by index, of the smallest tail probability, the index of each
-    # pair of its neighborhood, and the range of their θ, (d, 2)
+    # the size, θ and level, by index, of the smallest tail probability, and the range of the
+    # θ of its neighborhood, (d, 2)
     worst: tuple[int, int, int]
-    around: npt.NDArray[np.intp]
     bounds: FloatArray
     # the ranges of the θ of the f neighborhoods with an excess at any level, (f, d, 2)
     ranges: FloatArray
@@ -111,12 +110,11 @@ class Misfit:
             counts=counts,
             excess=excess,
             worst=(int(s), int(i), int(j)),
-            around=order[around],
             bounds=np.column_stack([theta[around].min(axis=0), theta[around].max(axis=0)]),
             ranges=np.concatenate(ranges),
         )
 
-    def warn(self, fitted: Fitted, t: FloatArray, estimator: Any) -> None:
+    def warn(self, fitted: Fitted, estimator: Any) -> None:
         if not self.excess.any():
             return
         s, _, j = self.worst
@@ -128,25 +126,17 @@ class Misfit:
             _range(name, low, high)
             for name, (low, high) in zip(names[:dim], self.bounds.tolist(), strict=True)
         )
-        infinite = np.isposinf(t[self.around]).mean()
-        # more than α of the pairs, and most of those counted
-        if infinite > max(alpha, share / 2):
-            remedy = (
-                f"{infinite:.0%} have an infinite statistic, which the sets exclude, so "
-                "neither more pairs nor another estimator removes the excess"
-            )
-        else:
-            remedy = (
-                "simulate more pairs there, and if the excess remains, also give an estimator "
-                "that follows sharper changes in θ"
-            )
-            boosting, call = (
-                (HistGradientBoostingClassifier, f"boosting_monotone({dim})")
-                if isinstance(fitted.method, PValue)
-                else (HistGradientBoostingRegressor, "boosting_quantile()")
-            )
-            if not isinstance(estimator, boosting):
-                remedy += f", such as {call}"
+        remedy = (
+            "simulate more pairs there, and if the excess remains, also give an estimator "
+            "that follows sharper changes in θ"
+        )
+        boosting, call = (
+            (HistGradientBoostingClassifier, f"boosting_monotone({dim})")
+            if isinstance(fitted.method, PValue)
+            else (HistGradientBoostingRegressor, "boosting_quantile()")
+        )
+        if not isinstance(estimator, boosting):
+            remedy += f", such as {call}"
         warnings.warn(
             f"the critical values are too low at some θ, where the sets can under-cover: of the "
             f"{size} neighboring calibration pairs with {ranges}, {share:.0%} have a statistic "
