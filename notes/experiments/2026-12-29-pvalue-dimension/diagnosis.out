@@ -1,0 +1,80 @@
+share of the grid: edge 0.249, kink 0.111, rest 0.640
+worst deficit: mean (sd) over fits. bias: 0.9 - the mean coverage over fits, its worst
+and root mean square over the grid. spread: the root mean square of the sd over fits.
+worst at: the number of fits whose worst point is in the edge / kink / rest.
+
+pvalue     fits 20  worst deficit 0.082 (0.019)  bias worst 0.059 at [ 5. -5.], rms 0.0218  spread 0.0179  worst at 20 / 0 / 0  epochs [11, 11, 15, 15, 17, 17, 20, 20, 21, 25, 25, 31, 31, 34, 34, 40, 40, 40, 40, 40]  seconds 4.0
+    more than 0.5 inside the range: 0.047 (0.011)
+    edge: worst deficit 0.082, mean deficit +0.0243, rms bias 0.0272, spread 0.0204
+    kink: worst deficit 0.041, mean deficit -0.0164, rms bias 0.0315, spread 0.0182
+    rest: worst deficit 0.046, mean deficit -0.0113, rms bias 0.0167, spread 0.0168
+    the four corners: mean deficit +0.0510
+
+quantile   fits 20  worst deficit 0.048 (0.010)  bias worst 0.018 at [5. 5.], rms 0.0065  spread 0.0130  worst at 7 / 1 / 12  epochs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]  seconds 3.4
+    more than 0.5 inside the range: 0.046 (0.011)
+    edge: worst deficit 0.037, mean deficit +0.0044, rms bias 0.0059, spread 0.0136
+    kink: worst deficit 0.029, mean deficit -0.0051, rms bias 0.0125, spread 0.0132
+    rest: worst deficit 0.045, mean deficit +0.0014, rms bias 0.0050, spread 0.0127
+    the four corners: mean deficit +0.0129
+
+learner    fits 10  worst deficit 0.078 (0.015)  bias worst 0.061 at [-5. -5.], rms 0.0250  spread 0.0139  worst at 10 / 0 / 0  epochs [11, 11, 15, 16, 19, 23, 29, 40, 40, 40]  seconds 2.7
+    more than 0.5 inside the range: 0.042 (0.009)
+    edge: worst deficit 0.078, mean deficit +0.0247, rms bias 0.0297, spread 0.0156
+    kink: worst deficit 0.038, mean deficit -0.0215, rms bias 0.0373, spread 0.0134
+    rest: worst deficit 0.042, mean deficit -0.0116, rms bias 0.0198, spread 0.0132
+    the four corners: mean deficit +0.0440
+
+exact      fits  5  worst deficit 0.022 (0.002)  bias worst 0.016 at [ 0.17 -5.  ], rms 0.0090  spread 0.0038  worst at 5 / 0 / 0  epochs [40, 40, 40, 40, 40]  seconds 4.8
+    more than 0.5 inside the range: 0.013 (0.003)
+    edge: worst deficit 0.022, mean deficit +0.0050, rms bias 0.0071, spread 0.0045
+    kink: worst deficit 0.013, mean deficit -0.0066, rms bias 0.0191, spread 0.0048
+    rest: worst deficit 0.012, mean deficit -0.0026, rms bias 0.0067, spread 0.0033
+    the four corners: mean deficit +0.0145
+
+exact_long fits  5  worst deficit 0.012 (0.002)  bias worst 0.009 at [-5. -5.], rms 0.0021  spread 0.0020  worst at 4 / 1 / 0  epochs [145, 162, 172, 191, 196]  seconds 21.5
+    more than 0.5 inside the range: 0.008 (0.002)
+    edge: worst deficit 0.012, mean deficit +0.0018, rms bias 0.0027, spread 0.0028
+    kink: worst deficit 0.007, mean deficit +0.0002, rms bias 0.0034, spread 0.0021
+    rest: worst deficit 0.006, mean deficit -0.0003, rms bias 0.0014, spread 0.0016
+    the four corners: mean deficit +0.0078
+
+long       fits 20  worst deficit 0.083 (0.019)  bias worst 0.060 at [ 5. -5.], rms 0.0216  spread 0.0182  worst at 20 / 0 / 0  epochs [11, 11, 15, 15, 17, 17, 20, 20, 21, 25, 25, 31, 31, 34, 34, 41, 42, 53, 60, 61]  seconds 4.0
+    more than 0.5 inside the range: 0.047 (0.012)
+    edge: worst deficit 0.083, mean deficit +0.0245, rms bias 0.0274, spread 0.0205
+    kink: worst deficit 0.042, mean deficit -0.0159, rms bias 0.0310, spread 0.0188
+    rest: worst deficit 0.046, mean deficit -0.0111, rms bias 0.0165, spread 0.0171
+    the four corners: mean deficit +0.0513
+
+large      fits  2  worst deficit 0.046 (0.004)  bias worst 0.046 at [5. 5.], rms 0.0091  spread 0.0065  worst at 2 / 0 / 0  epochs [17, 22]  seconds 85.7
+    more than 0.5 inside the range: 0.019 (0.001)
+    edge: worst deficit 0.046, mean deficit +0.0110, rms bias 0.0141, spread 0.0071
+    kink: worst deficit 0.014, mean deficit -0.0011, rms bias 0.0081, spread 0.0073
+    rest: worst deficit 0.019, mean deficit -0.0036, rms bias 0.0065, spread 0.0061
+    the four corners: mean deficit +0.0353
+
+Training without early stopping, by epoch: the mean over fits of the held-out loss
+less its value at the epoch that the present rule keeps, the worst deficit, the mean
+deficit at the four corners, and the root mean square deficit over the grid.
+
+10,000 pairs, 5 fits; epochs kept [27, 5, 9, 13, 40]
+  kept 0.0000  0.0912  0.0558  0.0290
+     5 0.0033  0.1111  0.0850  0.0433
+    10 0.0016  0.0885  0.0575  0.0301
+    20 0.0010  0.0788  0.0422  0.0248
+    30 0.0009  0.0714  0.0318  0.0231
+    40 0.0009  0.0694  0.0285  0.0224
+    60 0.0014  0.0738  0.0264  0.0226
+    80 0.0018  0.0772  0.0242  0.0233
+   100 0.0021  0.0830  0.0260  0.0244
+   150 0.0026  0.0942  0.0276  0.0268
+   200 0.0031  0.1007  0.0260  0.0289
+  fall from the kept epoch to 40, mean (standard error): worst deficit 0.0218 (0.0088), corners 0.0273 (0.0126)
+
+300,000 pairs, 1 fits; epochs kept [18]
+  kept 0.0000  0.0359  0.0264  0.0100
+     5 0.0004  0.0458  0.0257  0.0131
+    10 0.0003  0.0414  0.0201  0.0124
+    20 0.0001  0.0266  0.0185  0.0098
+    30 0.0000  0.0365  0.0263  0.0098
+    40 0.0001  0.0357  0.0242  0.0101
+    60 0.0001  0.0308  0.0256  0.0093

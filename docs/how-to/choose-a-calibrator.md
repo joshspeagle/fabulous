@@ -12,7 +12,7 @@ the calibration pairs, and the learner that fits it. The defaults suit most uses
 | You want | Use |
 |---|---|
 | sets at levels known in advance | `fab.Calibrator(statistic, levels=[...])`: the `"quantile"` method |
-| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method |
+| p-values, or sets at any level chosen later | `fab.Calibrator(statistic)`: the `"pvalue"` method, which can err more than `"quantile"` {ref}`with two or more parameters <two-or-more-parameters>` |
 | split conformal guarantees within regions of θ, with no learner to choose | `method="partition"` |
 | the shape `"quantile"` learns, with a finite-sample guarantee of coverage on average over the proposal | `method="quantile_conformal"`, at five times the cost of `"quantile"` |
 | a fit in seconds, or a critical value that follows a law that jumps in θ | `estimator=boosting_quantile()`, gradient boosting |
@@ -117,6 +117,22 @@ steps on its five cutoffs per training pair, about 1,760 here, each on 1,024 row
 
 The other lever is the budget: every learner's local error shrinks as the number of
 calibration pairs grows ({doc}`../concepts/calibration`).
+
+(two-or-more-parameters)=
+### With two or more calibration parameters
+
+Give `levels`, if you know them, when the calibration conditions on two or more parameters. On
+the two-parameter form of this model, `fab.examples.Heteroscedastic(2)`, with 10,000 pairs, the
+lowest coverage of the 90% sets over θ averaged 0.86 with `"quantile"` and 0.82 with `"pvalue"`,
+over 20 calibration sets. This budget is half of the 20,000 pairs that {doc}`size-the-budget`
+lists for two parameters, and with 20,000 the difference was as large. Most of it is at the
+edge of the proposal. At points more than 0.5 inside its range of [−5, 5] in both parameters,
+the averages were 0.86 and 0.85 on the same 20 sets.
+
+A nuisance parameter under `nuisance="max"` counts as a calibration parameter. On one of two
+examples with a parameter of interest and a nuisance, `"quantile"` again erred less, and on the
+other the two methods agreed. More than two parameters were not measured. If you need p-values,
+check the coverage at the edges of the proposal, as the next section does near a step.
 
 ## Measure on your own model
 
