@@ -65,6 +65,11 @@ def column_names(value: Any) -> tuple[str, ...] | None:
     return names if names and all(isinstance(name, str) for name in names) else None
 
 
+def symbols(symbol: str, n: int) -> tuple[str, ...]:
+    # what a text calls n parameters without names: θ, or θ1, θ2, …
+    return (symbol,) if n == 1 else tuple(f"{symbol}{j + 1}" for j in range(n))
+
+
 def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArray:
     array = as_float64(name, value)
     shape = array.shape

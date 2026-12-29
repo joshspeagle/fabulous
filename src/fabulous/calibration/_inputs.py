@@ -47,10 +47,21 @@ class Inputs:
             return Grid(self.parameters(value, "grid"), names=_frame_names(value))
         if value.dim != self.dim:
             raise ValueError(self._wrong_columns("grid", value.points.shape))
-        # names of which the calibration has none are labels for a plot, such as "$\mu$"
-        if value.names and self.interest and set(value.names) & set(self.interest):
-            _check_names("grid", value.names, self.interest)
+        _check_labels("grid", value.names, self.interest)
         return value
+
+    def check_points(self, theta: Any, d: int, theta_dim: int | None) -> tuple[str, ...] | None:
+        # of the points θ or (θ, ν), of d columns, at which an exact diagnostic simulates; the
+        # names of the calibration for them
+        same = d == self.columns
+        split = self.dim if same and theta_dim is None else theta_dim
+        check_interest("the calibrator has", self.dim, d, split)
+        expected = self.names if same else self.interest
+        if isinstance(theta, Grid):
+            _check_labels("theta", theta.names, expected)
+        else:
+            _check_names("theta", column_names(theta), expected)
+        return expected
 
     def observations(self, x: Any) -> Any:
         array = as_observations("x", x)
@@ -84,11 +95,42 @@ class Inputs:
 def _check_names(
     name: str, names: tuple[str, ...] | None, expected: tuple[str, ...] | None
 ) -> None:
-    # unnamed input passes without a warning, since a plain array or grid is common
-    if expected is not None and names is not None and names != expected:
+    # unnamed input passes without a warning, since a plain array or grid is common; points
+    # (θ, ν) can have columns after those of the calibration
+    if expected is not None and names is not None and names[: len(expected)] != expected:
         raise ValueError(
             f"{name} has the names {list(names)}, but the calibration has {list(expected)}; "
             "pass those, in that order"
+        )
+
+
+def _check_labels(
+    name: str, names: tuple[str, ...] | None, expected: tuple[str, ...] | None
+) -> None:
+    # names of which the calibration has none are labels for a plot, such as "$\mu$"
+    if names and expected and set(names) & set(expected):
+        _check_names(name, names, expected)
+
+
+def check_theta_dim(theta_dim: Any, d: int) -> int:
+    p = positive_int("theta_dim", theta_dim)
+    if p > d:
+        raise ValueError(f"theta_dim must be at most {d}, the columns of theta, got {p}")
+    return p
+
+
+def check_interest(owner: str, dim: int, d: int, theta_dim: Any) -> None:
+    # that points of d columns, split by theta_dim, have the owner's parameters of interest
+    if d < dim:
+        raise ValueError(
+            f"theta must have shape (k, {dim}), one column for each parameter of interest, "
+            f"got {d} columns"
+        )
+    p = d if theta_dim is None else check_theta_dim(theta_dim, d)
+    if p != dim:
+        raise ValueError(
+            f"theta has {p} parameters of interest, but {owner} {dim}; when the later columns "
+            f"of theta are nuisance parameters, pass theta_dim={dim}"
         )
 
 

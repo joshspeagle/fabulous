@@ -333,3 +333,75 @@ def test_read_only_arrays_stay_read_only_through_pickle_and_deepcopy(copied):
         copied(calibrator).levels_,
     ]
     assert [array.flags.writeable for array in arrays] == [False] * len(arrays)
+
+
+def _simulate_draws(theta, rng):
+    # any columns after the first two are nuisance parameters without effect
+    return theta[:, None, :2] + rng.normal(size=(len(theta), 5, 2))
+
+
+@pytest.mark.parametrize("columns", [["b", "a"], ["b", "a", "nu"]])
+def test_coverage_exact_refuses_points_whose_names_are_not_those_of_the_calibration(columns):
+    calibrator = _fit(DataFrame(THETA, columns=["a", "b"]))
+    points = np.zeros((3, len(columns)))
+    for exchanged in (DataFrame(points, columns=columns), fab.Grid(points, names=columns)):
+        with pytest.raises(ValueError, match=r"theta has the names \['b', 'a'"):
+            fab.coverage_exact(calibrator, _simulate_draws, exchanged, n_rep=2, theta_dim=2)
+    # labels for a plot are for a Grid alone, as in `confidence_sets`
+    labels = ["$a$", "$b$", "$c$"][: len(columns)]
+    report = fab.coverage_exact(
+        calibrator, _simulate_draws, fab.Grid(points, names=labels), n_rep=2, theta_dim=2
+    )
+    assert report.names == tuple(labels)
+    with pytest.raises(ValueError, match=r"the calibration has \['a', 'b'\]"):
+        fab.coverage_exact(
+            calibrator, _simulate_draws, DataFrame(points, columns=labels), n_rep=2, theta_dim=2
+        )
+
+
+def test_coverage_exact_compares_the_names_of_the_nuisance_parameters_too():
+    theta = np.hstack([THETA, THETA])
+    calibrator = fab.Calibrator(
+        STATISTIC, method="marginal_conformal", levels=0.9, nuisance="average"
+    ).fit(DataFrame(theta, columns=["a", "b", "nu", "eta"]), X, theta_dim=2)
+    exchanged = ["a", "b", "eta", "nu"]
+    for points in (DataFrame(theta[:3], columns=exchanged), fab.Grid(theta[:3], names=exchanged)):
+        with pytest.raises(ValueError, match=r"theta has the names \['a', 'b', 'eta', 'nu'\]"):
+            fab.coverage_exact(calibrator, _simulate_draws, points, n_rep=2)
+    # without names, or with those of a data frame, the report has the calibration's
+    for points in (theta[:3], DataFrame(theta[:3], columns=["a", "b", "nu", "eta"])):
+        report = fab.coverage_exact(calibrator, _simulate_draws, points, n_rep=2)
+        assert report.names == ("a", "b", "nu", "eta")
+
+
+def test_coverage_exact_names_the_parameters_of_interest_as_the_calibration_does():
+    calibrator = _fit(DataFrame(THETA, columns=["a", "b"]))
+    report = fab.coverage_exact(calibrator, _simulate_draws, np.zeros((1, 4)), n_rep=2, theta_dim=2)
+    assert report.names == ("a", "b", "ν1", "ν2")
+    # repeated names tell nothing apart, and a report has none of them
+    calibrator = _fit(DataFrame(THETA, columns=["a", "a"]))
+    assert fab.coverage_exact(calibrator, _simulate_draws, THETA[:1], n_rep=2).names is None
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a coarse grid
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # its corners
+@pytest.mark.parametrize("exact", [fab.coverage_exact, fab.power_exact])
+def test_exact_diagnostics_compare_the_names_of_the_points_with_those_of_the_sets(exact):
+    grid = fab.Grid.regular([[-4, 4], [-4, 4]], 3, names=["a", "b"])
+
+    calibrator = _fit()
+
+    def method(x):
+        return calibrator.confidence_sets(grid, x)
+
+    for columns in (["b", "a"], ["nu", "a", "b"]):
+        points = np.zeros((1, len(columns)))
+        for exchanged in (fab.Grid(points, names=columns), DataFrame(points, columns=columns)):
+            with pytest.raises(ValueError, match=r"but the sets' grid has \['a', 'b'\]"):
+                exact(method, _simulate_draws, exchanged, n_rep=2, theta_dim=2)
+    for points, expected in (
+        (fab.Grid([[0, 0]], names=["$a$", "$b$"]), ("$a$", "$b$")),
+        # as in `coverage`, the names of a data frame are not used
+        (DataFrame([[0, 0]], columns=["mass", "age"]), ("a", "b")),
+    ):
+        assert exact(method, _simulate_draws, points, n_rep=2).names == expected

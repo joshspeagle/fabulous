@@ -450,15 +450,11 @@ class Calibrator(BaseEstimator):
         >>> inside.dtype
         dtype('bool')
         """
-        self._check_fitted()
-        levels = requested_levels(level, self.levels_)
+        statistic, levels = self._check_membership(level, "contains")
         requested = np.atleast_1d(levels)
         check_randomize(randomize, self.method_)
-        if isinstance(self._method, AtLevels):
-            requested = check_levels(requested, self._method.levels)
-        else:
+        if not isinstance(self._method, AtLevels):
             self._fitted.warn_budget(requested)
-        statistic = self._check_statistic("contains")
         theta_array = self._fitted.inputs.parameters(theta)
         x_array = self._fitted.inputs.observations(x)
         check_paired(theta_array, x_array)
@@ -633,6 +629,15 @@ class Calibrator(BaseEstimator):
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
+
+    def _check_membership(self, level: Any, name: str) -> tuple[Statistic, FloatArray]:
+        # the statistic and the levels of `contains`, which the exact diagnostics check before
+        # they simulate
+        self._check_fitted()
+        levels = requested_levels(level, self.levels_)
+        if isinstance(self._method, AtLevels):
+            levels = check_levels(np.atleast_1d(levels), self._method.levels).reshape(levels.shape)
+        return self._check_statistic(name), levels
 
     def _resolve(self) -> Settings:
         # at each fit, so that set_params and clone see the parameters as given

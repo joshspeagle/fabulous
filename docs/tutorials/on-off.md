@@ -14,8 +14,6 @@ s = 15 and nominal background b = 70. The parameter of interest is the signal st
 θ ∈ [0, 5], and the nuisance is the background scale ν ∈ [0.6, 1.4].
 
 ```{code-cell} python
-import warnings
-
 import numpy as np
 
 import fabulous as fab
@@ -40,17 +38,6 @@ a calibrator learns that only the first column is of interest from its one-dimen
 ```{code-cell} python
 parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
 x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
-```
-
-The grid's `support` starts at 0, since θ ≥ 0, and the grid stops at θ = 5, where the
-prior and so the calibration pairs stop. The coverage checks below decide whether a set
-contains θ at θ itself, not on the grid, so a set cut at θ = 5, or narrower than a few
-grid spacings, does not affect them, and the grid's warnings about these cases are
-silenced:
-
-```{code-cell} python
-grid = fab.Grid.regular([0, model.theta_max], 201, support=[0, np.inf])
-warnings.filterwarnings("ignore", category=fab.GridWarning)
 ```
 
 ## A statistic that ignores the nuisance
@@ -80,31 +67,24 @@ maximum.fit(parameters, x);
 
 ## Check coverage at each background
 
-A confidence set for θ must cover θ whatever ν is. The check below fixes ν at the ends
-and the middle of its range, simulates 500 observations at each of ten values of θ, and
-counts how often the set contains θ, with `fab.coverage_exact`. In each line, the count
-of under-covering θ is of those whose whole Clopper–Pearson interval lies below 90%; a
-single estimate a point or two below 90% is within the Monte Carlo error of 500
-replicates, about 0.013.
+A confidence set for θ must cover θ whatever ν is. The check below takes ν at the ends
+and the middle of its range and ten values of θ at each. `fab.coverage_exact` simulates 500
+observations at each of these 30 points (θ, ν) and counts how often the set contains θ. The
+calibrator was fitted on both columns, so it knows that only the first is of interest; for
+another method, `theta_dim=1` says so. The table has one row for each ν and one column for
+each θ. The sets cover a θ at 90% whatever these three backgrounds are when every number in
+its column is at least 0.9, up to a Monte Carlo error of about 0.013. The summary counts the
+points whose whole Clopper–Pearson interval lies below 90%.
 
 ```{code-cell} python
-theta_check = np.linspace(0.25, 4.75, 10)[:, None]
+nu_check, theta_check = [0.6, 1.0, 1.4], np.linspace(0.25, 4.75, 10)
+points = np.array([(theta, nu) for nu in nu_check for theta in theta_check])
 
 
 def check(calibrator):
-    for nu in (0.6, 1.0, 1.4):
-
-        def simulate(theta, rng, nu=nu):  # data at θ, with the background scale ν
-            return model.simulate(np.hstack([theta, np.full_like(theta, nu)]), rng=rng)
-
-        report = fab.coverage_exact(
-            lambda x: calibrator.confidence_sets(grid, x, 0.9),
-            simulate,
-            theta_check,
-            n_rep=500,
-            rng=rng,
-        )
-        print(f"ν = {nu}:", report.summary())
+    report = fab.coverage_exact(calibrator, model.simulate, points, n_rep=500, rng=rng)
+    print(report.summary())
+    print(report.estimate.reshape(3, 10).round(2))  # rows: ν; columns: θ
 
 
 check(average)
@@ -112,7 +92,7 @@ check(average)
 
 Averaging over ν gives sets that over-cover at the nominal background and under-cover at
 nearly every θ when the background is lower or higher than nominal. Taking the maximum
-over the nuisance grid leaves far fewer under-covering θ:
+over the nuisance grid leaves far fewer under-covering points:
 
 ```{code-cell} python
 check(maximum)
@@ -153,7 +133,9 @@ check(profiled)
 ```
 
 The sets of the two statistics for one observation, 100 counts in the signal region and
-70 in the control region, show the difference in size:
+70 in the control region, show the difference in size. Their grid has a `support` that
+starts at 0, since θ ≥ 0, and stops at θ = 5, where the prior and so the calibration pairs
+stop:
 
 ```{code-cell} python
 ---
@@ -163,6 +145,7 @@ mystnb:
   image:
     alt: Two horizontal bars over θ from 0 to 5. The fixed-background set spans θ from 0 to about 4.9; the profile likelihood set spans about 0.65 to 3.5.
 ---
+grid = fab.Grid.regular([0, model.theta_max], 201, support=[0, np.inf])
 x_obs = np.array([[100.0, 70.0]])
 fab.plot.compare(
     {
