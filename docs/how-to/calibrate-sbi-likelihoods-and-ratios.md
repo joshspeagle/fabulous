@@ -43,7 +43,7 @@ compares their sets with those of the exact likelihood. It needs the `sbi` extra
 
 The simulator observes θ and θ²/2, each with Gaussian noise of unit variance, for θ in
 [−3, 3]. The networks train on the same 5,000 pairs. The 5,000 calibration pairs and the
-1,000 held-out pairs are separate simulations.
+1,000 test pairs are separate simulations.
 
 ```{code-cell} python
 :tags: [remove-stdout, remove-stderr]
@@ -151,7 +151,7 @@ assert all(abs(each.contains(theta_test).mean() - 0.9) < 0.05 for each in sets.v
 ```
 
 The mean lengths of the networks' sets are within {glue:text}`excess:.1f`% of those of the
-exact likelihood with the same statistic. Each coverage is an average over the held-out θ,
+exact likelihood with the same statistic. Each coverage is an average over the test θ,
 with a Monte Carlo standard error of √(0.9 · 0.1 / 1000) ≈ 0.01, so the table cannot rank
 statistics whose lengths differ by a percent or two.
 
@@ -198,7 +198,7 @@ are short or empty, and the other sets are longer than they need to be.
 ---
 mystnb:
   figure:
-    caption: The expected length of the 90% sets over θ, estimated from the 1,000 held-out pairs, for `BFF` of the exact likelihood and of the likelihood network, and for the density of the posterior built from that network.
+    caption: The expected length of the 90% sets over θ, estimated from the 1,000 test pairs, for `BFF` of the exact likelihood and of the likelihood network, and for the density of the posterior built from that network.
   image:
     alt: Three curves over θ from −3 to 3, all highest in the middle and falling toward both ends. Those of the exact likelihood and of the network nearly coincide. That of the posterior density lies above them over most of the range.
 ---
