@@ -7,9 +7,11 @@ import numpy as np
 
 from fabulous._arrays import (
     FloatArray,
+    ReadOnlyArrays,
     as_float64,
     as_parameters,
     as_rng,
+    column_names,
     from_package,
     positive_int,
     read_only,
@@ -19,7 +21,7 @@ from fabulous._torch import torch_seeded
 __all__ = ["Grid"]
 
 
-class Grid:
+class Grid(ReadOnlyArrays):
     """A finite set of parameter values θ₁, …, θₘ in ℝᵖ.
 
     Confidence sets are computed on a grid: the set of an observation x is the grid
@@ -30,7 +32,7 @@ class Grid:
     points : array_like, shape (m, p)
         The parameter values. A 1-D array of length m is a grid in one dimension.
     names : sequence of str, optional
-        One distinct name per parameter.
+        One distinct name per parameter; by default the column names of a data frame.
     weights : array_like, shape (m,), optional
         Nonnegative weights, normalized to sum to one, for example a prior's density at
         each point. They weight the set volumes and the reference of BFF.
@@ -78,6 +80,7 @@ class Grid:
         support: Any = None,
     ):
         array = as_parameters("points", points)
+        names = _frame_names(points) if names is None else names
         bounds = np.column_stack([array.min(axis=0), array.max(axis=0)])
         self._set(array, names, weights, bounds, support)
 
@@ -290,6 +293,12 @@ def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
     return names
 
 
+def _frame_names(points: Any) -> tuple[str, ...] | None:
+    # repeated column names do not tell the parameters apart, so they are none
+    names = column_names(points)
+    return names if names and len(set(names)) == len(names) else None
+
+
 def _as_box(name: str, value: Any) -> FloatArray:
     # a lower and an upper bound per axis, shape (p, 2); a pair is one axis
     box = as_float64(name, value)
@@ -322,4 +331,6 @@ def _check_weights(weights: Any, m: int) -> FloatArray:
 
 
 def _as_grid(name: str, value: Any) -> Grid:
-    return value if isinstance(value, Grid) else Grid(as_parameters(name, value))
+    if isinstance(value, Grid):
+        return value
+    return Grid(as_parameters(name, value), names=_frame_names(value))

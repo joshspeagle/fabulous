@@ -128,7 +128,7 @@ def test_invalid_options_raise_at_fit_before_the_statistic_runs(arguments, error
 def test_fit_and_inputs_are_validated():
     with pytest.raises(TypeError, match="no statistic"):
         fab.Calibrator(method="marginal_conformal").fit(THETA, X)
-    with pytest.raises(NotFittedError, match="not fitted"):
+    with pytest.raises(NotFittedError, match="not fitted; call fit or fit_statistics first"):
         fab.Calibrator(STATISTIC).critical_values(INSIDE, 0.9)
     with pytest.raises(ValueError, match=r"t must have shape \(4000,\)"):
         fab.Calibrator(STATISTIC).fit_statistics(THETA, X)

@@ -214,6 +214,27 @@ A statistic that takes only a few values at each θ, such as a function of count
 takes `discrete=True`, so that quantile calibration accounts for its atoms
 ({doc}`../tutorials/on-off`).
 
+## Observations of several draws, and named parameters
+
+One observation can hold several draws: x of shape (n, 10, 2) is n observations of ten draws
+of two numbers. The calibration estimates the law of λ(X; θ) for observations of ten
+draws, and with three draws the statistic has another law, so the calibrator raises when x
+at inference has another shape than at `fit`. A single observation keeps its first axis:
+pass `x[None]`.
+
+When the number of draws varies between observations, give every x one shape, either by padding
+it to the longest or by reducing it to a summary of fixed length that includes the number of
+draws. Simulate the calibration pairs with numbers of draws that vary as in the data. The
+coverage then holds on average over those numbers. It holds at each number alone when the
+statistic's law does not depend on it, as for m(x̄ − θ)²/σ² with the mean x̄ of m normal draws;
+otherwise fit one calibrator for each number. `fit_statistics` takes the values of the
+statistic, so it records no shape, and the comparison is then yours.
+
+When θ or x is a data frame at `fit`, its column names are compared with those of a data frame
+at inference, and other names or another order raise. A `fab.Grid` whose `names` include one of
+the calibration's parameters must have them all in the order of `fit`; a grid with other names,
+such as labels for a plot, and input without names are taken to be in that order.
+
 ## PyTorch models
 
 fabulous evaluates a model's networks in evaluation mode and gives each module its own mode

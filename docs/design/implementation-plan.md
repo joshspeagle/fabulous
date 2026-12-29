@@ -27,6 +27,7 @@ fabulous/
 │   │   ├── __init__.py       # exports Calibrator
 │   │   ├── _calibrator.py    # Calibrator (spec §7.1)
 │   │   ├── _settings.py      # the checks of the calibrator's parameters, θ columns, levels and randomize
+│   │   ├── _inputs.py        # the form of the calibration pairs, which inference's inputs must share
 │   │   ├── _fitted.py        # what one fit evaluates: critical values, p-values, membership, the maximum over ν (spec §9)
 │   │   ├── _discrete.py      # the values of a discrete statistic at the calibration observations (spec §7.2)
 │   │   ├── _budget.py        # the warnings: budget (spec §7.7), infinite critical values

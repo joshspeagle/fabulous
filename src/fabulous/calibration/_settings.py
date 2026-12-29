@@ -1,15 +1,18 @@
 import contextlib
+import warnings
 from typing import Any, NamedTuple
 
 import numpy as np
 
 from fabulous._arrays import (
+    LEVEL_TOLERANCE,
     FloatArray,
     as_levels,
     as_rng,
     from_package,
     positive_int,
     read_only,
+    user_stacklevel,
 )
 from fabulous.calibration._base import AtLevels, Method
 from fabulous.calibration._budget import DEFAULT_LEVEL
@@ -19,6 +22,7 @@ from fabulous.calibration._quantile import Quantile
 from fabulous.grid import Grid, _as_grid
 from fabulous.models import PosteriorModel, _hint
 from fabulous.statistics import LogPosterior, Statistic
+from fabulous.warnings import CalibrationWarning
 
 METHODS: dict[str, type[Method]] = {
     kind.name: kind for kind in (Quantile, PValue, QuantileConformal, Conformal, Partition)
@@ -69,8 +73,18 @@ def _resolve_method(method: Any, levels: Any) -> tuple[str, FloatArray | None]:
     if method != "auto" and method not in METHODS:
         names = ", ".join(["auto", *METHODS])
         raise ValueError(f"method must be one of {names}, got {method!r}")
-    # read-only, as the learner shares it
-    levels = None if levels is None else read_only(np.unique(as_levels("levels", levels)))
+    if levels is not None:
+        levels = np.unique(as_levels("levels", levels))
+        # one of each group of levels that are equal up to the rounding of their arithmetic;
+        # read-only, as the learner shares it
+        levels = read_only(levels[np.diff(levels, prepend=0) > LEVEL_TOLERANCE])
+        if levels[-1] < 0.5:
+            warnings.warn(
+                f"levels are confidence levels 1 − α, and at {levels.tolist()} most sets miss "
+                f"θ; for α = {levels[-1]:g} pass levels={1 - levels[-1]:g}",
+                CalibrationWarning,
+                stacklevel=user_stacklevel(),
+            )
     if method == "auto":
         method = "quantile" if levels is not None else "pvalue"
     if issubclass(METHODS[method], AtLevels) and levels is None:
@@ -159,11 +173,16 @@ def requested_levels(level: Any, fitted: FloatArray | None) -> FloatArray:
     return np.array(fitted[0])
 
 
-def check_levels(levels: FloatArray, fitted: FloatArray) -> None:
-    missing = levels[~np.isin(levels, fitted)]
+def check_levels(levels: FloatArray, fitted: FloatArray) -> FloatArray:
+    # the fitted levels that the levels asked for equal within the tolerance
+    distance = np.abs(levels[:, None] - fitted)
+    missing = levels[distance.min(axis=1) > LEVEL_TOLERANCE]
     if missing.size:
         names = ", ".join(f"{value:g}" for value in fitted)
-        raise ValueError(f"level {missing[0]:g} was not fitted; this calibrator has levels {names}")
+        raise ValueError(
+            f"level {missing[0]:g} was not fitted; this calibrator has confidence levels {names}"
+        )
+    return fitted[distance.argmin(axis=1)]
 
 
 def check_randomize(randomize: Any, method: str) -> None:

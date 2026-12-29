@@ -19,6 +19,11 @@ ArrayT = TypeVar("ArrayT", bound=np.ndarray)
 # "pvalue" critical values about 50 MB in PyTorch
 BLOCK_ENTRIES = 2**16
 
+# levels closer than this are one level. It is the unit of `miscoverage`'s rounding, so such
+# levels have one α up to that rounding; arithmetic on levels errs by a few 1e-16, and
+# telling two levels this close apart would take more than 1e12 pairs
+LEVEL_TOLERANCE = 1e-12
+
 
 def from_package(value: object, package: str) -> bool:
     # detects an object of a package not imported yet without importing it (PyTorch is
@@ -40,34 +45,59 @@ def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:
     if from_package(value, "torch"):
         value = value.detach().cpu().numpy()
     try:
-        if copy:
-            return np.array(value, dtype=np.float64)
-        return np.asarray(value, dtype=np.float64)
+        array = np.asarray(value)
+        if array.dtype.kind != "c":
+            # NumPy would drop the imaginary part
+            return np.array(value, dtype=np.float64) if copy else np.asarray(value, np.float64)
     except (TypeError, ValueError) as error:
-        kind = type(value).__name__
-        raise TypeError(f"{name} must be an array of numbers, got {kind}") from error
+        # SciPy's sparse arrays, whose error in NumPy does not name the cause
+        sparse = "sparse input is not supported, so pass its toarray()"
+        reason = sparse if hasattr(value, "toarray") else error
+        raise TypeError(
+            f"{name} must be an array of numbers, got {type(value).__name__} ({reason})"
+        ) from error
+    raise ValueError(f"Complex data not supported: {name} is complex; pass real numbers")
+
+
+def column_names(value: Any) -> tuple[str, ...] | None:
+    # the names of a data frame's columns when they are strings, as scikit-learn reads them
+    names = tuple(getattr(value, "columns", ()))
+    return names if names and all(isinstance(name, str) for name in names) else None
 
 
 def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArray:
     array = as_float64(name, value)
+    shape = array.shape
     if array.ndim < 2:
         array = array.reshape(-1, 1)
-    if array.ndim != 2 or 0 in array.shape:
-        raise ValueError(f"{name} must have shape (n, p) with n, p >= 1, got {array.shape}")
+    if array.ndim == 2 and array.shape[1] == 0:
+        # in scikit-learn's words, by which its estimator checks know it
+        got = f"0 feature(s) (shape={shape}) while a minimum of 1 is required"
+        raise ValueError(f"{name} must have shape (n, p), got {got}, for p")
+    if array.ndim != 2 or 0 in shape:
+        raise ValueError(f"{name} must have shape (n, p) with n, p >= 1, got {shape}")
     if dim is not None and array.shape[1] != dim:
-        raise ValueError(f"{name} must have shape (n, {dim}), got shape {array.shape}")
+        raise ValueError(f"{name} must have shape (n, {dim}), got shape {shape}")
     bad = ~np.isfinite(array).all(axis=1)
     if bad.any():
-        raise ValueError(f"{name} must be finite; rows {np.flatnonzero(bad)[:10].tolist()} are not")
+        rows = np.flatnonzero(bad)[:10].tolist()
+        raise ValueError(f"{name} must be finite; rows {rows} hold NaN or infinity; leave them out")
     return array
 
 
 def as_levels(name: str, value: Any) -> FloatArray:
     # confidence levels 1 − α: a number, shape (), or a sequence, shape (k,)
     levels = np.asarray(value, dtype=np.float64)
-    if levels.ndim > 1 or levels.size == 0 or not ((levels > 0) & (levels < 1)).all():
+    if levels.ndim > 1 or levels.size == 0:
         raise ValueError(
-            f"{name} must be a number or a sequence of numbers in (0, 1), got {value!r}"
+            f"{name} must be a number or a sequence of numbers, got shape {levels.shape}"
+        )
+    # a level nearer to 0 or 1 than the tolerance has α = 1 or 0 after rounding
+    inside = (levels > LEVEL_TOLERANCE) & (levels < 1 - LEVEL_TOLERANCE)
+    if not inside.all():
+        raise ValueError(
+            f"{name} must be a number or a sequence of numbers in (0, 1), such as 0.95 for "
+            f"95%, and farther than {LEVEL_TOLERANCE:g} from 0 and 1, got {value!r}"
         )
     return levels
 
@@ -78,7 +108,8 @@ def as_observations(name: str, value: Any) -> Any:
     array = value if from_package(value, "torch") else as_float64(name, value, copy=False)
     if array.ndim == 0 or array.shape[0] == 0:
         raise ValueError(
-            f"{name} must have shape (n, *event_shape) with n >= 1, got {tuple(array.shape)}"
+            f"{name} must have shape (n, *event_shape) with n >= 1, got {tuple(array.shape)}; "
+            "one observation keeps an axis of length 1 in front"
         )
     return array
 
@@ -106,7 +137,8 @@ def squared_norm(array: FloatArray) -> FloatArray:
 def check_paired(theta: FloatArray, x: Any) -> None:
     if len(theta) != len(x):
         raise ValueError(
-            f"theta and x must have the same number of rows, got {len(theta)} and {len(x)}"
+            f"theta and x must have the same number of rows, got {len(theta)} and {len(x)}; "
+            "pass one observation for each parameter value"
         )
 
 
@@ -168,6 +200,19 @@ def distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]:
 def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array
+
+
+class ReadOnlyArrays:
+    # keeps the arrays of an immutable object read-only through pickle and copy.deepcopy,
+    # which restore every array as writable
+    __slots__ = ()
+
+    def __setstate__(self, state: Any) -> None:
+        # the state of an object with __slots__ is a pair of the dictionary of a subclass
+        # without them, or None, and the slots
+        for attributes in state if isinstance(state, tuple) else (state,):
+            for name, value in (attributes or {}).items():
+                setattr(self, name, read_only(value) if isinstance(value, np.ndarray) else value)
 
 
 def as_rng(name: str, rng: np.random.Generator | int | None) -> np.random.Generator:

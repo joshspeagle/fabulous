@@ -7,11 +7,12 @@ import numpy as np
 
 from fabulous import plot as plotting
 from fabulous._arrays import (
+    LEVEL_TOLERANCE,
     BoolArray,
     FloatArray,
+    ReadOnlyArrays,
     as_float64,
     as_levels,
-    as_parameters,
     blocks,
     miscoverage,
     read_only,
@@ -34,6 +35,9 @@ class _MembershipRule(Protocol):
 
     def __getitem__(self, rows: Any) -> "_MembershipRule": ...
 
+    # θ as an array (n, p), checked against the calibration's
+    def parameters(self, theta: Any) -> FloatArray: ...
+
     # how many rows of θ (n, p) were among the calibration's (the data-reuse check, §11.3)
     def shared(self, theta: FloatArray) -> int: ...
 
@@ -47,7 +51,7 @@ def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
     return np.asarray(pvalues[..., None, :] > miscoverage(levels)[:, None])
 
 
-class PValues:
+class PValues(ReadOnlyArrays):
     """Estimated p-values p̂(xᵢ; θⱼ) of each observation at each grid point.
 
     The confidence set at level 1 − α is R_α(x) = {θⱼ : p̂(x; θⱼ) > α}.
@@ -161,7 +165,7 @@ class PValues:
         return f"PValues(n={len(self)}, grid={self.grid!r})"
 
 
-class ConfidenceSets:
+class ConfidenceSets(ReadOnlyArrays):
     """Confidence sets of n observations at k levels, as masks over the points of a grid.
 
     Parameters
@@ -482,7 +486,7 @@ class ConfidenceSets:
                 "these sets were not built by a calibrator, so membership off the grid is "
                 "unknown; use Calibrator.confidence_sets"
             )
-        theta_array = as_parameters("theta", theta, dim=self.grid.dim)
+        theta_array = self._membership.parameters(theta)
         if len(theta_array) != len(self):
             raise ValueError(
                 f"theta must have one row per observation, {len(self)}, got {len(theta_array)}"
@@ -536,7 +540,7 @@ class ConfidenceSets:
         return self.at(level)
 
     def _level_index(self, level: float) -> int:
-        matches = np.flatnonzero(np.isclose(self.levels, level, rtol=0, atol=1e-12))
+        matches = np.flatnonzero(np.isclose(self.levels, level, rtol=0, atol=LEVEL_TOLERANCE))
         if not matches.size:
             held = ", ".join(f"{value:g}" for value in self.levels)
             raise ValueError(f"level {level:g} is not among these sets' levels, {held}")
