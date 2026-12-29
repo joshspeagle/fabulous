@@ -69,3 +69,31 @@ pairs, and 3.7 of 48 s, 3.9 of 25 s and 9.4 of 164 s at 100,000.
 with the default network leave the coverage at 0.00 at θ = 0.1, and the warning remains. Trees
 without more pairs give no warning and cover 0.00 there in two of the five seeds. Trees with
 2,000 more pairs below θ = 0.13 cover 0.80 to 0.94.
+
+**With normal scores as the target (#202).** The same runs of `"quantile"` and
+`"quantile_conformal"` after `"quantile"` changed its target (`notes/decisions/202.md`), in
+`rates_normal_scores.jsonl`, which `rates.py` prints in place of `rates.jsonl`. The runs on
+`heteroscedastic` at 10,000 pairs are 400: after the first 200 seeds gave 10 warnings, the limit
+of 5%, the seeds 200 to 399 were added, and gave 5.
+
+| Case | Method | Pairs | Fits | Warned | Coverage where it warned | Warned before, of fits |
+|---|---|---|---|---|---|---|
+| tutorial | quantile | 20000 | 10 | 10 |  | 10 of 10 |
+| scale | quantile | 10000 | 10 | 0 |  | 10 of 10 |
+| step | quantile | 10000 | 100 | 28 | 0.79 to 0.91 | 20 of 100 |
+| step | quantile | 50000 | 20 | 16 | 0.78 to 0.87 | 11 of 20 |
+| edge | quantile | 10000 | 20 | 0 |  | 0 of 20 |
+| heteroscedastic | quantile | 10000 | 400 | 15 | 0.88 to 0.91 | 3 of 200 |
+| heteroscedastic_2d | quantile | 10000 | 200 | 3 | 0.88 to 0.90 | 1 of 200 |
+| gaussian | quantile | 10000 | 50 | 2 | 0.90 to 0.90 | 2 of 50 |
+| nuisance | quantile | 10000 | 20 | 0 |  | 0 of 20 |
+| counting | quantile | 10000 | 50 | 0 |  | 0 of 50 |
+| heteroscedastic | quantile | 50000 | 40 | 2 | 0.89 to 0.90 | 0 of 40 |
+| heteroscedastic_2d | quantile | 50000 | 40 | 0 |  | 0 of 40 |
+| tutorial | quantile_conformal | 20000 | 10 | 10 |  | 10 of 10 |
+| heteroscedastic | quantile_conformal | 10000 | 60 | 2 | 0.89 to 0.91 | 2 of 60 |
+| heteroscedastic_2d | quantile_conformal | 10000 | 60 | 1 | 0.89 to 0.89 | 0 of 60 |
+
+On `scale` the sets now cover, so the warning has nothing to find. In 40 fits on `step`, 12 of
+them with a warning, the exact coverage at θ = 0.005 averages 0.79 in both groups, and is below
+0.85 in every fit.

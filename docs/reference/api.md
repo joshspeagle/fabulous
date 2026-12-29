@@ -1,6 +1,6 @@
 # API
 
-Import the package as `import fabulous as fab`. Methods that take both parameters and observations take `theta` before `x`. Methods that evaluate a parameter grid take `grid` before `x`.
+Import the package as `import fabulous as fab`. Methods that take both parameters and observations take `theta` before `x`. Methods that evaluate a parameter grid take `grid` first.
 
 For the first complete example, use the [quickstart](../quickstart.md). For the notation used in formulas, see [Theory](../theory.md).
 

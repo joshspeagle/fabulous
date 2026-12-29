@@ -134,7 +134,8 @@ for level 0.99. At level 0.9 this distance falls by a factor of
 When simulations are expensive, these choices lower the error at a given budget:
 
 - **Name the levels.** With levels given, `"auto"` picks `"quantile"`, which errs about
-  as much as `"pvalue"` at a given level, less on some examples and more on others, and
+  as much as `"pvalue"` at a given level with one calibration parameter, less on some
+  examples and more on others, and can err {ref}`less with two <two-or-more-parameters>`. It
   covers at the level on average over the proposal
   ({ref}`the calibration page <calibration-levels>`).
   Calibrate only the levels you will report, since the highest sets the budget.

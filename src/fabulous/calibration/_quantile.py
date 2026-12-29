@@ -1,11 +1,11 @@
 import warnings
-from typing import Any, ClassVar
+from typing import Any
 
 import numpy as np
-from scipy import special, stats
+from scipy import special
 from sklearn.base import clone
 
-from fabulous._arrays import BoolArray, FloatArray, miscoverage, user_stacklevel
+from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
 from fabulous.calibration._base import SPAN, AtLevels, cloned, seeded
 from fabulous.calibration._networks import NeuralQuantile
 from fabulous.warnings import CalibrationWarning
@@ -18,45 +18,16 @@ from fabulous.warnings import CalibrationWarning
 # fit far off where n · α is small (DECISIONS #49)
 _ODDS_FACTOR = 2.0
 _DEVIATIONS = 4.0
-# a fitted value within 10⁻⁹ of a statistic, relative to their size, is a tie: about 10⁷
-# float64 epsilons, room for a learner's rounding, and far below any gap a statistic
-# resolves
-_TIE = 1e-9
-
-
-class Standardized:
-    # quantiles are equivariant under increasing affine maps, q_α(m + sT) = m + s q_α(T),
-    # so the learners fit standardized statistics and the cutoffs are mapped back; a
-    # learner's tolerances and float32 labels then do not depend on the scale (#101)
-    def __init__(self, t: FloatArray):
-        self.center = float(np.median(t))
-        self.spread = float(stats.iqr(t) or np.ptp(t) or abs(self.center) or 1.0)
-        if not np.isfinite(self.forward(t)).all():
-            # an interquartile range far below the range overflows the extremes
-            self.spread = float(np.ptp(t))
-            if not np.isfinite(self.forward(t)).all():
-                raise ValueError(SPAN)
-
-    def forward(self, t: FloatArray) -> FloatArray:
-        return (t - self.center) / self.spread
-
-    def inverse(self, z: FloatArray) -> FloatArray:
-        scaled = self.spread * z
-        # m + s·((a − m)/s) can round a few ulps below a: a cutoff fitted exactly at an
-        # atom a would then reject it, so the cutoffs are raised by a bound on that error,
-        # 8 units of roundoff of the larger term (#103)
-        error = 4 * np.finfo(np.float64).eps * (abs(self.center) + np.abs(scaled))
-        return np.asarray(self.center + scaled + error, np.float64)
+# the rounding of a learner whose labels or predictions are float32, relative to 1 plus the
+# size of the score: 4 units of roundoff of float32
+_ROUNDING = 4 * float(np.finfo(np.float32).eps)
 
 
 class NormalScores:
-    # g(t) = Φ⁻¹(F̂(t)), with F̂ the empirical distribution of the statistics fitted: ties
-    # share their middle rank, F̂(a) = (#{tᵢ < a} + ½ #{tᵢ = a})/n, and g is linear between
-    # the distinct values. Quantiles are equivariant under any increasing map,
-    # q_α(g(T)) = g(q_α(T)). Above the largest value g and g⁻¹ continue along the line from
-    # the median, whose score is 0, to that value. Below the smallest, g is constant and g⁻¹
-    # gives the smallest value, so that no cutoff falls below every statistic of the
-    # calibration set
+    # g(t) = Φ⁻¹(F̂(t)) with F̂(a) = (#{tᵢ < a} + ½ #{tᵢ = a})/n, linear between the distinct
+    # values (spec §7.6). Beyond the largest value g follows the line from the median to it, so
+    # that g increases strictly from the smallest value on, and g⁻¹ maps the quantiles of g(T)
+    # to those of T. Below the smallest value g is constant and g⁻¹ gives that value
     def __init__(self, t: FloatArray):
         self.values, counts = np.unique(t, return_counts=True)
         self.scores = special.ndtri((np.cumsum(counts) - counts / 2) / len(t))
@@ -73,18 +44,19 @@ class NormalScores:
         return np.asarray(np.interp(t, self.values, self.scores) + beyond / self.slope)
 
     def inverse(self, z: FloatArray) -> FloatArray:
-        # a learner can return the score of an atom a few ulps low, and its cutoff would
-        # then reject the atom, so the scores are raised by a bound on that error (#103)
-        z = z + 4 * np.finfo(np.float64).eps * (1 + np.abs(z))
         beyond = np.maximum(z - self.scores[-1], 0)
         return np.asarray(np.interp(z, self.scores, self.values) + beyond * self.slope)
+
+    def rounded(self, z: FloatArray) -> FloatArray:
+        # z, or the nearest score of a value where z is within a learner's rounding of it: a
+        # cutoff a few units of roundoff below an atom would reject the atom (#103)
+        middles = (self.scores[1:] + self.scores[:-1]) / 2
+        nearest = self.scores[np.searchsorted(middles, z)]
+        return np.where(np.abs(z - nearest) <= _ROUNDING * (1 + np.abs(nearest)), nearest, z)
 
 
 class Quantile(AtLevels):
     name = "quantile"
-    # the increasing map of the statistic whose values the learners fit; NormalScores is
-    # the candidate of notes/experiments/2026-12-29-normal-scores
-    target: ClassVar[type[Standardized | NormalScores]] = Standardized
 
     def __init__(self, levels: FloatArray, estimator: Any):
         self.levels, self.given = levels, estimator is not None
@@ -96,24 +68,25 @@ class Quantile(AtLevels):
         finite = np.isfinite(t)
         if not finite.any():
             raise ValueError("calibration needs at least one finite statistic")
-        self.map = self.target(t[finite])
-        z = self.map.forward(t)
-        # the learners fit an infinite zᵢ as the largest finite one plus one, and a fit at
-        # least halfway from the one to the other is an infinite cutoff (spec §7.2). A fit at
-        # the largest finite value is finite, since that value can have probability above α
-        largest = z[finite].max()
-        target = np.where(finite, z, largest + 1)
+        self.map = NormalScores(t[finite])
+        # the learners fit an infinite statistic as the largest finite score plus one, and a
+        # fit at least halfway from the one to the other is an infinite cutoff (spec §7.2). A
+        # fit at the largest finite score is finite, since that value can have probability
+        # above α
+        largest = self.map.scores[-1]
+        target = np.minimum(self.map.forward(t), largest + 1)
         self.models = [seeded(model, rng).fit(theta, target) for model in self.models]
         self.stand_in, self.threshold, self.infinite = np.inf, np.inf, []
         if not finite.all():
             self.stand_in, self.threshold = largest + 1, largest + 0.5
-            # where the finite values have a long tail, the fit above does not reach the
-            # stand-in. The 1 − α quantile of 1{Λ = ∞} is 1 exactly where P(Λ = ∞ ∣ θ) > α,
-            # which does not depend on that tail
+            # where P(Λ = ∞ ∣ θ) passes through α, the fit above can cross from the finite
+            # scores to the stand-in too late. The 1 − α quantile of 1{Λ = ∞} is 1 exactly
+            # where that probability exceeds α
             self.infinite = [clone(model).fit(theta, 1.0 - finite) for model in self.models]
         if self.given:
+            fitted = self.predict_target(theta).T
             _check_quantiles(
-                self.predict_target(theta).T, self.levels, finite, target, self.threshold
+                np.where(fitted >= self.threshold, self.stand_in, fitted), self.levels, target
             )
         return self
 
@@ -133,14 +106,10 @@ class Quantile(AtLevels):
             values = np.sort(values, axis=1)
         return values[:, np.searchsorted(self.levels, levels)]
 
-    def predict(self, theta: FloatArray) -> FloatArray:
-        # the fitted quantiles at every fitted level, (m, k), mapped back to the
-        # statistic's scale, where an infinite cutoff is at least the stand-in's value
-        return self.map.inverse(self.predict_target(theta))
-
     def predict_target(self, theta: FloatArray) -> FloatArray:
-        # the same on the scale of the learners' targets
-        fitted = _predictions(self.models, theta)
+        # the fitted quantiles of the normal scores at every fitted level, (m, k), where an
+        # infinite cutoff is at least the threshold
+        fitted = self.map.rounded(_predictions(self.models, theta))
         if self.infinite:
             infinite = _predictions(self.infinite, theta) >= 0.5
             fitted = np.where(infinite, np.maximum(fitted, self.stand_in), fitted)
@@ -151,25 +120,12 @@ def _predictions(models: list[Any], theta: FloatArray) -> FloatArray:
     return np.column_stack([np.asarray(model.predict(theta), np.float64) for model in models])
 
 
-def _check_quantiles(
-    fitted: FloatArray,
-    levels: FloatArray,
-    finite: BoolArray,
-    target: FloatArray,
-    threshold: float,
-) -> None:
+def _check_quantiles(fitted: FloatArray, levels: FloatArray, target: FloatArray) -> None:
     nan = np.isnan(fitted).any(axis=1)
     if nan.any():
         raise ValueError(f"the estimator for level {levels[nan][0]:g} predicts NaN on the θ")
-    # ties: atoms at the fit, and infinite statistics where the fit is an infinite cutoff
-    # the tolerance is relative to each pair's own size, floored at the standardized
-    # statistics' median size for atoms at the median, which standardizing maps to 0, so
-    # that one large statistic does not widen it elsewhere
-    floor = max(float(np.median(np.abs(target))), np.finfo(np.float64).tiny)
-    size = np.maximum(np.maximum(np.abs(target), np.abs(fitted)), floor)
-    ties = (np.abs(target - fitted) <= _TIE * size) | (~finite & (fitted >= threshold))
-    above = target > fitted
-    lower, upper = np.mean(above & ~ties, axis=1), np.mean(above | ties, axis=1)
+    # a fit at an atom, or an infinite one, equals the score of its ties
+    lower, upper = np.mean(target > fitted, axis=1), np.mean(target >= fitted, axis=1)
     alpha = miscoverage(levels)
     slack = _DEVIATIONS * np.sqrt(alpha * (1 - alpha) / len(target))
     low = alpha / (alpha + _ODDS_FACTOR * (1 - alpha)) - slack

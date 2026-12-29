@@ -51,6 +51,12 @@ def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
     return np.asarray(pvalues[..., None, :] > miscoverage(levels)[:, None])
 
 
+def _check_pvalues(values: FloatArray) -> None:
+    # a classifier may give any value, NaN included
+    if values.size and not (values.min() >= 0 and values.max() <= 1):
+        raise ValueError("values must be p-values in [0, 1]")
+
+
 class PValues(ReadOnlyArrays):
     """Estimated p-values p̂(xᵢ; θⱼ) of each observation at each grid point.
 
@@ -86,8 +92,7 @@ class PValues(ReadOnlyArrays):
     def _owned(
         cls, values: FloatArray, grid: Grid, membership: _MembershipRule | None
     ) -> "PValues":
-        # from an array that the new p-values own, so without a copy; checked, since a
-        # classifier may give any value
+        # from an array that the new p-values own, so without a copy
         pvalues = cls.__new__(cls)
         pvalues._assign(values, grid, membership)
         return pvalues
@@ -99,8 +104,7 @@ class PValues(ReadOnlyArrays):
                 f"values must have shape (n, {len(self.grid)}), one column per grid point, "
                 f"got {array.shape}"
             )
-        if array.size and not (array.min() >= 0 and array.max() <= 1):
-            raise ValueError("values must be p-values in [0, 1]")
+        _check_pvalues(array)
         self.values = read_only(array)
 
     def sets(self, level: Any) -> "ConfidenceSets":

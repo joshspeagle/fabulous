@@ -68,6 +68,7 @@ def coverage(
     fit moves with the data, and are not confidence bands for C(θ), since a smoothing
     learner is biased where C(θ) changes quickly. Beside them, binned Clopper–Pearson
     intervals on quantile cells of θ are exact for the average of C(θ) over each cell.
+    For a fitted calibrator, `Calibrator.coverage` computes the indicators and this estimate.
 
     With ``axes``, the fit and the cells use those columns of θ alone, and estimate
     C(θ_A) = P(Z = 1 ∣ θ_A), the coverage averaged over the other columns under the
@@ -137,10 +138,9 @@ def coverage(
     generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
-    n_boot, bins = _refits(n_boot), positive_int("bins", bins)
-    columns = _columns(axes, theta_array.shape[1])
+    bins = positive_int("bins", bins)
+    n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid)
     fitted = theta_array[:, columns]
-    where = _where(grid, fitted)
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
     if isinstance(sets_or_indicators, ConfidenceSets):
         _warn_reuse(sets_or_indicators, theta_array)
@@ -248,6 +248,7 @@ def power(
     volumes on the true θᵢ, with bands from a nonparametric bootstrap of that fit, which
     show how much the fit moves with the data and are not confidence bands for V(θ).
     With ``axes``, the regression is on those columns of θ alone, as in `coverage`.
+    For a fitted calibrator, `Calibrator.power` computes the sets and this estimate.
 
     Parameters
     ----------
@@ -300,10 +301,9 @@ def power(
     """
     generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
-    level, n_boot = _as_level(level), _refits(n_boot)
-    columns = _columns(axes, theta_array.shape[1])
+    level = _as_level(level)
+    n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid)
     fitted = theta_array[:, columns]
-    where = _where(grid, fitted)
     if isinstance(sets_or_volumes, ConfidenceSets):
         sets = _single(sets_or_volumes, theta_array, level)
         volumes, level = sets.volume[:, 0], float(sets.levels[0])
@@ -318,6 +318,15 @@ def power(
         _warn_extrapolation(points, fitted)
     estimate, lower, upper = _bands(fitted, volumes, points, n_boot, generator, _mean)
     return PowerReport(points, estimate, lower, upper, level, axes=columns, names=names)
+
+
+def _report_options(
+    theta: FloatArray, n_boot: Any, axes: Any, grid: Any, name: str = "grid"
+) -> tuple[int, tuple[int, ...], Grid]:
+    # the refits, the columns of θ to fit on and where to report, which the calibrator's methods
+    # check before they evaluate the statistic; `name` is the argument that gave the grid
+    n_boot, columns = _refits(n_boot), _columns(axes, theta.shape[1])
+    return n_boot, columns, _where(grid, theta[:, columns], name)
 
 
 def _columns(axes: Any, p: int) -> tuple[int, ...]:
@@ -340,12 +349,12 @@ def _refits(n_boot: Any) -> int:
     return int(n_boot)
 
 
-def _where(grid: Any, theta: FloatArray) -> Grid:
+def _where(grid: Any, theta: FloatArray, name: str) -> Grid:
     # where to report: the points of the grid, one column per fitted axis, or θ itself
-    where = Grid(theta) if grid is None else _as_grid("grid", grid)
+    where = Grid(theta) if grid is None else _as_grid(name, grid)
     if where.dim != theta.shape[1]:
         raise ValueError(
-            f"grid must have shape (n, {theta.shape[1]}), one column per column of theta "
+            f"{name} must have shape (n, {theta.shape[1]}), one column per column of theta "
             f"fitted (all, or those of axes), got shape {where.points.shape}"
         )
     return where

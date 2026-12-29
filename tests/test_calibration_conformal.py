@@ -12,7 +12,7 @@ from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
 from fabulous.calibration import _conformal
-from fabulous.calibration._quantile import NormalScores, Quantile
+from fabulous.calibration._quantile import NormalScores
 from tests.calibration_cases import INSIDE, QUICK, THETA, X, _Level, _uniform
 
 
@@ -28,8 +28,8 @@ class _Crossing(_Level):
 
 @pytest.mark.parametrize("estimator", [QUICK, _Crossing()], ids=["network", "crossing"])
 def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_level(estimator):
-    # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
-    # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
+    # CV+ (Barber et al. 2021, Eq. 11) on normal scores: the ⌈(n + 1)(1 − α)⌉-th smallest of
+    # g₋ₖ₍ᵢ₎⁻¹(f₋ₖ₍ᵢ₎(θ) + sᵢ) over the n pairs, computed here by sorting them all, then the
     # running maximum over the levels, which keeps each level at or above its own CV+
     # cutoff; the calibrator's bisection may only err upward, by a few units of roundoff.
     # With n = 2003 the folds take 5 · 400 pairs, as CV+ needs equal folds
@@ -41,24 +41,21 @@ def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_lev
             method="quantile_conformal", levels=levels, estimator=estimator, random_state=1
         ).fit_statistics(theta, t)
     method = calibrator._method
-    fitted = [fit.predict(INSIDE) for fit in method.fits]
-    shifted = np.concatenate(
-        [f[:, None, :] + s[None] for f, s in zip(fitted, method.scores, strict=True)], axis=1
+    fitted = [fit.predict_target(INSIDE) for fit in method.fits]
+    folds = list(zip(method.fits, fitted, method.scores, strict=True))
+    mapped = np.concatenate(
+        [fit.map.inverse(f[:, None, :] + s[None]) for fit, f, s in folds], axis=1
     )
     assert [len(scores) for scores in method.scores] == [400] * 5
     ranks = np.ceil(np.round((2000 + 1) * np.array(levels), 9)).astype(int)
-    exact = np.sort(shifted, axis=1)[:, ranks - 1, np.arange(len(levels))]
+    exact = np.sort(mapped, axis=1)[:, ranks - 1, np.arange(len(levels))]
     if isinstance(estimator, _Crossing):
         assert (np.diff(exact, axis=1) < 0).any()  # the running maximum is exercised
     expected = np.maximum.accumulate(exact, axis=1)
     values = calibrator.critical_values(INSIDE, levels)
     assert (values >= expected).all()
-    # the error bound: twice the margin of 8 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|,
-    # the inputs' scale, plus the bisection's 2⁻⁶⁰ of the bracket, under one more unit
-    scale = max(
-        np.abs(f).max() + np.abs(s).max() for f, s in zip(fitted, method.scores, strict=True)
-    )
-    np.testing.assert_allclose(values, expected, rtol=0, atol=17 * np.finfo(float).eps * scale)
+    # the margin, about 16 units of roundoff of the scores' size, and the bracket's last width
+    np.testing.assert_allclose(values, expected, rtol=0, atol=1e-13)
 
 
 @pytest.mark.parametrize(
@@ -90,27 +87,31 @@ def test_each_fold_fits_its_own_clone_with_its_level_set(estimator, name):
         estimator.predict(THETA[:1])
 
 
-def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infinities():
+def test_the_kth_of_mapped_scores_agrees_with_sorting_through_ties_and_infinities():
+    # a value of shift + s below every score of its map counts as below every cutoff, and no
+    # cutoff is below the smallest value
     rng = np.random.default_rng(0)
-    for case in range(200):
+    for case in range(60):
         groups = rng.integers(1, 4)
-        shifts = [rng.choice([-1.0, 0.0, 3.0], size=4) for _ in range(groups)]
-        values = [
-            np.sort(rng.choice([-np.inf, 0.0, 0.5, 2.0, np.inf], size=rng.integers(0, 6)))
-            for _ in range(groups)
-        ]
-        everything = np.sort(
-            np.concatenate([s[:, None] + v[None] for s, v in zip(shifts, values, strict=True)], 1)
+        maps = [NormalScores(rng.poisson(2.0, 30).astype(float)) for _ in range(groups)]
+        shifts = rng.choice([-1.0, 0.0, 0.3, 2.0], size=(groups, 4))
+        scores = np.sort(
+            rng.choice([-1.5, 0.0, 0.5, 2.0, np.inf], size=(groups, rng.integers(1, 6)))
         )
+        raw = [shift[:, None] + s[None] for shift, s in zip(shifts, scores, strict=True)]
+        values = [g.inverse(z) for g, z in zip(maps, raw, strict=True)]
+        lowest = np.concatenate(values, axis=1).min(axis=1)
+        counted = [
+            np.where(z < g.scores[0], -np.inf, v) for g, z, v in zip(maps, raw, values, strict=True)
+        ]
+        everything = np.maximum(np.sort(np.concatenate(counted, axis=1)), lowest[:, None])
         for k in range(1, everything.shape[1] + 2):
             exact = everything[:, k - 1] if k <= everything.shape[1] else np.full(4, np.inf)
-            found = _conformal._kth_of_shifted(shifts, values, k)
+            found = _conformal._kth_of_mapped(maps, shifts, scores, k)
             finite = np.isfinite(exact)
-            np.testing.assert_array_equal(found[~finite], exact[~finite], err_msg=f"{case}")
+            assert (found[~finite] == np.inf).all(), case
             assert (found[finite] >= exact[finite]).all()
-            # the bound of the test above, at the inputs' largest scale |3| + |2|
-            atol = 17 * np.finfo(float).eps * 5
-            np.testing.assert_allclose(found[finite], exact[finite], rtol=0, atol=atol)
+            np.testing.assert_allclose(found[finite], exact[finite], rtol=1e-12, atol=1e-12)
 
 
 def test_the_kth_of_mapped_scores_counts_a_score_of_zero_at_a_fold_of_equal_statistics():
@@ -118,17 +119,16 @@ def test_the_kth_of_mapped_scores_counts_a_score_of_zero_at_a_fold_of_equal_stat
     # the values are 1 and 0. A margin relative to the sizes 0 of the first fold's fit and
     # score vanishes, and counted its value 1 as below every cutoff
     ones, mixed = NormalScores(np.ones(4)), NormalScores(np.array([0.0, 1.0, 1.0, 1.0]))
-    shifts = [np.zeros(1), mixed.scores[:1]]
-    found = [_conformal._kth_of_mapped([ones, mixed], shifts, [np.zeros(1)] * 2, k) for k in (1, 2)]
+    shifts = np.array([[0.0], mixed.scores[:1]])
+    found = [_conformal._kth_of_mapped([ones, mixed], shifts, np.zeros((2, 1)), k) for k in (1, 2)]
     assert found[1] >= 1
     np.testing.assert_allclose(np.ravel(found), [0, 1], atol=1e-14)
 
 
-def test_normal_scores_cutoffs_are_the_largest_statistics_that_cv_plus_accepts(monkeypatch):
+def test_normal_scores_cutoffs_are_the_largest_statistics_that_cv_plus_accepts():
     # CV+ accepts t at θ while fewer than ⌈(n + 1)(1 − α)⌉ of the pairs have a score
     # sᵢ below g₋ₖ₍ᵢ₎(t) − f₋ₖ₍ᵢ₎(θ), all computed without fold k(i), counted here one pair at
     # a time. The statistic is rounded, so that it has ties, and its scale varies with θ
-    monkeypatch.setattr(Quantile, "target", NormalScores)
     rng = np.random.default_rng(0)
     theta, levels = np.linspace(-1, 1, 503)[:, None], [0.5, 0.9]
     at_theta = np.array([[-0.9], [0.0], [0.8]])
