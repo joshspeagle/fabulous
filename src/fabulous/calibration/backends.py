@@ -307,10 +307,10 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
         rng = as_rng("random_state", self.random_state)
         # with one fold the network trains on every row; with k, each on all but one fold
-        kept = [np.ones(len(t), dtype=bool)]
+        kept = [torch.ones(len(t), dtype=torch.bool)]
         if self.folds > 1:
             fold = rng.permutation(len(t)) % self.folds
-            kept = [fold != k for k in range(self.folds)]
+            kept = [torch.as_tensor(fold != k) for k in range(self.folds)]
         self.networks_ = []
         for rows in kept:
             with torch_seeded(rng):

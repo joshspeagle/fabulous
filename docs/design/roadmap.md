@@ -1,7 +1,7 @@
 # fabulous: roadmap
 
 The long-term plan: phases, what each delivers and the gate it must pass. It changes
-only by a recorded decision (`notes/DECISIONS.md`). The current position is not kept
+only by a recorded decision (`notes/DECISIONS.md`, `notes/decisions/`). The current position is not kept
 here: it is the State table of the open phase's tracking issue on GitHub, and the short
 term is that issue's open sub-issues and session log (DECISIONS #12).
 
@@ -60,7 +60,7 @@ The weeks are a guide for sizing, not a commitment.
 ## Phase 3: core rebuild
 
 Milestones in dependency order, each one pull request with its tests, docstrings and
-changelog line:
+changelog fragment:
 
 1. Input normalization and parameter-space objects (grid, bounds, prior), replacing the
    per-module preprocessing layers (D-32).

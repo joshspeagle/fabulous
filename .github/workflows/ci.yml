@@ -7,8 +7,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # cancel superseded pull request runs only: every commit on main keeps its result
+  # cancel superseded pull request runs only. Each commit on main has its own group, since
+  # GitHub cancels a group's older waiting run
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -34,6 +35,8 @@ jobs:
       - run: ruff format --check
       - run: git ls-files -z | xargs -0 codespell
       - run: mypy
+      # every changelog fragment has a known type
+      - run: towncrier build --draft --version 0
 
   tests:
     name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -76,25 +79,5 @@ jobs:
           python-version: "3.10"
           activate-environment: true
           enable-cache: true
-      - run: uv pip install --resolution lowest-direct -e . --group test
+      - run: uv pip install --resolution lowest-direct -e ".[sbi,catboost]" --group test
       - run: pytest -q
-
-  slow:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    # a run that hangs or grows must not hold main's runs for GitHub's six hours: #163's
-    # target of an hour, against 43 min measured on four workers (#174)
-    timeout-minutes: 60
-    env:
-      # one thread per worker: the workers already take every core
-      OMP_NUM_THREADS: 1
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13"
-          activate-environment: true
-          enable-cache: true
-      - run: uv pip install -e ".[sbi,catboost]" --group test
-      # loadgroup keeps each group of tests sharing cached fits on one worker
-      - run: pytest -q -m slow -n auto --dist loadgroup

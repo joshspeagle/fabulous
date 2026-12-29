@@ -11,7 +11,7 @@ The aim is for the package to become the reference implementation of calibrated,
 locally valid inference on top of black-box models. Published methods are the
 starting point, not the boundary.
 
-Known weaknesses are measured in `notes/QUESTIONS.md`, `notes/DECISIONS.md`,
+Known weaknesses are measured in `notes/QUESTIONS.md`, `notes/DECISIONS.md`, `notes/decisions/`,
 `notes/inventory.md` and `notes/experiments/`. The standing hard problems are:
 - Calibration quality: quantile regression of critical values degrades in the tails,
   with few calibration simulations, and with parameter dimension above a few.
@@ -21,7 +21,7 @@ Known weaknesses are measured in `notes/QUESTIONS.md`, `notes/DECISIONS.md`,
 - Prior shift and model misspecification of the simulator.
 
 Read first: `docs/design/vision.md`, the files under `research_notes/`,
-`notes/QUESTIONS.md`, `notes/DECISIONS.md`, and, once written, the part of
+`notes/QUESTIONS.md`, `notes/DECISIONS.md`, `notes/decisions/`, and, once written, the part of
 `docs/design/spec.md` that lists what was deferred.
 Do not repeat the survey; build on it, correct it where it is wrong, and go past it.
 

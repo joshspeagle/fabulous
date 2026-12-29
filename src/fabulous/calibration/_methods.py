@@ -162,8 +162,8 @@ class Quantile(AtLevels):
         # m + s·((a − m)/s) can round a few ulps below a: a cutoff fitted exactly at an
         # atom a would then reject it, so the cutoffs are raised by a bound on that error,
         # 8 units of roundoff of the larger term (#103)
-        values = self.center + scaled
-        return values + 4 * np.finfo(np.float64).eps * (abs(self.center) + np.abs(scaled))
+        error = 4 * np.finfo(np.float64).eps * (abs(self.center) + np.abs(scaled))
+        return np.asarray(self.center + scaled + error, np.float64)
 
 
 def _check_quantiles(
@@ -612,7 +612,8 @@ def _kth_of_shifted(
         low, high = np.where(enough, low, middle), np.where(enough, middle, high)
     # raised by the margin, so that rounding never puts the cutoff below the value it
     # stands for, as at an atom of the statistic (as "quantile" does, #103)
-    return np.where(below, -np.inf, np.where(reach, high + margin, np.inf))
+    raised = np.where(reach, high + margin, np.inf)
+    return np.asarray(np.where(below, -np.inf, raised), np.float64)
 
 
 def _conformal_ranks(n: int, levels: FloatArray) -> npt.NDArray[np.intp]:

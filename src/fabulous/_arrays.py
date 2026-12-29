@@ -36,7 +36,9 @@ def as_float64(name: str, value: Any, *, copy: bool = True) -> FloatArray:
     if from_package(value, "torch"):
         value = value.detach().cpu().numpy()
     try:
-        return (np.array if copy else np.asarray)(value, dtype=np.float64)
+        if copy:
+            return np.array(value, dtype=np.float64)
+        return np.asarray(value, dtype=np.float64)
     except (TypeError, ValueError) as error:
         kind = type(value).__name__
         raise TypeError(f"{name} must be an array of numbers, got {kind}") from error

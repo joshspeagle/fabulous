@@ -7,8 +7,9 @@ hold what must outlive a session and does not belong to one issue.
 
 | File | What it holds | How it changes |
 |---|---|---|
-| `DECISIONS.md` | Decisions taken with Josh or after the spec was written, with reason and alternatives | Append; edit only the outcome column |
-| `QUESTIONS.md` | Questions only Josh can answer, each with the default that work proceeds on | Items move to `DECISIONS.md` when settled |
+| `DECISIONS.md` | Decisions #1 to #93, taken with Josh or after the spec was written, with reason and alternatives | Closed; edit only the outcome column |
+| `decisions/` | Later decisions, one file for each issue, `<issue>.md`, cited as DECISIONS #\<issue>; for an issue numbered 93 or below, its pull request's number | Added by the issue's pull request; edit only the outcome |
+| `QUESTIONS.md` | Questions only Josh can answer, each with the default that work proceeds on | Items move to `decisions/` when settled |
 | `inventory.md` | Phase 0 inventory of the inherited `lf2i` code (`D-nn` items) | Items are struck through with the issue or decision that resolves them |
 | `experiments/` | Prototype scripts behind design choices and research directions, each with its result in the header | Added per experiment |
 

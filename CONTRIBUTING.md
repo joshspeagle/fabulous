@@ -16,9 +16,10 @@ measured coverage.
    know it works, and wait for a maintainer's reply before large work.
 2. Branch from `main` as `<issue>-<slug>`, and open a draft pull request against
    `joshspeagle/fabulous` that closes the issue.
-3. Ship the change with its tests, NumPy-style docstrings and a CHANGELOG line, and fill
-   in the pull request template (checks, decisions, reviews). Run the gate,
-   `scripts/verify.sh`, until it passes (setup in `CLAUDE.md`, Commands).
+3. Ship the change with its tests, NumPy-style docstrings and a changelog fragment
+   (`changelog.d/README.md`), and fill in the pull request template (checks, decisions,
+   reviews). Run the gate, `scripts/verify.sh`, until it passes (setup in `CLAUDE.md`,
+   Commands).
 
 The full rules, which agents and maintainers follow, are in `CLAUDE.md`. The parts that
 matter most:

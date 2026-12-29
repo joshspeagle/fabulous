@@ -13,7 +13,7 @@ changing its seed.
   `lf2i` 0.4.2.
 * Fast tests (the default) finish in under 2 minutes in total on one core. Tests that
   need many replicates, or take more than 5 s, are marked `slow`; CI runs them on pushes
-  to `main` and on request.
+  to `main`, on request, and on pull requests with the label `slow-tests`.
 * Optional dependencies: tests that need `sbi` or CatBoost are skipped by
   `pytest.importorskip` when the extra is missing, and CI has one job with all extras
   and one with none, so both paths run. PyTorch is a core dependency (DECISIONS #60), so
@@ -177,7 +177,7 @@ output's SHA-256, and its tolerance.
   power regression) are not compared numerically; each difference is listed in the
   manifest with the decision that made it (S5, S6, DECISIONS #7).
 * A difference found later in a compared computation is either fixed or recorded as a
-  decision, with a test that shows the old and new values and a CHANGELOG line.
+  decision, with a test that shows the old and new values and a changelog fragment.
 
 ## 6. Requirement map
 
