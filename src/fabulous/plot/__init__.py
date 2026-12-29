@@ -1,4 +1,4 @@
-"""Plots of confidence sets, p-values and diagnostics on matplotlib axes (spec §12)."""
+"""Plots of confidence sets, p-values and diagnostics on matplotlib axes."""
 
 from fabulous.plot._colors import style
 from fabulous.plot._critical import critical_values

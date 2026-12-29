@@ -47,6 +47,8 @@ import warnings
 
 import matplotlib.pyplot as plt
 
+from myst_nb import glue
+
 plt.rcParams.update(fab.plot.style("light"))
 # the figure shows what these warnings say
 warnings.simplefilter("ignore", fab.CalibrationWarning)
@@ -58,7 +60,7 @@ mystnb:
   figure:
     caption: The critical values of the 68% and 90% sets, learned by a quantile regression that is linear in θ on the scale of the normal scores, over the statistics of held-out pairs. The shaded ranges are those that `fit` flagged.
   image:
-    alt: Pink points of the statistic over θ from −3 to 3, spread more widely to the right of θ = 0, with two rising lines, the critical values of levels 0.68 and 0.9. Orange ranges cover the left end and the first part to the right of θ = 0, where the lines are too low. Triangles at the top mark the largest statistics.
+    alt: Pink points of the statistic over θ from −3 to 3, spread more widely to the right of θ = 0, with two rising lines, the critical values of levels 0.68 and 0.9. Orange ranges cover the θ where the lines are too low. Triangles at the top mark the largest statistics.
 ---
 linear = fab.Calibrator(
     statistic,
@@ -97,7 +99,7 @@ mystnb:
   figure:
     caption: The estimated coverage of the 90% sets of the two calibrators on the held-out pairs, on one axis.
   image:
-    alt: Two coverage curves with bands around a dashed line at 0.9. The linear calibrator's falls to about 0.7 at the left end, rises to nearly 1 below θ = 0 and falls again above it, and three of its cells are marked as below nominal. The network's cells lie within about 0.04 of 0.9, none marked.
+    alt: Two coverage curves with bands around a dashed line at 0.9. The linear calibrator's departs from the dashed line on both sides. The network's stays closer to it.
 ---
 calibrators = {"network": calibrator, "linear": linear}
 line = np.linspace(-3, 3, 41)[:, None]
@@ -118,13 +120,22 @@ mystnb:
   figure:
     caption: The coverage of the same sets counted in 2,000 simulations at each of 13 values of θ.
   image:
-    alt: Points with vertical intervals at 13 values of θ. The linear calibrator's run from about 0.7 at θ = −3 to nearly 1 at θ = −0.5, fall to about 0.76 at θ = 0 and rise again to 0.95. The network's lie at 0.9, except at θ = 0, where both are marked as below nominal near 0.76.
+    alt: Points with vertical intervals at 13 values of θ. The linear calibrator's lie above and below the dashed line at 0.9. The network's lie closer to it, except at θ = 0, where both are well below it.
 ---
 points = np.linspace(-3, 3, 13)[:, None]
 ax = None
+counted = {}
 for name, each in calibrators.items():
-    report = fab.coverage_exact(each, simulate, points, level=0.9, n_rep=2_000, rng=rng)
-    ax = report.plot(ax=ax, label=name)
+    counted[name] = fab.coverage_exact(each, simulate, points, level=0.9, n_rep=2_000, rng=rng)
+    ax = counted[name].plot(ax=ax, label=name)
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+network, straight = counted["network"].estimate, counted["linear"].estimate
+assert max(network[6], straight[6]) < 0.88  # θ = 0
+assert straight.min() < 0.87 and straight.max() > 0.92
+assert np.abs(network - 0.9).mean() < np.abs(straight - 0.9).mean()
 ```
 
 ## Coverage and expected volume
@@ -132,8 +143,9 @@ for name, each in calibrators.items():
 A method can cover by returning large sets, so its expected volume belongs beside its
 coverage. `fab.plot.power` draws the volume, here on a second axis that shares θ with the
 first. The sets come from two posteriors of a Gaussian mean, the exact one and one that is
-shifted and half as wide. Calibrated sets from both cover close to 90%, and those from the
-wrong one are longer at most θ:
+shifted and half as wide. Calibrated sets from both cover close to 90%. Their mean length over
+the eleven θ is {glue:text}`exact_length:.2f` for the exact posterior and
+{glue:text}`wrong_length:.2f` for the wrong one:
 
 ```{code-cell} python
 ---
@@ -141,7 +153,7 @@ mystnb:
   figure:
     caption: The coverage and the expected volume, in one dimension the length, of 90% sets calibrated from two posteriors, from 2,000 simulations at each of 11 values of θ.
   image:
-    alt: Two panels over θ from −5 to 5. Above, the coverage of both kinds of sets lies between 0.88 and 0.93, with intervals that hold 0.9 at most θ and one point of each marked as below nominal. Below, the volume from the exact posterior is lowest, about 2.8, at θ = 0 and rises to 3.9 at both ends; that from the wrong posterior falls from 5.3 at θ = −5 to 2.8 at θ = 5, and is the larger one up to θ = 2.
+    alt: Two panels over θ from −5 to 5. Above, the coverage of both kinds of sets lies near the dashed line at 0.9. Below, the volume from the exact posterior is lowest near θ = 0 and rises toward both ends; that from the wrong posterior falls from left to right.
 ---
 model = fab.examples.GaussianMean()
 posteriors = {
@@ -152,17 +164,28 @@ theta = rng.uniform(-12, 12, size=(20_000, 1))
 x = model.simulate(theta, rng=rng)
 points = np.linspace(-5, 5, 11)[:, None]
 grid = fab.Grid.regular([-12, 12], 1_201)
+coverages, volumes = {}, {}
 fig, (above, below) = plt.subplots(2, sharex=True, figsize=(6.4, 6.4), layout="constrained")
 for name, posterior in posteriors.items():
     fitted = fab.Calibrator(posterior, levels=0.9, random_state=1).fit(theta, x)
     options = {"n_rep": 2_000, "rng": rng}
-    report = fab.coverage_exact(fitted, model.simulate, points, **options)
-    report.plot(ax=above, label=name)
-    report = fab.power_exact(
+    coverages[name] = fab.coverage_exact(fitted, model.simulate, points, **options)
+    coverages[name].plot(ax=above, label=name)
+    volumes[name] = fab.power_exact(
         lambda x: fitted.confidence_sets(grid, x), model.simulate, points, **options
     )
-    report.plot(ax=below, label=name)
+    volumes[name].plot(ax=below, label=name)
 above.set_ylim(0.8, 1);
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+exact_volume, wrong_volume = (volumes[name].estimate for name in posteriors)
+glue("exact_length", float(exact_volume.mean()))
+glue("wrong_length", float(wrong_volume.mean()))
+assert all(np.abs(each.estimate - 0.9).max() < 0.05 for each in coverages.values())
+assert wrong_volume.mean() > exact_volume.mean() and wrong_volume[0] > wrong_volume[-1]
+assert exact_volume[5] < min(exact_volume[0], exact_volume[-1])
 ```
 
 For three or more parameters, `fab.plot.pairs` puts the coverage and the expected volume over
@@ -174,8 +197,8 @@ each pair of them in one corner of panels. The guide to
 `fab.expected_coverage` averages the coverage over the prior, at each level. The credible
 intervals of an exact posterior have the nominal coverage at every level. Each interval in the
 figure is exact on its own, so at a given level it lies below the nominal level by chance in at
-most 2.5% of figures. A figure of seven levels marks at least one more often: for this exact
-posterior, 26 of 200 figures with new pairs did.
+most 2.5% of figures. By the union bound, a figure of seven levels marks at least one by chance
+in at most 7 × 2.5% = 17.5% of figures.
 
 ```{code-cell} python
 ---
@@ -183,7 +206,7 @@ mystnb:
   figure:
     caption: The coverage of credible intervals averaged over the prior, against the nominal level, for the exact posterior of a Gaussian mean and for one that is shifted and half as wide.
   image:
-    alt: Seven points for each posterior with their intervals. Those of the exact posterior lie on the dashed diagonal, none marked; those of the wrong one lie far below it, at about 0.4 for a level of 0.9, and are all marked as below nominal.
+    alt: Seven points for each posterior with their intervals. Those of the exact posterior lie along the dashed diagonal; those of the wrong one lie far below it and are marked as below nominal.
 ---
 means = model.prior.sample(10_000, rng=rng)
 observed = model.simulate(means, rng=rng)
@@ -207,7 +230,7 @@ mystnb:
   figure:
     caption: The coverage of the 90% credible region of a two-parameter Gaussian mean, counted in 1,000 simulations at each point.
   image:
-    alt: A nine by nine square of colored points. Those in the middle are indigo and most of them ringed, those around them are gray, and those at the corners and along parts of the edges are orange-brown and ringed.
+    alt: A nine by nine square of colored points. Those in the middle are indigo, those around them are gray, and those at the corners and along the edges are orange-brown. Rings mark many of the indigo and the orange-brown points.
 ---
 model = fab.examples.GaussianMean(dim=2)
 square = fab.Grid.regular([[-3, 3]] * 2, 9, names=["first mean", "second mean"])
@@ -253,7 +276,7 @@ mystnb:
   figure:
     caption: The exact 90% confidence set and the 90% credible region of two means for one observation, in the dark theme. The cross marks the true value.
   image:
-    alt: Two overlapping discs on a dark background, an indigo one for the exact set and a pink one for the credible region. The exact set reaches farther from zero along both means, and the cross lies inside both.
+    alt: Two overlapping discs on a dark background, an indigo one for the exact set and a pink one for the credible region. The exact set reaches farther from zero along both means, and a cross marks the true value.
 ---
 truth = np.array([[3.5, 3.0]])
 x = model.simulate(truth, rng=rng)

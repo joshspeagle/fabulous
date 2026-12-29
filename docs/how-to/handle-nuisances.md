@@ -80,6 +80,18 @@ for theta in [-3.0, 0.0, 3.0]:
     print(f"θ = {theta:4}:  ", joint.critical_values(rows, 0.9).round(2))
 ```
 
+```{code-cell} python
+:tags: [remove-cell]
+from myst_nb import glue
+
+along_nu = joint.critical_values(
+    np.column_stack([np.repeat([-3.0, 0.0, 3.0], 9), np.tile(nu, 3)]), 0.9
+).reshape(3, 9)
+glue("peak_low", float(along_nu[:, 5].min()))
+glue("peak_high", float(along_nu[:, 5].max()))
+assert np.all(along_nu.argmax(1) == 5)  # ν = 0.25
+```
+
 At every θ the critical value peaks inside the range, near ν = 0.25, where the exact
 value is 2.706 σ(0.25)² = 6.04, so a grid of the range's ends alone misses the peak. The
 check below fits grids of 2 to 17 points and estimates their coverage at ν = 0.3, the
@@ -96,6 +108,7 @@ def coverage_at(calibrator, nu):
     return check.estimate.mean()
 
 
+coverage = {}
 for points in [2, 3, 9, 17]:
     calibrator = fab.Calibrator(
         statistic,
@@ -104,20 +117,29 @@ for points in [2, 3, 9, 17]:
         random_state=rng,
     )
     calibrator.fit(parameters, x)
-    print(
-        f"{points:2} grid points: coverage {coverage_at(calibrator, 0.3):.3f} at ν = 0.3, "
-        f"{coverage_at(calibrator, 1.0):.3f} at ν = 1"
-    )
+    peak, end = coverage_at(calibrator, 0.3), coverage_at(calibrator, 1.0)
+    coverage[points] = peak, end
+    print(f"{points:2} grid points: coverage {peak:.3f} at ν = 0.3, {end:.3f} at ν = 1")
 ```
 
-With the ends alone, the sets at ν = 0.3 cover far below 90%. The coverage there rises
-as the grid gets finer and comes within about a percentage point of 90% once a grid
-point lies near the peak. What remains is the calibration's error, not the grid's: the
-learned critical value at the peak, printed above, is below the exact 6.04. At ν = 1,
+```{code-cell} python
+:tags: [remove-cell]
+glue("peak_2", float(coverage[2][0]))
+glue("end_2", float(coverage[2][1]))
+assert coverage[2][0] < 0.7 and coverage[2][0] < coverage[3][0]
+assert coverage[3][0] < min(coverage[9][0], coverage[17][0])
+assert min(coverage[points][1] for points in [3, 9, 17]) > 0.95
+```
+
+With the ends alone, the sets at ν = 0.3 cover {glue:text}`peak_2:.1%`. The coverage there
+rises with three points, and further with nine and 17, which have a point near the peak. What
+remains is the calibration's error: the learned critical values at ν = 0.25, printed above, lie between
+{glue:text}`peak_low:.2f` and {glue:text}`peak_high:.2f`, against the exact 6.04. At ν = 1,
 the grids with a point inside the range over-cover, because the maximum accepts θ
-whenever some ν explains the data. The grid of the ends alone over-covers there too,
-for another reason: its maximum is the critical value at ν = 1 itself, which would give
-90% exactly, but the learned one is too large at the edge of the proposal.
+whenever some ν explains the data. The exact critical
+values at the two ends of the range are equal, so with the ends alone the exact maximum would
+give 90% at ν = 1. The learned one gives {glue:text}`end_2:.1%`, and the difference is its error
+at the edges of the proposal.
 
 Check the coverage at the ν where the critical value peaks, the ν where the sets are
 least likely to cover.

@@ -62,6 +62,11 @@ ax.vlines(n_on, *intervals.T, linewidth=6)
 ax.set(xlabel="count in the source region, N_on", ylabel="source strength θ");
 ```
 
+```{code-cell} python
+:tags: [remove-cell]
+assert intervals[0, 0] == 0 and intervals[-1, 0] > 0 and intervals[-1, 1] == 5
+```
+
 As on the [particle-physics page](particle-physics.md), the intervals are upper limits
 for small counts and two-sided for large ones. For the largest counts the upper end is
 the end of the grid at 5, where the prior and so the calibration stop, so those sets

@@ -67,6 +67,7 @@ theta_check = np.linspace(-5, 5, 201)[:, None]
 law = model.law(theta_check)
 
 warnings.filterwarnings("ignore", category=fab.CalibrationWarning)
+error, worst = {}, {}  # each keyed by the level and n
 for level in [0.9, 0.99]:
     alpha = 1 - level
     for n in [1_000, 4_000, 16_000, 64_000]:
@@ -83,27 +84,50 @@ for level in [0.9, 0.99]:
             coverage = law.cdf(calibrator.critical_values(theta_check, level))
             errors.append(np.abs(coverage - level).mean() / alpha)
             lowest.append(coverage.min())
+        error[level, n], worst[level, n] = np.mean(errors), np.mean(lowest)
         print(
             f"level {level}, n = {n:6,}, n·α = {n * alpha:5.0f}: "
-            f"mean error {np.mean(errors):.2f} α, lowest coverage {np.mean(lowest):.3f}"
+            f"mean error {error[level, n]:.3f} α, lowest coverage {worst[level, n]:.3f}"
         )
 ```
 
-The mean error falls by a factor of about 2 with each fourfold budget, the factor that an
-error proportional to 1/√n gives, and by more at level 0.99 from 1,000 to 4,000 pairs,
-where 1,000 pairs put only one beyond the cutoff in each neighborhood. Relative to α it follows
-n · α more than n, but level 0.99 needs more than the tenfold budget that n · α
-predicts: at 64,000 pairs it errs about as level 0.9 does at 4,000, sixteen times fewer.
-At 4,000 pairs, twice the warning's budget at level 0.9, the mean error is 0.11 α, below
-the 0.18 α that the rule's 0.22 α implies: that is a standard deviation, and the mean
-distance of a Gaussian error is 0.8 of it; at level 0.99 the warning's budget, 20,000 pairs, falls between 16,000
-and 64,000, where the error is 0.19 α to 0.11 α. Take the warning's budget as a floor
-that keeps the error near the rule's, not as a target.
+```{code-cell} python
+:tags: [remove-cell]
+from myst_nb import glue
 
-The lowest coverage rises with the budget at both levels: the worst θ is still 0.012
-below the level at 64,000 pairs for level 0.9, and 0.004 for level 0.99. At level 0.9 it
-rises more slowly than the mean error falls, by a factor of 5 from 1,000 to 64,000 pairs
-against 8.
+for level, n in [(0.9, 4_000), (0.9, 16_000), (0.99, 16_000), (0.99, 64_000)]:
+    glue(f"error_{level}_{n}", float(error[level, n]))
+for level in [0.9, 0.99]:
+    glue(f"fall_{level}", float(error[level, 1_000] / error[level, 64_000]))
+    glue(f"deficit_{level}", float(level - worst[level, 64_000]))
+    assert error[level, 64_000] < error[level, 1_000]
+    assert worst[level, 1_000] < worst[level, 64_000] < level
+glue("deficit_fall", float((0.9 - worst[0.9, 1_000]) / (0.9 - worst[0.9, 64_000])))
+# a mean over three fits scatters by up to about 30% between seeds
+assert error[0.9, 16_000] / 1.5 < error[0.99, 64_000] < 1.5 * error[0.9, 4_000]
+```
+
+From 1,000 to 64,000 pairs the mean error falls by a factor of {glue:text}`fall_0.9:.0f` at
+level 0.9 and {glue:text}`fall_0.99:.0f` at level 0.99, where an error proportional to 1/√n
+would fall by a factor of 8. At level 0.99, 1,000 pairs put one beyond the cutoff in each
+neighborhood. If the error relative to α depended on n · α alone, the one at level 0.99 with
+64,000 pairs, where n · α is 640, would lie between those at level 0.9 with 4,000 and 16,000
+pairs, {glue:text}`error_0.9_4000:.3f` α and {glue:text}`error_0.9_16000:.3f` α. It is
+{glue:text}`error_0.99_64000:.3f` α, which agrees with this prediction within the scatter of three
+fits.
+
+The rule's 0.22 α is a standard deviation, and the mean distance of a Gaussian error is 0.8
+of it, which gives 0.18 α at the warning's budget and 0.13 α at twice that budget. At level
+0.9, 4,000 pairs are twice the warning's budget, and the mean error is
+{glue:text}`error_0.9_4000:.3f` α. At level 0.99 the warning's budget, 20,000 pairs, falls
+between 16,000 and 64,000, where the error is {glue:text}`error_0.99_16000:.3f` α and
+{glue:text}`error_0.99_64000:.3f` α. Take the warning's budget as a floor.
+
+The worst θ improves with the budget too. At 64,000 pairs the lowest coverage is still
+{glue:text}`deficit_0.9:.3f` below the level for level 0.9, and {glue:text}`deficit_0.99:.3f`
+for level 0.99. At level 0.9 this distance falls by a factor of
+{glue:text}`deficit_fall:.0f` from 1,000 to 64,000 pairs, and the mean error by a factor of
+{glue:text}`fall_0.9:.0f`.
 
 ## Spend a small budget well
 

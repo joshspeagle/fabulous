@@ -25,6 +25,7 @@ rng = np.random.default_rng(0)
 ```{code-cell} python
 :tags: [remove-cell]
 import matplotlib.pyplot as plt
+from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))
 ```
@@ -85,30 +86,51 @@ def check(calibrator):
     report = fab.coverage_exact(calibrator, model.simulate, points, n_rep=500, rng=rng)
     print(report.summary())
     print(report.estimate.reshape(3, 10).round(2))  # rows: ν; columns: θ
+    return report
 
 
-check(average)
+average_check = check(average)
 ```
 
-Averaging over ν gives sets that over-cover at the nominal background and under-cover at
-nearly every θ when the background is lower or higher than nominal. Taking the maximum
-over the nuisance grid leaves far fewer under-covering points:
+Averaging over ν gives sets that over-cover at the nominal background, and under-cover at
+{glue:text}`average_under:d` of the 20 points where the background is lower or higher than
+nominal. Taking the maximum over the nuisance grid leaves {glue:text}`maximum_under:d` of the
+30 points under-covering:
 
 ```{code-cell} python
-check(maximum)
+maximum_check = check(maximum)
 ```
 
-What remains is the calibration's error, not the strategy's. The model gives the exact
-critical value of the maximum over the same grid of ν. At small θ that maximum lies at
-ν = 1.4, the upper end of the proposal, and the learned critical value falls below it:
+```{code-cell} python
+:tags: [remove-cell]
+off_nominal = average_check.undercovered()[:, 1] != 1
+glue("average_under", int(off_nominal.sum()))
+glue("maximum_under", len(maximum_check.undercovered()))
+assert average_check.estimate[10:20].min() > 0.9 and off_nominal.sum() >= 15
+assert len(maximum_check.undercovered()) < 10 and maximum_check.estimate[10:20].min() > 0.95
+```
+
+What remains below 90% is the Monte Carlo error of the counts and the calibration's error. The
+model gives the exact critical value of the maximum over the same grid of ν, which shows the
+second. The maximum lies at ν = 1.4 for θ = 0.25 and at ν = 0.6 for θ = 2.25, the two ends of
+the proposal:
 
 ```{code-cell} python
-theta_small = np.array([[0.25], [1.25]])
+theta_ends = np.array([[0.25], [2.25]])
 exact = model.critical_value(
-    theta_small, 0.9, nuisance_grid=nuisance_grid, statistic="fixed_background"
+    theta_ends, 0.9, nuisance_grid=nuisance_grid, statistic="fixed_background"
 )
-print("learned:", maximum.critical_values(theta_small, 0.9))
+print("learned:", maximum.critical_values(theta_ends, 0.9))
 print("exact:  ", exact)
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+at_nu = [
+    model.critical_value(theta_ends, 0.9, nuisance_grid=[[nu]], statistic="fixed_background")
+    for nu in nuisance_grid.points[:, 0]
+]
+assert np.argmax(at_nu, axis=0).ravel().tolist() == [8, 0]
 ```
 
 A learned critical value is least accurate at the edges of the proposal
@@ -120,8 +142,8 @@ because they also accept every θ that some other background would explain.
 
 The profile likelihood ratio maximizes the likelihood over ν at each θ, using the
 control count to estimate the background. Its distribution depends on ν only weakly, so
-the maximum over ν changes its critical value little, and its sets cover near 90% at
-every ν checked:
+the maximum over ν changes its critical value little, and its sets cover from
+{glue:text}`profiled_low:.2f` to {glue:text}`profiled_high:.2f` at the points checked:
 
 ```{code-cell} python
 profile = model.statistic()  # the profile likelihood ratio, the default
@@ -129,7 +151,14 @@ profiled = fab.Calibrator(
     profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
 )
 profiled.fit(parameters, x)
-check(profiled)
+profiled_check = check(profiled)
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+glue("profiled_low", float(profiled_check.estimate.min()))
+glue("profiled_high", float(profiled_check.estimate.max()))
+assert np.abs(profiled_check.estimate - 0.9).max() < 0.08
 ```
 
 The sets of the two statistics for one observation, 100 counts in the signal region and
@@ -143,19 +172,26 @@ mystnb:
   figure:
     caption: The 90% confidence sets for θ from (N_on, N_off) = (100, 70), both with the maximum over ν, from the fixed-background likelihood ratio and from the profile likelihood ratio.
   image:
-    alt: Two horizontal bars over θ from 0 to 5. The fixed-background set spans θ from 0 to about 4.9; the profile likelihood set spans about 0.65 to 3.5.
+    alt: Two horizontal bars over θ from 0 to 5. The bar of the fixed-background set is the longer one.
 ---
 grid = fab.Grid.regular([0, model.theta_max], 201, support=[0, np.inf])
 x_obs = np.array([[100.0, 70.0]])
-fab.plot.compare(
-    {
-        "fixed background": maximum.confidence_sets(grid, x_obs, 0.9),
-        "profile likelihood": profiled.confidence_sets(grid, x_obs, 0.9),
-    },
-    0,
-);
+sets = {
+    "fixed background": maximum.confidence_sets(grid, x_obs, 0.9),
+    "profile likelihood": profiled.confidence_sets(grid, x_obs, 0.9),
+}
+fab.plot.compare(sets, 0);
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+fixed_length, profiled_length = (each.volume[0, 0] for each in sets.values())
+glue("fixed_length", float(fixed_length))
+glue("profiled_length", float(profiled_length))
+assert profiled_length < 0.8 * fixed_length
 ```
 
 With the maximum over ν, both statistics give sets that cover at each background up to
 the calibration's error. The profile likelihood ratio, which estimates the background
-from the control count, gives much smaller sets.
+from the control count, gives the smaller set: its length is
+{glue:text}`profiled_length:.1f`, against {glue:text}`fixed_length:.1f`.

@@ -68,7 +68,7 @@ mystnb:
   figure:
     caption: The 68% and 95% confidence sets for the temperature and scale of one simulated Sun-like star; the cross marks the true values.
   image:
-    alt: Two nested, narrow regions elongated along a line from high scale at low temperature to low scale at high temperature, with the cross inside both.
+    alt: Two nested, narrow regions elongated along a line from high scale at low temperature to low scale at high temperature, with a cross at the true values.
 ---
 fab.plot.sets(sets, points=star);
 ```

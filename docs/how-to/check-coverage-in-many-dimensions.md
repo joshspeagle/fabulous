@@ -57,7 +57,7 @@ x = simulate(held_out, rng)
 covered = calibrator.contains(held_out, x, 0.9)
 
 grid = fab.Grid.regular([[-9, 9]] * 3, 49)
-with warnings.catch_warnings():  # the smallest sets span 4 cells: their volumes are rough
+with warnings.catch_warnings():  # the smallest sets span few cells: their volumes are rough
     warnings.filterwarnings("ignore", message=".*fewer than 10 grid spacings")
     sets = calibrator.confidence_sets(grid, x[:300], 0.9)
 ```

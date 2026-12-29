@@ -52,6 +52,8 @@ posterior = inference.build_posterior(estimator)
 
 ```{code-cell} python
 :tags: [remove-cell]
+from myst_nb import glue
+
 plt.rcParams.update(fab.plot.style("light"))
 ```
 
@@ -83,9 +85,18 @@ print(f"SBC: KS p-value {float(sbc['ks_pvals'][0]):.3f}, C2ST {float(sbc['c2st_r
 print(f"TARP: area {area:.3f}")
 ```
 
-TARP's area is near zero and SBC's classifier near 0.5: the flow is close to calibrated
-on average. SBC's Kolmogorov–Smirnov p-value is small enough to hint at a small
-departure, which the next check places.
+```{code-cell} python
+:tags: [remove-cell]
+glue("area", f"{area:.3f}".replace("-", "−"))
+glue("c2st", float(sbc["c2st_ranks"][0]))
+glue("ks", float(sbc["ks_pvals"][0]))
+assert abs(area) < 0.05 and abs(float(sbc["c2st_ranks"][0]) - 0.5) < 0.05
+```
+
+TARP's area is {glue:text}`area` and the accuracy of SBC's classifier {glue:text}`c2st:.3f`,
+near 0 and 0.5: the flow is close to calibrated on average. SBC's Kolmogorov–Smirnov p-value
+is {glue:text}`ks:.3f`. For a calibrated posterior it lies below 0.05 in one run of twenty,
+and a small value hints at a departure that the next check can place.
 
 ## Expected coverage
 
@@ -127,7 +138,7 @@ mystnb:
   figure:
     caption: The expected coverage of the credible regions and of the calibrated sets at five levels, with 95% intervals, against the diagonal.
   image:
-    alt: Two square panels of coverage against nominal level from 0 to 1, each with five points and their intervals near the dashed diagonal. The points of both at a level of 0.5, and that of the calibrated sets at 0.68, are marked as below nominal.
+    alt: Two square panels of coverage against nominal level from 0 to 1, each with five points and their intervals near the dashed diagonal.
 ---
 fig, axes = plt.subplots(1, 2, figsize=(7, 3.5), layout="constrained")
 for ax, (name, report) in zip(axes, marginal.items(), strict=True):
@@ -135,9 +146,18 @@ for ax, (name, report) in zip(axes, marginal.items(), strict=True):
     ax.set_title(name)
 ```
 
-Both lie close to the diagonal: on average over the prior, each covers at about its
-level. The summaries name any level whose interval lies wholly below it, such as a small
-departure of the credible regions at a low level, where SBC hinted at one.
+```{code-cell} python
+:tags: [remove-cell]
+for key, name in {"credible_gap": "credible regions", "sets_gap": "fabulous sets"}.items():
+    gap = np.abs(marginal[name].estimate - levels).max()
+    glue(key, float(gap))
+    assert gap < 0.06
+```
+
+Both lie close to the diagonal: on average over the prior, the coverage of the credible
+regions is within {glue:text}`credible_gap:.3f` of each level, and that of the calibrated sets
+within {glue:text}`sets_gap:.3f`. The summaries name any level whose interval lies wholly
+below it.
 
 ## Local coverage
 
@@ -151,7 +171,7 @@ mystnb:
   figure:
     caption: The local coverage of the 90% credible regions and of the 90% calibrated sets over θ, with its band and the exact 95% intervals of ten cells of θ, against the nominal level.
   image:
-    alt: Two panels of coverage against θ from −3 to 4. The credible regions cover above 0.9 near zero and fall to between 0.4 and 0.6 at the ends, where the cells lie near 0.7, below the nominal level; the calibrated sets stay near 0.9 across θ.
+    alt: Two panels of coverage against θ from −3 to 4. The credible regions cover above 0.9 near zero and fall well below it toward both ends; the calibrated sets stay near 0.9 across θ.
 ---
 local = {
     "credible regions": fab.coverage(credible[:, 3], theta_test, level=0.9, rng=rng),
@@ -165,11 +185,26 @@ for name, report in local.items():
     print(f"{name}: {report.summary()}\n  binned: {report.bins.estimate.round(2)}")
 ```
 
-The credible regions cover more than 0.9 in the inner bins of θ and about 0.7 in the
-two outer ones, where the posterior's shrinkage pulls them toward zero, away from the
-true θ. Over the prior the excess and the deficit cancel, so TARP and the expected
-coverage at 0.9 show nothing, and SBC at most a small departure. The
-calibrated sets cover between about 0.84 and 0.94 in the ten bins. Each interval is
+```{code-cell} python
+:tags: [remove-cell]
+bins = local["credible regions"].bins.estimate
+calibrated_bins = local["fabulous sets"].bins.estimate
+glue("first_bin", float(bins[0]))
+glue("last_bin", float(bins[-1]))
+glue("average_90", float(marginal["credible regions"].estimate[3]))
+glue("bins_low", float(calibrated_bins.min()))
+glue("bins_high", float(calibrated_bins.max()))
+assert bins[2:8].mean() > 0.92 and max(bins[0], bins[-1]) < 0.85
+assert np.abs(calibrated_bins - 0.9).max() < 0.1
+```
+
+The credible regions cover more than 0.9 on average in the six middle bins of θ, and
+{glue:text}`first_bin:.2f` and {glue:text}`last_bin:.2f` in the two outer ones, where the
+posterior's shrinkage pulls them toward zero, away from the
+true θ. Over the prior the excess and the deficit cancel, so the expected coverage at 0.9 is
+{glue:text}`average_90:.3f`, and TARP's area and SBC's classifier do not show them. The
+calibrated sets cover between {glue:text}`bins_low:.2f` and {glue:text}`bins_high:.2f` in the
+ten bins. Each interval is
 exact for its own bin alone: it falls below a true 0.9 with probability at most 0.025,
 so at least one of the ten disjoint bins does with probability up to
 1 − 0.975¹⁰ ≈ 0.22. The five levels of the expected coverage share their pairs, and by

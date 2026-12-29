@@ -5,8 +5,10 @@ with their outputs in `_stored/<page>.ipynb`, with a key of what produced them: 
 page's code, the package's tracked sources and `pyproject.toml`. At every build, `render`
 writes `<page>.ipynb` from the current Markdown, unexecuted, with the stored outputs of
 the code cells up to the first one whose code changed; a change to the prose alone needs
-no refresh. `check` lists the pages whose key no longer matches, as warnings, or as an
-error with `--strict`; `refresh` with no page refreshes those.
+no refresh. The numbers that the text inserts are outputs too, so the strict build fails
+while one of them comes from a cell without its outputs. `check` lists the pages whose key
+no longer matches, as warnings, or as an error with `--strict`; `refresh` with no page
+refreshes those.
 
     python docs/_scripts/stored.py check [--strict]
     python docs/_scripts/stored.py refresh [page ...]

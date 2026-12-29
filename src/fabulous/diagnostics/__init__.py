@@ -1,4 +1,4 @@
-"""Coverage and power diagnostics of any region method (spec §10)."""
+"""Coverage and power diagnostics of any region method."""
 
 from fabulous.diagnostics._estimate import coverage, expected_coverage, power
 from fabulous.diagnostics._exact import coverage_exact, power_exact

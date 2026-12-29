@@ -196,6 +196,12 @@ needs no issue.
 - Docs state only what the code does now, except `docs/design/`. Each fact has one home.
   Why a change was made goes in its commit and its pull request, and a decision in
   `notes/decisions/`.
+- A page never types a result that its code measures. A cell tagged `remove-cell` stores
+  the number with MyST-NB's `glue`, as a Python float, and the text inserts it with the
+  role `glue:text`. A claim that a rebuild could falsify is an `assert` in that cell, and
+  an alt text describes a figure's shape without measured numbers (DECISIONS #216).
+- Pages, docstrings and messages cite no internal record: no spec section, DECISIONS,
+  issue number or path in `notes/`. `tests/test_docs.py` searches for them.
 - Colors and the fill opacity come from `src/fabulous/_brand.py`; fonts, marks and CSS
   tokens from `docs/_scripts/brand.py`; and figures follow the drawing rules of
   `docs/design/brand.md`. The site's design is

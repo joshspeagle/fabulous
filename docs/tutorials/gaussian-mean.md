@@ -22,6 +22,7 @@ rng = np.random.default_rng(0)
 ```{code-cell} python
 :tags: [remove-cell]
 import matplotlib.pyplot as plt
+from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))
 ```
@@ -59,17 +60,25 @@ sets.intervals()[:, 0]  # each observation's 90% interval
 ```
 
 The exact Neyman sets of the same statistic use its exact critical value at each θ.
-They agree with the calibrated sets to within a few grid spacings of 0.05:
+Their endpoints differ from those of the calibrated sets by at most {glue:text}`gap:.2f`, on a
+grid with a spacing of 0.05:
 
 ```{code-cell} python
 exact = model.confidence_sets(grid, x_obs, 0.9, statistic="log_posterior")
 exact.intervals()[:, 0]
 ```
 
+```{code-cell} python
+:tags: [remove-cell]
+glue("gap", float(np.abs(sets.intervals() - exact.intervals()).max()))
+glue("upper", float(sets.intervals()[2, 0, 0, 1]))
+assert sets.intervals()[2, 0, 0, 1] > 5.75  # past the credible interval's 5.5
+```
+
 The posterior mean at x = 5 is 4, since the prior variance 4 and the noise variance 1
 give the observation a weight of 4/5. The prior shrinks the posterior toward zero, so
 the 90% credible interval there is about [2.5, 5.5]. The confidence set instead reaches
-past 6: calibration moves and widens it toward the observation, so that it contains
+{glue:text}`upper:.2f`: calibration moves and widens it toward the observation, so that it contains
 large values of θ as often as small ones.
 
 ```{code-cell} python
@@ -78,7 +87,7 @@ mystnb:
   figure:
     caption: The calibrated and exact 90% confidence sets for x = 5 on the grid.
   image:
-    alt: Two horizontal bars on an axis from −10 to 10, the calibrated and the exact set, both starting near θ = 2.5; the calibrated set ends near 6.4 and the exact one near 6.3.
+    alt: Two horizontal bars on an axis from −10 to 10, the calibrated and the exact set, which start and end at nearly the same θ.
 ---
 fab.plot.compare({"calibrated": sets, "exact": exact}, 2);
 ```
@@ -95,7 +104,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the calibrated 90% sets, with its band, and the fraction covered in ten cells of θ, with exact 95% intervals, against the nominal level.
   image:
-    alt: A coverage estimate that wanders around the dashed nominal line at 0.9 over θ from −5 to 5, with a band around it, its lowest dip near θ = −4.75 and a few points near θ = −1.8 marked as below nominal. Ten squares, one for each cell, lie between about 0.88 and 0.92, with intervals that hold 0.9.
+    alt: A coverage estimate with a band, over θ from −5 to 5, around the dashed nominal line at 0.9. Ten squares with vertical intervals, one for each cell of θ, lie around the same line.
 ---
 theta_test = rng.uniform(-5, 5, size=(5_000, 1))
 x_test = model.simulate(theta_test, rng=rng)
@@ -121,13 +130,23 @@ check = fab.coverage_exact(
 print(check.summary())
 ```
 
-Both diagnostics put the mean coverage at 90%. The lowest fraction of the exact check,
-which needs no classifier, is within about 0.03 of 90%, and the check counts at most a few θ
-as under-covering. Such a θ can come from chance, since each of the 21 intervals is exact
-on its own, or from the local error of a learned critical value, which shrinks as the number
-of calibration pairs grows ({doc}`../concepts/calibration`). The classifier's
-estimate errs more near the ends of the test range, where it has fewer neighbors, so its
-lowest point there is lower than the exact check's.
+```{code-cell} python
+:tags: [remove-cell]
+glue("estimate_mean", float(report.estimate.mean()))
+glue("check_mean", float(check.estimate.mean()))
+glue("check_low", float(check.estimate.min()))
+glue("check_under", len(check.undercovered()))
+assert np.abs(check.estimate - 0.9).max() < 0.05
+```
+
+The mean coverage is {glue:text}`estimate_mean:.3f` in the estimate and
+{glue:text}`check_mean:.3f` in the exact check. The lowest fraction of the exact check,
+which needs no classifier, is {glue:text}`check_low:.3f`. It counts {glue:text}`check_under:d` of
+its 21 θ as under-covering. Such a θ can come from chance, since each of
+the 21 intervals is exact on its own, or from the local error of a learned critical value,
+which shrinks as the number of calibration pairs grows ({doc}`../concepts/calibration`). The
+classifier's estimate has errors of its own, larger near the ends of the test range, where it
+has fewer neighbors.
 
 The calibrated sets cover close to 90% at each θ checked, within the local error of a
 calibration learned from 20,000 simulations. A credible region does not, in general,

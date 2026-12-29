@@ -93,6 +93,11 @@ print(f"agreement {np.mean(sets.mask == exact.mask):.4f}")
 print(f"volume {sets.volume[0, 0]:.1f}, exact {exact.volume[0, 0]:.1f}")
 ```
 
+```{code-cell} python
+:tags: [remove-cell]
+assert np.mean(sets.mask == exact.mask) > 0.98
+```
+
 The disagreements lie at the set's boundary, where the statistic is close to the
 critical value and the calibration's error decides which side a point falls on.
 
@@ -116,6 +121,14 @@ prior_sets = calibrator.confidence_sets(sampled, x_obs, 0.9)
 print(f"prior probability of the set: {prior_sets.volume[0, 0]:.3f}")
 ```
 
-A share s from m points has a Monte Carlo error of about √(s(1 − s)/m), here about
-0.002. On a sampled grid, `intervals` gives the range of the set's points with a
+```{code-cell} python
+:tags: [remove-cell]
+from myst_nb import glue
+
+share = prior_sets.volume[0, 0]
+glue("share_error", float(np.sqrt(share * (1 - share) / len(sampled))))
+```
+
+A share s from m points has a Monte Carlo error of about √(s(1 − s)/m), here
+{glue:text}`share_error:.4f`. On a sampled grid, `intervals` gives the range of the set's points with a
 `GridWarning`, and `sets.points(i, level)` returns the points themselves.
