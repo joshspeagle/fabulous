@@ -159,7 +159,7 @@ follow the step and the trees mostly do. The θ to check are where the statistic
 at thresholds, regime changes and the ends of the proposal. `fit` warns where the
 calibration pairs show a miss, but it finds only the largest ones
 ({ref}`how often <calibration-check>`), and none here. When the simulator cannot
-be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
+be run at chosen θ, `calibrator.coverage(theta, x)` estimates the coverage from held-out pairs,
 with a smoothing error of its own.
 
 ## Use another learner
