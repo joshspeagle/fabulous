@@ -78,7 +78,7 @@ mystnb:
   figure:
     caption: The calibrated and exact 90% confidence sets for x = 5 on the grid.
   image:
-    alt: Two horizontal bars, the calibrated and the exact set, both starting near θ = 2.5; the calibrated set ends near 6.4 and the exact one near 6.3.
+    alt: Two horizontal bars on an axis from −10 to 10, the calibrated and the exact set, both starting near θ = 2.5; the calibrated set ends near 6.4 and the exact one near 6.3.
 ---
 fab.plot.compare({"calibrated": sets, "exact": exact}, 2);
 ```
@@ -93,9 +93,9 @@ of θ, with a classifier of whether each held-out set contains its true θ.
 ---
 mystnb:
   figure:
-    caption: Estimated local coverage of the calibrated 90% sets, with its band, against the nominal level.
+    caption: Estimated local coverage of the calibrated 90% sets, with its band, and the fraction covered in ten cells of θ, with exact 95% intervals, against the nominal level.
   image:
-    alt: A coverage estimate that wanders around the dashed nominal line at 0.9 over θ from −5 to 5, with a band around it and its lowest dip near θ = −4.75.
+    alt: A coverage estimate that wanders around the dashed nominal line at 0.9 over θ from −5 to 5, with a band around it, its lowest dip near θ = −4.75 and a few points near θ = −1.8 marked as below nominal. Ten squares, one for each cell, lie between about 0.88 and 0.92, with intervals that hold 0.9.
 ---
 theta_test = rng.uniform(-5, 5, size=(5_000, 1))
 x_test = model.simulate(theta_test, rng=rng)
@@ -121,11 +121,11 @@ check = fab.coverage_exact(
 print(check.summary())
 ```
 
-Both diagnostics put the mean coverage at 90%. The exact check, which needs no
-classifier, finds no θ where the sets cover below 90% beyond the Monte Carlo error; its
-lowest fraction is 0.883, at θ = −2. Its departures are the local error of a learned
-critical value, which shrinks as the number of calibration pairs grows
-({doc}`../concepts/calibration`). The classifier's
+Both diagnostics put the mean coverage at 90%. The lowest fraction of the exact check,
+which needs no classifier, is within about 0.03 of 90%, and the check counts at most a few θ
+as under-covering. Such a θ can come from chance, since each of the 21 intervals is exact
+on its own, or from the local error of a learned critical value, which shrinks as the number
+of calibration pairs grows ({doc}`../concepts/calibration`). The classifier's
 estimate errs more near the ends of the test range, where it has fewer neighbors, so its
 lowest point there is lower than the exact check's.
 

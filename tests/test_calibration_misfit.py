@@ -58,6 +58,11 @@ def test_a_fit_warns_once_with_the_range_where_its_cutoffs_are_too_low(method, v
     marked = misfit.theta[misfit.excess.any(axis=(0, 2)), 0]
     # a neighborhood of 100 pairs reaches 0.025 to either side
     assert 0.45 < marked.min() < 0.5 < 0.53 < marked.max() < 0.58
+    # the ranges of all the neighborhoods with an excess, each around its θ
+    low, high = misfit.ranges[:, 0].T
+    assert len(low) == misfit.excess.any(axis=2).sum()
+    assert (low <= marked).all() and (marked <= high).all()
+    assert misfit.bounds[0].tolist() in misfit.ranges[:, 0].tolist()
 
 
 @pytest.mark.parametrize(

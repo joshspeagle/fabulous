@@ -62,6 +62,8 @@ class Misfit:
     worst: tuple[int, int, int]
     around: npt.NDArray[np.intp]
     bounds: FloatArray
+    # the ranges of the θ of the f neighborhoods with an excess at any level, (f, d, 2)
+    ranges: FloatArray
 
     @classmethod
     def from_pairs(
@@ -97,15 +99,21 @@ class Misfit:
             counts, tails = _count(near, sizes, beyond, alpha)
         s, i, j = np.unravel_index(tails.argmin(), tails.shape)
         around = near[s][[i]].indices
+        excess = tails < limit
+        ranges = []
+        for rows, size, own in zip(near, sizes, excess.any(axis=2), strict=True):
+            pairs = theta[rows[own].indices].reshape(-1, size, theta.shape[1])
+            ranges.append(np.stack([pairs.min(axis=1), pairs.max(axis=1)], axis=2))
         return cls(
             theta=theta[:m],
             levels=levels,
             neighbors=sizes,
             counts=counts,
-            excess=tails < limit,
+            excess=excess,
             worst=(int(s), int(i), int(j)),
             around=order[around],
             bounds=np.column_stack([theta[around].min(axis=0), theta[around].max(axis=0)]),
+            ranges=np.concatenate(ranges),
         )
 
     def warn(self, fitted: Fitted, t: FloatArray, estimator: Any) -> None:

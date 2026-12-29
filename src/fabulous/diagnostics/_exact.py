@@ -134,7 +134,9 @@ def coverage_exact(
     hits = inside.reshape(len(where), n_rep).sum(axis=1)
     lower, upper = _clopper_pearson(hits, np.full(len(where), n_rep))
     names = _names(where, p, known or _parameter_names(regions))
-    return CoverageReport(where.points, hits / n_rep, lower, upper, level, names=names)
+    report = CoverageReport(where.points, hits / n_rep, lower, upper, level, names=names)
+    report._intervals = True
+    return report
 
 
 def power_exact(
@@ -224,7 +226,9 @@ def power_exact(
     # no volume is negative, though the interval of a few unequal ones can reach below 0
     lower = np.maximum(lower, 0.0)
     names = _names(where, p, sets.grid.names)
-    return PowerReport(where.points, mean, lower, upper, float(sets.levels[0]), names=names)
+    report = PowerReport(where.points, mean, lower, upper, float(sets.levels[0]), names=names)
+    report._intervals = True
+    return report
 
 
 def _as_points(theta: Any) -> Grid:

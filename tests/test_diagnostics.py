@@ -657,10 +657,13 @@ def test_no_refits_give_the_same_estimate_in_a_report_without_a_band():
     assert report.summary().endswith("no band")
     with pytest.raises(ValueError, match="n_boot > 0"):
         report.undercovered()
-    assert [text.get_text() for text in report.plot().get_legend().get_texts()] == [
+    # the cells above θ = 0, which cover 0.5, have exact intervals below the level without any band
+    assert {text.get_text() for text in report.plot().get_legend().get_texts()} == {
         "estimate",
         "nominal",
-    ]
+        "below nominal",
+        "cell average, 95% interval",
+    }
     assert "volume" in fab.power(theta[:, 0] ** 2, theta, n_boot=0, **options).summary()
 
 

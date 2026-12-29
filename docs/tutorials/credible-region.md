@@ -47,16 +47,18 @@ credible = fab.hpd_indicators(model.posterior, theta_test, x_test, grid, 0.9)
 ```
 
 `fab.coverage` estimates the coverage C(θ) from these indicators. In two dimensions its
-plot colors each held-out θ by the estimate, and rings mark the θ whose band lies below
-the nominal level:
+plot colors each held-out θ by the estimate, on a scale centered on the nominal level: orange
+below it, indigo above it and gray at it. The scale runs from 0.8, where the region misses
+twice as often as it should, to 1. Rings mark the θ whose band excludes the nominal level, on
+either side:
 
 ```{code-cell} python
 ---
 mystnb:
   figure:
-    caption: Estimated local coverage of the posterior's 90% credible region over the square [−4, 4]², with rings on the θ estimated to under-cover.
+    caption: Estimated local coverage of the posterior's 90% credible region over the square [−4, 4]², with rings on the θ whose band excludes 0.9.
   image:
-    alt: A square of colored points, above 0.9 in the center and paler, down to about 0.3, toward the border, where rings mark most of the points along all four edges.
+    alt: A square of colored points, indigo in the center, where many are ringed, gray around it, and orange toward the border, where rings mark most of the points along all four edges.
 ---
 report = fab.coverage(credible, theta_test, level=0.9, bins=9, rng=rng)
 report.plot()
@@ -129,9 +131,9 @@ calibrated sets:
 ---
 mystnb:
   figure:
-    caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same held-out pairs; the color scale is narrower than in the figure above.
+    caption: Estimated local coverage of the calibrated 90% confidence sets from the same posterior, on the same held-out pairs and the same scale of colors.
   image:
-    alt: A square of colored points, between about 0.7 and 0.97, mostly near 0.9, with rings at a few points near the edges.
+    alt: A square of colored points, mostly gray, some tending to indigo or to orange, with a few stronger orange patches near the edges and rings around a few of the indigo points.
 ---
 calibrated = fab.coverage(sets, theta_test, rng=rng)
 calibrated.plot()

@@ -131,9 +131,9 @@ Held-out simulations check the coverage as a function of θ:
 ---
 mystnb:
   figure:
-    caption: Estimated local coverage of the 90% sets from the calibrated regressor, with its band, against the nominal level.
+    caption: Estimated local coverage of the 90% sets from the calibrated regressor, with its band, and the fraction covered in ten cells of θ, with exact 95% intervals, against the nominal level.
   image:
-    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.84 and 0.94 in steps, with a band around it that dips to 0.76 and four points near θ = 0.8 marked as below nominal.
+    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.84 and 0.94 in steps, with a band around it that dips to 0.76. Ten squares, one for each cell, lie between about 0.84 and 0.93. The one near θ = 0.8 and a few points of the estimate around it are marked as below nominal.
 ---
 theta_test = proposal(5_000, rng)
 x_test = simulate(theta_test, rng)

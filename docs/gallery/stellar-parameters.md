@@ -70,8 +70,7 @@ mystnb:
   image:
     alt: Two nested, narrow regions elongated along a line from high scale at low temperature to low scale at high temperature, with the cross inside both.
 ---
-ax = fab.plot.sets(sets)
-ax.plot(*star[0], "+", color=plt.rcParams["text.color"], markersize=12);
+fab.plot.sets(sets, points=star);
 ```
 
 The sets follow the degeneracy between temperature and size. Their shape comes from the
