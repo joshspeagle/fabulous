@@ -1,6 +1,12 @@
 """Warning classes of fabulous."""
 
-__all__ = ["CalibrationWarning", "DataReuseWarning", "FabulousWarning", "GridWarning"]
+__all__ = [
+    "CalibrationWarning",
+    "DataReuseWarning",
+    "DiagnosticWarning",
+    "FabulousWarning",
+    "GridWarning",
+]
 
 
 class FabulousWarning(UserWarning):
@@ -31,7 +37,7 @@ class CalibrationWarning(FabulousWarning):
 
 
 class GridWarning(FabulousWarning):
-    """A grid cannot represent a set: it touches the boundary, fills the grid or is too coarse.
+    """A grid cannot represent a region: it touches the boundary, fills the grid or is too coarse.
 
     Examples
     --------
@@ -48,5 +54,16 @@ class DataReuseWarning(FabulousWarning):
     --------
     >>> import fabulous as fab
     >>> issubclass(fab.DataReuseWarning, fab.FabulousWarning)
+    True
+    """
+
+
+class DiagnosticWarning(FabulousWarning):
+    """A diagnostic cannot support its number: too few pairs or refits, or extrapolation.
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> issubclass(fab.DiagnosticWarning, fab.FabulousWarning)
     True
     """

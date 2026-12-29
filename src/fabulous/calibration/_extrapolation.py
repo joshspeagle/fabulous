@@ -5,7 +5,7 @@ import numpy as np
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-from fabulous._arrays import FloatArray, blocks, user_stacklevel, with_nuisance
+from fabulous._arrays import BoolArray, FloatArray, blocks, user_stacklevel, with_nuisance
 from fabulous.warnings import CalibrationWarning
 
 # The extrapolation warning (spec §7.1, DECISIONS #23): where the calibration θ are
@@ -46,14 +46,18 @@ class Extrapolation:
         reach = float(np.quantile(distances, _EXTRAPOLATION_QUANTILE) * stretch)
         return cls(scaler, neighbors, reach)
 
-    def warn(self, theta: FloatArray, nuisance: FloatArray) -> None:
-        # a value of θ (N, p) extrapolates when any of its pairs with the nuisance grid
-        # (g, q) does
+    def beyond(self, theta: FloatArray, nuisance: FloatArray) -> BoolArray:
+        # whether each value of θ (N, p) extrapolates: when any of its pairs with the
+        # nuisance grid (g, q) does
         far = np.empty(len(theta), dtype=bool)
         for rows in blocks(len(theta), len(nuisance)):
             points = self.scaler.transform(with_nuisance(theta[rows], nuisance))
             distances = self.neighbors.kneighbors(points)[0][:, 0]
             far[rows] = (distances > self.reach).reshape(-1, len(nuisance)).any(axis=1)
+        return far
+
+    def warn(self, theta: FloatArray, nuisance: FloatArray) -> None:
+        far = self.beyond(theta, nuisance)
         if far.any():
             warnings.warn(
                 f"{far.sum()} of {len(far)} parameter values lie in a gap of the "

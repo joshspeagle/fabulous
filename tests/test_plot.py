@@ -305,6 +305,21 @@ def test_pairs_ring_the_undercovered_theta_in_the_panels_order_of_the_axes():
     np.testing.assert_array_equal(ring.get_offsets(), report.undercovered()[:, [1, 0]])
 
 
+def test_pairs_name_an_axis_as_any_report_does_and_draw_reports_without_bands():
+    # θ1 has a name in the volume's report alone; no band leaves the curve and the nominal
+    # level on the diagonal, and no ring in the map
+    theta, estimate = np.arange(3.0)[:, None], [0.95, 0.8, 0.9]
+    wide = np.hstack([theta, theta])
+    line = fab.CoverageReport(theta, estimate, None, None, 0.9)
+    square = fab.CoverageReport(wide, estimate, None, None, 0.9)
+    volume = fab.PowerReport(wide, estimate, None, None, 0.9, names=["mass", "age"])
+    axes = fab.plot.pairs([line, square, volume])
+    assert (axes[0, 0].get_xlabel(), axes[0, 0].get_ylabel()) == ("mass", "coverage")
+    assert (axes[1, 0].get_xlabel(), axes[1, 0].get_ylabel()) == ("mass", "age")
+    assert (len(axes[0, 0].lines), len(axes[0, 0].collections)) == (2, 0)
+    assert not len(axes[1, 0].collections[1].get_offsets())
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [

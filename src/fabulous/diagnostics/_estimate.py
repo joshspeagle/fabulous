@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -10,9 +11,12 @@ from fabulous._arrays import (
     as_levels,
     as_parameters,
     as_rng,
+    miscoverage,
     positive_int,
+    user_stacklevel,
     warn_reuse,
 )
+from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration.backends import _BOOSTING
 from fabulous.diagnostics._regions import (
     _BAND,
@@ -20,6 +24,7 @@ from fabulous.diagnostics._regions import (
     _clopper_pearson,
     _indicators,
     _inside,
+    _parameter_names,
     _single,
 )
 from fabulous.diagnostics._reports import (
@@ -27,10 +32,20 @@ from fabulous.diagnostics._reports import (
     CoverageReport,
     ExpectedCoverageReport,
     PowerReport,
-    _per_point,
+    _in_range,
 )
-from fabulous.grid import _as_grid
+from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets
+from fabulous.warnings import DiagnosticWarning
+
+# The least refits whose smallest and largest values reach the tails of the band: the
+# smallest of B draws has expected probability 1 / (B + 1), at most 2.5% from B = 39
+_LEAST_REFITS = int(np.ceil(2 / miscoverage(_BAND))) - 1
+# With fewer pairs the held-out tenth of early stopping leaves too few to split into two
+# leaves of 50, so a leaf holds a third of the pairs instead (DECISIONS #207)
+_FULL_LEAF = 112
+# With fewer pairs still, the estimate is the average over all of them
+_FEWEST = 30
 
 
 def coverage(
@@ -73,7 +88,8 @@ def coverage(
         The nominal level: required for indicators, and for sets of several levels, among
         their levels.
     n_boot : int, optional
-        The number of bootstrap refits of the classifier.
+        The number of bootstrap refits of the classifier, at least 39 for a 95% band; 0
+        for a report without a band.
     bins : int, optional
         The most cells of the binned estimate: ⌊bins^(1/d)⌋ per axis, cut at quantiles,
         with d the number of columns fitted.
@@ -93,9 +109,19 @@ def coverage(
         For sets from a calibrator, when rows of ``theta`` are among its calibration
         parameters, with their count: coverage on calibration data is optimistic.
 
+    DiagnosticWarning
+        For fewer than 30 pairs, too few to estimate coverage as a function of θ: the
+        estimate is then the fraction covered over all pairs, at every θ, with its exact
+        95% Clopper–Pearson interval as the band. For 1 ≤ ``n_boot`` < 39, too few refits
+        for a 95% band. For points of ``grid`` in a gap of the held-out θ or outside
+        them, with their count.
+
     Notes
     -----
-    Costs ``n_boot + 1`` classifier fits on n points.
+    Costs ``n_boot + 1`` classifier fits on n points. A leaf of the classifier's trees holds
+    at least 50 pairs, or a third of them for fewer than 112 pairs. The report takes the
+    names of its parameters from ``grid`` when it is a `Grid` with names, or else from the
+    sets' grid.
 
     Examples
     --------
@@ -104,23 +130,33 @@ def coverage(
     >>> rng = np.random.default_rng(0)
     >>> theta = rng.uniform(-1, 1, size=(2000, 1))
     >>> covered = rng.uniform(size=2000) < 0.9
-    >>> report = fab.coverage(covered, theta, grid=[[0.0]], level=0.9, n_boot=20, rng=1)
+    >>> report = fab.coverage(covered, theta, grid=[[0.0]], level=0.9, n_boot=39, rng=1)
     >>> bool(abs(report.estimate[0] - 0.9) < 0.05)
     True
     """
     generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
-    n_boot, bins = positive_int("n_boot", n_boot), positive_int("bins", bins)
+    n_boot, bins = _refits(n_boot), positive_int("bins", bins)
     columns = _columns(axes, theta_array.shape[1])
     fitted = theta_array[:, columns]
-    points = _points(grid, fitted)
+    where = _where(grid, fitted)
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
     if isinstance(sets_or_indicators, ConfidenceSets):
         _warn_reuse(sets_or_indicators, theta_array)
-    estimate, lower, upper = _bands(fitted, indicators, points, n_boot, generator, _probability)
+    names = _names(where, sets_or_indicators, columns)
+    points = where.points
+    if grid is not None:
+        _warn_extrapolation(points, fitted)
+    few = len(fitted) < _FEWEST
+    refits = 0 if few else n_boot
+    estimate, lower, upper = _bands(fitted, indicators, points, refits, generator, _probability)
+    if few and n_boot:
+        # an average, whose exact interval needs no refits
+        ends = _clopper_pearson(indicators.sum(), len(fitted))
+        lower, upper = (np.full(len(points), end) for end in ends)
     binned = _binned(fitted, indicators, bins)
-    return CoverageReport(points, estimate, lower, upper, level, binned, axes=columns)
+    return CoverageReport(points, estimate, lower, upper, level, binned, axes=columns, names=names)
 
 
 def expected_coverage(
@@ -225,7 +261,8 @@ def power(
         The nominal level: required for volumes, and for sets of several levels, among
         their levels.
     n_boot : int, optional
-        The number of bootstrap refits of the regression.
+        The number of bootstrap refits of the regression, at least 39 for a 95% band; 0
+        for a report without a band.
     axes : sequence of int, optional
         Distinct columns of θ to estimate the volume over; all of them by default.
     rng : numpy.random.Generator, int or None, optional
@@ -241,9 +278,14 @@ def power(
         For sets from a calibrator, when rows of ``theta`` are among its calibration
         parameters, with their count.
 
+    DiagnosticWarning
+        For fewer than 30 pairs, whose average volume is then the estimate at every θ, and
+        for few refits and points outside the held-out θ, as in `coverage`.
+
     Notes
     -----
-    Costs ``n_boot + 1`` regression fits on n points.
+    Costs ``n_boot + 1`` regression fits on n points, with the leaves of `coverage`. The
+    report takes the names of its parameters as that of `coverage` does.
 
     Examples
     --------
@@ -252,16 +294,16 @@ def power(
     >>> rng = np.random.default_rng(0)
     >>> theta = rng.uniform(-1, 1, size=(2000, 1))
     >>> volumes = 2 + theta[:, 0] ** 2 + rng.normal(scale=0.1, size=2000)
-    >>> report = fab.power(volumes, theta, grid=[[0.0]], level=0.9, n_boot=20, rng=1)
+    >>> report = fab.power(volumes, theta, grid=[[0.0]], level=0.9, n_boot=39, rng=1)
     >>> bool(abs(report.estimate[0] - 2.0) < 0.1)
     True
     """
     generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
-    level, n_boot = _as_level(level), positive_int("n_boot", n_boot)
+    level, n_boot = _as_level(level), _refits(n_boot)
     columns = _columns(axes, theta_array.shape[1])
     fitted = theta_array[:, columns]
-    points = _points(grid, fitted)
+    where = _where(grid, fitted)
     if isinstance(sets_or_volumes, ConfidenceSets):
         sets = _single(sets_or_volumes, theta_array, level)
         volumes, level = sets.volume[:, 0], float(sets.levels[0])
@@ -269,15 +311,13 @@ def power(
     else:
         if level is None:
             raise ValueError("level is required with volumes: the regions' nominal level")
-        volumes = _per_point("volumes", sets_or_volumes, len(theta_array))
-        bad = np.flatnonzero(~(volumes >= 0) | ~np.isfinite(volumes))
-        if bad.size:
-            raise ValueError(
-                f"volumes must be finite and nonnegative, got {volumes[bad[:5]].tolist()} at "
-                f"rows {bad[:5].tolist()}"
-            )
+        volumes = _in_range("volumes", sets_or_volumes, len(theta_array))
+    names = _names(where, sets_or_volumes, columns)
+    points = where.points
+    if grid is not None:
+        _warn_extrapolation(points, fitted)
     estimate, lower, upper = _bands(fitted, volumes, points, n_boot, generator, _mean)
-    return PowerReport(points, estimate, lower, upper, level, axes=columns)
+    return PowerReport(points, estimate, lower, upper, level, axes=columns, names=names)
 
 
 def _columns(axes: Any, p: int) -> tuple[int, ...]:
@@ -292,17 +332,49 @@ def _columns(axes: Any, p: int) -> tuple[int, ...]:
     return tuple(int(j) for j in array)
 
 
-def _points(grid: Any, theta: FloatArray) -> FloatArray:
-    # where to report: the grid's points, one column per fitted axis, or θ itself
-    if grid is None:
-        return theta
-    points = _as_grid("grid", grid).points
-    if points.ndim == 2 and points.shape[1] != theta.shape[1]:
+def _refits(n_boot: Any) -> int:
+    if isinstance(n_boot, bool) or not isinstance(n_boot, int | np.integer):
+        raise TypeError(f"n_boot must be a nonnegative integer, got {n_boot!r}")
+    if n_boot < 0:
+        raise ValueError(f"n_boot must be a nonnegative integer, got {n_boot}")
+    return int(n_boot)
+
+
+def _where(grid: Any, theta: FloatArray) -> Grid:
+    # where to report: the points of the grid, one column per fitted axis, or θ itself
+    where = Grid(theta) if grid is None else _as_grid("grid", grid)
+    if where.dim != theta.shape[1]:
         raise ValueError(
             f"grid must have shape (n, {theta.shape[1]}), one column per column of theta "
-            f"fitted (all, or those of axes), got shape {points.shape}"
+            f"fitted (all, or those of axes), got shape {where.points.shape}"
         )
-    return as_parameters("grid", points)
+    return where
+
+
+def _names(where: Grid, regions: Any, columns: tuple[int, ...]) -> tuple[str, ...] | None:
+    # the names of the fitted columns of θ: those of the report's grid, or else of the sets'
+    whole = _parameter_names(regions)
+    if where.names is not None or whole is None:
+        return where.names
+    return tuple(whole[j] for j in columns)
+
+
+def _warn_extrapolation(points: FloatArray, theta: FloatArray) -> None:
+    if (theta == theta[0]).all():  # one value has no spacing to compare a distance with
+        beyond = (points != theta[0]).any(axis=1)
+    else:
+        # no nuisances: one point of dimension 0
+        beyond = Extrapolation.from_parameters(theta).beyond(points, np.empty((1, 0)))
+    if beyond.any():
+        _warn(
+            f"{beyond.sum()} of {len(points)} points of the report lie in a gap of the held-out "
+            "parameters or outside them, so the estimate extrapolates there; report where "
+            "held-out pairs were simulated, or simulate pairs that cover those points"
+        )
+
+
+def _warn(message: str) -> None:
+    warnings.warn(message, DiagnosticWarning, stacklevel=user_stacklevel())
 
 
 def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
@@ -317,15 +389,36 @@ def _bands(
     n_boot: int,
     rng: np.random.Generator,
     smooth: Callable[..., tuple[FloatArray, int | None]],
-) -> tuple[FloatArray, FloatArray, FloatArray]:
-    # the smoothed estimate at the points and its central bootstrap band; each refit runs
-    # the estimate's boosting iterations, since a resample's held-out rows would repeat
-    # its training rows and early stopping would regularize the refits unlike the estimate
+) -> tuple[FloatArray, FloatArray | None, FloatArray | None]:
+    # the smoothed estimate at the points and its central bootstrap band, if any; each
+    # refit runs the estimate's boosting iterations, since a resample's held-out rows would
+    # repeat its training rows and early stopping would regularize the refits unlike the
+    # estimate
+    if len(theta) < _FEWEST:
+        _warn(
+            f"{len(theta)} pairs are too few to estimate a function of the parameters, so the "
+            f"estimate is the average over all of them at every point; use at least {_FEWEST}, "
+            "and many more to resolve where the coverage or the volume changes"
+        )
+        smooth = _average
     estimate, iterations = smooth(theta, values, points, rng, None)
+    if not n_boot:
+        return estimate, None, None
+    if n_boot < _LEAST_REFITS:
+        _warn(
+            f"n_boot={n_boot} refits are too few for a {_BAND:.0%} band, which comes out too "
+            f"narrow; use at least {_LEAST_REFITS}, or n_boot=0 for a report without a band"
+        )
     draws = rng.integers(len(theta), size=(n_boot, len(theta)))
     boot = np.array([smooth(theta[i], values[i], points, rng, iterations)[0] for i in draws])
     lower, upper = np.quantile(boot, [(1 - _BAND) / 2, (1 + _BAND) / 2], axis=0)
     return estimate, lower, upper
+
+
+def _average(
+    theta: FloatArray, values: Any, points: FloatArray, rng: np.random.Generator, iterations: Any
+) -> tuple[FloatArray, None]:
+    return np.full(len(points), np.mean(values)), None
 
 
 def _probability(
@@ -356,18 +449,21 @@ def _mean(
     # E[|R(X)| | θ] at the points, by squared error, and the iterations the fit used
     model = HistGradientBoostingRegressor(**_options(len(volumes), rng, iterations))
     model.fit(theta, volumes)
-    return np.asarray(model.predict(points), np.float64), int(model.n_iter_)
+    # a sum of trees can fall below the smallest value fitted, and no volume is negative
+    return np.maximum(model.predict(points), 0.0), int(model.n_iter_)
 
 
 def _options(
     n: int, rng: np.random.Generator, iterations: int | None, stoppable: bool = True
 ) -> dict[str, Any]:
     # the §7.6 setting, seeded: `iterations` fixed, or found by early stopping on a held-out
-    # tenth when it has two rows and the caller's sample allows it
+    # tenth when the caller's sample allows it
     options: dict[str, Any] = {**_BOOSTING, "random_state": int(rng.integers(2**32))}
+    if n < _FULL_LEAF:
+        options["min_samples_leaf"] = n // 3
     if iterations is not None:
         options.update(early_stopping=False, max_iter=iterations)
-    elif not stoppable or np.ceil(_BOOSTING["validation_fraction"] * n) < 2:
+    elif not stoppable:
         options["early_stopping"] = False
     return options
 

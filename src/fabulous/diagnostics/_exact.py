@@ -5,7 +5,14 @@ import numpy as np
 from scipy import stats
 
 from fabulous._arrays import FloatArray, as_parameters, as_rng, positive_int
-from fabulous.diagnostics._regions import _BAND, _as_level, _clopper_pearson, _inside, _single
+from fabulous.diagnostics._regions import (
+    _BAND,
+    _as_level,
+    _clopper_pearson,
+    _inside,
+    _parameter_names,
+    _single,
+)
 from fabulous.diagnostics._reports import CoverageReport, PowerReport
 from fabulous.results import ConfidenceSets
 
@@ -79,7 +86,8 @@ def coverage_exact(
     inside, level = _inside(regions, repeated, level, generator)
     hits = inside.reshape(len(points), n_rep).sum(axis=1)
     lower, upper = _clopper_pearson(hits, np.full(len(points), n_rep))
-    return CoverageReport(points, hits / n_rep, lower, upper, level)
+    names = _parameter_names(regions)
+    return CoverageReport(points, hits / n_rep, lower, upper, level, names=names)
 
 
 def power_exact(
@@ -151,7 +159,9 @@ def power_exact(
     lower[spread], upper[spread] = stats.t.interval(
         _BAND, n_rep - 1, loc=mean[spread], scale=error[spread]
     )
-    return PowerReport(points, mean, lower, upper, float(sets.levels[0]))
+    # no volume is negative, though the interval of a few unequal ones can reach below 0
+    lower = np.maximum(lower, 0.0)
+    return PowerReport(points, mean, lower, upper, float(sets.levels[0]), names=sets.grid.names)
 
 
 def _replicates(

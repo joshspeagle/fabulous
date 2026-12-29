@@ -61,6 +61,7 @@ Warnings
    FabulousWarning
    CalibrationWarning
    DataReuseWarning
+   DiagnosticWarning
    GridWarning
 
 Modules

@@ -18,7 +18,13 @@ from fabulous.grid import Grid
 from fabulous.models import PosteriorModel, RatioModel, as_posterior, as_ratio
 from fabulous.results import ConfidenceSets, PValues
 from fabulous.statistics import ACORE, BFF, LogPosterior, PosteriorRatio, Statistic, Waldo
-from fabulous.warnings import CalibrationWarning, DataReuseWarning, FabulousWarning, GridWarning
+from fabulous.warnings import (
+    CalibrationWarning,
+    DataReuseWarning,
+    DiagnosticWarning,
+    FabulousWarning,
+    GridWarning,
+)
 
 __all__ = [
     "ACORE",
@@ -29,6 +35,7 @@ __all__ = [
     "CoverageBins",
     "CoverageReport",
     "DataReuseWarning",
+    "DiagnosticWarning",
     "ExpectedCoverageReport",
     "FabulousWarning",
     "Grid",

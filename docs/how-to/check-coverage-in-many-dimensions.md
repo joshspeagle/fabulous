@@ -65,18 +65,18 @@ with warnings.catch_warnings():  # the smallest sets span 4 cells: their volumes
 ## Coverage and volume over each pair of parameters
 
 `fab.coverage` and `fab.power` with `axes` estimate each over the parameters named,
-averaged over the others, and `fab.plot.pairs` places each report in its panel. Twenty
-bootstrap refits keep the build quick; the default is 100. The panels draw no band for
-the volumes, so their reports need one refit.
+averaged over the others, and `fab.plot.pairs` places each report in its panel. The bands
+of the coverage come from 100 bootstrap refits by default, and a 95% band needs at least 39.
+The panels draw no band for the volumes, so `n_boot=0` leaves out their refits.
 
 ```{code-cell} python
 line = np.linspace(-4.5, 4.5, 19)[:, None]
 square = fab.Grid.regular([[-4.5, 4.5]] * 2, 13)
 pairs = [(0, 1), (0, 2), (1, 2)]
-options = {"level": 0.9, "n_boot": 20, "rng": 1}
+options = {"level": 0.9, "rng": 1}
 reports = [fab.coverage(covered, held_out, grid=line, axes=[i], **options) for i in range(3)]
 reports += [fab.coverage(covered, held_out, grid=square, axes=a, **options) for a in pairs]
-reports += [fab.power(sets, held_out[:300], grid=square, axes=a, n_boot=1, rng=1) for a in pairs]
+reports += [fab.power(sets, held_out[:300], grid=square, axes=a, n_boot=0, rng=1) for a in pairs]
 ```
 
 ```{code-cell} python
@@ -85,7 +85,7 @@ mystnb:
   figure:
     caption: Coverage of the 90% sets over each parameter (diagonal) and each pair (below it), and their expected volume over each pair (above it), each averaged over the parameters not shown.
   image:
-    alt: A three by three corner of panels. On the diagonal, coverage curves with bands around the dashed nominal line at 0.9. Below the diagonal, grids of points in shades of indigo with a few orange rings where coverage falls below nominal. Above the diagonal, grids of points in shades of green, lighter near the center, where the noise and so the sets are smallest.
+    alt: A three by three corner of panels. On the diagonal, coverage curves with bands around the dashed nominal line at 0.9. Below the diagonal, grids of points in shades of indigo, a few of them paler, where the estimated coverage is lower. Above the diagonal, grids of points in shades of green, lighter near the center, where the noise and so the sets are smallest.
 ---
 fab.plot.pairs(reports);
 ```

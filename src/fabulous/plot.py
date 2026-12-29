@@ -183,7 +183,8 @@ def coverage(report: "CoverageReport", *, ax: "Axes | None" = None) -> "Axes":
 
     In one dimension, the estimate against θ with its band, and the estimates whose upper
     band is below the nominal level marked in the alert color; in two, the estimate as
-    colored points, with a ring in the alert color around those.
+    colored points, with a ring in the alert color around those. A report without a band
+    has no such marks.
 
     Parameters
     ----------
@@ -328,7 +329,7 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
     >>> theta = rng.uniform(-1, 1, size=(500, 3))
     >>> covered = rng.uniform(size=500) < 0.9
     >>> reports = [
-    ...     fab.coverage(covered, theta, level=0.9, axes=axes, n_boot=5, rng=1)
+    ...     fab.coverage(covered, theta, level=0.9, axes=axes, n_boot=39, rng=1)
     ...     for axes in [(0,), (1,), (2,), (0, 1), (0, 2), (1, 2)]
     ... ]
     >>> fab.plot.pairs(reports).shape
@@ -378,7 +379,11 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
             kind = isinstance(shown, CoverageReport)
             bottom, top = limits.get(kind, (np.inf, -np.inf))
             limits[kind] = min(bottom, shown.estimate.min()), max(top, shown.estimate.max())
-    names = tuple(f"θ{j + 1}" for j in range(p))
+    # a report that names its axes names them in every panel
+    names = {j: f"θ{j + 1}" for j in range(p)}
+    for report in reports:
+        if report.names is not None:
+            names.update(zip(report.axes, report.names, strict=True))
     keys = {}
     for (i, j), each in np.ndenumerate(grid):
         drawn = panels.get((i, j))
@@ -574,19 +579,20 @@ def _band(report: "CoverageReport | PowerReport", ax: "Axes | None", label: str)
 
 def _curve(ax: Any, report: "CoverageReport | PowerReport") -> None:
     # a one-dimensional estimate over θ, in a translucent band outlined in its solid color
-    # (DECISIONS #36)
+    # when it has one (DECISIONS #36)
     order = np.argsort(report.theta[:, 0])
     theta = report.theta[order, 0]
     color = _theme(ax)[0]["frequentist"]
-    ax.fill_between(
-        theta,
-        report.lower[order],
-        report.upper[order],
-        facecolor=(color, FILL),
-        edgecolor=color,
-        linewidth=0.8,
-        label="band",
-    )
+    if report.lower is not None and report.upper is not None:
+        ax.fill_between(
+            theta,
+            report.lower[order],
+            report.upper[order],
+            facecolor=(color, FILL),
+            edgecolor=color,
+            linewidth=0.8,
+            label="band",
+        )
     ax.plot(theta, report.estimate[order], color=color, label="estimate")
 
 
