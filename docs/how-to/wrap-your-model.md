@@ -214,6 +214,27 @@ A statistic that takes only a few values at each θ, such as a function of count
 takes `discrete=True`, so that quantile calibration accounts for its atoms
 ({doc}`../tutorials/on-off`).
 
+## PyTorch models
+
+fabulous evaluates a model's networks in evaluation mode and gives each module its own mode
+again afterwards. In training mode, batch normalization would mix the observations of a batch,
+and dropout would change the statistic from one call to the next. The networks are found in the
+model's attributes, lists and dictionaries, and in the closures and globals that its functions
+name. Call `eval()` yourself on a network held elsewhere, such as in an imported module, a
+scikit-learn `Pipeline` or an object with `__slots__`. A function that needs random dropout can
+call `torch.nn.functional.dropout(x, p, training=True)`. A layer that caches values in
+evaluation mode, such as those of `nflows` with `using_cache=True`, needs a call of `train()`
+before its weights change.
+
+A θ outside the support that a `torch.distributions` prior or posterior declares has
+density zero, so no set contains it. A distribution that declares no support decides
+itself what its `log_prob` returns there.
+
+Fits and inference in several threads give the results of the same calls in sequence. Two
+uses of PyTorch in other threads can still interfere. Code that draws from PyTorch's
+global random state while fabulous samples a posterior or a prior changes both streams, and
+a network that is trained while fabulous evaluates it is in evaluation mode meanwhile.
+
 ## Which to choose
 
 Every calibrated statistic gives valid sets, up to the error of its critical values; the

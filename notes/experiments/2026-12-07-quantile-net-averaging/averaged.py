@@ -13,7 +13,8 @@ import numpy as np
 import torch
 from sklearn.preprocessing import MinMaxScaler
 
-from fabulous._arrays import as_rng, torch_seeded
+from fabulous._arrays import as_rng
+from fabulous._torch import torch_seeded
 from fabulous.calibration.backends import NeuralQuantile
 
 

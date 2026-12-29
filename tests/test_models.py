@@ -6,7 +6,7 @@ import torch
 from scipy import special, stats
 
 import fabulous as fab
-from fabulous._arrays import torch_seeded
+from fabulous._torch import torch_seeded
 from fabulous.adapters import ClassifierRatio, DistributionPosterior, SbiPosterior
 
 

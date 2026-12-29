@@ -1,6 +1,8 @@
 import copy
 import itertools
-from collections.abc import Callable
+import math
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 import numpy as np
@@ -16,8 +18,8 @@ from fabulous._arrays import (
     as_parameters,
     as_rng,
     positive_int,
-    torch_seeded,
 )
+from fabulous._torch import torch_ready, torch_seed
 
 # rows per evaluation of the networks: one shape for every call, so that a row's
 # result does not depend on the rows beside it
@@ -29,6 +31,19 @@ _BLOCK_CUTOFFS = 2**12
 
 # NeuralMonotone's levels of the cutoffs' distribution, between which it interpolates
 _CUTOFF_LEVELS = np.linspace(0, 1, 1001)
+
+
+@contextmanager
+def _cpu_gradients() -> Iterator[None]:
+    # a fit sets its own modes and default device, whatever the caller's: it needs gradients,
+    # and Adam makes its step counts on the default device. A default device slows every
+    # call to PyTorch, so it is set only where the caller's is another
+    import torch
+
+    cpu = torch.device("cpu")
+    device = nullcontext() if torch.empty(0).device == cpu else cpu
+    with torch.inference_mode(False), torch.enable_grad(), device:
+        yield
 
 
 class NeuralQuantile(RegressorMixin, BaseEstimator):
@@ -109,6 +124,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
         self.folds = folds
         self.random_state = random_state
 
+    @_cpu_gradients()
     def fit(self, X: Any, y: Any) -> "NeuralQuantile":
         """Fit to θ of shape (n, p) and statistics of shape (n,)."""
         import torch
@@ -138,7 +154,7 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
             size = positive_int("batch_size", self.batch_size)
         self.scaler_ = MinMaxScaler(clip=True).fit(theta)
         inputs = torch.from_numpy(self.scaler_.transform(theta))
-        targets = torch.from_numpy(np.require(t, requirements="W"))  # PyTorch warns on read-only
+        targets = torch.from_numpy(torch_ready(t))
         rng = as_rng("random_state", self.random_state)
         # with one fold the network trains on every row; with k, each on all but one fold
         kept = [torch.ones(len(t), dtype=torch.bool)]
@@ -147,8 +163,9 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
             kept = [torch.as_tensor(fold != k) for k in range(self.folds)]
         self.networks_ = []
         for rows in kept:
-            with torch_seeded(rng):
-                self.networks_.append(self._train(inputs[rows], targets[rows], size, rate))
+            generator = _generator(rng)
+            network = self._train(inputs[rows], targets[rows], size, rate, generator)
+            self.networks_.append(network)
         # the intercepts shifted to the pinball minimizer of the mean fit (DECISIONS #74)
         shift = np.quantile(t - self.predict(theta), self.quantile, method="inverted_cdf")
         with torch.no_grad():
@@ -168,15 +185,15 @@ class NeuralQuantile(RegressorMixin, BaseEstimator):
 
         return np.asarray(_in_blocks(evaluate, scaled).mean(axis=1), np.float64)
 
-    def _train(self, inputs: Any, targets: Any, size: int, rate: float) -> Any:
+    def _train(self, inputs: Any, targets: Any, size: int, rate: float, generator: Any) -> Any:
         import torch
 
-        trained = _network(inputs.shape[1], self.hidden, torch.nn.ReLU, 1)
+        trained = _network(inputs.shape[1], self.hidden, torch.nn.ReLU, 1, generator)
         averaged = copy.deepcopy(trained)
         optimizer = torch.optim.Adam(trained.parameters(), lr=rate)
         step = 0
         for _ in range(self.epochs):
-            order = torch.randperm(len(targets))
+            order = torch.randperm(len(targets), generator=generator)
             batches = zip(
                 torch.split(inputs[order], size),
                 torch.split(targets[order], size),
@@ -283,6 +300,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         self.validation_fraction = validation_fraction
         self.random_state = random_state
 
+    @_cpu_gradients()
     def fit(self, X: Any, y: Any, *, X_val: Any = None, y_val: Any = None) -> "NeuralMonotone":
         """Fit Ĝ(τ ∣ θ) = P(T ≥ τ ∣ θ) to labeled cutoffs.
 
@@ -337,8 +355,8 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         validation = None
         if held is not None:
             validation = (*self._inputs(held[0]), torch.from_numpy(held[1]))
-        with torch_seeded(as_rng("random_state", self.random_state)):
-            self._train(z, theta, torch.from_numpy(labels), validation)
+        generator = _generator(as_rng("random_state", self.random_state))
+        self._train(z, theta, torch.from_numpy(labels), validation, generator)
         self.classes_ = np.array([0, 1])
         return self
 
@@ -397,7 +415,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         if fraction is not None and not 0 < fraction < 1:
             raise ValueError(f"validation_fraction must be in (0, 1) or None, got {fraction!r}")
 
-    def _train(self, z: Any, theta: Any, targets: Any, validation: Any) -> None:
+    def _train(self, z: Any, theta: Any, targets: Any, validation: Any, generator: Any) -> None:
         # sets network_ and epochs_ from the cutoffs' z, θ and labels; the held-out ones
         # in validation, if any, decide the stopping
         import torch
@@ -405,7 +423,7 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         if validation is not None:
             held_z, held_theta, held_targets = validation
         loss = torch.nn.BCEWithLogitsLoss()
-        trained = _network(theta.shape[1], self.hidden, torch.nn.Tanh, 2 + self.knots)
+        trained = _network(theta.shape[1], self.hidden, torch.nn.Tanh, 2 + self.knots, generator)
         self.network_ = copy.deepcopy(trained)
         optimizer = torch.optim.AdamW(
             trained.parameters(), lr=self.learning_rate, weight_decay=self.weight_decay
@@ -413,7 +431,8 @@ class NeuralMonotone(ClassifierMixin, BaseEstimator):
         best, kept, stale, step = np.inf, None, 0, 0
         for epoch in range(self.epochs):
             self.epochs_ = epoch + 1
-            for batch in torch.split(torch.randperm(len(targets)), self.batch_size):
+            order = torch.randperm(len(targets), generator=generator)
+            for batch in torch.split(order, self.batch_size):
                 optimizer.zero_grad()
                 logits = self._logit(_terms(trained(theta[batch])), z[batch])
                 batch_loss = loss(logits, targets[batch])
@@ -502,14 +521,39 @@ def _terms(out: Any) -> tuple[Any, Any, Any]:
     return out[:, 0], softplus(out[:, 1]), softplus(out[:, 2:])
 
 
-def _network(inputs: int, hidden: tuple[int, ...], activation: Any, outputs: int) -> Any:
+def _generator(rng: np.random.Generator) -> Any:
+    # a generator of the fit's own, whose stream is that of PyTorch's global state after
+    # manual_seed, so that fits in threads do not share one
+    import torch
+
+    return torch.Generator().manual_seed(torch_seed(rng))
+
+
+def _network(
+    inputs: int, hidden: tuple[int, ...], activation: Any, outputs: int, generator: Any
+) -> Any:
     import torch
 
     widths = [inputs, *hidden]
     layers: list[Any] = []
     for width_in, width_out in itertools.pairwise(widths):
-        layers += [torch.nn.Linear(width_in, width_out), activation()]
-    return torch.nn.Sequential(*layers, torch.nn.Linear(widths[-1], outputs)).double()
+        layers += [_linear(width_in, width_out, generator), activation()]
+    return torch.nn.Sequential(*layers, _linear(widths[-1], outputs, generator)).double()
+
+
+def _linear(inputs: int, outputs: int, generator: Any) -> Any:
+    # torch.nn.Linear with its own initialization, uniform on ±1/√inputs for the weights and
+    # then the biases, which its constructor draws from PyTorch's global state and in the
+    # default dtype
+    import torch
+
+    utils: Any = torch.nn.utils
+    layer = utils.skip_init(torch.nn.Linear, inputs, outputs, dtype=torch.float32)
+    bound = 1 / math.sqrt(inputs)
+    with torch.no_grad():
+        for parameter in (layer.weight, layer.bias):
+            parameter.uniform_(-bound, bound, generator=generator)
+    return layer
 
 
 def _average(averaged: Any, trained: Any, decay: float, step: int) -> None:

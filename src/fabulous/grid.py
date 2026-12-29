@@ -13,8 +13,8 @@ from fabulous._arrays import (
     from_package,
     positive_int,
     read_only,
-    torch_seeded,
 )
+from fabulous._torch import torch_seeded
 
 __all__ = ["Grid"]
 
