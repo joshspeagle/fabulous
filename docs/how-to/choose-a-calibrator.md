@@ -154,11 +154,11 @@ for name, calibrator in {
 ```
 
 Here the ranking reverses. The default network smooths over the step, so it
-over-covers just below θ = 0 and under-covers just above it, while the partition's cells
+under-covers just above θ = 0, while the partition's cells
 follow the step and the trees mostly do. The θ to check are where the statistic's law changes fastest:
 at thresholds, regime changes and the ends of the proposal. `fit` warns where the
 calibration pairs show a miss, but it finds only the largest ones
-({ref}`how often <calibration-check>`), and none here. When the simulator cannot
+({ref}`how often <calibration-check>`). When the simulator cannot
 be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
 with a smoothing error of its own.
 
@@ -173,10 +173,12 @@ it: the parameter `quantile`, as in `NeuralQuantile`, `QuantileRegressor` and
 `loss_function` or `objective` `"Quantile"`. A learner whose loss, objective or strategy
 is another one, such as the default squared loss of `HistGradientBoostingRegressor()`,
 is refused, since it would fit the mean at every level. It fits each clone on θ and the
-standardized statistics (t − m)/s, with m
-their median and s their interquartile range, and maps its predictions back by
-m + s·ĉ, so a learner's own tolerances need not suit the statistic's scale, and its
-targets are negative about half the time. A learner of your own starts from
+normal scores of the statistics, g(t) = Φ⁻¹(F̂(t)) with F̂ their empirical distribution, and
+maps its predictions back by g⁻¹. A learner's own tolerances therefore need not suit the
+statistic's scale, and that scale may vary by orders of magnitude over θ. The targets are
+negative about half the time and lie mostly between −4 and 4. A critical value that is linear in
+θ is a curve on the scale of the scores, so a linear learner needs features of θ that follow
+that curve. A learner of your own starts from
 its own defaults, not from those of the default learner (spec §7.6), so measure it the
 same way. Here, scikit-learn's gradient boosting with depth-two trees, on the
 heteroscedastic model:

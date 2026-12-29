@@ -56,9 +56,9 @@ warnings.simplefilter("ignore", fab.CalibrationWarning)
 ---
 mystnb:
   figure:
-    caption: The critical values of the 68% and 90% sets, learned as linear functions of θ, over the statistics of held-out pairs. The shaded ranges are those that `fit` flagged.
+    caption: The critical values of the 68% and 90% sets, learned by a quantile regression that is linear in θ on the scale of the normal scores, over the statistics of held-out pairs. The shaded ranges are those that `fit` flagged.
   image:
-    alt: Pink points of the statistic over θ from −3 to 3, spread more widely to the right of θ = 0, with two rising straight lines, the critical values of levels 0.68 and 0.9. Orange ranges cover the left end and the first part to the right of θ = 0, where the lines are too low. Triangles at the top mark the largest statistics.
+    alt: Pink points of the statistic over θ from −3 to 3, spread more widely to the right of θ = 0, with two rising lines, the critical values of levels 0.68 and 0.9. Orange ranges cover the left end and the first part to the right of θ = 0, where the lines are too low. Triangles at the top mark the largest statistics.
 ---
 linear = fab.Calibrator(
     statistic,
@@ -79,7 +79,7 @@ mystnb:
   figure:
     caption: The critical values that the default learner fits to the same pairs, in the dark theme.
   image:
-    alt: The same points on a dark background. The two critical values are flat on each side of θ = 0 and rise steeply there.
+    alt: The same points on a dark background. The two critical values are flat on each side of θ = 0 and rise steeply there, where a narrow range is marked.
 ---
 calibrator = fab.Calibrator(statistic, levels=[0.68, 0.9], random_state=1).fit(theta, x)
 with plt.rc_context(fab.plot.style("dark")):

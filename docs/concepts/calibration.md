@@ -40,12 +40,12 @@ At most 5% of fits with exact critical values give the warning. It finds a large
 
 | Law of the statistic | Pairs | Fits that warn |
 | --- | --- | --- |
-| Smooth, one parameter | 10,000 | 3 of 200 |
-| Smooth, two parameters | 10,000 | 1 of 200 |
+| Smooth, one parameter | 10,000 | 15 of 400 |
+| Smooth, two parameters | 10,000 | 3 of 200 |
 | The regressor tutorial, whose sets miss $\theta = 0.1$ | 20,000 | 10 of 10 |
-| A scale that varies by a factor $10^3$ | 10,000 | 10 of 10 |
-| A step in the scale by a factor 2 | 10,000 | 20 of 100 |
-| The same step | 50,000 | 11 of 20 |
+| A scale that varies by a factor $10^3$, which the critical values follow | 10,000 | 0 of 10 |
+| A step in the scale by a factor 2 | 10,000 | 28 of 100 |
+| The same step | 50,000 | 16 of 20 |
 | A scale that falls by a factor 10, mostly within 3% of the range | 10,000 | 0 of 20 |
 
 No warning is therefore no evidence of coverage: with 10,000 pairs, the sets for the step cover about 0.8 just above it in most of the fits that are silent. The check also cannot see a learner that memorizes its pairs, since `"quantile"` and `"pvalue"` are compared with the pairs that they were fitted on. In several dimensions neighbors lie far apart: of 10,000 pairs, the 100 nearest span about 10% of the range of each of two parameters, and 40% of each of five, so only an error that extends that far shows. With `"pvalue"` and 10,000 pairs, 6 of 200 fits warn on the smooth law of one parameter and 15 of 200 on that of two, where its network errs more. With 50,000 pairs these are 1 of 30 and 8 of 30, and the sets of the 8 cover 0.86 to 0.90 over the range named. `"marginal_conformal"` and `"partition"` are not checked, because their guarantee is an average over $\theta$.

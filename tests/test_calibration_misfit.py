@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.linear_model import QuantileRegressor
 
 import fabulous as fab
 from fabulous.calibration import _misfit
@@ -166,20 +167,23 @@ def test_the_second_test_of_the_pairs_near_an_excess_decides_as_one_of_all_the_p
 
 
 def test_no_warning_where_the_maximum_over_a_nuisance_covers():
-    # t = (s(ν) Z)², s = 10^(3ν − 3): the network's cutoffs are too low at small ν, where the
-    # sets, which take the largest cutoff over ν, still cover
+    # t is uniform on [0, min(ν, 0.3)]. The cutoffs of a linear learner are too low around
+    # ν = 0.3, where the sets, which take the largest cutoff over ν, still cover
     rng = np.random.default_rng(0)
     theta = rng.random((10_000, 2))
-    t = (10 ** (3 * theta[:, 1] - 3) * rng.standard_normal(10_000)) ** 2
+    t = np.minimum(theta[:, 1], 0.3) * rng.random(10_000)
     calibrator = fab.Calibrator(
-        levels=0.9, nuisance_grid=np.linspace(0, 1, 11)[:, None], random_state=rng
+        levels=0.9,
+        estimator=QuantileRegressor(alpha=0),
+        nuisance_grid=np.linspace(0, 1, 11)[:, None],
+        random_state=rng,
     )
     _, messages = _caught(lambda: calibrator.fit_statistics(theta, t))
     assert not messages
     # judged at each pair's own ν, as with a grid of no nuisance, the fit has an excess
     own = replace(calibrator._fitted, nuisance_points=np.empty((1, 0)))
     assert check_pairs(own, theta, t, np.array([0.9]), rng).excess.any()
-    assert (t <= calibrator.critical_values(theta[:, :1])).mean() > 0.98
+    assert (t <= calibrator.critical_values(theta[:, :1])).mean() > 0.95
 
 
 def test_the_check_repeats_and_leaves_the_callers_generator_as_it_was():

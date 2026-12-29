@@ -1,10 +1,10 @@
 {
-  "source": "Measured by tests/exact_coverage.py when the default learner became NeuralQuantile (#154), at the commit that made it so. On \"counting\" the values rose from 0.016 to 0.035 at 0.9 and from 0.017 to 0.027 at 0.95, which a change of learner may do. Setting the network's intercept to its pinball minimizer (DECISIONS #74 (g)) moved each by less than its standard deviation, so these stand.",
+  "source": "Measured by tests/exact_coverage.py when the learners were first fitted to normal scores (#202, DECISIONS #202).",
   "worst_deficit": {
-    "gaussian": {"mean": [0.021, 0.017, 0.012], "sd": [0.006, 0.008, 0.006]},
-    "heteroscedastic": {"mean": [0.034, 0.019, 0.014], "sd": [0.007, 0.007, 0.003]},
-    "heteroscedastic_2d": {"mean": [0.07, 0.042, 0.028], "sd": [0.013, 0.013, 0.009]},
-    "counting": {"mean": [0.004, 0.035, 0.027], "sd": [0.008, 0.012, 0.015]}
+    "gaussian": {"mean": [0.021, 0.018, 0.011], "sd": [0.007, 0.008, 0.005]},
+    "heteroscedastic": {"mean": [0.027, 0.012, 0.01], "sd": [0.008, 0.002, 0.003]},
+    "heteroscedastic_2d": {"mean": [0.051, 0.035, 0.021], "sd": [0.014, 0.007, 0.005]},
+    "counting": {"mean": [0.0, 0.035, 0.024], "sd": [0.006, 0.012, 0.016]}
   },
   "expected_failures": {
     "step": {
@@ -19,11 +19,11 @@
   "undecided": {
     "scale": {
       "levels": [0.9],
-      "reason": "at 0.9, mean deficit 0.389 with standard error 0.209 over the five seeds, against the bound 0.040, from the deficits 0.040, 0.043, 0.059, 0.900 and 0.900"
+      "reason": "at 0.9, mean deficit 0.028 with standard error 0.005 over the five seeds, against the bound 0.018"
     },
     "nuisance": {
       "levels": [0.9],
-      "reason": "at 0.9, mean deficit 0.020 with standard error 0.014 over the five seeds, against the bound 0.040"
+      "reason": "at 0.9, mean deficit 0.014 with standard error 0.005 over the five seeds, against the bound 0.018"
     }
   }
 }

@@ -1,0 +1,175 @@
+{"case": "scale", "method": "quantile", "n": 10000, "seeds": [0, 5], "warned": {}, "seconds": 17}
+{"case": "scale", "method": "quantile", "n": 10000, "seeds": [5, 10], "warned": {}, "seconds": 19}
+{"case": "tutorial", "method": "quantile", "n": 20000, "seeds": [0, 5], "warned": {"0": [[[0.1002, 0.1137]], 0.65, null], "1": [[[0.1, 0.1157]], 0.54, null], "2": [[[0.1003, 0.1132]], 0.48, null], "3": [[[0.1001, 0.1124]], 0.62, null], "4": [[[0.1002, 0.1115]], 0.55, null]}, "seconds": 23}
+{"case": "tutorial", "method": "quantile", "n": 20000, "seeds": [5, 10], "warned": {"5": [[[0.1002, 0.1144]], 0.64, null], "6": [[[0.1, 0.1132]], 0.62, null], "7": [[[0.1004, 0.1168]], 0.56, null], "8": [[[0.1001, 0.1149]], 0.7, null], "9": [[[0.1, 0.1143]], 0.39, null]}, "seconds": 24}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [0, 10], "warned": {"9": [[[0.0103, 0.0278]], 0.25, 0.823]}, "seconds": 37}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [10, 20], "warned": {"10": [[[0.0009, 0.0195]], 0.26, 0.798]}, "seconds": 36}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [20, 30], "warned": {"21": [[[0.0073, 0.0285]], 0.27, 0.844], "22": [[[0.0004, 0.0211]], 0.28, 0.797], "25": [[[0.014, 0.0324]], 0.24, 0.838], "28": [[[0.0025, 0.0264]], 0.27, 0.79], "29": [[[0.0048, 0.0282]], 0.24, 0.816]}, "seconds": 36}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [30, 40], "warned": {"31": [[[0.0262, 0.0479]], 0.24, 0.868], "32": [[[-0.7319, -0.7129]], 0.26, 0.906], "34": [[[0.0015, 0.017]], 0.24, 0.814], "37": [[[0.0044, 0.0236]], 0.24, 0.821], "39": [[[0.0046, 0.0262]], 0.25, 0.82]}, "seconds": 35}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [40, 50], "warned": {}, "seconds": 40}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [50, 60], "warned": {"50": [[[0.0032, 0.0193]], 0.27, 0.809], "51": [[[0.0041, 0.0236]], 0.24, 0.837], "52": [[[0.0007, 0.0202]], 0.26, 0.793], "53": [[[0.0016, 0.0229]], 0.24, 0.804], "57": [[[0.0064, 0.0264]], 0.29, 0.821], "59": [[[0.3914, 0.4095]], 0.25, 0.909]}, "seconds": 41}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [60, 70], "warned": {"60": [[[0.0001, 0.0213]], 0.24, 0.792], "62": [[[0.0001, 0.021]], 0.25, 0.837], "64": [[[0.001, 0.0193]], 0.26, 0.785], "66": [[[0.0036, 0.0235]], 0.26, 0.812]}, "seconds": 40}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [70, 80], "warned": {"74": [[[0.0045, 0.0227]], 0.24, 0.787], "76": [[[0.0005, 0.018]], 0.26, 0.816]}, "seconds": 39}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [80, 90], "warned": {"80": [[[0.0049, 0.026]], 0.24, 0.82], "83": [[[0.0086, 0.0267]], 0.24, 0.826], "85": [[[0.0015, 0.0205]], 0.24, 0.847]}, "seconds": 31}
+{"case": "step", "method": "quantile", "n": 10000, "seeds": [90, 100], "warned": {"91": [[[0.0026, 0.0239]], 0.24, 0.802]}, "seconds": 33}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [0, 10], "warned": {}, "seconds": 36}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [10, 20], "warned": {}, "seconds": 35}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [20, 30], "warned": {}, "seconds": 47}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [30, 40], "warned": {"32": [[[-3.6596, -3.5645]], 0.26, 0.907]}, "seconds": 44}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [50, 60], "warned": {"59": [[[1.9572, 2.0474]], 0.29, 0.887]}, "seconds": 35}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [40, 50], "warned": {}, "seconds": 38}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [60, 70], "warned": {}, "seconds": 38}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [70, 80], "warned": {"70": [[[-1.8502, -1.7525]], 0.24, 0.882]}, "seconds": 38}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [80, 90], "warned": {"82": [[[2.5277, 2.6389]], 0.25, 0.899], "87": [[[-1.8195, -1.716]], 0.24, 0.894]}, "seconds": 37}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [90, 100], "warned": {"94": [[[-1.5969, -1.5117]], 0.25, 0.888]}, "seconds": 37}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [110, 120], "warned": {}, "seconds": 35}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [100, 110], "warned": {"103": [[[2.7668, 2.8621]], 0.24, 0.892]}, "seconds": 36}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [130, 140], "warned": {}, "seconds": 34}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [120, 130], "warned": {}, "seconds": 36}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [150, 160], "warned": {}, "seconds": 33}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [140, 150], "warned": {"148": [[[-2.3558, -2.2563]], 0.28, 0.893]}, "seconds": 36}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [160, 170], "warned": {"161": [[[3.3825, 3.4833]], 0.23, 0.89]}, "seconds": 40}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [170, 180], "warned": {}, "seconds": 39}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [180, 190], "warned": {"184": [[[-1.7823, -1.6912]], 0.25, 0.886]}, "seconds": 31}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [190, 200], "warned": {}, "seconds": 35}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [0, 10], "warned": {}, "seconds": 38}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [10, 20], "warned": {}, "seconds": 37}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [20, 30], "warned": {"25": [[[1.6296, 2.7173], [2.0185, 3.1432]], 0.25, 0.897]}, "seconds": 37}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [30, 40], "warned": {}, "seconds": 38}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [40, 50], "warned": {}, "seconds": 44}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [50, 60], "warned": {}, "seconds": 47}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [60, 70], "warned": {"64": [[[-1.73, -0.7685], [-3.8006, -2.8162]], 0.26, 0.898]}, "seconds": 36}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [70, 80], "warned": {"72": [[[-3.0879, -2.0236], [-2.2142, -1.2277]], 0.27, 0.877]}, "seconds": 36}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [80, 90], "warned": {}, "seconds": 34}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [90, 100], "warned": {}, "seconds": 33}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [100, 110], "warned": {}, "seconds": 30}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [110, 120], "warned": {}, "seconds": 36}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [120, 130], "warned": {}, "seconds": 30}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [130, 140], "warned": {}, "seconds": 33}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [140, 150], "warned": {}, "seconds": 31}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [160, 170], "warned": {}, "seconds": 33}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [150, 160], "warned": {}, "seconds": 35}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [170, 180], "warned": {}, "seconds": 37}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [180, 190], "warned": {}, "seconds": 37}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [200, 210], "warned": {}, "seconds": 35}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 10000, "seeds": [190, 200], "warned": {}, "seconds": 39}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [210, 220], "warned": {}, "seconds": 31}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [220, 230], "warned": {}, "seconds": 34}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [230, 240], "warned": {"238": [[[1.0911, 1.1788]], 0.24, 0.907]}, "seconds": 31}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [240, 250], "warned": {"244": [[[-3.3602, -3.2683]], 0.24, 0.902]}, "seconds": 31}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [250, 260], "warned": {}, "seconds": 33}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [260, 270], "warned": {}, "seconds": 35}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [270, 280], "warned": {}, "seconds": 43}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [280, 290], "warned": {}, "seconds": 37}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [290, 300], "warned": {}, "seconds": 47}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [300, 310], "warned": {}, "seconds": 46}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [320, 330], "warned": {}, "seconds": 49}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [310, 320], "warned": {}, "seconds": 49}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [340, 350], "warned": {}, "seconds": 48}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [330, 340], "warned": {"330": [[[-2.9795, -2.8879]], 0.24, 0.893]}, "seconds": 48}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [360, 370], "warned": {}, "seconds": 48}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [350, 360], "warned": {"358": [[[1.4794, 1.5873]], 0.24, 0.89]}, "seconds": 50}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [370, 380], "warned": {}, "seconds": 39}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [380, 390], "warned": {"388": [[[2.2308, 2.3433]], 0.24, 0.886]}, "seconds": 41}
+{"case": "edge", "method": "quantile", "n": 10000, "seeds": [0, 10], "warned": {}, "seconds": 34}
+{"case": "heteroscedastic", "method": "quantile", "n": 10000, "seeds": [390, 400], "warned": {}, "seconds": 36}
+{"case": "edge", "method": "quantile", "n": 10000, "seeds": [10, 20], "warned": {}, "seconds": 33}
+{"case": "gaussian", "method": "quantile", "n": 10000, "seeds": [0, 10], "warned": {"3": [[[0.1079, 0.157]], 0.25, 0.902]}, "seconds": 33}
+{"case": "gaussian", "method": "quantile", "n": 10000, "seeds": [20, 30], "warned": {}, "seconds": 33}
+{"case": "gaussian", "method": "quantile", "n": 10000, "seeds": [10, 20], "warned": {}, "seconds": 35}
+{"case": "gaussian", "method": "quantile", "n": 10000, "seeds": [30, 40], "warned": {}, "seconds": 37}
+{"case": "gaussian", "method": "quantile", "n": 10000, "seeds": [40, 50], "warned": {"42": [[[-3.3889, -3.1826]], 0.26, 0.899]}, "seconds": 35}
+{"case": "counting", "method": "quantile", "n": 10000, "seeds": [10, 20], "warned": {}, "seconds": 34}
+{"case": "counting", "method": "quantile", "n": 10000, "seeds": [0, 10], "warned": {}, "seconds": 37}
+{"case": "counting", "method": "quantile", "n": 10000, "seeds": [20, 30], "warned": {}, "seconds": 41}
+{"case": "counting", "method": "quantile", "n": 10000, "seeds": [30, 40], "warned": {}, "seconds": 42}
+{"case": "nuisance", "method": "quantile", "n": 10000, "seeds": [0, 5], "warned": {}, "seconds": 17}
+{"case": "counting", "method": "quantile", "n": 10000, "seeds": [40, 50], "warned": {}, "seconds": 32}
+{"case": "nuisance", "method": "quantile", "n": 10000, "seeds": [5, 10], "warned": {}, "seconds": 17}
+{"case": "nuisance", "method": "quantile", "n": 10000, "seeds": [10, 15], "warned": {}, "seconds": 19}
+{"case": "nuisance", "method": "quantile", "n": 10000, "seeds": [15, 20], "warned": {}, "seconds": 16}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [0, 2], "warned": {"1": [[[0.0005, 0.0041]], 0.27, 0.781]}, "seconds": 16}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [2, 4], "warned": {"2": [[[0.002, 0.0059]], 0.29, 0.804], "3": [[[0.0003, 0.0042]], 0.25, 0.826]}, "seconds": 17}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [4, 6], "warned": {"4": [[[0.0002, 0.0226]], 0.164, 0.87], "5": [[[0.0002, 0.0197]], 0.158, 0.842]}, "seconds": 17}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [6, 8], "warned": {"7": [[[0.0002, 0.0197]], 0.182, 0.82]}, "seconds": 15}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [10, 12], "warned": {"10": [[[0.0003, 0.021]], 0.174, 0.827]}, "seconds": 15}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [8, 10], "warned": {"8": [[[0.0009, 0.0043]], 0.28, 0.786]}, "seconds": 17}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [12, 14], "warned": {"12": [[[-0.0001, 0.0191]], 0.188, 0.822], "13": [[[0.0017, 0.0062]], 0.26, 0.782]}, "seconds": 16}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [14, 16], "warned": {"14": [[[-0.0002, 0.0181]], 0.182, 0.833], "15": [[[0.0011, 0.0207]], 0.18, 0.822]}, "seconds": 17}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [16, 18], "warned": {"16": [[[0.0028, 0.0218]], 0.166, 0.829], "17": [[[-0.0002, 0.0197]], 0.19, 0.822]}, "seconds": 15}
+{"case": "step", "method": "quantile", "n": 50000, "seeds": [18, 20], "warned": {"18": [[[0.0048, 0.0085]], 0.27, 0.834], "19": [[[-0.0004, 0.0198]], 0.172, 0.826]}, "seconds": 15}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [0, 4], "warned": {}, "seconds": 58}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [4, 8], "warned": {}, "seconds": 60}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [12, 16], "warned": {}, "seconds": 74}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [8, 12], "warned": {}, "seconds": 81}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [20, 24], "warned": {}, "seconds": 54}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [16, 20], "warned": {}, "seconds": 60}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [28, 32], "warned": {}, "seconds": 63}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [24, 28], "warned": {}, "seconds": 64}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [32, 36], "warned": {"32": [[[-3.6596, -3.5645]], 0.26, 0.907]}, "seconds": 61}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [36, 40], "warned": {}, "seconds": 63}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [40, 44], "warned": {}, "seconds": 71}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [44, 48], "warned": {}, "seconds": 69}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [52, 56], "warned": {}, "seconds": 60}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [48, 52], "warned": {}, "seconds": 62}
+{"case": "heteroscedastic", "method": "quantile_conformal", "n": 10000, "seeds": [56, 60], "warned": {"59": [[[1.9586, 2.0479]], 0.29, 0.892]}, "seconds": 64}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [0, 4], "warned": {}, "seconds": 74}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [4, 8], "warned": {}, "seconds": 79}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [12, 16], "warned": {}, "seconds": 56}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [8, 12], "warned": {}, "seconds": 63}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [16, 20], "warned": {}, "seconds": 65}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [20, 24], "warned": {}, "seconds": 66}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [24, 28], "warned": {"25": [[[1.8558, 2.8889], [-3.3423, -2.3459]], 0.24, 0.885]}, "seconds": 69}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [28, 32], "warned": {}, "seconds": 72}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [32, 36], "warned": {}, "seconds": 72}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [36, 40], "warned": {}, "seconds": 73}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [40, 44], "warned": {}, "seconds": 91}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [44, 48], "warned": {}, "seconds": 95}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [52, 56], "warned": {}, "seconds": 68}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [48, 52], "warned": {}, "seconds": 71}
+{"case": "tutorial", "method": "quantile_conformal", "n": 20000, "seeds": [0, 2], "warned": {"0": [[[0.1002, 0.1137]], 0.65, null], "1": [[[0.1, 0.1157]], 0.51, null]}, "seconds": 42}
+{"case": "heteroscedastic_2d", "method": "quantile_conformal", "n": 10000, "seeds": [56, 60], "warned": {}, "seconds": 72}
+{"case": "tutorial", "method": "quantile_conformal", "n": 20000, "seeds": [2, 4], "warned": {"2": [[[0.1003, 0.1132]], 0.47, null], "3": [[[0.1001, 0.1124]], 0.62, null]}, "seconds": 42}
+{"case": "tutorial", "method": "quantile_conformal", "n": 20000, "seeds": [4, 6], "warned": {"4": [[[0.1002, 0.1115]], 0.56, null], "5": [[[0.1002, 0.1144]], 0.64, null]}, "seconds": 52}
+{"case": "tutorial", "method": "quantile_conformal", "n": 20000, "seeds": [6, 8], "warned": {"6": [[[0.1, 0.1132]], 0.68, null], "7": [[[0.1004, 0.1168]], 0.47, null]}, "seconds": 54}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [0, 2], "warned": {}, "seconds": 22}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [2, 4], "warned": {}, "seconds": 15}
+{"case": "tutorial", "method": "quantile_conformal", "n": 20000, "seeds": [8, 10], "warned": {"8": [[[0.1001, 0.1149]], 0.68, null], "9": [[[0.1, 0.1143]], 0.4, null]}, "seconds": 57}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [6, 8], "warned": {}, "seconds": 16}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [4, 6], "warned": {}, "seconds": 19}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [10, 12], "warned": {}, "seconds": 16}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [8, 10], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [12, 14], "warned": {}, "seconds": 15}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [14, 16], "warned": {"15": [[[3.8413, 3.8615]], 0.25, 0.898]}, "seconds": 15}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [16, 18], "warned": {"17": [[[-1.1584, -1.1417]], 0.25, 0.893]}, "seconds": 19}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [18, 20], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [20, 22], "warned": {}, "seconds": 16}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [22, 24], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [24, 26], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [26, 28], "warned": {}, "seconds": 19}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [28, 30], "warned": {}, "seconds": 26}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [30, 32], "warned": {}, "seconds": 24}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [34, 36], "warned": {}, "seconds": 15}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [32, 34], "warned": {}, "seconds": 19}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [38, 40], "warned": {}, "seconds": 23}
+{"case": "heteroscedastic", "method": "quantile", "n": 50000, "seeds": [36, 38], "warned": {}, "seconds": 24}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [2, 4], "warned": {}, "seconds": 16}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [0, 2], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [4, 6], "warned": {}, "seconds": 19}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [6, 8], "warned": {}, "seconds": 17}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [8, 10], "warned": {}, "seconds": 19}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [10, 12], "warned": {}, "seconds": 20}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [14, 16], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [12, 14], "warned": {}, "seconds": 22}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [16, 18], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [18, 20], "warned": {}, "seconds": 19}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [20, 22], "warned": {}, "seconds": 16}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [22, 24], "warned": {}, "seconds": 20}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [24, 26], "warned": {}, "seconds": 17}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [26, 28], "warned": {}, "seconds": 21}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [28, 30], "warned": {}, "seconds": 22}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [30, 32], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [32, 34], "warned": {}, "seconds": 17}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [34, 36], "warned": {}, "seconds": 15}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [36, 38], "warned": {}, "seconds": 18}
+{"case": "heteroscedastic_2d", "method": "quantile", "n": 50000, "seeds": [38, 40], "warned": {}, "seconds": 15}

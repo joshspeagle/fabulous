@@ -429,13 +429,13 @@ coverage below the nominal level (DECISIONS #26); a randomized `"pvalue"` is an
 experiment first.
 
 **Infinite statistics.** The learners of `"quantile"` fit an infinite tᵢ as the largest
-finite target plus one, and a fitted value at least halfway from the one to the other is an
-infinite critical value. A fit at the largest finite target is a finite one, since a value
-there can have probability above α. When the finite targets have a long tail, the fit does
-not reach the infinite ones, so with infinite tᵢ a copy of each level's learner is also
-fitted to 1{tᵢ = ∞}, whose 1 − α quantile is 1 where P(Λ_θ = ∞) > α and 0 where it is less.
-Where its fit is at least ½, the critical value is infinite too. This doubles the time of
-such a fit (DECISIONS #203).
+finite normal score (§7.6) plus one, and a fitted value at least halfway from the one to the
+other is an infinite critical value. A fit at the largest finite score is a finite one, since
+a value there can have probability above α. Where P(Λ_θ = ∞) passes through α, the fit can
+cross from the finite scores to the infinite one too late, so with infinite tᵢ a copy of each
+level's learner is also fitted to 1{tᵢ = ∞}, whose 1 − α quantile is 1 where P(Λ_θ = ∞) > α
+and 0 where it is less. Where its fit is at least ½, the critical value is infinite too. This
+doubles the time of such a fit (DECISIONS #203).
 
 #### 7.2.1 Cross-fitted conformalized quantiles (`"quantile_conformal"`)
 
@@ -444,24 +444,30 @@ jackknife+", Eq. 11) on the one-sided score of conformalized quantile regression
 Patterson & Candès 2019). The n pairs are permuted at random; the first K⌊n/K⌋ form
 K = 5 folds of equal size, as the theorem assumes (their §3), and the n mod K left over
 join every fold's training set and are never scored, which keeps the scored pairs and a
-new pair exchangeable given them, so n below stands for K⌊n/K⌋. q̂₋ₖ is
-`"quantile"` fitted without fold k, with the same learner and levels; each pair's score
-is sᵢ = tᵢ − q̂₋ₖ₍ᵢ₎(θᵢ), from the fit that did not see it; and ĉ_α(θ) is the
-⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, +∞ past n. Their
+new pair exchangeable given them, so n below stands for K⌊n/K⌋. `"quantile"` fitted
+without fold k, with the same learner and levels, gives the map g₋ₖ to normal scores and the
+learner's fit f₋ₖ on them (§7.6); each pair's score is sᵢ = g₋ₖ₍ᵢ₎(tᵢ) − f₋ₖ₍ᵢ₎(θᵢ), from the
+fit that did not see it; and ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of
+g₋ₖ₍ᵢ₎⁻¹(f₋ₖ₍ᵢ₎(θ) + sᵢ) over the n pairs, +∞ past n. A pair whose f₋ₖ₍ᵢ₎(θ) + sᵢ is below
+every score of g₋ₖ₍ᵢ₎ counts as below every cutoff, and no cutoff is below the smallest value
+of the maps (DECISIONS #202). Their
 Theorem 4, with the asymmetric form of their Appendix A, bounds the coverage averaged
 over r(θ) below by 1 − 2α − √(2/n) under §2.3, for a learner that treats its training
-pairs symmetrically; it is not a local guarantee, and the coverage at each θ follows the
+pairs symmetrically, as the ranks behind g₋ₖ do, and for any score sᵢ that does not decrease
+with tᵢ; it is not a local guarantee, and the coverage at each θ follows the
 shape of the five fits. It costs five fits on 80% of the pairs, and the cutoffs at
 m θ cost five predictions and O(m · log n) per step of a 60-step bisection, which finds
-the order statistic without sorting the n values at each θ and errs only upward, by at
-most 16 units of roundoff of the values' scale. The cutoffs are made monotone in the
-level by a running maximum over the fitted levels, ĉ_α(θ) ← max over levels 1 − α' ≤
-1 − α of ĉ_α'(θ), which only raises a cutoff, so each level keeps its own guarantee;
-sorting across levels, as `"quantile"` does, could lower one. An infinite tᵢ is scored by
-the target its fold's learners give it, min(tᵢ, that value) − q̂₋ₖ₍ᵢ₎(θᵢ), and a cutoff at
-least halfway from the largest finite target of a fold to that value is infinite. The score
-is non-decreasing in t and the reading only raises cutoffs, so the theorem applies. For a
-discrete statistic they are projected as `"quantile"`'s are (§7.2). The
+the order statistic without sorting the n values at each θ and errs only upward, by about
+16 units of roundoff of the scores' scale and 2⁻⁶⁰ of the range of the n values. The
+cutoffs are made monotone in the level by a running maximum over the fitted levels, ĉ_α(θ)
+← max over levels 1 − α' ≤ 1 − α of ĉ_α'(θ), which only raises a cutoff, so each level
+keeps its own guarantee; sorting across levels, as `"quantile"` does, could lower one. An
+infinite tᵢ is scored as its fold's learners fit it: g₋ₖ₍ᵢ₎(tᵢ) is replaced by the least
+of itself and the largest finite score of g₋ₖ₍ᵢ₎ plus one, when an infinite statistic is
+among the pairs of that fit. A cutoff at least halfway from the one to the other, on the
+scores of some fold, is infinite. The score is non-decreasing in t and the reading only
+raises cutoffs, so the theorem applies. For a discrete statistic they are projected as
+`"quantile"`'s are (§7.2). The
 evidence for K = 5 and for this form is
 `notes/experiments/2026-12-07-crossfit-cqr` (DECISIONS #67).
 
@@ -528,17 +534,20 @@ inference model behind the statistic (a posterior, a ratio, a regressor) is trai
 elsewhere and wrapped (§5); fabulous never trains it. The calibration learner, a
 regression of tᵢ on θᵢ (quantiles for `"quantile"`, a monotone classifier for
 `"pvalue"`), *is* the calibration step, so fabulous fits it, and it is pluggable.
-`"quantile"` fits its learners to the standardized statistics (tᵢ − m)/s, with m their
-median and s their interquartile range (the range, then |m|, then 1 where that is 0),
-and maps the fitted cutoffs back by c = m + s·ĉ, which is exact because quantiles are
-equivariant under increasing affine maps. Where the IQR would overflow the extremes, s
-is the range; a cutoff is raised by 8 units of roundoff of |m| + |s·ĉ|, the bound on the
-error of the round trip, so that a cutoff fitted at an atom does not reject it; a
-learner's absolute tolerances and float32 labels then do not depend on the statistic's
-scale (DECISIONS #51). `"pvalue"` gives its classifier the raw cutoff τ: the default network maps τ through
-the training cutoffs' empirical distribution and the boosting classifiers split it by
-rank (histogram bins, CatBoost borders), so they need no such step, but a user's
-classifier that is sensitive to scale should be given a scaled τ. The learners:
+`"quantile"` fits its learners to the normal scores g(tᵢ) of the finite statistics,
+g(t) = Φ⁻¹(F̂(t)), and maps the fitted cutoffs back by c = g⁻¹(ĉ), because quantiles are
+equivariant under increasing maps. Tied statistics share their middle rank,
+F̂(a) = (#{tᵢ < a} + ½ #{tᵢ = a})/n, and g is linear between the distinct values. Above the
+largest statistic g and g⁻¹ continue along the line from the median, whose score is 0, to the
+largest; below the smallest g is constant and g⁻¹ gives the smallest. A fitted value within
+4ε(1 + |z|) of the score z of a statistic, with ε the spacing of float32 at 1, is taken as z, so
+that a learner that rounds to float32 keeps the atoms that it fits. A learner's absolute
+tolerances then do not depend on the statistic's scale, and its errors do not grow where that
+scale varies with θ (DECISIONS #202).
+`"pvalue"` gives its classifier the raw cutoff τ: the default network maps τ through the
+training cutoffs' empirical distribution and the boosting classifiers split it by rank
+(histogram bins, CatBoost borders), so they need no such step, but a user's classifier
+that is sensitive to scale should be given a scaled τ. The learners:
 
 * `estimator=` takes any scikit-learn-compatible estimator of the kind §7.1 describes,
   so a user can bring any learner.
@@ -599,12 +608,12 @@ classifier that is sensitive to scale should be given a scaled τ. The learners:
   fixed form, and entered with its evidence (DECISIONS #24, #68).
 * The clones of a quantile learner are checked after their fit (DECISIONS #49). A
   learner of level 1 − α leaves at most α of the calibration statistics strictly above
-  its fitted values and at least α at or above them, counting as ties the fitted values
-  within 10⁻⁹ of a standardized statistic relative to their size, and the infinite
-  statistics where the fit is an infinite critical value. One `CalibrationWarning` names
-  the levels whose bracket misses the band whose odds are within a factor of 2 of α's,
-  widened by four binomial standard deviations √(α(1 − α)/n), and the pairs of levels
-  fitted with identical values whose brackets do not hold both levels' α. A NaN fitted
+  its fitted values and at least α at or above them, where a fitted value at an atom, up
+  to the learner's rounding above, ties with it, and an infinite critical value with the
+  infinite statistics. One `CalibrationWarning` names the levels whose bracket misses the
+  band whose odds are within a factor of 2 of α's, widened by four binomial standard
+  deviations √(α(1 − α)/n), and the pairs of levels fitted with identical values whose
+  brackets do not hold both levels' α. A NaN fitted
   value raises. The check costs one prediction over the calibration θ per level, and
   skips the reference learner. Where n · α is small it also flags a fit far from its
   quantile, and a valid cutoff placed in the gap above atoms that move with θ can leave
