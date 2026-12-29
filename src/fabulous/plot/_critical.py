@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from fabulous._arrays import FloatArray, as_rng, check_paired, warn_reuse
+from fabulous._arrays import FloatArray
 from fabulous._brand import FILL
 from fabulous.plot._axes import _axis, _legend, _names, _once, _size
 from fabulous.plot._colors import _theme
@@ -62,8 +62,8 @@ def critical_values(
     Raises
     ------
     ValueError
-        For more than one parameter of interest, where `fabulous.coverage` of
-        ``calibrator.contains(theta, x, level)`` shows the same pairs over θ.
+        For more than one parameter of interest, where ``calibrator.coverage(theta, x, level)``
+        shows the same pairs over θ.
 
     Warns
     -----
@@ -82,8 +82,6 @@ def critical_values(
     >>> calibrator = calibrator.fit(theta[:4000], x[:4000])
     >>> ax = fab.plot.critical_values(calibrator, theta[4000:], x[4000:])
     """
-    from fabulous.calibration._inputs import evaluate
-
     calibrator._check_fitted()
     level = calibrator.levels_ if level is None else level
     statistic, levels = calibrator._check_membership(level, "critical_values")
@@ -91,13 +89,9 @@ def critical_values(
     if inputs.dim > 1:
         raise ValueError(
             f"the calibrator must have one parameter of interest to be drawn, got {inputs.dim}; "
-            "fabulous.coverage(calibrator.contains(theta, x, level), theta, level=level).plot() "
-            "shows the same pairs over two"
+            "calibrator.coverage(theta, x, level).plot() shows the same pairs over two"
         )
-    theta, x = inputs.parameters(theta), inputs.observations(x)
-    check_paired(theta, x)
-    warn_reuse(calibrator._fitted.shared(theta), len(theta))
-    t = evaluate(statistic.paired, theta, x, None, as_rng("rng", rng))
+    theta, t, _ = calibrator._at_pairs(statistic, theta, x, False, rng, None)
     line = np.linspace(theta.min(), theta.max(), 401)
     curves = calibrator.critical_values(line[:, None], np.atleast_1d(levels))
     t, curves = (np.where(values < _LARGE, values, np.inf) for values in (t, curves))
