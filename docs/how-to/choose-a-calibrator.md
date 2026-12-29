@@ -156,7 +156,9 @@ for name, calibrator in {
 Here the ranking reverses. The default network smooths over the step, so it
 over-covers just below θ = 0 and under-covers just above it, while the partition's cells
 follow the step and the trees mostly do. The θ to check are where the statistic's law changes fastest:
-at thresholds, regime changes and the ends of the proposal. When the simulator cannot
+at thresholds, regime changes and the ends of the proposal. `fit` warns where the
+calibration pairs show a miss, but it finds only the largest ones
+({ref}`how often <calibration-check>`), and none here. When the simulator cannot
 be run at chosen θ, `fab.coverage` estimates the coverage from held-out pairs instead,
 with a smoothing error of its own.
 
@@ -199,7 +201,8 @@ After the fit, the calibrator checks that each level's learner leaves about α o
 calibration statistics above its fitted values, as a quantile at that level does, and
 warns when it is far from that, such as for a learner of the mean or one that ignores
 its level. The check catches mainly the wrong loss or level; a poor fit with the right
-loss shows only in the coverage, except with few pairs beyond the cutoff.
+loss shows in the coverage, and gives a {ref}`warning <calibration-check>` where the
+critical value is far too low.
 
 A learner with a `random_state` parameter is seeded from the calibrator's
 `random_state` unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,

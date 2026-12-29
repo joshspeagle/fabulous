@@ -609,6 +609,44 @@ level, n, and the n that would remove it. `critical_values`, `confidence_sets` a
 after fitting is checked too; a `"quantile"` calibrator accepts only its fitted levels,
 which `fit` checked. (S9 records the threshold and its source.)
 
+### 7.8 The misfit warning
+
+`fit` emits a `CalibrationWarning` where the calibration pairs contradict the learned
+cutoffs (DECISIONS #204). A pair counts when its set misses its θᵢ: tᵢ > ĉ(θᵢ), or
+p̂(tᵢ; θᵢ) ≤ α. Under exact cutoffs this has probability α, or less where the statistic has
+atoms, so the number K of such pairs among the k nearest to a θ, in standardized
+coordinates, is at most Binomial(k, α). The check takes the smallest P(Binomial(k, α) ≥ K)
+over the neighborhoods of at most 5,000 of the θᵢ and over the levels, and warns when it is
+below the 10th smallest of 199 values simulated for exact cutoffs on the same
+neighborhoods. The probability of a warning is then at most 5% under exact cutoffs. The
+neighborhoods hold k = 100 pairs and, beyond 10,000 pairs, also 1% of the pairs, up to
+1,000. The simulation is seeded from a copy of the fit's generator, so the fitted values do
+not depend on it.
+
+* The levels are those given, at most ten of them, evenly spaced; 0.9 for `"pvalue"`
+  without levels.
+* The cutoffs are those that the sets use, fitted on the same pairs, which pulls the counts
+  toward α, so that the check is conservative, and blind to a learner that memorizes its
+  pairs. This holds for `"quantile_conformal"` too, whose out-of-fold predictions can be too
+  low where its cutoffs, a quantile over all the folds, are not.
+* `"marginal_conformal"` and `"partition"` are not checked: their cutoff is one for all θ,
+  or one for each cell, and holds on average over them alone.
+* Under `nuisance="max"` the neighborhoods are of (θᵢ, νᵢ), and a pair counts when it is
+  beyond the cutoff at its own (θᵢ, νᵢ) and its set, after the maximum over ν, misses θᵢ.
+  The first condition matters only where the nuisance grid leaves out a νᵢ with a higher
+  cutoff.
+* The sets of a discrete statistic are those after the projection of §7.2, here on at most
+  1,000 of the distinct calibration observations. With fewer observations, fewer pairs
+  count.
+* The maximum and the projection only remove counts, so the pairs are first counted
+  without them. Where that shows an excess, the pairs that count in its neighborhoods are
+  evaluated again with them.
+
+The warning names the neighborhood with the smallest probability by its range of θ, the
+share of its pairs beyond the cutoff, the nominal share, and the remedies. Where most of
+those pairs, and more than a share α of the neighborhood, have an infinite statistic, it says
+so in place of the remedies. `Calibrator._misfit` keeps the counts and the θ with an excess.
+
 ## 8. Inversion and results
 
 ### 8.1 `Grid`
@@ -796,7 +834,7 @@ posterior from its samples, are `sbi`'s, used as they are (DECISIONS #76).
 ### 11.1 Classes
 
 `FabulousWarning` (base, a `UserWarning`); `CalibrationWarning` (budget, extrapolation,
-crossing, clipping, a learner that misses its quantile); `GridWarning` (boundary, full,
+crossing, clipping, a learner that misses its quantile, pairs that contradict the cutoffs); `GridWarning` (boundary, full,
 coarse); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReuseWarning`.
 
 ### 11.2 Emission

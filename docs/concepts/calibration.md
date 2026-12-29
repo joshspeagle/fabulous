@@ -27,4 +27,23 @@ For a Gaussian with noise that increases away from zero, the dashed line gives t
 
 Learned thresholds can under- or over-cover. A sparse proposal, a boundary, or a rapidly changing conditional distribution can make the fit inaccurate. Put calibration simulations throughout the parameter range where you intend to make inferences. Use independent simulations to [measure local coverage](coverage.md), especially in areas with sparse calibration data.
 
+(calibration-check)=
+### What `fit` checks
+
+With exact critical values, a fraction $\alpha$ of the calibration pairs near any $\theta$ has a statistic above the critical value at its own $\theta$. `fit` counts these pairs among the 100 nearest to each $\theta$ and, beyond 10,000 pairs, also among the nearest 1%. Where there are more than chance explains, a `CalibrationWarning` names the range of $\theta$, the share of its pairs above the critical value, and what to do: simulate more pairs there, or use a learner that follows sharper changes, such as `boosting_quantile()`. Where the excess consists of infinite statistics, which the sets exclude, it says so instead. The [regressor tutorial](../tutorials/regressor.md) needs both.
+
+At most 5% of fits with exact critical values give the warning. It finds a large error over a range that holds about 100 pairs, and misses smaller or narrower ones. The table gives the fits that warn with `"quantile"` at level 0.9:
+
+| Law of the statistic | Pairs | Fits that warn |
+| --- | --- | --- |
+| Smooth, one parameter | 10,000 | 3 of 200 |
+| Smooth, two parameters | 10,000 | 1 of 200 |
+| The regressor tutorial, whose sets miss $\theta = 0.1$ | 20,000 | 10 of 10 |
+| A scale that varies by a factor $10^3$ | 10,000 | 10 of 10 |
+| A step in the scale by a factor 2 | 10,000 | 20 of 100 |
+| The same step | 50,000 | 11 of 20 |
+| A scale that falls by a factor 10, mostly within 3% of the range | 10,000 | 0 of 20 |
+
+No warning is therefore no evidence of coverage: with 10,000 pairs, the sets for the step cover about 0.8 just above it in most of the fits that are silent. The check also cannot see a learner that memorizes its pairs, since `"quantile"` and `"pvalue"` are compared with the pairs that they were fitted on. In several dimensions neighbors lie far apart: of 10,000 pairs, the 100 nearest span about 10% of the range of each of two parameters, and 40% of each of five, so only an error that extends that far shows. With `"pvalue"` and 10,000 pairs, 6 of 200 fits warn on the smooth law of one parameter and 15 of 200 on that of two, where its network errs more. With 50,000 pairs these are 1 of 30 and 8 of 30, and the sets of the 8 cover 0.86 to 0.90 over the range named. `"marginal_conformal"` and `"partition"` are not checked, because their guarantee is an average over $\theta$.
+
 The [calibration budget guide](../how-to/size-the-budget.md) discusses how many simulated pairs you may need. The [theory and notation](../theory.md) gives the exact tests and the assumptions behind conformal bounds.

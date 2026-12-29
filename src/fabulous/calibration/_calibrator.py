@@ -24,6 +24,7 @@ from fabulous.calibration._discrete import Atoms, distinct_observations
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._fitted import Fitted
 from fabulous.calibration._inputs import Inputs, evaluate
+from fabulous.calibration._misfit import check_pairs
 from fabulous.calibration._settings import (
     Settings,
     check_levels,
@@ -218,6 +219,26 @@ class Calibrator(BaseEstimator):
         Calibrator
             ``self``, fitted.
 
+        Warns
+        -----
+        CalibrationWarning
+            When the pairs are few for a level, and where the pairs contradict the learned
+            critical values or p-values: when more of the 100 pairs nearest to some θ (or 1%
+            of the pairs, up to 1,000, if that is more) are outside their own sets than exact
+            critical values would leave there. At most 5% of fits with exact critical values
+            give the second warning. It is silent on a narrow or small error, so its absence
+            is no evidence of coverage; diagnose with `fabulous.coverage`. It checks the levels
+            given, or 0.9, and not ``"marginal_conformal"`` and ``"partition"``, whose critical
+            values do not follow θ.
+
+        Notes
+        -----
+        With the default learners, the check of the pairs takes about a tenth of the time of the
+        fit at 100,000 pairs, and less at 10,000. Where it first finds an excess, it evaluates
+        the pairs beyond their critical values there again: at each point of ``nuisance_grid``
+        under ``nuisance="max"``, and, for a discrete statistic, with up to 1,000 evaluations of
+        the statistic for each such pair.
+
         Examples
         --------
         >>> import fabulous as fab
@@ -292,6 +313,11 @@ class Calibrator(BaseEstimator):
         -------
         Calibrator
             ``self``, fitted.
+
+        Warns
+        -----
+        CalibrationWarning
+            As `fit`.
 
         Examples
         --------
@@ -678,10 +704,13 @@ class Calibrator(BaseEstimator):
             extrapolation=extrapolation,
             theta_keys=np.unique(row_keys(theta[:, : inputs.dim])),
         )
+        misfit = check_pairs(fitted, theta, t, settings.levels, rng)
         # before any state is replaced, so that a warning raised as an error leaves the
         # calibrator as it was
         fitted.warn_budget(settings.levels)
-        self._fitted = fitted
+        if misfit is not None:
+            misfit.warn(fitted, t, self.estimator)
+        self._fitted, self._misfit = fitted, misfit
         self.statistic_, self.method_ = settings.statistic, method.name
         self.levels_, self.n_calibration_ = settings.levels, len(t)
         self.n_features_in_, self.event_shape_ = inputs.columns, inputs.event_shape

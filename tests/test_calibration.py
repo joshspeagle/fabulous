@@ -4,6 +4,7 @@ import warnings
 import numpy as np
 import pytest
 from sklearn.base import clone
+from sklearn.dummy import DummyRegressor
 from sklearn.utils.estimator_checks import check_estimator
 
 import fabulous as fab
@@ -124,15 +125,22 @@ def test_inference_uses_the_fitted_statistic_and_method_until_the_next_fit():
     np.testing.assert_array_equal(calibrator.pvalues(grid, X[:5]).values, before)
 
 
-def test_a_refit_whose_budget_warning_raises_leaves_the_fitted_calibrator_as_it_was():
+@pytest.mark.parametrize(
+    ("estimator", "n", "message"),
+    [
+        # the default network, which fits 100 pairs in its 100 epochs where the quick one's
+        # 10 steps would leave too many above its fit and warn of that first
+        (NeuralQuantile(), 100, "few"),
+        (DummyRegressor(strategy="quantile", quantile=0.5), len(THETA), "too low at some θ"),
+    ],
+)
+def test_a_refit_whose_warning_raises_leaves_the_fitted_calibrator_as_it_was(estimator, n, message):
     calibrator = _fit("quantile")
     before = calibrator.critical_values(INSIDE, [0.68, 0.9])
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.CalibrationWarning)
-        with pytest.raises(fab.CalibrationWarning, match="few"):
-            # the default network, which fits 100 pairs in its 100 epochs where the quick
-            # one's 10 steps would leave too many above its fit and warn of that first
-            calibrator.set_params(estimator=NeuralQuantile()).fit(THETA[:100], X[:100])
+        with pytest.raises(fab.CalibrationWarning, match=message):
+            calibrator.set_params(estimator=estimator).fit(THETA[:n], X[:n])
     assert calibrator.n_calibration_ == len(THETA)
     np.testing.assert_array_equal(calibrator.critical_values(INSIDE, [0.68, 0.9]), before)
 

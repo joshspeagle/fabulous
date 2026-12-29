@@ -25,8 +25,9 @@ class FabulousWarning(UserWarning):
 class CalibrationWarning(FabulousWarning):
     """A calibrator may be inaccurate, or its sets longer than its model allows.
 
-    The first from too small a budget, extrapolation, crossing or clipping; the second from
-    a posterior whose density leaves out a factor that varies with x (`LogPosterior`).
+    The first from too small a budget, extrapolation, crossing, clipping or critical values
+    that the calibration pairs contradict; the second from a posterior whose density leaves
+    out a factor that varies with x (`LogPosterior`).
 
     Examples
     --------

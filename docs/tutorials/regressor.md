@@ -66,13 +66,45 @@ variance σ̂²(x): λ(x; θ) = (μ̂(x) − θ)² / σ̂²(x). A point predicto
 independent of the training pairs.
 
 ```{code-cell} python
+import textwrap
+import warnings
+
 statistic = fab.Waldo.from_moments(regressor.predict)
 
 theta_calibration = proposal(20_000, rng)
 x_calibration = simulate(theta_calibration, rng)
 calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    calibrator.fit(theta_calibration, x_calibration)
+for warning in caught:
+    print(textwrap.fill(str(warning.message), 88))
+```
+
+The regressor never predicts a rate below 0.1, the least it was trained on, so its errors
+change sharply over the first 1% of the range, and the default network is too smooth to
+follow them. The warning gives the range and the remedies. Here both are needed: 2,000 more
+pairs at the lower end, and a learner of trees, which can change its critical value in a
+step. With the trees alone the warning disappears, but the sets can still miss θ = 0.1 every
+time. The new pairs need not follow the original proposal, since the calibration estimates
+the critical value at each θ.
+
+```{code-cell} python
+from fabulous.calibration.backends import boosting_quantile
+
+theta_edge = rng.uniform(0.1, 0.13, size=(2_000, 1))
+theta_calibration = np.vstack([theta_calibration, theta_edge])
+x_calibration = np.vstack([x_calibration, simulate(theta_edge, rng)])
+
+calibrator = fab.Calibrator(
+    statistic, levels=0.9, estimator=boosting_quantile(), random_state=rng
+)
 calibrator.fit(theta_calibration, x_calibration);
 ```
+
+This fit gives no warning. That is no proof of coverage, since the check sees only a large
+excess of the pairs that the calibrator was fitted on, so the last section measures it on
+new simulations.
 
 ## Build confidence sets
 
@@ -101,7 +133,7 @@ mystnb:
   figure:
     caption: Estimated local coverage of the 90% sets from the calibrated regressor, with its band, against the nominal level.
   image:
-    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.78 and 0.99, highest at the lower end and lowest at the upper end, with a band around it.
+    alt: A coverage estimate around the dashed nominal line at 0.9 over θ from 0.1 to 3, moving between about 0.84 and 0.94 in steps, with a band around it that dips to 0.76 and four points near θ = 0.8 marked as below nominal.
 ---
 theta_test = proposal(5_000, rng)
 x_test = simulate(theta_test, rng)
@@ -129,13 +161,11 @@ print(check.summary())
 ```
 
 With 1,000 simulations, each count has a Monte Carlo standard error of about 0.01, so
-departures of a point or two from 90% are noise. Coverage averages close to 90%, and the
-departures beyond the noise are errors of the learned critical value: inside the range
-they reach about three points below 90%, near θ = 2.2, and they shrink as the number of
-calibration pairs grows ({doc}`../concepts/calibration`).
+departures of a point or two from 90% are noise. Coverage averages close to 90%, and it is
+0.91 at θ = 0.1, where the first fit covers 0.00. The departures beyond the noise are errors
+of the learned critical value: they reach six points below 90%, at θ = 0.4, and they
+shrink as the number of calibration pairs grows ({doc}`../concepts/calibration`).
 
-At the ends of the range the errors are larger: the sets over-cover at the lower end,
-0.993 at θ = 0.2, and under-cover at the upper end, 0.837 at θ = 3, since a learned
-critical value is least accurate at the edges of the proposal. The smoothed estimate
-above shows both, but it pools neighboring θ and has errors of its own, so check
-coverage at the ends of the range when the simulator allows it.
+A learned critical value is least accurate at the edges of the proposal, and the smoothed
+estimate above pools neighboring θ and has errors of its own, so check coverage at the
+ends of the range when the simulator allows it.
