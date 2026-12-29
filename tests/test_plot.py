@@ -384,7 +384,9 @@ def test_critical_values_are_drawn_over_the_held_out_statistics_with_the_flagged
     assert [text.get_text() for text in ax.texts] == ["0.68", "0.9"]
     # one range, which reaches at most a neighborhood of 100 pairs, 0.025, beyond the misses
     (flagged,) = ax.patches
-    low, high = flagged.get_x(), flagged.get_x() + flagged.get_width()
+    # matplotlib 3.8 draws the range as a Polygon, later versions as a Rectangle
+    along = flagged.get_window_extent().transformed(ax.transData.inverted())
+    low, high = along.x0, along.x1
     assert 0.44 < low < 0.5 < 0.53 < high < 0.59
     assert set(_legend(ax)) == {"flagged by fit", "held-out statistic", "critical value"}
     ax = fab.plot.critical_values(calibrator, theta, x, level=0.9)
