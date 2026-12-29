@@ -1,0 +1,6 @@
+scale, own sets: 3 of 10 fits warn; coverage there: 0.00 0.16 0.00
+scale, held-out predictions: 10 of 10 fits warn; coverage there: 1.00 1.00 0.00 1.00 0.25 1.00 1.00 1.00 1.00 0.00
+step, own sets: 3 of 20 fits warn; coverage there: 0.85 0.80 0.81
+step, held-out predictions: 2 of 20 fits warn; coverage there: 0.80 0.81
+heteroscedastic, own sets: 0 of 20 fits warn
+heteroscedastic, held-out predictions: 0 of 20 fits warn

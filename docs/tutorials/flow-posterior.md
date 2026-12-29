@@ -16,6 +16,9 @@ sign, so the posterior has a mode near x and another near −x.
 
 ```{code-cell} python
 :tags: [remove-stderr]
+import textwrap
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -76,8 +79,16 @@ from 20,000 new simulations ({doc}`how many a level needs <../concepts/calibrati
 theta_calibration = proposal(20_000, rng)
 x_calibration = simulate(theta_calibration, rng)
 calibrator = fab.Calibrator(posterior, levels=0.9, random_state=rng)
-calibrator.fit(theta_calibration, x_calibration);
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    calibrator.fit(theta_calibration, x_calibration)
+for warning in caught:
+    print(textwrap.fill(str(warning.message), 88))
 ```
+
+A warning here names an end of the support, where the learned critical value is too low
+for the calibration pairs ({ref}`what the check sees <calibration-check>`). The last section
+counts the coverage there and gives the cause.
 
 ## Build confidence sets
 

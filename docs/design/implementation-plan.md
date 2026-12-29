@@ -32,6 +32,7 @@ fabulous/
 │   │   ├── _discrete.py      # the values of a discrete statistic at the calibration observations (spec §7.2)
 │   │   ├── _budget.py        # the warnings: budget (spec §7.7), infinite critical values
 │   │   ├── _extrapolation.py # the reach of the calibration parameters, and the warning beyond it (spec §7.1)
+│   │   ├── _misfit.py        # the calibration pairs against the learned cutoffs, and the warning (spec §7.8)
 │   │   ├── _base.py          # the interface of the methods, and the cloning and seeding of learners
 │   │   ├── _quantile.py      # "quantile" (spec §7.2)
 │   │   ├── _pvalue.py        # "pvalue" (spec §7.3), the augmentation

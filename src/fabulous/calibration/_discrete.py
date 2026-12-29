@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from fabulous._arrays import FloatArray, blocks, distinct_rows, from_package
+from fabulous._arrays import FloatArray, blocks, distinct_rows, from_package, take
 from fabulous.calibration._base import AtLevels
 from fabulous.calibration._pvalue import PValue
 from fabulous.statistics import Statistic
@@ -16,6 +16,13 @@ class Atoms:
     # the values of a discrete statistic at the distinct calibration observations, at any θ
     statistic: Statistic
     observations: Any
+
+    def thinned(self, most: int) -> "Atoms":
+        # with at most that many of the observations, evenly spaced in their order
+        n = len(self.observations)
+        if n <= most:
+            return self
+        return Atoms(self.statistic, take(self.observations, np.arange(most) * n // most))
 
     def project(
         self, values: FloatArray, theta: FloatArray, method: AtLevels | PValue
