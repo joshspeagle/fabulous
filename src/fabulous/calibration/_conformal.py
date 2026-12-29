@@ -7,7 +7,7 @@ from sklearn.tree import DecisionTreeRegressor
 
 from fabulous._arrays import FloatArray, miscoverage
 from fabulous.calibration._base import BISECTIONS, AtLevels, Method, seed
-from fabulous.calibration._quantile import Quantile
+from fabulous.calibration._quantile import NormalScores, Quantile
 
 # "quantile_conformal" fits on all but one of 5 folds: CV+ with K = 5, as in the
 # experiment that compared it (notes/experiments/2026-12-07-crossfit-cqr); its coverage
@@ -21,7 +21,15 @@ class QuantileConformal(AtLevels):
     # ĉ_α(θ) is the ⌈(1 − α)(n + 1)⌉-th smallest of q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs.
     # The theorem takes folds of equal size n/K (their §3), so the n mod K pairs left
     # over join every fold's training set and are never scored: the scored pairs and a
-    # new one are still exchangeable given them, and n becomes K⌊n/K⌋
+    # new one are still exchangeable given them, and n becomes K⌊n/K⌋.
+    # With normal scores as the target, sᵢ = g₋ₖ₍ᵢ₎(tᵢ) − f₋ₖ₍ᵢ₎(θᵢ), where f₋ₖ is the
+    # learner's fit and g₋ₖ the map (NormalScores), both from the pairs outside fold k, and
+    # ĉ_α(θ) is the same order statistic of g₋ₖ₍ᵢ₎⁻¹(f₋ₖ₍ᵢ₎(θ) + sᵢ). The theorem's proof
+    # compares the scores of two pairs under the fit that leaves both of their folds out,
+    # and uses that the pairs are exchangeable and the fit symmetric in them, so it holds for
+    # any such score. A statistic above ĉ_α(θ) has a score above sᵢ for at least
+    # ⌈(1 − α)(n + 1)⌉ of the pairs i, the event whose probability the theorem bounds,
+    # because g₋ₖ is constant below its smallest value and strictly increasing from there
     name = "quantile_conformal"
 
     def __init__(self, levels: FloatArray, estimator: Any):
@@ -45,17 +53,27 @@ class QuantileConformal(AtLevels):
             rest = np.ones(len(t), dtype=bool)
             rest[fold] = False
             fitted.fit(theta[rest], t[rest], rng)
-            self.scores.append(np.sort(t[fold, None] - fitted.predict(theta[fold]), axis=0))
+            if isinstance(fitted.map, NormalScores):
+                # on the learner's scale, where a residual is relative to the statistic's
+                # own scale at θ
+                scores = fitted.map.forward(t[fold, None]) - fitted.predict_target(theta[fold])
+            else:
+                scores = t[fold, None] - fitted.predict(theta[fold])
+            self.scores.append(np.sort(scores, axis=0))
         return self
 
     def critical_values(self, theta: FloatArray, levels: FloatArray) -> FloatArray:
-        fitted = [each.predict(theta) for each in self.fits]
-        values = np.column_stack(
-            [
-                _kth_of_shifted([f[:, j] for f in fitted], [s[:, j] for s in self.scores], rank)
-                for j, rank in enumerate(self.ranks)
-            ]
-        )
+        maps = [each.map for each in self.fits if isinstance(each.map, NormalScores)]
+        fitted = [each.predict_target(theta) if maps else each.predict(theta) for each in self.fits]
+        columns = []
+        for j, rank in enumerate(self.ranks):
+            shifts, scores = [f[:, j] for f in fitted], [s[:, j] for s in self.scores]
+            columns.append(
+                _kth_of_mapped(maps, shifts, scores, rank)
+                if maps
+                else _kth_of_shifted(shifts, scores, rank)
+            )
+        values = np.column_stack(columns)
         # monotone in the level by a running maximum, which only raises a cutoff, so each
         # level keeps its own CV+ guarantee; sorting, as "quantile" does, could lower one
         values = np.maximum.accumulate(values, axis=1)
@@ -176,6 +194,38 @@ def _kth_of_shifted(
     # stands for, as at an atom of the statistic (as "quantile" does, #103)
     raised = np.where(reach, high + margin, np.inf)
     return np.asarray(np.where(below, -np.inf, raised), np.float64)
+
+
+def _kth_of_mapped(
+    maps: list[NormalScores], shifts: list[FloatArray], sorted_scores: list[FloatArray], k: int
+) -> FloatArray:
+    # at each of m points, the k-th smallest of {g_f⁻¹(shifts[f][point] + s) : s in
+    # sorted_scores[f]} over the folds f, whose map is g_f; +inf where it is infinite. The
+    # count of values at most c is that of the scores s ≤ g_f(c) − shift, and the bisection
+    # over c is that of _kth_of_shifted. A shift + s below every score of g_f counts as below
+    # every c, where g_f⁻¹ gives the smallest value, so the result can be less than the k-th
+    # smallest. CV+ stays valid, since every statistic has a score above that shift + s, and
+    # the bracket keeps the cutoff at or above the smallest statistic. The margin, beyond the
+    # rounding of g_f(c) − shift, makes a cutoff err only upward
+    finite = [scores[np.isfinite(scores)] for scores in sorted_scores]
+    if k > sum(len(scores) for scores in finite):
+        return np.full(len(shifts[0]), np.inf)
+    eps, tiny = np.finfo(np.float64).eps, np.finfo(np.float64).tiny
+    folds = [
+        (g, shift + 8 * eps * (np.abs(shift) + max(abs(s[0]), abs(s[-1]))) + tiny, s)
+        for g, shift, s in zip(maps, shifts, finite, strict=True)
+        if len(s)
+    ]
+    low = np.min([g.inverse(shift + s[0]) for g, shift, s in folds], axis=0)
+    high = np.max([g.inverse(shift + s[-1]) for g, shift, s in folds], axis=0)
+    high = high + 8 * eps * np.abs(high) + tiny
+    for _ in range(BISECTIONS):
+        middle = low + (high - low) / 2
+        count = sum(
+            np.searchsorted(s, g.forward(middle) - shift, side="right") for g, shift, s in folds
+        )
+        low, high = np.where(count >= k, low, middle), np.where(count >= k, middle, high)
+    return high
 
 
 def _conformal_ranks(n: int, levels: FloatArray) -> npt.NDArray[np.intp]:

@@ -12,6 +12,7 @@ from sklearn.preprocessing import StandardScaler
 
 import fabulous as fab
 from fabulous.calibration import _conformal
+from fabulous.calibration._quantile import NormalScores, Quantile
 from tests.calibration_cases import INSIDE, QUICK, THETA, X, _Level, _uniform
 
 
@@ -110,6 +111,47 @@ def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infiniti
             # the bound of the test above, at the inputs' largest scale |3| + |2|
             atol = 17 * np.finfo(float).eps * 5
             np.testing.assert_allclose(found[finite], exact[finite], rtol=0, atol=atol)
+
+
+def test_the_kth_of_mapped_scores_counts_a_score_of_zero_at_a_fold_of_equal_statistics():
+    # one fold trained on 1 alone, whose score is 0, and one on {0, 1}, whose fit is at 0:
+    # the values are 1 and 0. A margin relative to the sizes 0 of the first fold's fit and
+    # score vanishes, and counted its value 1 as below every cutoff
+    ones, mixed = NormalScores(np.ones(4)), NormalScores(np.array([0.0, 1.0, 1.0, 1.0]))
+    shifts = [np.zeros(1), mixed.scores[:1]]
+    found = [_conformal._kth_of_mapped([ones, mixed], shifts, [np.zeros(1)] * 2, k) for k in (1, 2)]
+    assert found[1] >= 1
+    np.testing.assert_allclose(np.ravel(found), [0, 1], atol=1e-14)
+
+
+def test_normal_scores_cutoffs_are_the_largest_statistics_that_cv_plus_accepts(monkeypatch):
+    # CV+ accepts t at θ while fewer than ⌈(n + 1)(1 − α)⌉ of the pairs have a score
+    # sᵢ below g₋ₖ₍ᵢ₎(t) − f₋ₖ₍ᵢ₎(θ), all computed without fold k(i), counted here one pair at
+    # a time. The statistic is rounded, so that it has ties, and its scale varies with θ
+    monkeypatch.setattr(Quantile, "target", NormalScores)
+    rng = np.random.default_rng(0)
+    theta, levels = np.linspace(-1, 1, 503)[:, None], [0.5, 0.9]
+    at_theta = np.array([[-0.9], [0.0], [0.8]])
+    t = np.round(np.exp(3 * theta[:, 0]) * rng.chisquare(1, 503), 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(
+            method="quantile_conformal", levels=levels, estimator=QUICK, random_state=1
+        ).fit_statistics(theta, t)
+    method = calibrator._method
+    values = calibrator.critical_values(at_theta, levels)
+
+    def below(at, j):
+        # the pairs whose score is below that of the statistic `at` at at_theta
+        return sum(
+            (s[None, :, j] < (f.map.forward(at) - f.predict_target(at_theta)[:, j])[:, None]).sum(1)
+            for f, s in zip(method.fits, method.scores, strict=True)
+        )
+
+    for j, rank in enumerate([251, 451]):  # of the 500 scored pairs
+        gap = 1e-9 * np.maximum(values[:, j], 1)
+        assert (below(values[:, j] - gap, j) < rank).all()
+        assert (below(values[:, j] + gap, j) >= rank).all()
 
 
 def test_quantile_conformal_needs_a_pair_per_fold():
