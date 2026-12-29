@@ -7,6 +7,7 @@ import pytest
 from sklearn.base import clone
 
 import fabulous as fab
+from fabulous.examples._counting import _on_off_log_likelihood
 from tests.exact_coverage import LEVELS, SEEDS
 
 # the budget warning, at 2,000 pairs, and the extrapolation warning at the grids' edges
@@ -251,7 +252,7 @@ class _OnOffRatio:
     def log_ratio(self, parameters, x):
         means = MODEL._means(np.asarray(parameters))
         x = np.asarray(x)
-        return fab.examples._on_off_log_likelihood(x[:, 0], x[:, 1], means[:, 0], means[:, 1])
+        return _on_off_log_likelihood(x[:, 0], x[:, 1], means[:, 0], means[:, 1])
 
 
 @pytest.mark.slow

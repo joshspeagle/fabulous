@@ -3,7 +3,7 @@ import pytest
 from scipy import integrate, optimize, special, stats
 
 import fabulous as fab
-from fabulous.examples import Counting, GaussianMean, Heteroscedastic, OnOff
+from fabulous.examples import Counting, GaussianMean, Heteroscedastic, OnOff, _base
 
 
 def test_gaussian_posterior_equals_prior_times_likelihood_normalized_numerically():
@@ -218,13 +218,11 @@ def test_confidence_sets_leave_the_callers_levels_writeable():
 
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a 9 by 9 grid, by design
 def test_confidence_sets_equal_the_paired_comparison_whatever_the_block_size(monkeypatch):
-    from fabulous import examples
-
     model = GaussianMean(2)
     x = model.simulate(np.zeros((7, 2)), rng=0)
     grid = fab.Grid.regular([[-3, 3], [-3, 3]], n=9)
     expected = model.confidence_sets(grid, x, 0.9).mask[:, 0]
-    monkeypatch.setattr(examples, "_BLOCK", 100)  # blocks of one observation
+    monkeypatch.setattr(_base, "_BLOCK", 100)  # blocks of one observation
     np.testing.assert_array_equal(model.confidence_sets(grid, x, 0.9).mask[:, 0], expected)
     pairs = model.evaluate(np.tile(grid.points, (7, 1)), np.repeat(x, len(grid), axis=0))
     cutoffs = model.critical_value(grid.points, 0.9)
