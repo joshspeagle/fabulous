@@ -6,11 +6,9 @@ import warnings
 import numpy as np
 import pytest
 import torch
-from scipy import stats
 
 import fabulous as fab
 from fabulous.calibration._discrete import upper_edges
-from fabulous.calibration._quantile import NormalScores, Quantile, Standardized
 from fabulous.calibration.backends import NeuralMonotone, boosting_monotone, boosting_quantile
 from tests.calibration_cases import QUICK
 from tests.exact_coverage import RECORDED, ScaledNoise, law_coverage
@@ -48,18 +46,8 @@ def quiet():
 
 @pytest.mark.usefixtures("quiet")
 @pytest.mark.parametrize("discrete", [False, True])
-@pytest.mark.parametrize(
-    ("method", "target"),
-    [
-        *((method, Standardized) for method in METHODS),
-        ("quantile", NormalScores),
-        ("quantile_conformal", NormalScores),
-    ],
-)
-def test_sets_pvalues_and_critical_values_agree_on_every_pair(
-    method, target, discrete, monkeypatch
-):
-    monkeypatch.setattr(Quantile, "target", target)
+@pytest.mark.parametrize("method", METHODS)
+def test_sets_pvalues_and_critical_values_agree_on_every_pair(method, discrete):
     # θ in [−3, −1] and [1, 3], with 40% of the statistics infinite in the second
     rng = np.random.default_rng(0)
     theta = rng.uniform(1, 3, (2000, 1)) * rng.choice([-1, 1], (2000, 1))
@@ -117,21 +105,9 @@ def test_infinity_is_excluded_only_where_every_nuisance_value_extrapolates():
 @pytest.mark.usefixtures("quiet")
 @pytest.mark.parametrize("share", [0.0, 0.05, 0.2, 0.3])
 @pytest.mark.parametrize("atoms", [False, True])
-@pytest.mark.parametrize(
-    ("method", "target"),
-    [
-        ("quantile", Standardized),
-        ("quantile", NormalScores),
-        ("quantile_conformal", Standardized),
-        ("quantile_conformal", NormalScores),
-        ("pvalue", None),
-    ],
-)
-def test_infinity_is_accepted_exactly_where_it_has_probability_above_alpha(
-    method, target, atoms, share, monkeypatch
-):
+@pytest.mark.parametrize("method", ["quantile", "quantile_conformal", "pvalue"])
+def test_infinity_is_accepted_exactly_where_it_has_probability_above_alpha(method, atoms, share):
     # with atoms, the largest finite value alone has probability above α
-    monkeypatch.setattr(Quantile, "target", target)
     rng = np.random.default_rng(0)
     theta, t = rng.random((4000, 1)), rng.random(4000)
     if atoms:
@@ -170,14 +146,16 @@ def test_a_parameter_ruled_out_just_past_the_calibration_parameters_is_excluded(
 
 
 @pytest.mark.usefixtures("quiet")
-def test_the_default_quantile_cutoff_is_infinite_also_above_a_long_tail():
-    # the largest finite statistic is about 10⁶ times the median, too far for the network to
-    # reach, so that the infinite cutoff comes from the quantile of 1{Λ = ∞}
+def test_the_default_quantile_cutoffs_become_infinite_where_infinity_passes_alpha():
+    # P(Λ = ∞ ∣ θ) = 0.4 θ passes α = 0.32 at θ = 0.8, where the default network alone crosses
+    # from the finite scores to that of infinity too late, at 10 to 12 of these points
     rng = np.random.default_rng(0)
-    theta, t = rng.random((2000, 1)), rng.standard_cauchy(2000) ** 2
-    t[rng.random(2000) < 0.3] = np.inf
-    calibrator = fab.Calibrator(levels=0.9, random_state=1).fit_statistics(theta, t)
-    assert np.isinf(calibrator.critical_values(np.linspace(0, 1, 21))).all()
+    theta, t = rng.random((4000, 1)), rng.random(4000)
+    t[rng.random(4000) < 0.4 * theta[:, 0]] = np.inf
+    calibrator = fab.Calibrator(levels=0.68, random_state=1).fit_statistics(theta, t)
+    grid = np.linspace(0, 1, 101)
+    infinite = np.isinf(calibrator.critical_values(grid[:, None]))
+    assert (infinite != (0.4 * grid > 0.32)).sum() <= 5
 
 
 @pytest.mark.usefixtures("quiet")
@@ -231,9 +209,8 @@ def test_a_float32_network_gives_the_same_sets_one_pair_at_a_time(method):
 @pytest.mark.parametrize("large", [1e6, 1e14, 1e30])
 @pytest.mark.parametrize("method", ["quantile", "pvalue", "marginal_conformal", "partition"])
 def test_a_large_value_of_a_few_statistics_does_not_change_the_sets(method, large):
-    # |x − θ| for a Poisson count x, and one large value for 1% of the pairs. The learner of
-    # "quantile" rounds its fit on the scale of that value, by an amount that depends on the
-    # version of scikit-learn, so its cutoff is compared with that fit
+    # |x − θ| for a Poisson count x, and one large value for 1% of the pairs, compared with the
+    # moderate value 100 for the same pairs
     rng = np.random.default_rng(0)
     theta = rng.uniform(1, 9, (4000, 1))
     x = rng.poisson(theta).astype(float)
@@ -252,16 +229,9 @@ def test_a_large_value_of_a_few_statistics_does_not_change_the_sets(method, larg
         sets = calibrator.confidence_sets(grid, counts, 0.9).mask.reshape(20, 2)
         t = np.abs(counts - grid.T)
         np.testing.assert_array_equal(sets, t <= calibrator.critical_values(grid, 0.9))
-        if method == "quantile":
-            fit = calibrator._method.predict(grid).ravel()
-            np.testing.assert_array_equal(sets, t <= np.where(t >= fit, t, np.inf).min(axis=0))
         return sets
 
-    given, infinite = mask(large), mask(np.inf)
-    if method == "quantile":
-        assert ((stats.poisson.pmf(counts, grid.T) * given).sum(axis=0) >= 0.9).all()
-    else:
-        np.testing.assert_array_equal(given, infinite)
+    np.testing.assert_array_equal(mask(large), mask(100.0))
 
 
 @pytest.mark.usefixtures("quiet")

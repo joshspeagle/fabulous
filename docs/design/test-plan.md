@@ -114,7 +114,7 @@ derived, not tuned.
   * for `"quantile_conformal"`, coverage averaged over r(θ), in the five seeds' mean, is
     at least CV+'s bound 1 − 2α − √(2/n) within three standard errors of that mean, at
     every size (spec §7.2.1); its cutoffs equal the CV+ order statistic computed by
-    sorting the n shifted values, never lower and at most 16 units of roundoff higher;
+    sorting the n values, never lower, and higher by at most the bound of spec §7.2.1;
   * the worst deficit over the grid, in the five seeds' mean, is smaller at n = 50,000
     than at 2,000 (consistency: the local error's standard deviation falls fivefold),
     on the continuous examples; on `Counting` the worst deficit is the mass of one atom

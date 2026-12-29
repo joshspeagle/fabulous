@@ -107,17 +107,16 @@ class Calibrator(BaseEstimator):
         one, cloned for each level with its level set: CatBoost's ``loss_function`` or
         ``objective`` ``"Quantile"``, the parameter ``quantile``, or ``alpha`` beside
         ``loss="quantile"`` or ``objective="quantile"``; a ``loss``, ``objective`` or
-        ``strategy`` must be the quantile one. Each fit is checked for the share of
-        statistics it leaves above it; it is fitted to
-        the standardized statistics (t − m)/s, m their median and s their
-        interquartile range, and its predictions are mapped back, so it must not assume
-        non-negative or raw-scale targets, and a learner whose fit ignores its targets
-        has its predictions mapped back too (spec §7.6); for
-        ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
-        ``predict_proba``, which should be non-increasing in its first feature, the
-        cutoff τ. By default, the networks `fabulous.calibration.backends.NeuralQuantile`
-        for ``"quantile"`` and ``"quantile_conformal"`` and
-        `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"`` (spec §7.6).
+        ``strategy`` must be the quantile one. It is fitted to the normal scores of the
+        statistics, g(t) = Φ⁻¹(F̂(t)) with F̂ their empirical distribution, which are
+        negative about half the time, and its predictions are mapped back by g⁻¹ (spec
+        §7.6). A critical value that is linear in θ is a curve on this scale. Each fit is
+        checked for the share of statistics it leaves above it. For ``"pvalue"``, an
+        unfitted scikit-learn-compatible classifier instance with ``predict_proba``, which
+        should be non-increasing in its first feature, the cutoff τ. By default, the
+        networks `fabulous.calibration.backends.NeuralQuantile` for ``"quantile"`` and
+        ``"quantile_conformal"`` and `fabulous.calibration.backends.NeuralMonotone` for
+        ``"pvalue"`` (spec §7.6).
     nuisance : {"max", "average"}, default "max"
         The strategy for nuisance parameters, used when θ has columns beyond the p
         parameters of interest.

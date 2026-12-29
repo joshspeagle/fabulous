@@ -13,7 +13,8 @@ uniform on [−1, 1], the default networks and the levels 0.68, 0.90 and 0.95. C
 200 values of θ. The tables give means over seeds 0 to 1 (rules) and 0 to 2 (package; two seeds
 for `"quantile"` on atoms and for normal scores on Cauchy and scaled values, one for
 `"quantile_conformal"`), on CPU with one thread. The runs preceded the commit of the change, with
-its code.
+its code. Later the standardized target left the package (#202), so `run.py` and
+`rules.py` need the commit f47e75f.
 
 ## Rules for `"quantile"`
 
