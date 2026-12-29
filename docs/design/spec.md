@@ -109,7 +109,7 @@ fabulous makes, and its documentation states, exactly these claims:
 |---|---|
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
-| Calibration | `Calibrator` |
+| Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1) |
 | Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport` |
 | Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
@@ -306,11 +306,19 @@ cal.critical_values(theta, level=None) -> np.ndarray     # (n,) or (n, k) for k 
 cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
 cal.confidence_sets(grid, x, level=None, *, rng=None, batch_size=None) -> fab.ConfidenceSets
 cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
+cal.pvalues_at(theta, x, *, randomize=False, rng=None, batch_size=None) -> np.ndarray  # (n,)
+cal.coverage(theta, x, level=None, *, grid=None, n_boot=100, bins=10, axes=None,
+             randomize=False, rng=None, batch_size=None) -> fab.CoverageReport
+cal.power(grid, theta, x, level=None, *, report_grid=None, n_boot=100, axes=None,
+          randomize=False, rng=None, batch_size=None) -> fab.PowerReport
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
   `confidence_sets` decides at a grid point, with n evaluations of the statistic and no
   grid: the indicators that `fab.coverage` takes for held-out pairs (§10.1, #77).
+* `pvalues_at` gives p̂(xᵢ; θᵢ) for the same pairs, where `pvalues` is available. `coverage`
+  and `power` are `fab.coverage` of `contains` and `fab.power` of `confidence_sets` at one
+  level, on held-out pairs (§10, DECISIONS #108).
 
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
   `"quantile"` (critical values at the levels given in `levels`),
@@ -335,10 +343,10 @@ cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  
   it is optional and sets the level of the budget warning (§7.7) and, for
   `"partition"`, α_min (S8) (DECISIONS #23). Asking `critical_values` or `confidence_sets` for a level a `"quantile"` or
   `"quantile_conformal"` calibrator was not fitted at raises `ValueError` listing the fitted levels (fixes
-  D-11, D-12). `level=None` in `critical_values`, `confidence_sets` and `contains` takes
-  the calibrator's level when `levels` was one level, and otherwise raises `ValueError`
-  naming the fitted levels (#77, DECISIONS #84). A level within 1e-12 of a fitted one is that
-  level, and a level within 1e-12 of 0 or 1 is refused (DECISIONS #206).
+  D-11, D-12). `level=None` in `critical_values`, `confidence_sets`, `contains`, `coverage`
+  and `power` takes the calibrator's level when `levels` was one level, and otherwise raises
+  `ValueError` naming the fitted levels (#77, DECISIONS #84). A level within 1e-12 of a
+  fitted one is that level, and a level within 1e-12 of 0 or 1 is refused (DECISIONS #206).
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
@@ -794,7 +802,7 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
   quantiles, d the number of columns fitted, at most `bins` cells (DECISIONS #32). With
   `axes`, distinct columns of θ, the fit, the grid and the cells use those columns
   alone, and estimate coverage averaged over the others under the held-out distribution
-  of θ (DECISIONS #63).
+  of θ (DECISIONS #63). `Calibrator.coverage` starts from the held-out pairs (§7.1).
 * The fit's leaves hold at least 50 pairs, or a third of the pairs below 112, where
   leaves of 50 leave the fit too few to split. Below 30 pairs the estimate is the fraction
   covered over all pairs, with its Clopper–Pearson interval as the band, and a
@@ -843,7 +851,8 @@ fab.power_exact(method, simulator, theta, *, n_rep, level=None, theta_dim=None, 
 `fab.power` estimates the expected set volume V(θ) = E[|R(X)| ∣ θ] from the volumes of
 held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
 regression on θ with the learner setting of §7.6, bootstrap variability bands and
-`axes`, as `coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ,
+`axes`, as `coverage` does; `Calibrator.power` starts from the held-out pairs (§7.1).
+`fab.power_exact` simulates `n_rep` ≥ 2 observations per θ,
 or per (θ, ν) with `theta_dim`, as `coverage_exact` does,
 and reports the mean volume with a 95% Student t interval. Both return a `PowerReport`:
 `theta`, `estimate`, `lower`, `upper` (nonnegative), `level`, `axes`, `names`, with `worst()` (the θ of largest expected volume)
@@ -885,11 +894,12 @@ passed, through `tqdm` if installed.
 
 ### 11.3 Data reuse
 
-A calibrator stores the distinct rows of its calibration θ. `Calibrator.contains`, and
-`coverage` and `power` given `ConfidenceSets` from a calibrator, match each diagnostic θ against them exactly
-(DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared, so reuse of part of
-the calibration set is caught as well as reuse of all of it; they cannot detect reuse
-of training data, which the documentation warns about instead.
+A calibrator stores the distinct rows of its calibration θ. `Calibrator.contains`,
+`pvalues_at`, `coverage` and `power`, and `fab.coverage` and `fab.power` given
+`ConfidenceSets` from a calibrator, match each diagnostic θ against them exactly
+(DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared,
+so reuse of part of the calibration set is caught as well as reuse of all of it; they
+cannot detect reuse of training data, which the documentation warns about instead.
 
 ## 12. Plotting (`fab.plot`)
 

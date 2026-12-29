@@ -1,5 +1,5 @@
 import warnings
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from sklearn.base import BaseEstimator, clone
@@ -14,6 +14,7 @@ from fabulous._arrays import (
     as_rng,
     check_paired,
     column_names,
+    positive_int,
     read_only,
     row_keys,
     user_stacklevel,
@@ -34,9 +35,12 @@ from fabulous.calibration._settings import (
     resolve,
 )
 from fabulous.grid import Grid
-from fabulous.results import ConfidenceSets, PValues
+from fabulous.results import ConfidenceSets, PValues, _check_pvalues
 from fabulous.statistics import Statistic, _no_nan
 from fabulous.warnings import CalibrationWarning
+
+if TYPE_CHECKING:
+    from fabulous.diagnostics import CoverageReport, PowerReport
 
 
 class Calibrator(BaseEstimator):
@@ -430,10 +434,10 @@ class Calibrator(BaseEstimator):
         """Whether θᵢ is in the confidence set of xᵢ, for paired held-out (θᵢ, xᵢ).
 
         Zᵢ = 1{θᵢ ∈ R_α(xᵢ)}, decided at θᵢ itself as `confidence_sets` decides at a
-        grid point, so it needs no grid. These are the indicators `fabulous.coverage`
-        takes. Costs n evaluations of the statistic, against n · m for sets on a grid of
-        m points, and, for ``"pvalue"`` with a discrete statistic, one per distinct
-        calibration observation and distinct θᵢ.
+        grid point, so it needs no grid. These are the indicators from which `coverage`
+        estimates the local coverage. Costs n evaluations of the statistic, against n · m
+        for sets on a grid of m points, and, for ``"pvalue"`` with a discrete statistic, one
+        per distinct calibration observation and distinct θᵢ.
 
         Parameters
         ----------
@@ -486,19 +490,192 @@ class Calibrator(BaseEstimator):
         """
         statistic, levels = self._check_membership(level, "contains")
         requested = np.atleast_1d(levels)
-        check_randomize(randomize, self.method_)
         if not isinstance(self._method, AtLevels):
             self._fitted.warn_budget(requested)
-        theta_array = self._fitted.inputs.parameters(theta)
-        x_array = self._fitted.inputs.observations(x)
-        check_paired(theta_array, x_array)
-        warn_reuse(self._fitted.shared(theta_array), len(theta_array))
-        generator = as_rng("rng", rng)
-        t = evaluate(statistic.paired, theta_array, x_array, batch_size, generator)
-        # after the statistic's draws, so that randomize leaves the statistic as it is
-        u = generator.random(len(theta_array)) if randomize else None
+        theta_array, t, u = self._at_pairs(statistic, theta, x, randomize, rng, batch_size)
         inside = self._fitted.accepts(t, theta_array, requested, u).T
         return inside[:, 0] if levels.ndim == 0 else inside
+
+    def coverage(
+        self,
+        theta: Any,
+        x: Any,
+        level: Any = None,
+        *,
+        grid: Any = None,
+        n_boot: int = 100,
+        bins: int = 10,
+        axes: Any = None,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> "CoverageReport":
+        """Estimate the coverage C(θ) of the sets from held-out pairs (θᵢ, xᵢ).
+
+        It is `fabulous.coverage` of the indicators 1{θᵢ ∈ R_α(xᵢ)} that `contains`
+        gives, so it needs no grid of sets. It costs what `contains` costs and
+        ``n_boot + 1`` classifier fits. The pairs must be simulated apart from the
+        calibration pairs and from those that trained the model.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p)
+            The parameters of interest the observations were simulated at.
+        x : array_like or tensor, shape (n, *event_shape)
+        level : float or None, optional
+            One confidence level in (0, 1); for ``"quantile"`` and
+            ``"quantile_conformal"``, a fitted one.
+            None takes the calibrator's level when it was fitted at exactly one.
+        grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
+            Where to report C(θ); by default at ``theta``, or its ``axes`` columns.
+        n_boot, bins, axes : optional
+            The refits of the band, the most cells of the binned estimate and the columns
+            of θ to estimate over, as in `fabulous.coverage`.
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness, given to `contains` and then to `fabulous.coverage`.
+        batch_size : int, optional
+            Passed to `Statistic.paired`.
+
+        Returns
+        -------
+        CoverageReport
+
+        Raises
+        ------
+        ValueError
+            For several levels, or a level that `contains` refuses.
+
+        Warns
+        -----
+        DataReuseWarning
+            When rows of ``theta`` are among the calibration parameters, with their
+            count: coverage on calibration data is optimistic.
+        DiagnosticWarning
+            For few pairs, few refits and points of ``grid`` outside the held-out θ, as
+            `fabulous.coverage`.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(3000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=2)
+        >>> calibrator = calibrator.fit(theta[:2000], x[:2000])
+        >>> report = calibrator.coverage(theta[2000:], x[2000:], grid=[[0.0]], n_boot=39, rng=3)
+        >>> report.level
+        0.9
+        >>> bool(abs(report.estimate[0] - 0.9) < 0.05)
+        True
+        """
+        # imported here, since the diagnostics import the calibrator
+        from fabulous.diagnostics import coverage
+        from fabulous.diagnostics._estimate import _report_options
+        from fabulous.diagnostics._regions import _as_level
+
+        level = float(self._check_membership(_as_level(level), "coverage")[1])
+        # before the statistic is evaluated at every pair
+        theta = self._fitted.inputs.parameters(theta)
+        positive_int("bins", bins)
+        _report_options(theta, n_boot, axes, grid)
+        inside = self.contains(theta, x, level, randomize=randomize, rng=rng, batch_size=batch_size)
+        return coverage(
+            inside, theta, grid=grid, level=level, n_boot=n_boot, bins=bins, axes=axes, rng=rng
+        )
+
+    def power(
+        self,
+        grid: Any,
+        theta: Any,
+        x: Any,
+        level: Any = None,
+        *,
+        report_grid: Any = None,
+        n_boot: int = 100,
+        axes: Any = None,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> "PowerReport":
+        """Estimate the expected volume V(θ) of the sets from held-out pairs (θᵢ, xᵢ).
+
+        It is `fabulous.power` of the `confidence_sets` of the xᵢ on ``grid``, and costs
+        n · m evaluations of the statistic and ``n_boot + 1`` regression fits.
+
+        Parameters
+        ----------
+        grid : Grid or array_like, shape (m, p)
+            The grid of the sets, on which their volumes are measured. It should hold the
+            sets of all n observations.
+        theta : array_like, shape (n, p)
+            The parameters of interest the observations were simulated at.
+        x : array_like or tensor, shape (n, *event_shape)
+        level : float or None, optional
+            One confidence level, as in `coverage`.
+        report_grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
+            Where to report V(θ), the ``grid`` of `fabulous.power`; by default at
+            ``theta``, or its ``axes`` columns.
+        n_boot, axes : optional
+            The refits of the band and the columns of θ to estimate over, as in
+            `fabulous.power`.
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness, given to `confidence_sets` and then to
+            `fabulous.power`.
+        batch_size : int, optional
+            Passed to `Statistic.grid`.
+
+        Returns
+        -------
+        PowerReport
+
+        Raises
+        ------
+        ValueError
+            For several levels, or a level that `confidence_sets` refuses.
+
+        Warns
+        -----
+        DataReuseWarning
+            When rows of ``theta`` are among the calibration parameters, with their count.
+        GridWarning
+            When sets reach the grid's boundary or are too narrow for it, as
+            `ConfidenceSets`: their volumes are then inaccurate.
+        DiagnosticWarning
+            For few pairs, few refits and points of ``report_grid`` outside the held-out
+            θ, as `fabulous.power`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = np.random.default_rng(0).uniform(-10, 10, (3000, 1))
+        >>> calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=2)
+        >>> calibrator = calibrator.fit(theta, model.simulate(theta, rng=1))
+        >>> held_out = model.prior.sample(1000, rng=3)
+        >>> x = model.simulate(held_out, rng=4)
+        >>> grid = fab.Grid.regular([-9.5, 9.5], 381)
+        >>> report = calibrator.power(grid, held_out, x, report_grid=[[0.0]], n_boot=0, rng=5)
+        >>> report.estimate.shape
+        (1,)
+        """
+        from fabulous.diagnostics import power
+        from fabulous.diagnostics._estimate import _report_options
+        from fabulous.diagnostics._regions import _as_level
+
+        level = float(self._check_membership(_as_level(level), "power")[1])
+        # before the statistic is evaluated at every grid point
+        theta = self._fitted.inputs.parameters(theta)
+        check_paired(theta, self._fitted.inputs.observations(x))
+        _report_options(theta, n_boot, axes, report_grid, "report_grid")
+        sets = self.confidence_sets(
+            grid, x, level, randomize=randomize, rng=rng, batch_size=batch_size
+        )
+        return power(sets, theta, grid=report_grid, n_boot=n_boot, axes=axes, rng=rng)
 
     def pvalues(
         self,
@@ -564,6 +741,73 @@ class Calibrator(BaseEstimator):
         if isinstance(self._method, AtLevels):
             raise TypeError(QUANTILE_PVALUES)
         return self._pvalues(x, grid, randomize, rng, batch_size, "pvalues")
+
+    def pvalues_at(
+        self,
+        theta: Any,
+        x: Any,
+        *,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> FloatArray:
+        """The calibrated p-values p̂(xᵢ; θᵢ) of paired (θᵢ, xᵢ).
+
+        They are the p-values `pvalues` gives at a grid point, evaluated at θᵢ itself, so
+        that p̂(xᵢ; θᵢ) > α where `contains` finds θᵢ in the set at level 1 − α. At
+        held-out pairs with a continuous statistic, exact p-values are uniform on (0, 1)
+        at every θ. The cost is that of `contains`.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p)
+            One value of the parameters of interest per observation. To test one θ for
+            several observations, repeat it.
+        x : array_like or tensor, shape (n, *event_shape)
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic and of U.
+        batch_size : int, optional
+            Passed to `Statistic.paired`.
+
+        Returns
+        -------
+        ndarray, shape (n,)
+
+        Raises
+        ------
+        TypeError
+            As `pvalues`, for ``"quantile"`` and ``"quantile_conformal"`` and for
+            ``randomize`` with a method that has no smoothed p-value.
+
+        Warns
+        -----
+        DataReuseWarning
+            When rows of ``theta`` are among the calibration parameters, with their count.
+            The match is by θ alone, so a test of one θ₀ for a new observation can ignore the
+            warning when θ₀ is also a calibration value.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(2000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> statistic = fab.LogPosterior(model.posterior)
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal", random_state=2)
+        >>> calibrator = calibrator.fit(theta, x)
+        >>> calibrator.pvalues_at([[0.013], [2.5]], x[:2]).shape
+        (2,)
+        """
+        self._check_fitted()
+        if isinstance(self._method, AtLevels):
+            raise TypeError(f"pvalues_at gives p-values, and {QUANTILE_PVALUES}")
+        statistic = self._check_statistic("pvalues_at")
+        theta_array, t, u = self._at_pairs(statistic, theta, x, randomize, rng, batch_size)
+        values = self._pvalues_at(t, theta_array, u)
+        _check_pvalues(values)
+        return values
 
     def confidence_sets(
         self,
@@ -665,8 +909,8 @@ class Calibrator(BaseEstimator):
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
 
     def _check_membership(self, level: Any, name: str) -> tuple[Statistic, FloatArray]:
-        # the statistic and the levels of `contains`, which the exact diagnostics check before
-        # they simulate
+        # the statistic and the levels of `contains`, which the diagnostics check before they
+        # simulate or evaluate the statistic
         self._check_fitted()
         levels = requested_levels(level, self.levels_)
         if isinstance(self._method, AtLevels):
@@ -745,6 +989,26 @@ class Calibrator(BaseEstimator):
         self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
     ) -> FloatArray:
         return self._fitted.pvalues(t, theta, u)
+
+    def _at_pairs(
+        self,
+        statistic: Statistic,
+        theta: Any,
+        x: Any,
+        randomize: bool,
+        rng: Any,
+        batch_size: int | None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray | None]:
+        # θᵢ, λ(xᵢ; θᵢ) and the draws of a randomized test, after the checks of held-out pairs
+        check_randomize(randomize, self.method_)
+        theta_array = self._fitted.inputs.parameters(theta)
+        x_array = self._fitted.inputs.observations(x)
+        check_paired(theta_array, x_array)
+        warn_reuse(self._fitted.shared(theta_array), len(theta_array))
+        generator = as_rng("rng", rng)
+        t = evaluate(statistic.paired, theta_array, x_array, batch_size, generator)
+        # after the statistic's draws, so that randomize leaves the statistic as it is
+        return theta_array, t, generator.random(len(theta_array)) if randomize else None
 
     def _statistic_on(
         self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
