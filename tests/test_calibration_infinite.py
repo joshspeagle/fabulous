@@ -232,8 +232,8 @@ def test_a_float32_network_gives_the_same_sets_one_pair_at_a_time(method):
 @pytest.mark.parametrize("method", ["quantile", "pvalue", "marginal_conformal", "partition"])
 def test_a_large_value_of_a_few_statistics_does_not_change_the_sets(method, large):
     # |x − θ| for a Poisson count x, and one large value for 1% of the pairs. The learner of
-    # "quantile" rounds its fit on the scale of that value, so its sets may lose an atom,
-    # down to the exact critical value
+    # "quantile" rounds its fit on the scale of that value, by an amount that depends on the
+    # version of scikit-learn, so its cutoff is compared with that fit
     rng = np.random.default_rng(0)
     theta = rng.uniform(1, 9, (4000, 1))
     x = rng.poisson(theta).astype(float)
@@ -252,11 +252,13 @@ def test_a_large_value_of_a_few_statistics_does_not_change_the_sets(method, larg
         sets = calibrator.confidence_sets(grid, counts, 0.9).mask.reshape(20, 2)
         t = np.abs(counts - grid.T)
         np.testing.assert_array_equal(sets, t <= calibrator.critical_values(grid, 0.9))
+        if method == "quantile":
+            fit = calibrator._method.predict(grid).ravel()
+            np.testing.assert_array_equal(sets, t <= np.where(t >= fit, t, np.inf).min(axis=0))
         return sets
 
     given, infinite = mask(large), mask(np.inf)
     if method == "quantile":
-        assert not (given & ~infinite).any()
         assert ((stats.poisson.pmf(counts, grid.T) * given).sum(axis=0) >= 0.9).all()
     else:
         np.testing.assert_array_equal(given, infinite)
