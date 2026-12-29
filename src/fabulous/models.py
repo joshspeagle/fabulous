@@ -41,6 +41,8 @@ class RatioModel(Protocol):
     ``log_ratio(theta, x)`` takes parameters of shape (n, p) and observations of shape
     (n, *event_shape) and returns log r̂(xᵢ; θᵢ) = log p(xᵢ ∣ θᵢ) − log p(xᵢ) for each
     pair, shape (n,), up to a term that depends on x alone. It is vectorized over pairs.
+    A log likelihood log p(x ∣ θ) is such a model: `ACORE` and `BFF` use only differences
+    between values at the same x.
 
     Examples
     --------
@@ -104,8 +106,9 @@ def as_posterior(model: Any) -> PosteriorModel:
 def _hint(model: Any, wanted: str) -> str:
     if hasattr(model, "build_posterior"):
         return (
-            "; an sbi trainer gives a posterior as trainer.build_posterior(), and an NRE "
-            "trainer a ratio estimator for fab.ACORE or fab.BFF as trainer.train()"
+            "; an sbi trainer of a posterior, such as NPE, gives one as "
+            "trainer.build_posterior(), and an NLE or NRE trainer a network for fab.ACORE or "
+            "fab.BFF as trainer.train()"
         )
     if wanted == "posterior" and (
         isinstance(model, RatioModel)
@@ -115,6 +118,13 @@ def _hint(model: Any, wanted: str) -> str:
             "; a classifier or a ratio estimator gives a statistic as "
             "fab.ACORE(model, reference=...) or fab.BFF(model, reference=...)"
         )
+    if from_package(model, "sbi") and adapters._is_density_network(model):
+        same = "; θ and x have the same shape here, so the network could be of either density"
+        return (same if wanted == "ratio" else "") + (
+            "; an sbi network of p(θ ∣ x) gives a posterior as trainer.build_posterior(model), "
+            "and one of p(x ∣ θ) a ratio for fab.ACORE or fab.BFF as "
+            "fab.adapters.SbiLikelihood(model)"
+        )
     if from_package(model, "sbi") and hasattr(model, "state_dict"):
         return "; an sbi density estimator gives a posterior as trainer.build_posterior(model)"
     if wanted == "ratio" and hasattr(model, "log_prob") and not _unconditional_distribution(model):
@@ -123,7 +133,7 @@ def _hint(model: Any, wanted: str) -> str:
 
 
 def as_ratio(model: Any) -> RatioModel:
-    """The `RatioModel` of a trained ratio estimator or classifier.
+    """The `RatioModel` of a trained ratio estimator, likelihood network or classifier.
 
     Parameters
     ----------
@@ -132,6 +142,9 @@ def as_ratio(model: Any) -> RatioModel:
 
         - an `sbi` ratio estimator, the network that ``NRE.train()`` returns, wrapped in
           `fab.adapters.SbiRatio`;
+        - an `sbi` likelihood network, which ``NLE.train()`` returns, wrapped in
+          `fab.adapters.SbiLikelihood`. Where θ and x have the same shape it raises, since a
+          network of p(θ ∣ x) looks the same: wrap the likelihood network yourself;
         - an object with ``log_ratio(theta, x)``, returned unchanged;
         - a fitted scikit-learn classifier with ``predict_proba``, wrapped in
           `fab.adapters.ClassifierRatio`.
@@ -161,14 +174,16 @@ def as_ratio(model: Any) -> RatioModel:
     if from_package(model, "sbi"):
         if hasattr(model, "unnormalized_log_ratio"):
             return adapters.SbiRatio(model)
+        if adapters._is_density_network(model) and model.input_shape != model.condition_shape:
+            return adapters.SbiLikelihood(model)
     elif isinstance(model, RatioModel):
         return model
     elif hasattr(model, "predict_proba"):
         return adapters.ClassifierRatio(model)
     raise TypeError(
-        "model must be an sbi ratio estimator, an object with log_ratio(theta, x) or a "
-        f"fitted scikit-learn classifier with predict_proba, got {type(model).__name__}"
-        + _hint(model, "ratio")
+        "model must be an sbi ratio estimator or likelihood network, an object with "
+        "log_ratio(theta, x) or a fitted scikit-learn classifier with predict_proba, got "
+        f"{type(model).__name__}" + _hint(model, "ratio")
     )
 
 

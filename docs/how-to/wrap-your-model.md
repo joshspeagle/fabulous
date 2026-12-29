@@ -12,11 +12,12 @@ use and how to give it to the calibrator:
 
 | You have | Give the calibrator | Statistic |
 |---|---|---|
-| a posterior with `log_prob(theta, x)`, such as an `sbi` posterior | the posterior itself | `LogPosterior` |
+| a posterior with `log_prob(theta, x)`, such as an `sbi` neural posterior | the posterior itself | `LogPosterior` |
 | a conditional distribution, `x -> torch.distributions.Distribution`, such as a `zuko` flow | `fab.LogPosterior(flow)` | `LogPosterior` |
 | a posterior that can also `sample(n, x, *, rng)`, or any of the above | `fab.Waldo(posterior)` | `Waldo` |
 | a point predictor of θ, with or without a variance | `fab.Waldo.from_moments(mean, cov=None)` | `Waldo` |
 | a classifier of joint against marginal pairs, or an `sbi` ratio estimator | `fab.ACORE(ratio, reference=...)` or `fab.BFF(ratio, reference=...)` | `ACORE`, `BFF` |
+| an `sbi` likelihood network, from `NLE` or `MNLE` | `fab.BFF(fab.adapters.SbiLikelihood(network), reference=...)`, or `fab.ACORE` | `BFF`, `ACORE` |
 | any function of x and θ | `fab.Statistic(fn)` | `Statistic` |
 
 {doc}`../concepts/statistics` explains what each statistic measures. This guide wraps a
@@ -65,8 +66,9 @@ does not compare the statistics' power, which is a property of their sets on ave
 An object with a method `log_prob(theta, x)` is a posterior to fabulous. The method
 takes θ of shape (n, p) and x of shape (n, ...), one row per pair, and returns the n
 values log π̂(θᵢ ∣ xᵢ). The calibrator takes such a posterior as it is, with
-λ(x; θ) = −log π̂(θ ∣ x) as the statistic. An `sbi` posterior works in the same way
-({doc}`../tutorials/flow-posterior`).
+λ(x; θ) = −log π̂(θ ∣ x) as the statistic. An `sbi` neural posterior works in the same way
+({doc}`../tutorials/flow-posterior`). A posterior that `sbi` builds from a likelihood or a
+ratio network does not: use [the network itself](sbi-likelihood).
 
 The posterior here is exact under a prior N(0, 2²), which gives N(0.8 x, 0.8). That is
 not the uniform proposal the simulations draw θ from: the prior shapes the statistic,
@@ -191,6 +193,42 @@ all seven lie within about a point of 90%, the lowest 0.892 at θ = 3. With 20,0
 calibration pairs the learned critical values have errors of their own, which can move
 the coverage further from 90% on another model or at other θ, and shrink as the number
 of pairs grows ({doc}`../concepts/calibration`).
+
+(sbi-likelihood)=
+### An `sbi` likelihood network
+
+`NLE.train()` and `MNLE.train()` return a network of the likelihood p(x ∣ θ).
+`fab.adapters.SbiLikelihood` gives its log density to `ACORE` and `BFF`, which compare the
+likelihoods of one observation at different θ:
+
+```python
+network = trainer.append_simulations(theta_train, x_train).train()  # an sbi NLE trainer
+likelihood = fab.adapters.SbiLikelihood(network)
+statistic = fab.BFF(likelihood, reference=reference)
+calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta_calibration, x_calibration)
+```
+
+When an observation is T independent draws at the same θ, train the network on single
+draws, of shape (N, d), and give the calibrator x of shape (n, T, d). The adapter adds the
+log densities of the T draws. The errors of the network add over the draws too, so a large T
+needs a more accurate network. Calibrate with the T of the observed data.
+
+`BFF` and `ACORE` also take the network without the adapter where θ and x have different
+shapes. Where the shapes are the same, a network of p(θ ∣ x) looks no different, so the
+adapter is required.
+
+Use the network, and avoid the posterior that `NLE.build_posterior()` returns. Its density
+leaves out the evidence p(x), so its log density varies from one observation to the next
+whatever θ is. The sets of `LogPosterior` then cover but are longer than they need to be, and
+a `CalibrationWarning` says so. `ACORE` and `BFF` subtract two values at the same
+observation, where p(x) cancels. With 20 draws of N(θ, 1) in each observation, the mean
+length at level 0.9 was 1.17 for the posterior and 0.69 for `BFF`, and the exact posterior
+gives 0.68.
+
+The posterior of `NRE_B`, the class that `sbi` calls `NRE`, leaves out a factor that depends on
+x too, with no warning, since fabulous cannot tell it from the posteriors of `NRE_A` and
+`NRE_C`. Give the ratio network that `train()` returns to `ACORE` or `BFF`. `Waldo` uses only
+draws from a posterior, which do not depend on the factor.
 
 ## Any function
 

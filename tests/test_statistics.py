@@ -1,4 +1,5 @@
 import functools
+import inspect
 import pickle
 
 import numpy as np
@@ -400,6 +401,28 @@ def test_a_statistic_round_trips_through_pickle():
     np.testing.assert_array_equal(
         statistic.grid(GRID, X), STATISTICS["log_posterior"].grid(GRID, X)
     )
+
+
+@pytest.mark.parametrize(
+    "cls", [fab.Statistic, fab.LogPosterior, fab.PosteriorRatio, fab.Waldo, fab.ACORE, fab.BFF]
+)
+def test_the_signature_of_a_statistic_lists_its_named_parameters(cls):
+    # regression: the metaclass's (*args, **kwargs) was shown
+    (_, *expected) = inspect.signature(cls.__init__).parameters.values()
+    assert list(inspect.signature(cls).parameters.values()) == expected
+    assert all(p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in expected)
+
+
+def test_a_statistic_keeps_a_signature_of_its_own_and_one_of_arguments_only():
+    class Own(fab.Statistic):
+        __signature__ = inspect.signature(lambda scale: None)
+
+    class Arguments(fab.Statistic):
+        def __init__(*args):  # self is among them
+            pass
+
+    assert str(inspect.signature(Own)) == "(scale)"
+    assert str(inspect.signature(Arguments)) == "(*args)"
 
 
 def test_a_statistics_repr_names_its_type_and_non_default_arguments():

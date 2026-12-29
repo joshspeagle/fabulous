@@ -9,7 +9,7 @@ The statistic determines which candidates receive stronger evidence against them
 | A posterior log density | {class}`~fabulous.LogPosterior` |
 | A posterior log density and a prior density | {class}`~fabulous.PosteriorRatio` |
 | Posterior samples, or a predicted mean and optional covariance | {class}`~fabulous.Waldo` |
-| A likelihood-to-evidence ratio | {class}`~fabulous.ACORE` or {class}`~fabulous.BFF` |
+| A likelihood-to-evidence ratio, or a likelihood | {class}`~fabulous.ACORE` or {class}`~fabulous.BFF` |
 | A custom score with the signature `fn(theta, x)` | {class}`~fabulous.Statistic` |
 
 Use independent simulations to train the model and calibrate its statistic. When building sets, evaluate the same statistic you calibrated. Check the resulting coverage on a third set of simulations.

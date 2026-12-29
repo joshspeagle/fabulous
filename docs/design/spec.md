@@ -206,9 +206,13 @@ writes one vectorized method.
   flows; `fab.adapters.DistributionPosterior`). Observations given as NumPy arrays reach
   a PyTorch model as tensors of the dtype and device of its parameters; tensors are
   passed as they are. The density of a returned distribution is −∞ outside its support
-  (DECISIONS #195).
+  (DECISIONS #195). `LogPosterior` of an `sbi` posterior built from a likelihood network
+  warns, since that density leaves out p(x) (DECISIONS #205).
 * `fab.as_ratio(obj)` returns a `RatioModel` for: an object satisfying the protocol; an
-  `sbi` ratio estimator (`fab.adapters.SbiRatio`); a fitted scikit-learn classifier with
+  `sbi` ratio estimator (`fab.adapters.SbiRatio`); an `sbi` network of p(x ∣ θ) whose θ and
+  x differ in shape (`fab.adapters.SbiLikelihood`, which adds the log densities of T draws
+  for x of shape (n, T, *event_shape), and is given explicitly where the shapes agree,
+  DECISIONS #205); a fitted scikit-learn classifier with
   `predict_proba` trained to separate (θ, x) pairs from the joint (label 1) and from the
   product of marginals (label 0), on the input `hstack(θ, x.reshape(n, -1))`
   (`fab.adapters.ClassifierRatio`, log odds as the log ratio, with probabilities clipped
