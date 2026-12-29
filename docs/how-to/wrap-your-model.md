@@ -23,8 +23,9 @@ use and how to give it to the calibrator:
 {doc}`../concepts/statistics` explains what each statistic measures. This guide wraps a
 model of each kind on one simulator and calibrates it. The simulator observes θ with
 Gaussian noise of unit variance, X ∣ θ ~ N(θ, 1), and both the training and the
-calibration pairs draw θ uniformly on [−5, 5]. The training and calibration pairs are
-separate simulations, as they must be.
+calibration pairs draw θ uniformly on [−5, 5]. The two sets are
+{doc}`separate simulations <../concepts/data-split>`, and the coverage at the end is counted
+in new ones.
 
 ```{code-cell} python
 import numpy as np
@@ -307,5 +308,5 @@ a network that is trained while fabulous evaluates it is in evaluation mode mean
 Every calibrated statistic gives valid sets, up to the error of its critical values; the
 statistics differ in power, how small their sets are
 ({doc}`../concepts/nuisances-power-priors`). `fab.power_exact` counts the expected size
-of a calibrated statistic's sets at chosen θ, and `fab.power` estimates it from held-out
+of a calibrated statistic's sets at chosen θ, and `fab.power` estimates it from test
 pairs, so calling either on each candidate compares them.

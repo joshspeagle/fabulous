@@ -35,10 +35,10 @@ def simulate(theta, rng):
 
 
 statistic = fab.Statistic(lambda theta, x: np.abs(x - theta)[:, 0])
-theta = rng.uniform(-3, 3, size=(20_000, 1))
-x = simulate(theta, rng)
-held_out = rng.uniform(-3, 3, size=(4_000, 1))
-x_held_out = simulate(held_out, rng)
+theta_calibration = rng.uniform(-3, 3, size=(20_000, 1))
+x_calibration = simulate(theta_calibration, rng)
+theta_test = rng.uniform(-3, 3, size=(4_000, 1))
+x_test = simulate(theta_test, rng)
 ```
 
 ```{code-cell} python
@@ -58,7 +58,7 @@ warnings.simplefilter("ignore", fab.CalibrationWarning)
 ---
 mystnb:
   figure:
-    caption: The critical values of the 68% and 90% sets, learned by a quantile regression that is linear in θ on the scale of the normal scores, over the statistics of held-out pairs. The shaded ranges are those that `fit` flagged.
+    caption: The critical values of the 68% and 90% sets, learned by a quantile regression that is linear in θ on the scale of the normal scores, over the statistics of the test pairs. The shaded ranges are those that `fit` flagged.
   image:
     alt: Pink points of the statistic over θ from −3 to 3, spread more widely to the right of θ = 0, with two rising lines, the critical values of levels 0.68 and 0.9. Orange ranges cover the θ where the lines are too low. Triangles at the top mark the largest statistics.
 ---
@@ -68,8 +68,8 @@ linear = fab.Calibrator(
     estimator=QuantileRegressor(alpha=0, solver="highs"),
     random_state=1,
 )
-linear.fit(theta, x)
-fab.plot.critical_values(linear, held_out, x_held_out);
+linear.fit(theta_calibration, x_calibration)
+fab.plot.critical_values(linear, theta_test, x_test);
 ```
 
 Where the critical value is right, a tenth of the points lie above the curve of level 0.9 at
@@ -83,21 +83,22 @@ mystnb:
   image:
     alt: The same points on a dark background. The two critical values are flat on each side of θ = 0 and rise steeply there, where a narrow range is marked.
 ---
-calibrator = fab.Calibrator(statistic, levels=[0.68, 0.9], random_state=1).fit(theta, x)
+calibrator = fab.Calibrator(statistic, levels=[0.68, 0.9], random_state=1)
+calibrator.fit(theta_calibration, x_calibration)
 with plt.rc_context(fab.plot.style("dark")):
-    fab.plot.critical_values(calibrator, held_out, x_held_out)
+    fab.plot.critical_values(calibrator, theta_test, x_test)
 ```
 
 ## Local coverage, estimated and counted
 
-A report of `fab.coverage` is a smooth estimate with a band. The squares are the fractions
+A report of `calibrator.coverage`, or of `fab.coverage`, is a smooth estimate with a band. The squares are the fractions
 covered in cells of θ, whose intervals are exact for the average over the cell.
 
 ```{code-cell} python
 ---
 mystnb:
   figure:
-    caption: The estimated coverage of the 90% sets of the two calibrators on the held-out pairs, on one axis.
+    caption: The estimated coverage of the 90% sets of the two calibrators on the test pairs, on one axis.
   image:
     alt: Two coverage curves with bands around a dashed line at 0.9. The linear calibrator's departs from the dashed line on both sides. The network's stays closer to it.
 ---
@@ -105,8 +106,7 @@ calibrators = {"network": calibrator, "linear": linear}
 line = np.linspace(-3, 3, 41)[:, None]
 ax = None
 for name, each in calibrators.items():
-    covered = each.contains(held_out, x_held_out, 0.9)
-    report = fab.coverage(covered, held_out, grid=line, level=0.9, rng=rng)
+    report = each.coverage(theta_test, x_test, 0.9, grid=line, rng=rng)
     ax = report.plot(ax=ax, label=name)
 ```
 
@@ -160,14 +160,15 @@ posteriors = {
     "exact posterior": model.posterior,
     "wrong posterior": model.misspecified_posterior(),
 }
-theta = rng.uniform(-12, 12, size=(20_000, 1))
-x = model.simulate(theta, rng=rng)
+theta_calibration = rng.uniform(-12, 12, size=(20_000, 1))
+x_calibration = model.simulate(theta_calibration, rng=rng)
 points = np.linspace(-5, 5, 11)[:, None]
 grid = fab.Grid.regular([-12, 12], 1_201)
 coverages, volumes = {}, {}
 fig, (above, below) = plt.subplots(2, sharex=True, figsize=(6.4, 6.4), layout="constrained")
 for name, posterior in posteriors.items():
-    fitted = fab.Calibrator(posterior, levels=0.9, random_state=1).fit(theta, x)
+    fitted = fab.Calibrator(posterior, levels=0.9, random_state=1)
+    fitted.fit(theta_calibration, x_calibration)
     options = {"n_rep": 2_000, "rng": rng}
     coverages[name] = fab.coverage_exact(fitted, model.simulate, points, **options)
     coverages[name].plot(ax=above, label=name)

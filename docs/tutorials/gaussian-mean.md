@@ -17,6 +17,12 @@ import fabulous as fab
 
 model = fab.examples.GaussianMean(sigma=1.0, prior_scale=2.0)
 rng = np.random.default_rng(0)
+
+# no training pairs: the posterior is exact here
+theta_calibration = rng.uniform(-10, 10, size=(20_000, 1))
+x_calibration = model.simulate(theta_calibration, rng=rng)
+theta_test = rng.uniform(-5, 5, size=(5_000, 1))
+x_test = model.simulate(theta_test, rng=rng)
 ```
 
 ```{code-cell} python
@@ -31,7 +37,8 @@ plt.rcParams.update(fab.plot.style("light"))
 
 Calibration needs pairs (θᵢ, xᵢ): each θᵢ is drawn from a proposal, and xᵢ is simulated
 at θᵢ. Here the proposal is uniform on [−10, 10], the range where sets will be built
-({ref}`why the proposal need not be the prior <priors-and-proposals>`).
+({ref}`why the proposal need not be the prior <priors-and-proposals>`). The test pairs are
+kept for the end ({doc}`why <../concepts/data-split>`).
 
 Given a posterior, the calibrator uses the negative log-posterior as its statistic,
 λ(x; θ) = −log π̂(θ ∣ x), and learns its 90% critical value as a function of θ. Naming the level selects
@@ -39,11 +46,8 @@ Given a posterior, the calibrator uses the negative log-posterior as its statist
 ({ref}`which calibrator <calibration-levels>`).
 
 ```{code-cell} python
-theta = rng.uniform(-10, 10, size=(20_000, 1))
-x = model.simulate(theta, rng=rng)
-
 calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=rng)
-calibrator.fit(theta, x);
+calibrator.fit(theta_calibration, x_calibration);
 ```
 
 ## Build confidence sets
@@ -94,9 +98,9 @@ fab.plot.compare({"calibrated": sets, "exact": exact}, 2);
 
 ## Diagnose coverage
 
-Coverage is checked on held-out simulations, here with θ uniform over [−5, 5].
-`fab.coverage` estimates C(θ), the probability that the set contains θ, as a function
-of θ, with a classifier of whether each held-out set contains its true θ.
+Coverage is checked on the test pairs, whose θ are uniform over [−5, 5].
+`calibrator.coverage` estimates C(θ), the probability that the set contains θ, as a function
+of θ, with a classifier of whether the set of each test pair contains its true θ.
 
 ```{code-cell} python
 ---
@@ -106,11 +110,7 @@ mystnb:
   image:
     alt: A coverage estimate with a band, over θ from −5 to 5, around the dashed nominal line at 0.9. Ten squares with vertical intervals, one for each cell of θ, lie around the same line.
 ---
-theta_test = rng.uniform(-5, 5, size=(5_000, 1))
-x_test = model.simulate(theta_test, rng=rng)
-
-inside = calibrator.contains(theta_test, x_test, 0.9)
-report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
+report = calibrator.coverage(theta_test, x_test, rng=rng)
 report.plot()
 print(report.summary())
 ```

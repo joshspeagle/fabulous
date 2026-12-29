@@ -341,6 +341,7 @@ table.docutils th { background: var(--surface); }
 .fab-intro { display: contents; }
 .fab-intro-copy { font-size: clamp(1.1rem, 2vw, 1.35rem); }
 .fab-intro figure { grid-column: 2; grid-row: 1 / span 2; }
+.fab-landing #install-and-try-it,
 .fab-landing #find-your-starting-point {
   border-top: 1px solid var(--line);
   margin-top: 2.5rem;

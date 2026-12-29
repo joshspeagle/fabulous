@@ -22,6 +22,13 @@ INTERNAL = re.compile(
 )
 
 
+DATA_PAGES = [
+    page
+    for page in [ROOT / "docs/quickstart.md", *sorted((ROOT / "docs/tutorials").glob("*.md"))]
+    if page.stem != "index"
+]
+
+
 def internal(text):
     return [match[0] for match in INTERNAL.finditer(text)]
 
@@ -29,6 +36,14 @@ def internal(text):
 def test_the_api_reference_lists_every_public_name():
     listed = set(re.findall(r"^   ([\w.]+)$", API.read_text(encoding="utf-8"), flags=re.M))
     assert set(fabulous.__all__) - {"__version__"} <= listed
+
+
+@pytest.mark.parametrize("page", DATA_PAGES, ids=lambda page: page.stem)
+def test_the_first_code_of_a_tutorial_names_its_three_sets_of_pairs(page):
+    # a set that the page does not need is named in a comment, as "no training pairs: ..."
+    code = re.search(r"```\{code-cell\} python\n(.*?)```", page.read_text("utf-8"), re.DOTALL)[1]
+    for name in ["train", "calibration", "test"]:
+        assert re.search(rf"_{name}\b.* = |# no {name}(ing)? pairs: ", code), name
 
 
 @pytest.mark.parametrize(

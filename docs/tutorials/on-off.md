@@ -20,6 +20,11 @@ import fabulous as fab
 
 model = fab.examples.OnOff()
 rng = np.random.default_rng(0)
+
+# no training pairs: the likelihood is known
+parameters_calibration = model.prior.sample(20_000, rng=rng)  # columns θ and ν
+x_calibration = model.simulate(parameters_calibration, rng=rng)  # columns N_on and N_off
+# no test pairs: the coverage is counted in new simulations at chosen (θ, ν)
 ```
 
 ```{code-cell} python
@@ -32,14 +37,9 @@ plt.rcParams.update(fab.plot.style("light"))
 
 ## Simulate over both parameters
 
-The calibration pairs draw (θ, ν) together, here uniformly over their ranges, and
+The calibration pairs above draw (θ, ν) together, uniformly over their ranges, and
 a calibrator learns that only the first column is of interest from its one-dimensional
 `nuisance_grid`, or, without one, from `theta_dim=1` at `fit`.
-
-```{code-cell} python
-parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
-x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
-```
 
 ## A statistic that ignores the nuisance
 
@@ -59,11 +59,11 @@ range, where this statistic's largest critical values lie.
 ```{code-cell} python
 nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
 average = fab.Calibrator(fixed, levels=0.9, nuisance="average", random_state=rng)
-average.fit(parameters, x, theta_dim=1)
+average.fit(parameters_calibration, x_calibration, theta_dim=1)
 maximum = fab.Calibrator(
     fixed, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
 )
-maximum.fit(parameters, x);
+maximum.fit(parameters_calibration, x_calibration);
 ```
 
 ## Check coverage at each background
@@ -150,7 +150,7 @@ profile = model.statistic()  # the profile likelihood ratio, the default
 profiled = fab.Calibrator(
     profile, levels=0.9, nuisance="max", nuisance_grid=nuisance_grid, random_state=rng
 )
-profiled.fit(parameters, x)
+profiled.fit(parameters_calibration, x_calibration)
 profiled_check = check(profiled)
 ```
 

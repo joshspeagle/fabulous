@@ -59,7 +59,7 @@ plt.rcParams.update(fab.plot.style("light"))
 
 ## SBC and TARP
 
-Both checks draw from the posterior of each of 2,000 held-out pairs. SBC ranks each θᵢ
+Both checks draw from the posterior of each of the 2,000 test pairs. SBC ranks each θᵢ
 among its posterior draws: for a calibrated posterior the ranks are uniform, and
 `check_sbc` gives a Kolmogorov–Smirnov p-value of that uniformity, and a classifier's
 accuracy (C2ST) at telling the ranks from uniform ones, near 0.5 when they are. TARP
@@ -116,7 +116,7 @@ theta_calibration = model.prior.sample(20_000, rng=rng)
 x_calibration = model.simulate(theta_calibration, rng=rng)
 calibrator = fab.Calibrator(posterior, random_state=rng).fit(theta_calibration, x_calibration)
 # the grid reaches |θ| = 5, past the calibration pairs (the prior's sd is 1), where the
-# critical values are extrapolated: few sets reach there, and the few held-out θ beyond
+# critical values are extrapolated: few sets reach there, and the few test θ beyond
 # the pairs are among the 2,000 that the coverage estimates average over
 warnings.simplefilter("ignore", fab.CalibrationWarning)
 with warnings.catch_warnings():

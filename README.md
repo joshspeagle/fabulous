@@ -39,7 +39,7 @@ Fabulous is an alpha release and a redevelopment of [`lf2i`](https://github.com/
   handles nuisance parameters by the maximum over a nuisance grid, and inverts them into
   `ConfidenceSets` on a `Grid`;
 - diagnostics of coverage for any method that produces regions: local coverage
-  estimated from held-out pairs (`coverage`, with `hpd_indicators` for credible
+  estimated from test pairs (`coverage`, with `hpd_indicators` for credible
   regions) or simulated at chosen θ (`coverage_exact`), coverage averaged over θ
   (`expected_coverage`), and power (`power`, `power_exact`);
 - plots of sets, p-values, coverage and power (`fab.plot`);
@@ -54,17 +54,26 @@ fabulous needs Python 3.10 or newer. Install it from PyPI with
 pip install fabulous-sbi
 ```
 
-PyTorch is a core dependency. The extras `sbi` and `catboost` add the `sbi` adapters and
-the CatBoost calibration learners, as in `pip install "fabulous-sbi[sbi,catboost]"`.
+PyTorch is a core dependency. On Linux, pip installs a build of it with NVIDIA's GPU
+libraries by default. For the smaller CPU build, install PyTorch first:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install fabulous-sbi
+```
+
+The extras `sbi` and `catboost` add the `sbi` adapters and the CatBoost calibration
+learners, as in `pip install "fabulous-sbi[sbi,catboost]"`.
 
 ## Quickstart
 
 The following example calibrates a Gaussian mean's posterior and checks its 90%
-confidence sets. Simulations play three parts, each on its own pairs: training the
-inference model (here the posterior is exact, so none are needed), calibrating its
-statistic, and testing the calibrated sets. Calibrating and testing on the same pairs
-would make the coverage look better than it is. Passing `levels=0.9` selects quantile calibration. With your own simulator, pass a trained `sbi` posterior, or
-any model with `log_prob(theta, x)`, in place of `model.posterior`; the
+confidence sets. Simulations play three parts, each on
+[its own pairs](https://joshspeagle.com/fabulous/concepts/data-split.html): training the
+inference model, calibrating its statistic, and testing the calibrated sets. Calibrating
+and testing on the same pairs would make the coverage look better than it is. Passing
+`levels=0.9` selects quantile calibration. With your own simulator, pass a trained `sbi`
+posterior, or any model with `log_prob(theta, x)`, in place of `model.posterior`; the
 [flow posterior tutorial](https://joshspeagle.com/fabulous/tutorials/flow-posterior.html)
 trains one with `sbi` and calibrates it.
 
@@ -73,23 +82,25 @@ from sklearn.model_selection import train_test_split
 
 import fabulous as fab
 
-model = fab.examples.GaussianMean()  # a simulator whose exact answers are known
+model = fab.examples.GaussianMean()  # no training pairs: its posterior is exact
 theta = model.prior.sample(6000, rng=0)
 x = model.simulate(theta, rng=1)
-theta_cal, theta_test, x_cal, x_test = train_test_split(
+theta_calibration, theta_test, x_calibration, x_test = train_test_split(
     theta, x, test_size=1000, random_state=0
 )
 
 # calibrates λ(x; θ) = −log π̂(θ | x); pass fab.Waldo(model.posterior) for another statistic
-calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=2).fit(theta_cal, x_cal)
+calibrator = fab.Calibrator(model.posterior, levels=0.9, random_state=2)
+calibrator.fit(theta_calibration, x_calibration)
 sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.5]])
 print(sets.intervals()[0, 0, 0])  # lower and upper end
 
-# the local coverage of the sets, estimated from the held-out pairs
+# the local coverage of the sets, estimated from the test pairs
 print(calibrator.coverage(theta_test, x_test, rng=3).summary())
 ```
 
-It prints the set's two ends and the coverage estimated from the held-out pairs:
+It prints the set's two ends and the coverage estimated from the test pairs. The last
+count is the test pairs at whose θ the band of the estimate lies below 90%:
 
 ```text
 [-0.925  1.875]

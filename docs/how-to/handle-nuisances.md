@@ -41,8 +41,10 @@ def simulate(parameters, rng):  # columns θ and ν
 
 
 rng = np.random.default_rng(0)
-parameters = np.column_stack([rng.uniform(-5, 5, 40_000), rng.uniform(-1, 1, 40_000)])
-x = simulate(parameters, rng)
+parameters_calibration = np.column_stack(
+    [rng.uniform(-5, 5, 40_000), rng.uniform(-1, 1, 40_000)]
+)
+x_calibration = simulate(parameters_calibration, rng)
 statistic = fab.Statistic(lambda theta, x: ((x - theta[:, :1]) ** 2)[:, 0])
 
 calibrator = fab.Calibrator(
@@ -51,7 +53,7 @@ calibrator = fab.Calibrator(
     nuisance_grid=fab.Grid.regular([-1, 1], 9),
     random_state=rng,
 )
-calibrator.fit(parameters, x)
+calibrator.fit(parameters_calibration, x_calibration)
 grid = fab.Grid.regular([-5, 5], 201)
 calibrator.confidence_sets(grid, [[0.0]], 0.9).intervals()[0, 0, 0]
 ```
@@ -72,7 +74,7 @@ so it also accepts the (θ, ν) rows of this calibration.
 
 ```{code-cell} python
 joint = fab.Calibrator(statistic, levels=0.9, random_state=rng)
-joint.fit(parameters, x)
+joint.fit(parameters_calibration, x_calibration)
 nu = np.linspace(-1, 1, 9)
 print("ν:          ", nu.round(2))
 for theta in [-3.0, 0.0, 3.0]:
@@ -116,7 +118,7 @@ for points in [2, 3, 9, 17]:
         nuisance_grid=fab.Grid.regular([-1, 1], points),
         random_state=rng,
     )
-    calibrator.fit(parameters, x)
+    calibrator.fit(parameters_calibration, x_calibration)
     peak, end = coverage_at(calibrator, 0.3), coverage_at(calibrator, 1.0)
     coverage[points] = peak, end
     print(f"{points:2} grid points: coverage {peak:.3f} at ν = 0.3, {end:.3f} at ν = 1")
