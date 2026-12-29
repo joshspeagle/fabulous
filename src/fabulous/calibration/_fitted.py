@@ -3,12 +3,12 @@ from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
-from sklearn.utils import gen_batches
 
 from fabulous._arrays import (
     BoolArray,
     FloatArray,
     as_observations,
+    blocks,
     distinct_rows,
     from_package,
     read_only,
@@ -18,8 +18,7 @@ from fabulous._arrays import (
 )
 from fabulous.calibration._base import AtLevels, Method
 from fabulous.calibration._budget import warn_budget, warn_infinite
-from fabulous.calibration._conformal import Conformal, Partition, smoothed_pvalues
-from fabulous.calibration._discrete import BLOCK_ENTRIES, Atoms
+from fabulous.calibration._discrete import Atoms
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._pvalue import PValue
 from fabulous.calibration._settings import check_levels
@@ -50,10 +49,12 @@ class Fitted:
             # also for sets.contains, whose sets' public levels may have been changed
             check_levels(levels, self.method.levels)
         distinct, inverse = distinct_rows(theta)
-        pairs = with_nuisance(distinct, self.nuisance_points)
-        values = self.method.critical_values(pairs, levels)
-        values = values.reshape(len(distinct), -1, values.shape[1]).max(axis=1)
-        self.extrapolation.warn(pairs, len(self.nuisance_points))
+        values, g = np.empty((len(distinct), len(levels))), len(self.nuisance_points)
+        for rows in blocks(len(distinct), g * len(levels)):
+            pairs = with_nuisance(distinct[rows], self.nuisance_points)
+            cutoffs = self.method.critical_values(pairs, levels)
+            values[rows] = cutoffs.reshape(-1, g, len(levels)).max(axis=1)
+        self.extrapolation.warn(distinct, self.nuisance_points)
         if self.atoms is not None:
             values = self.atoms.project(values, distinct, cast(AtLevels | PValue, self.method))
         values = values[inverse]
@@ -64,42 +65,36 @@ class Fitted:
         # p̂ of t (..., N) at θ (N, p), each θ shared by the leading axes; with uniform
         # draws u of t's shape, the smoothed conformal p-value
         rows = t.reshape(-1, len(theta))
-        if self.atoms is None:
-            draws = None if u is None else u.reshape(rows.shape)
-            values = self._largest_pvalues(rows, theta, draws)
-        else:
-            values = self._discrete_pvalues(rows, theta, self.atoms)
-        pairs = with_nuisance(distinct_rows(theta)[0], self.nuisance_points)
-        self.extrapolation.warn(pairs, len(self.nuisance_points))
+        read, values = rows, np.empty_like(rows)
+        if self.atoms is not None:
+            # "pvalue" reads Ĝ below each value of a discrete statistic (spec §7.2), at
+            # points that the p-values then replace
+            read = values
+            for columns, below, _ in self.atoms.around(rows, theta):
+                values[:, columns] = cast(PValue, self.method).discrete_points(
+                    rows[:, columns], below
+                )
+        draws = None if u is None else u.reshape(rows.shape)
+        # whole columns, so that the method is evaluated once at each θ
+        for block in blocks(len(theta), len(rows)):
+            values[:, block] = self._largest_pvalues(
+                read[:, block], theta[block], None if draws is None else draws[:, block]
+            )
+        self.extrapolation.warn(distinct_rows(theta)[0], self.nuisance_points)
         return values.reshape(t.shape)
-
-    def _discrete_pvalues(self, t: FloatArray, theta: FloatArray, atoms: Atoms) -> FloatArray:
-        # "pvalue" reads Ĝ below each value of a discrete statistic (spec §7.2), and p̂ is
-        # 1 at a value with none below it
-        points = cast(PValue, self.method).discrete_points(t, atoms.around(t, theta)[0])
-        smallest = np.isneginf(points)
-        values = self._largest_pvalues(np.where(smallest, t, points), theta, None)
-        return np.where(smallest, 1.0, values)
 
     def _largest_pvalues(
         self, t: FloatArray, theta: FloatArray, u: FloatArray | None
     ) -> FloatArray:
-        # the maximum over the nuisance grid, of size g, of p̂ of t (R, N) at θ (N, p). In
-        # blocks of rows, so that the tiled parameters stay bounded, as in the statistic's
-        # evaluation
-        points, g = with_nuisance(theta, self.nuisance_points), len(self.nuisance_points)
-        values = np.empty_like(t)
-        for block in gen_batches(len(t), max(1, BLOCK_ENTRIES // len(points))):
-            tiled = np.tile(points, (block.stop - block.start, 1))
-            repeated = np.repeat(t[block], g, axis=1).ravel()
-            if u is None:
-                p = self.method.pvalues(repeated, tiled)
-            else:
-                method = cast(Conformal | Partition, self.method)
-                p = smoothed_pvalues(
-                    method, repeated, tiled, np.repeat(u[block], g, axis=1).ravel()
-                )
-            values[block] = p.reshape(-1, len(theta), g).max(axis=2)
+        # the maximum over the nuisance grid of p̂ of t (R, C) at θ (C, p), in blocks of the
+        # grid, g points at a time
+        values = np.full(t.shape, -np.inf)
+        for block in blocks(len(self.nuisance_points), t.size):
+            nuisance = self.nuisance_points[block]
+            g = len(nuisance)
+            draws = None if u is None else np.repeat(u, g, axis=1)
+            p = self.method.pvalues(np.repeat(t, g, axis=1), with_nuisance(theta, nuisance), draws)
+            values = np.maximum(values, p.reshape(*t.shape, g).max(axis=2))
         return values
 
     def accepts(

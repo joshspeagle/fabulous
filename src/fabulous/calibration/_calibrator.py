@@ -459,7 +459,9 @@ class Calibrator(BaseEstimator):
 
         The statistic is evaluated once for every observation and grid point, and, for
         ``"pvalue"`` with a discrete statistic, once more for every distinct calibration
-        observation and distinct grid point, to read Ĝ below each value (spec §7.2).
+        observation and distinct grid point, to read Ĝ below each value (spec §7.2). The
+        calibration runs in blocks, so that its memory beside the statistic's is about
+        that of the p-values.
 
         Parameters
         ----------
@@ -659,9 +661,8 @@ class Calibrator(BaseEstimator):
         # leaves the statistic's draws as they were
         u = generator.random(len(t)) if randomize else None
         draws = None if u is None else np.broadcast_to(u[:, None], t.shape)
-        pvalues = PValues(self._pvalues_at(t, grid_object.points, draws), grid_object)
-        pvalues._membership = self._fitted.membership(x, batch_size, u)
-        return pvalues
+        values = self._pvalues_at(t, grid_object.points, draws)
+        return PValues._owned(values, grid_object, self._fitted.membership(x, batch_size, u))
 
     def _pvalues_at(
         self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None

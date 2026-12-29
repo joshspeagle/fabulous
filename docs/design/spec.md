@@ -316,6 +316,12 @@ cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  
 * `pvalues` is available for `"pvalue"`, `"marginal_conformal"` and `"partition"`; on a
   `"quantile"` or `"quantile_conformal"` calibrator it raises `TypeError` explaining that quantile calibration
   yields critical values at fixed levels.
+* A calibrator is evaluated once at each grid point, whatever the number of observations,
+  except a classifier given as `estimator`, which takes one row of features for each pair.
+  The evaluation runs in blocks of 2¹⁶ pairs, or of one grid point where the observations
+  are more, so that p-values and sets add to the statistic's peak memory their own size and
+  about 10 MB. For a discrete statistic they also add its evaluation at the calibration
+  observations, one block at a time (DECISIONS #194).
 * `fit` and `fit_statistics` return `self`. A calibrator records the number of
   calibration pairs and the statistic it was fitted with, `statistic_`, which comes from
   its `statistic` parameter, so that `get_params` and `clone` carry it (DECISIONS #44): the
