@@ -93,8 +93,12 @@ Drawing rules:
   statistics; the frequentist color for sets, critical values and coverage; the alert
   for under-coverage; the nominal color for the nominal level, as a dashed line, with its
   Monte Carlo uncertainty as solid lines of the same color, never as a fill.
+* A map of coverage runs from the alert, for under-coverage, through the nominal color at an
+  opacity of 0.6 at the nominal level to the frequentist color, on a scale fixed by that level.
+  Each of its colors has a contrast of at least 3:1 (DECISIONS #112).
 * A region or band is a translucent fill of its color (`FILL`), outlined by a solid line
-  of the same color, which carries its contrast. The alert is always solid.
+  of the same color, which carries its contrast. The alert is solid, except in a map of
+  coverage and in the ranges that `fit` flagged on a plot of critical values.
 * Every solid color is legible against its background, as text or, for the alert and
   the other color, which are never text, as a graphic; the roles as drawn, every color
   of the style's cycle among them, stay apart with each common color-vision deficiency;

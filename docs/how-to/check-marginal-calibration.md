@@ -127,7 +127,7 @@ mystnb:
   figure:
     caption: The expected coverage of the credible regions and of the calibrated sets at five levels, with 95% intervals, against the diagonal.
   image:
-    alt: Two square panels of coverage against nominal level from 0 to 1, each with five points and their intervals near the dashed diagonal.
+    alt: Two square panels of coverage against nominal level from 0 to 1, each with five points and their intervals near the dashed diagonal. The points of both at a level of 0.5, and that of the calibrated sets at 0.68, are marked as below nominal.
 ---
 fig, axes = plt.subplots(1, 2, figsize=(7, 3.5), layout="constrained")
 for ax, (name, report) in zip(axes, marginal.items(), strict=True):
@@ -149,9 +149,9 @@ it.
 ---
 mystnb:
   figure:
-    caption: The local coverage of the 90% credible regions and of the 90% calibrated sets over θ, with the nominal level dashed.
+    caption: The local coverage of the 90% credible regions and of the 90% calibrated sets over θ, with its band and the exact 95% intervals of ten cells of θ, against the nominal level.
   image:
-    alt: Two panels of coverage against θ from −3 to 3. The credible regions cover above 0.9 near zero and fall to about 0.6 at both ends; the calibrated sets stay near 0.9 across θ.
+    alt: Two panels of coverage against θ from −3 to 4. The credible regions cover above 0.9 near zero and fall to between 0.4 and 0.6 at the ends, where the cells lie near 0.7, below the nominal level; the calibrated sets stay near 0.9 across θ.
 ---
 local = {
     "credible regions": fab.coverage(credible[:, 3], theta_test, level=0.9, rng=rng),

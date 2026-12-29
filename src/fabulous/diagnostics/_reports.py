@@ -53,6 +53,9 @@ class CoverageBins(NamedTuple):
 class _Report(abc.ABC):
     # a quantity estimated at each θ, with its band if any, for regions of a nominal level
     _largest: float  # the quantity's largest possible value; its smallest is 0
+    # whether lower and upper are an interval at each θ from simulations there, as those of
+    # the exact diagnostics, which a plot does not join into a band
+    _intervals = False
 
     def __init__(
         self,
@@ -201,13 +204,15 @@ class CoverageReport(_Report):
             return np.zeros(len(self.theta), dtype=bool)
         return self.upper < self.level - tol
 
-    def plot(self, *, ax: Any = None) -> Any:
-        """Draw the estimate, its band and the nominal level: `fabulous.plot.coverage`.
+    def plot(self, *, ax: Any = None, label: str | None = None, color: Any = None) -> Any:
+        """Draw the estimate, its uncertainty and the nominal level: `fabulous.plot.coverage`.
 
         Parameters
         ----------
         ax : matplotlib.axes.Axes, optional
             Where to draw; a new axis by default.
+        label, color : optional
+            The name in the legend and the color, for several reports on one axis.
 
         Returns
         -------
@@ -221,7 +226,7 @@ class CoverageReport(_Report):
         >>> report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
         >>> ax = report.plot()
         """
-        return plotting.coverage(self, ax=ax)
+        return plotting.coverage(self, ax=ax, label=label, color=color)
 
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of lowest estimated coverage and its estimate.
@@ -324,13 +329,15 @@ class PowerReport(_Report):
     ):
         super().__init__(theta, estimate, lower, upper, level, axes=axes, names=names)
 
-    def plot(self, *, ax: Any = None) -> Any:
-        """Draw the expected volume and its band: `fabulous.plot.power`.
+    def plot(self, *, ax: Any = None, label: str | None = None, color: Any = None) -> Any:
+        """Draw the expected volume and its uncertainty: `fabulous.plot.power`.
 
         Parameters
         ----------
         ax : matplotlib.axes.Axes, optional
             Where to draw; a new axis by default.
+        label, color : optional
+            The name in the legend and the color, for several reports on one axis.
 
         Returns
         -------
@@ -344,7 +351,7 @@ class PowerReport(_Report):
         >>> report = fab.PowerReport([[0.0], [1.0]], [2.0, 3.0], [1.9, 2.8], [2.1, 3.2], 0.9)
         >>> ax = report.plot()
         """
-        return plotting.power(self, ax=ax)
+        return plotting.power(self, ax=ax, label=label, color=color)
 
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of largest expected volume and its estimate.
@@ -455,13 +462,15 @@ class ExpectedCoverageReport:
         # the flag of undercovered, which summary and plot use too
         return self.upper < self.levels
 
-    def plot(self, *, ax: Any = None) -> Any:
+    def plot(self, *, ax: Any = None, label: str | None = None, color: Any = None) -> Any:
         """Draw the coverage against the nominal level: `fabulous.plot.expected_coverage`.
 
         Parameters
         ----------
         ax : matplotlib.axes.Axes, optional
             Where to draw; a new axis by default.
+        label, color : optional
+            The name in the legend and the color, for several reports on one axis.
 
         Returns
         -------
@@ -477,7 +486,7 @@ class ExpectedCoverageReport:
         ... )
         >>> ax = report.plot()
         """
-        return plotting.expected_coverage(self, ax=ax)
+        return plotting.expected_coverage(self, ax=ax, label=label, color=color)
 
     def summary(self) -> str:
         """A one-line summary: the number of pairs and the levels below their interval.

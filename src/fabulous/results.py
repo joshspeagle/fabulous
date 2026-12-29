@@ -133,7 +133,9 @@ class PValues(ReadOnlyArrays):
             _above(self.values, levels), self.grid, levels, self, self._membership
         )
 
-    def plot(self, i: int = 0, *, ax: Any = None) -> Any:
+    def plot(
+        self, i: int = 0, *, ax: Any = None, label: str | None = None, color: Any = None
+    ) -> Any:
         """Draw the p-values of observation ``i``: `fabulous.plot.pvalues`.
 
         Parameters
@@ -142,6 +144,8 @@ class PValues(ReadOnlyArrays):
             The observation.
         ax : matplotlib.axes.Axes, optional
             Where to draw; a new axis by default.
+        label, color : optional
+            The name in the legend and the color, for several curves on one axis.
 
         Returns
         -------
@@ -156,7 +160,7 @@ class PValues(ReadOnlyArrays):
         >>> grid = fab.Grid.regular([-3, 3], 61)
         >>> ax = fab.PValues(np.exp(-grid.points.T**2), grid).plot()
         """
-        return plotting.pvalues(self, i, ax=ax)
+        return plotting.pvalues(self, i, ax=ax, label=label, color=color)
 
     def __len__(self) -> int:
         return len(self.values)
@@ -493,13 +497,15 @@ class ConfidenceSets(ReadOnlyArrays):
             )
         return self._membership(theta_array, self.levels, rng)
 
-    def plot(self, i: int = 0, *, ax: Any = None) -> Any:
+    def plot(self, i: int = 0, *, points: Any = None, ax: Any = None) -> Any:
         """Draw the sets of observation ``i`` at all their levels: `fabulous.plot.sets`.
 
         Parameters
         ----------
         i : int, optional
             The observation.
+        points : array_like, shape (m, p), optional
+            Parameter values to mark, such as the true one.
         ax : matplotlib.axes.Axes or array of Axes, optional
             Where to draw: an axis for p ≤ 2, a (p, p) array of axes for p > 2; new ones
             by default.
@@ -516,7 +522,7 @@ class ConfidenceSets(ReadOnlyArrays):
         >>> grid = fab.Grid.regular([-3, 3], 61)
         >>> ax = fab.ConfidenceSets((abs(grid.points.T) <= 1)[None], grid, 0.9).plot()
         """
-        return plotting.sets(self, i, ax=ax)
+        return plotting.sets(self, i, points=points, ax=ax)
 
     def __getitem__(self, index: Any) -> "ConfidenceSets":
         rows = np.arange(len(self))[index]

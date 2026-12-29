@@ -1,0 +1,288 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+---
+
+# The plots of fabulous
+
+`fab.plot` draws sets, p-values, critical values and diagnostics with matplotlib. Each plot
+goes on the axis given as `ax=`, or on a new one, and the function returns that axis. The two
+corners of panels, `fab.plot.pairs` and the sets of three or more parameters, take and return
+an array of axes. The plots of p-values and reports over one parameter take `label=` and
+`color=`, so that several go on one axis. Sets, p-values and reports have a `plot` method that
+calls their function. The colors follow the background behind the axes, and
+`fab.plot.style("light")` and `fab.plot.style("dark")` return matplotlib settings for the two.
+
+## A critical value and the pairs it is learned from
+
+The noise of this model jumps from 0.5 to 1.5 at θ = 0. A learner that is linear in θ cannot
+follow the jump, and `fit` warns that its critical values are too low at some θ.
+
+```{code-cell} python
+import numpy as np
+from scipy.stats import norm
+from sklearn.linear_model import QuantileRegressor
+
+import fabulous as fab
+
+rng = np.random.default_rng(0)
+
+
+def simulate(theta, rng):
+    noise = np.where(theta < 0, 0.5, 1.5)
+    return theta + noise * rng.standard_normal(theta.shape)
+
+
+statistic = fab.Statistic(lambda theta, x: np.abs(x - theta)[:, 0])
+theta = rng.uniform(-3, 3, size=(20_000, 1))
+x = simulate(theta, rng)
+held_out = rng.uniform(-3, 3, size=(4_000, 1))
+x_held_out = simulate(held_out, rng)
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+import warnings
+
+import matplotlib.pyplot as plt
+
+plt.rcParams.update(fab.plot.style("light"))
+# the figure shows what these warnings say
+warnings.simplefilter("ignore", fab.CalibrationWarning)
+```
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The critical values of the 68% and 90% sets, learned as linear functions of θ, over the statistics of held-out pairs. The shaded ranges are those that `fit` flagged.
+  image:
+    alt: Pink points of the statistic over θ from −3 to 3, spread more widely to the right of θ = 0, with two rising straight lines, the critical values of levels 0.68 and 0.9. Orange ranges cover the left end and the first part to the right of θ = 0, where the lines are too low. Triangles at the top mark the largest statistics.
+---
+linear = fab.Calibrator(
+    statistic,
+    levels=[0.68, 0.9],
+    estimator=QuantileRegressor(alpha=0, solver="highs"),
+    random_state=1,
+)
+linear.fit(theta, x)
+fab.plot.critical_values(linear, held_out, x_held_out);
+```
+
+Where the critical value is right, a tenth of the points lie above the curve of level 0.9 at
+every θ. The default learner, a network, comes closer to the jump:
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The critical values that the default learner fits to the same pairs, in the dark theme.
+  image:
+    alt: The same points on a dark background. The two critical values are flat on each side of θ = 0 and rise steeply there.
+---
+calibrator = fab.Calibrator(statistic, levels=[0.68, 0.9], random_state=1).fit(theta, x)
+with plt.rc_context(fab.plot.style("dark")):
+    fab.plot.critical_values(calibrator, held_out, x_held_out)
+```
+
+## Local coverage, estimated and counted
+
+A report of `fab.coverage` is a smooth estimate with a band. The squares are the fractions
+covered in cells of θ, whose intervals are exact for the average over the cell.
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The estimated coverage of the 90% sets of the two calibrators on the held-out pairs, on one axis.
+  image:
+    alt: Two coverage curves with bands around a dashed line at 0.9. The linear calibrator's falls to about 0.7 at the left end, rises to nearly 1 below θ = 0 and falls again above it, and three of its cells are marked as below nominal. The network's cells lie within about 0.04 of 0.9, none marked.
+---
+calibrators = {"network": calibrator, "linear": linear}
+line = np.linspace(-3, 3, 41)[:, None]
+ax = None
+for name, each in calibrators.items():
+    covered = each.contains(held_out, x_held_out, 0.9)
+    report = fab.coverage(covered, held_out, grid=line, level=0.9, rng=rng)
+    ax = report.plot(ax=ax, label=name)
+```
+
+`fab.coverage_exact` counts the coverage in new simulations at each θ, so its estimates are
+separate points, each with an exact interval. Those of a second report at the same θ are drawn
+beside the first's. At θ = 0 itself, where the noise jumps, both calibrators miss:
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The coverage of the same sets counted in 2,000 simulations at each of 13 values of θ.
+  image:
+    alt: Points with vertical intervals at 13 values of θ. The linear calibrator's run from about 0.7 at θ = −3 to nearly 1 at θ = −0.5, fall to about 0.76 at θ = 0 and rise again to 0.95. The network's lie at 0.9, except at θ = 0, where both are marked as below nominal near 0.76.
+---
+points = np.linspace(-3, 3, 13)[:, None]
+ax = None
+for name, each in calibrators.items():
+    report = fab.coverage_exact(each, simulate, points, level=0.9, n_rep=2_000, rng=rng)
+    ax = report.plot(ax=ax, label=name)
+```
+
+## Coverage and expected volume
+
+A method can cover by returning large sets, so its expected volume belongs beside its
+coverage. `fab.plot.power` draws the volume, here on a second axis that shares θ with the
+first. The sets come from two posteriors of a Gaussian mean, the exact one and one that is
+shifted and half as wide. Calibrated sets from both cover close to 90%, and those from the
+wrong one are longer at most θ:
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The coverage and the expected volume, in one dimension the length, of 90% sets calibrated from two posteriors, from 2,000 simulations at each of 11 values of θ.
+  image:
+    alt: Two panels over θ from −5 to 5. Above, the coverage of both kinds of sets lies between 0.88 and 0.93, with intervals that hold 0.9 at most θ and one point of each marked as below nominal. Below, the volume from the exact posterior is lowest, about 2.8, at θ = 0 and rises to 3.9 at both ends; that from the wrong posterior falls from 5.3 at θ = −5 to 2.8 at θ = 5, and is the larger one up to θ = 2.
+---
+model = fab.examples.GaussianMean()
+posteriors = {
+    "exact posterior": model.posterior,
+    "wrong posterior": model.misspecified_posterior(),
+}
+theta = rng.uniform(-12, 12, size=(20_000, 1))
+x = model.simulate(theta, rng=rng)
+points = np.linspace(-5, 5, 11)[:, None]
+grid = fab.Grid.regular([-12, 12], 1_201)
+fig, (above, below) = plt.subplots(2, sharex=True, figsize=(6.4, 6.4), layout="constrained")
+for name, posterior in posteriors.items():
+    fitted = fab.Calibrator(posterior, levels=0.9, random_state=1).fit(theta, x)
+    options = {"n_rep": 2_000, "rng": rng}
+    report = fab.coverage_exact(fitted, model.simulate, points, **options)
+    report.plot(ax=above, label=name)
+    report = fab.power_exact(
+        lambda x: fitted.confidence_sets(grid, x), model.simulate, points, **options
+    )
+    report.plot(ax=below, label=name)
+above.set_ylim(0.8, 1);
+```
+
+For three or more parameters, `fab.plot.pairs` puts the coverage and the expected volume over
+each pair of them in one corner of panels. The guide to
+[coverage in many dimensions](../how-to/check-coverage-in-many-dimensions.md) shows one.
+
+## Expected coverage at several levels
+
+`fab.expected_coverage` averages the coverage over the prior, at each level. The credible
+intervals of an exact posterior have the nominal coverage at every level. Each interval in the
+figure is exact on its own, so at a given level it lies below the nominal level by chance in at
+most 2.5% of figures. A figure of seven levels marks at least one more often: for this exact
+posterior, 26 of 200 figures with new pairs did.
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The coverage of credible intervals averaged over the prior, against the nominal level, for the exact posterior of a Gaussian mean and for one that is shifted and half as wide.
+  image:
+    alt: Seven points for each posterior with their intervals. Those of the exact posterior lie on the dashed diagonal, none marked; those of the wrong one lie far below it, at about 0.4 for a level of 0.9, and are all marked as below nominal.
+---
+means = model.prior.sample(10_000, rng=rng)
+observed = model.simulate(means, rng=rng)
+levels = np.array([0.1, 0.3, 0.5, 0.68, 0.8, 0.9, 0.95])
+ax = None
+for name, posterior in posteriors.items():
+    distance = np.abs(means - posterior.mean(observed)) / np.sqrt(posterior.cov(observed))
+    covered = distance <= norm.ppf((1 + levels) / 2)
+    ax = fab.expected_coverage(covered, means, levels=levels).plot(ax=ax, label=name)
+```
+
+## Coverage over two parameters
+
+A map of coverage is gray at the nominal level, orange below it and indigo above it. For 90%
+sets the colors run from 0.8, where they miss twice as often as they should, to 1. A ring marks a θ whose interval or
+band excludes the nominal level.
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The coverage of the 90% credible region of a two-parameter Gaussian mean, counted in 1,000 simulations at each point.
+  image:
+    alt: A nine by nine square of colored points. Those in the middle are indigo and most of them ringed, those around them are gray, and those at the corners and along parts of the edges are orange-brown and ringed.
+---
+model = fab.examples.GaussianMean(dim=2)
+square = fab.Grid.regular([[-3, 3]] * 2, 9, names=["first mean", "second mean"])
+cutoff = -2 * np.log(0.1)  # of a Gaussian in two dimensions, for 90%
+
+
+def region(x):
+    mean, variance = model.posterior.mean(x), model.posterior.cov(x)[:, 0]
+    return lambda theta: np.sum((theta - mean) ** 2, axis=1) <= cutoff * variance
+
+
+fab.coverage_exact(region, model.simulate, square, n_rep=1_000, level=0.9, rng=rng).plot();
+```
+
+## P-values
+
+The p-value of θ is the largest α at which the set of level 1 − α still holds θ, so the values
+of θ above a height α form that set. Here the p-values are exact, of the statistic
+|x − θ|:
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The p-values of each value of a Gaussian mean, for two observations.
+  image:
+    alt: Two curves over θ from −6 to 6, each with a sharp peak of height 1 at its observation, at −1 and at 2, and both near 0 at a distance of 3 from the peak.
+---
+line = fab.Grid.regular([-6, 6], 601)
+pvalues = fab.PValues(2 * norm.sf(np.abs(np.array([[-1.0], [2.0]]) - line.points.T)), line)
+ax = pvalues.plot(0, label="x = −1")
+pvalues.plot(1, ax=ax, label="x = 2");
+```
+
+## Sets of two and three parameters
+
+`fab.plot.compare` draws the sets of several methods for one observation at one level.
+`points=` marks values of the parameters, such as the true ones of a simulation.
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The exact 90% confidence set and the 90% credible region of two means for one observation, in the dark theme. The cross marks the true value.
+  image:
+    alt: Two overlapping discs on a dark background, an indigo one for the exact set and a pink one for the credible region. The exact set reaches farther from zero along both means, and the cross lies inside both.
+---
+truth = np.array([[3.5, 3.0]])
+x = model.simulate(truth, rng=rng)
+grid = fab.Grid.regular([[-2, 8]] * 2, 201, names=["first mean", "second mean"])
+methods = {
+    "exact set": model.confidence_sets(grid, x, 0.9, statistic="log_posterior"),
+    "credible region": fab.ConfidenceSets(region(x)(grid.points)[None, None], grid, 0.9),
+}
+with plt.rc_context(fab.plot.style("dark")):
+    fab.plot.compare(methods, points=truth)
+```
+
+`fab.plot.sets` draws the sets of one observation at all their levels. For three or more
+parameters it draws their projections, in panels that share the axis of each parameter. The
+axes show the whole grid, and `set_xlim` and `set_ylim` on an axis zoom in.
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The 68% and 95% confidence sets of three means for one observation, projected onto each parameter and each pair. The lines and crosses mark the true values.
+  image:
+    alt: A corner of six panels. On the diagonal, two bars for each parameter, the darker 68% set inside the lighter 95% set, with a vertical line at the true value. Below it, three pairs of nested discs with a cross, each lined up with the bars above and beside it.
+---
+model = fab.examples.GaussianMean(dim=3)
+truth = np.array([[1.0, 0.0, -1.0]])
+grid = fab.Grid.regular([[-6, 6]] * 3, 61, names=["a", "b", "c"])
+sets = model.confidence_sets(
+    grid, model.simulate(truth, rng=rng), [0.68, 0.95], statistic="log_posterior"
+)
+sets.plot(points=truth);
+```

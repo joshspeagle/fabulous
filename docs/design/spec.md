@@ -791,7 +791,8 @@ None in a report without a band. NaN, coverage outside [0, 1] by more than round
 error and `lower` above `upper` raise. Methods: `undercovered(tol=0)` (the θ whose upper
 band is below the nominal level minus `tol`; a screening flag for where to look, not a
 test with a stated error rate), `worst()` (θ and its estimate), `summary()` (a short
-text table: nominal, mean, minimum, fraction under-covering), `plot(*, ax=None)`.
+text table: nominal, mean, minimum, fraction under-covering),
+`plot(*, ax=None, label=None, color=None)`.
 
 ### 10.3 Power
 
@@ -824,8 +825,8 @@ interval exact at each level. It takes `ConfidenceSets` at all their levels, dec
 θᵢ itself and checked for reuse of calibration data as in §11.3, or bool indicators of
 shape (n, L) with their L `levels`. The report holds `levels`, `estimate`, `lower`,
 `upper` (L,) and `n`, with `undercovered()` (the levels whose interval lies wholly
-below them, each exact alone), `summary()` and `plot(*, ax=None)`, which draws the
-coverage against the nominal level over the diagonal. A method can pass it while
+below them, each exact alone), `summary()` and `plot(*, ax=None, label=None, color=None)`,
+which draws the coverage against the nominal level over the diagonal. A method can pass it while
 under-covering at some θ, which §10.1 estimates; SBC and TARP, the marginal checks of a
 posterior from its samples, are `sbi`'s, used as they are (DECISIONS #76).
 
@@ -854,16 +855,23 @@ of training data, which the documentation warns about instead.
 ## 12. Plotting (`fab.plot`)
 
 Functions that draw on a given or new matplotlib axis and return it: `sets` (1-D
-intervals, 2-D filled regions, corner plots for p > 2, several levels nested), `pvalues`
-(a p-value map), `coverage` (estimate, bands, nominal level), `expected_coverage`
-(coverage against the nominal level, with the diagonal), `power`, `compare`
-(several region methods for one observation), and `pairs` (a corner of coverage and
+intervals, 2-D filled regions, corner plots for p > 2 whose panels share their axes, several
+levels nested), `pvalues` (a p-value map), `coverage` (estimate, bands, nominal level, and the
+exact intervals of a report: at each θ for `coverage_exact`, on each cell for `coverage`),
+`expected_coverage` (coverage against the nominal level, with the diagonal), `power`,
+`critical_values` (the learned critical value of a calibrator of one parameter over held-out
+statistics, with the ranges that the misfit check of §7.8 flagged), `compare` (several region
+methods for one observation), and `pairs` (a corner of coverage and
 power reports over chosen axes, each in the panel named by its `axes` and its class;
 DECISIONS #64). `style(theme)` returns the identity's matplotlib settings for
 `matplotlib.rc_context`; each plot draws its roles in the identity's colors whatever the
 style, in the theme whose background is nearer the one behind the axes, with nested sets
 as a gradient of the frequentist color by level and under-coverage marked in the alert
-color (DECISIONS #37, #56). `seaborn`, `alphashape` and `descartes` are not used (D-03).
+color (DECISIONS #37, #56). Maps of coverage have a scale of colors centered on the nominal
+level, from 1 − 2α to 1, and ring the θ whose interval or band excludes it. The plots of one
+parameter take `label` and `color`, for several reports on one axis; `sets` and `compare` take
+`points`, values of the parameter to mark, show the whole grid and mark empty sets
+(DECISIONS #112). `seaborn`, `alphashape` and `descartes` are not used (D-03).
 `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport` and `PowerReport`
 have `plot` methods that
 call these. Two-dimensional maps draw the cells of a regular grid and colored points
