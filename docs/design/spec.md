@@ -113,7 +113,7 @@ fabulous makes, and its documentation states, exactly these claims:
 | Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport` |
 | Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
-| Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DataReuseWarning` |
+| Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DiagnosticWarning`, `DataReuseWarning` |
 | Submodules | `fab.examples`, `fab.plot`, `fab.adapters` |
 | Metadata | `__version__` |
 
@@ -718,6 +718,13 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
   `axes`, distinct columns of θ, the fit, the grid and the cells use those columns
   alone, and estimate coverage averaged over the others under the held-out distribution
   of θ (DECISIONS #63).
+* The fit's leaves hold at least 50 pairs, or a third of the pairs below 112, where
+  leaves of 50 leave the fit too few to split. Below 30 pairs the estimate is the fraction
+  covered over all pairs, with its Clopper–Pearson interval as the band, and a
+  `DiagnosticWarning` says so. The same warning is emitted for 1 ≤ `n_boot` < 39, the least
+  number of refits that resolves the tails of a 95% band, and for points of `grid` that
+  extrapolate from the held-out θ by the calibrator's rule (§7.1). `n_boot=0` gives a
+  report without a band (DECISIONS #207).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function), and reports the
@@ -725,16 +732,21 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
 * Region methods that are not fabulous sets plug in through indicators;
   `fab.hpd_indicators` computes them for highest-posterior-density regions of a
   `PosteriorModel` on a grid (in `fabulous.diagnostics`, not `fab.adapters`, which the
-  statistics import; DECISIONS #32).
+  statistics import; DECISIONS #32). A `GridWarning` counts the regions whose level is
+  reached by grid points that each hold more than 5% of the posterior's mass, or, on a
+  regular grid of several parameters, by one value of a parameter that holds more than half
+  of the mass (DECISIONS #207).
 
 ### 10.2 `CoverageReport`
 
 Holds `theta` (k, d), `estimate`, `lower`, `upper` (k,), `level` (nominal), `axes` (the
 d columns of the parameter that `theta`'s are, which name them in `plot` and `summary`;
-all p in order by default), and for the
-binned estimate `bins`. Methods: `undercovered(tol=0)` (the θ whose upper band is below
-the nominal level minus `tol`; a screening flag for where to look, not a test with a
-stated error rate), `worst()` (θ and its estimate), `summary()` (a short
+all p in order by default), `names` (the names of those columns: from the report's grid,
+or else the sets' grid), and for the binned estimate `bins`. `lower` and `upper` are
+None in a report without a band. NaN, coverage outside [0, 1] by more than rounding
+error and `lower` above `upper` raise. Methods: `undercovered(tol=0)` (the θ whose upper
+band is below the nominal level minus `tol`; a screening flag for where to look, not a
+test with a stated error rate), `worst()` (θ and its estimate), `summary()` (a short
 text table: nominal, mean, minimum, fraction under-covering), `plot(*, ax=None)`.
 
 ### 10.3 Power
@@ -749,7 +761,7 @@ held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
 regression on θ with the learner setting of §7.6, bootstrap variability bands and
 `axes`, as `coverage` does. `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ
 and reports the mean volume with a 95% Student t interval. Both return a `PowerReport`:
-`theta`, `estimate`, `lower`, `upper`, `level`, `axes`, with `worst()` (the θ of largest expected volume)
+`theta`, `estimate`, `lower`, `upper` (nonnegative), `level`, `axes`, `names`, with `worst()` (the θ of largest expected volume)
 and `summary()`; it has no `undercovered` or bins, which belong to coverage
 (DECISIONS #33).
 
@@ -778,7 +790,7 @@ posterior from its samples, are `sbi`'s, used as they are (DECISIONS #76).
 
 `FabulousWarning` (base, a `UserWarning`); `CalibrationWarning` (budget, extrapolation,
 crossing, clipping, a learner that misses its quantile); `GridWarning` (boundary, full,
-coarse); `DataReuseWarning`.
+coarse); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReuseWarning`.
 
 ### 11.2 Emission
 

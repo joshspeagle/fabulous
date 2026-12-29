@@ -1,6 +1,8 @@
 """The coverage diagnostics (spec §10, test-plan §3 and §4)."""
 
 import functools
+import re
+import tracemalloc
 import warnings
 
 import numpy as np
@@ -37,10 +39,10 @@ def test_data_reuse_warns_with_the_count_for_any_shared_row_and_not_otherwise():
     mixed = np.vstack([fresh[:45], theta[:5]])
     sets = calibrator.confidence_sets([[-4.0], [0.0], [4.0]], x, 0.9)
     with pytest.warns(fab.DataReuseWarning, match="5 of 50"):
-        fab.coverage(sets, mixed, n_boot=2, rng=0)
+        fab.coverage(sets, mixed, n_boot=0, rng=0)
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.DataReuseWarning)
-        fab.coverage(sets, fresh, n_boot=2, rng=0)
+        fab.coverage(sets, fresh, n_boot=0, rng=0)
 
 
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
@@ -49,7 +51,7 @@ def test_indicators_of_sets_are_decided_at_the_true_theta_not_its_nearest_grid_p
     theta, x = _fresh(300, 20)
     grid = fab.Grid([[-4.0], [0.0], [4.0]])  # far from most θ, so snapping would differ
     sets = calibrator.confidence_sets(grid, x, 0.9)
-    report = fab.coverage(sets, theta, grid=[[0.0]], bins=1, n_boot=2, rng=0)
+    report = fab.coverage(sets, theta, grid=[[0.0]], bins=1, n_boot=0, rng=0)
     expected = sets.contains(theta)[:, 0]
     nearest = np.abs(theta - grid.points[:, 0]).argmin(axis=1)
     assert (sets.mask[np.arange(300), 0, nearest] != expected).any()
@@ -71,7 +73,7 @@ def test_clopper_pearson_intervals_match_their_closed_forms():
         )
         np.testing.assert_allclose(report.lower if inside else report.upper, [bound])
     indicators = np.arange(n) < 31
-    report = fab.coverage(indicators, np.zeros((n, 1)), level=0.9, bins=1, n_boot=2, rng=0)
+    report = fab.coverage(indicators, np.zeros((n, 1)), level=0.9, bins=1, n_boot=0, rng=0)
     np.testing.assert_allclose(report.bins.lower, [stats.beta.ppf(0.025, 31, 10)])
     np.testing.assert_allclose(report.bins.upper, [stats.beta.ppf(0.975, 32, 9)])
 
@@ -138,10 +140,10 @@ def test_hpd_indicators_at_several_levels_are_those_of_each_level_in_its_column(
         )
 
 
-def test_coverage_fits_samples_too_small_for_early_stopping():
-    # a held-out tenth of 8 indicators cannot hold two of each class
-    theta = np.linspace(-1, 1, 8)[:, None]
-    report = fab.coverage(np.arange(8) % 2 == 0, theta, level=0.9, n_boot=5, rng=0)
+def test_coverage_fits_samples_with_too_few_of_one_class_for_early_stopping():
+    # one indicator cannot be in both parts of a stratified split
+    theta = np.linspace(-1, 1, 40)[:, None]
+    report = fab.coverage(np.arange(40) > 0, theta, level=0.9, n_boot=0, rng=0)
     assert np.isfinite(report.estimate).all()
 
 
@@ -150,6 +152,82 @@ def test_binned_cells_stay_within_the_requested_count_in_several_dimensions():
     theta = rng.uniform(size=(400, 3))
     bins = _binned(theta, rng.uniform(size=400) < 0.9, 10)
     assert len(bins.size) == 8  # ⌊10^(1/3)⌋ = 2 per axis
+
+
+class _Normal:
+    # the posterior N(x, sd²) on each axis
+    def __init__(self, *sd):
+        self.sd = sd
+
+    def log_prob(self, theta, x):
+        return stats.norm.logpdf(theta, x, self.sd).sum(axis=1)
+
+
+def _coarse(posterior, theta, x, grid, level=0.9):
+    # the numbers of the warning on a grid too coarse for the regions: how many regions, of
+    # how many
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fab.hpd_indicators(posterior, theta, x, grid, level)
+    assert len(caught) <= 1
+    if not caught:
+        return None
+    assert caught[0].category is fab.GridWarning
+    found = re.match(r"(\d+) of (\d+) ", str(caught[0].message))
+    return tuple(int(number) for number in found.groups())
+
+
+@pytest.mark.parametrize("p", [1, 2])
+def test_hpd_indicators_warn_on_a_grid_too_coarse_for_the_region_and_not_on_a_fine_one(p):
+    # one spacing of 4 standard deviations puts nearly all of the mass on the nearest point,
+    # so nearly every region is one point; at a quarter of one the error is below 0.01
+    # (DECISIONS #207)
+    rng = np.random.default_rng(60)
+    x = rng.uniform(-1, 1, size=(200, p))
+    theta = x + 0.05 * rng.normal(size=x.shape)
+    bounds = [[-1.6, 1.6]] * p
+    count, size = _coarse(_Normal(*[0.05] * p), theta, x, fab.Grid.regular(bounds, 17))
+    assert count > 150
+    assert size == 200
+    fine = fab.Grid.regular(bounds, 257)
+    assert _coarse(_Normal(*[0.05] * p), theta, x, fine) is None
+    # each of the levels counts its own regions
+    both = _coarse(_Normal(*[0.05] * p), theta, x, fab.Grid.regular(bounds, 17), [0.9, 0.95])
+    assert both[1] == 400
+
+
+def test_hpd_indicators_warn_on_a_region_one_grid_value_thick_that_holds_many_points():
+    # with sd 5 and 0.2 spacings, a region holds about 20 points along the first parameter,
+    # of at most 0.08 of the mass each, on one value of the second
+    grid = fab.Grid.regular([[-30, 30], [-3, 3]], [61, 7])
+    count, size = _coarse(_Normal(5, 0.2), np.zeros((9, 2)), np.zeros((9, 2)), grid)
+    assert count == size == 9
+    # and at 0.7 spacings it is thick enough
+    assert _coarse(_Normal(5, 0.7), np.zeros((9, 2)), np.zeros((9, 2)), grid) is None
+
+
+def test_hpd_indicators_hold_one_block_of_the_grid_at_a_time():
+    # one array of all the pairs takes 8 · 300 · 40,001 bytes = 96 MB; a block of one
+    # observation takes 0.3 MB for each of its temporary arrays
+    grid = fab.Grid.regular([-6, 6], 40_001)
+    theta = np.zeros((300, 1))
+    tracemalloc.start()
+    fab.hpd_indicators(_Normal(1), theta, theta, grid, 0.9)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 20e6
+
+
+def test_hpd_indicators_name_the_observation_among_all_of_them_in_an_error():
+    class Broken(_Normal):
+        def log_prob(self, theta, x):
+            return np.where((x == 290)[:, 0] & (theta != 0)[:, 0], np.nan, 0.0)
+
+    # blocks of 65 observations
+    x = np.arange(300.0)[:, None]
+    grid = fab.Grid.regular([1, 2], 1_001)
+    with pytest.raises(ValueError, match="nan at observation 290 and grid point 0"):
+        fab.hpd_indicators(Broken(1), np.zeros((300, 1)), x, grid, 0.9)
 
 
 class _Uniform:
@@ -181,14 +259,15 @@ def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_chec
     with warnings.catch_warnings():
         warnings.simplefilter("error", fab.DataReuseWarning)
         with pytest.raises(ValueError, match="theta"):
-            fab.coverage(sets, theta[:7], n_boot=2, rng=0)
+            fab.coverage(sets, theta[:7], n_boot=0, rng=0)
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.DiagnosticWarning")  # ten pairs
 def test_the_estimate_is_the_fit_to_the_pairs_themselves():
     # ten pairs are too few for a split or for early stopping, so a fit by squared error
     # is the mean of the volumes it is given
     volumes = np.random.default_rng(0).exponential(size=10)
-    report = fab.power(volumes, np.zeros((10, 1)), grid=[[0.0]], level=0.9, n_boot=2, rng=1)
+    report = fab.power(volumes, np.zeros((10, 1)), grid=[[0.0]], level=0.9, n_boot=0, rng=1)
     np.testing.assert_allclose(report.estimate, [volumes.mean()])
 
 
@@ -247,11 +326,11 @@ def test_power_of_sets_uses_their_volumes_at_the_level_and_warns_on_reuse():
     mixed = np.vstack([fresh[:195], theta[:5]])
     sets = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 201), x, [0.68, 0.9])
     with pytest.warns(fab.DataReuseWarning, match="5 of 200"):
-        report = fab.power(sets, mixed, level=0.68, n_boot=2, rng=0)
+        report = fab.power(sets, mixed, level=0.68, n_boot=0, rng=0)
     # the volumes of sets at that level alone: those of a column of several levels may
     # differ in the last bit, as a matrix product's rounding depends on its shape
     alone = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 201), x, 0.68)
-    expected = fab.power(alone.volume[:, 0], mixed, level=0.68, n_boot=2, rng=0)
+    expected = fab.power(alone.volume[:, 0], mixed, level=0.68, n_boot=0, rng=0)
     np.testing.assert_array_equal(report.estimate, expected.estimate)
     assert report.level == 0.68
 
@@ -273,7 +352,7 @@ def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check
     calibrator, _ = _calibrator()
     sets = calibrator.confidence_sets(fab.Grid.regular([-5, 5], 101), _fresh(5, 80)[1], 0.9)
     with pytest.raises(ValueError, match="theta must have shape \\(n, 1\\)"):
-        fab.power(sets, np.zeros((5, 3)), n_boot=2, rng=0)
+        fab.power(sets, np.zeros((5, 3)), n_boot=0, rng=0)
 
 
 @pytest.mark.parametrize(
@@ -455,6 +534,7 @@ def test_coverage_flags_where_credible_regions_of_a_bad_posterior_under_cover():
     assert (report.upper < 0.9).all()
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.DiagnosticWarning")  # two refits
 @pytest.mark.parametrize("estimate", [fab.coverage, fab.power])
 def test_axes_fit_on_those_columns_in_their_order_and_name_them(estimate):
     rng = np.random.default_rng(46)
@@ -479,7 +559,7 @@ def test_coverage_of_sets_over_an_axis_decides_membership_at_the_full_theta():
     fresh = rng.uniform(-1, 1, size=(200, 2))
     grid = fab.Grid.regular([[-4, 4], [-4, 4]], 9)
     sets = calibrator.confidence_sets(grid, fresh + rng.normal(size=fresh.shape), 0.9)
-    report = fab.coverage(sets, fresh, axes=[1], bins=1, n_boot=2, rng=50)
+    report = fab.coverage(sets, fresh, axes=[1], bins=1, n_boot=0, rng=50)
     assert report.bins.estimate[0] == sets.contains(fresh)[:, 0].mean()
     assert report.theta.shape == (200, 1)
 
@@ -487,3 +567,181 @@ def test_coverage_of_sets_over_an_axis_decides_membership_at_the_full_theta():
 def test_a_report_over_chosen_axes_labels_its_plot_with_those_parameters():
     report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9, axes=[3])
     assert report.plot().get_xlabel() == "θ4"
+
+
+# Coverage 0.99 on one side of θ = 0 and 0.5 on the other
+def _step(n, seed):
+    rng = np.random.default_rng(seed)
+    theta = rng.uniform(-1, 1, size=(n, 1))
+    return rng.uniform(size=n) < np.where(theta[:, 0] < 0, 0.99, 0.5), theta
+
+
+@pytest.mark.parametrize("n", [60, 105])
+def test_coverage_of_few_pairs_still_depends_on_theta(n):
+    # leaves of 50 leave no split of the 54 or 94 pairs that early stopping trains on
+    indicators, theta = _step(n, 70)
+    report = fab.coverage(indicators, theta, grid=[[-0.8], [0.8]], level=0.9, rng=71)
+    assert report.estimate[0] > 0.9 > report.estimate[1]
+    np.testing.assert_array_equal(report.undercovered(), [[0.8]])
+
+
+def test_fewer_than_30_pairs_give_their_average_with_its_exact_interval_and_a_warning():
+    indicators, theta = _step(29, 72)
+    hits = indicators.sum()
+    with pytest.warns(fab.DiagnosticWarning) as caught:
+        report = fab.coverage(indicators, theta, level=0.9, n_boot=5, rng=73)
+    assert len(caught) == 1  # no refits, so no warning of few of them
+    assert "29 pairs are too few" in str(caught[0].message)
+    np.testing.assert_allclose(report.estimate, hits / 29)
+    np.testing.assert_allclose(report.lower, stats.beta.ppf(0.025, hits, 30 - hits))
+    np.testing.assert_allclose(report.upper, stats.beta.ppf(0.975, hits + 1, 29 - hits))
+    with pytest.warns(fab.DiagnosticWarning, match="29 pairs are too few"):
+        volume = fab.power(1 + theta[:, 0] ** 2, theta, level=0.9, rng=73)
+    np.testing.assert_allclose(volume.estimate, np.mean(1 + theta[:, 0] ** 2))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("n", [60, 100, 500])
+def test_few_theta_of_a_valid_method_are_flagged_at_any_number_of_pairs(n):
+    # the limit is 5% of θ (issue #207). Over 200 seeds the mean share is at most 0.016
+    # (DECISIONS #207), and the mean of 50 seeds has a standard error of about 0.01
+    shares = []
+    for seed in range(50):
+        rng = np.random.default_rng([seed, n])
+        theta = rng.uniform(-1, 1, size=(n, 1))
+        indicators = rng.uniform(size=n) < 0.9
+        report = fab.coverage(indicators, theta, level=0.9, n_boot=39, rng=seed)
+        shares.append(len(report.undercovered()) / n)
+    assert np.mean(shares) < 0.05
+
+
+def test_fewer_refits_than_resolve_a_95_percent_band_warn_with_the_least_number():
+    # the smallest of B refits has expected probability 1/(B + 1), at most 0.025 from 39
+    indicators, theta = _step(40, 74)
+    for estimate, values in ((fab.coverage, indicators), (fab.power, theta[:, 0] ** 2)):
+        with pytest.warns(fab.DiagnosticWarning, match="n_boot=38 .* at least 39"):
+            estimate(values, theta, level=0.9, n_boot=38, rng=75)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            estimate(values, theta, level=0.9, n_boot=39, rng=75)
+
+
+def test_no_refits_give_the_same_estimate_in_a_report_without_a_band():
+    indicators, theta = _step(200, 76)
+    options = {"level": 0.9, "rng": 77}
+    report = fab.coverage(indicators, theta, n_boot=0, **options)
+    banded = fab.coverage(indicators, theta, n_boot=39, **options)
+    np.testing.assert_array_equal(report.estimate, banded.estimate)
+    assert report.lower is None
+    assert report.upper is None
+    assert report.summary().endswith("no band")
+    with pytest.raises(ValueError, match="n_boot > 0"):
+        report.undercovered()
+    assert [text.get_text() for text in report.plot().get_legend().get_texts()] == [
+        "estimate",
+        "nominal",
+    ]
+    assert "volume" in fab.power(theta[:, 0] ** 2, theta, n_boot=0, **options).summary()
+
+
+def test_report_points_outside_the_held_out_theta_warn_with_their_count():
+    indicators, theta = _step(200, 78)
+    for estimate, values in ((fab.coverage, indicators), (fab.power, theta[:, 0] ** 2)):
+        options = {"level": 0.9, "n_boot": 0, "rng": 79}
+        with pytest.warns(fab.DiagnosticWarning, match="2 of 3 points"):
+            estimate(values, theta, grid=[[0.0], [50.0], [-1e6]], **options)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            estimate(values, theta, grid=np.linspace(-1, 1, 21), **options)
+    # pairs at one θ say nothing of any other
+    with pytest.warns(fab.DiagnosticWarning, match="1 of 2 points"):
+        fab.coverage(indicators, np.zeros((200, 1)), grid=[[0.0], [0.1]], **options)
+
+
+def test_expected_volumes_and_their_bands_are_not_negative():
+    # volumes of 0, and of 1,000 at the edge: the sum of trees overshoots below 0 beside it
+    theta = np.random.default_rng(82).uniform(-1, 1, size=(500, 1))
+    volumes = np.where(theta[:, 0] > 0.7, 1_000.0, 0.0)
+    report = fab.power(volumes, theta, level=0.9, n_boot=39, rng=81)
+    assert report.lower.min() >= 0
+    grid = fab.Grid.regular([-1, 1], 21)
+
+    def rarely(x):  # the whole grid for one observation of five, and nothing for the others
+        mask = np.repeat((np.arange(len(x)) % 5 == 0)[:, None], len(grid), axis=1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", fab.GridWarning)
+            return fab.ConfidenceSets(mask[:, None], grid, 0.9)
+
+    exact = fab.power_exact(rarely, MODEL.simulate, [[0.0]], n_rep=5, rng=0)
+    np.testing.assert_array_equal(exact.lower, [0.0])
+
+
+@pytest.mark.parametrize(
+    ("report", "values", "match"),
+    [
+        (fab.CoverageReport, ([0.9, np.nan], [0.8, 0.8], [1, 1]), "estimate .* got \\[nan\\]"),
+        (fab.CoverageReport, ([0.9, 0.9], [0.8, np.nan], [1, 1]), "lower .* rows \\[1\\]"),
+        (fab.CoverageReport, ([0.9, 0.9], [0.8, 0.8], [1, 1.1]), "upper .* in \\[0, 1\\]"),
+        (fab.CoverageReport, ([0.9, 0.9], [0.8, 0.95], [1, 0.9]), "at most upper"),
+        (fab.CoverageReport, ([0.9, 0.9], None, [1, 1]), "lower must have shape"),
+        (fab.PowerReport, ([2, -1], [1, 0], [3, 1]), "estimate .* nonnegative"),
+        (fab.PowerReport, ([2, np.inf], [1, 0], [3, 1]), "estimate .* finite"),
+    ],
+)
+def test_reports_refuse_values_that_their_quantity_cannot_take(report, values, match):
+    with pytest.raises(ValueError, match=match):
+        report([[0.0], [1.0]], *values, 0.9)
+
+
+def test_reports_move_rounding_error_beyond_a_limit_to_the_limit():
+    report = fab.CoverageReport([[0.0]], [1 + 2e-16], [-1e-17], [1 + 4e-16], 0.9)
+    assert (report.estimate[0], report.lower[0], report.upper[0]) == (1, 0, 1)
+    assert fab.PowerReport([[0.0]], [-1e-17], None, None, 0.9).estimate[0] == 0
+    # as the volumes that `power` is given
+    volumes = np.full(40, -1e-17)
+    theta = np.linspace(-1, 1, 40)[:, None]
+    assert (fab.power(volumes, theta, level=0.9, n_boot=0, rng=0).estimate == 0).all()
+    with pytest.raises(ValueError, match=r"estimate .* in \[0, 1\]"):
+        fab.CoverageReport([[0.0]], [1 + 1e-12], None, None, 0.9)
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def test_a_report_takes_the_names_of_its_grid_and_of_the_axes_of_the_sets_grid():
+    rng = np.random.default_rng(82)
+    theta = rng.uniform(-1, 1, size=(200, 2))
+    options = {"n_boot": 0, "rng": 83}
+    mesh = fab.Grid.regular([[-1, 1]] * 2, 3, names=["mass", "age"])
+    sets = fab.ConfidenceSets(rng.uniform(size=(200, 1, 9)) < 0.9, mesh, 0.9)
+    report = fab.power(sets, theta, axes=[0], grid=fab.Grid([[0.0]], names=["m"]), **options)
+    assert report.names == ("m",)
+    assert "at m = [0.]" in report.summary()
+    assert report.plot().get_xlabel() == "m"
+    assert fab.power(sets, theta, axes=[1], grid=[[0.0]], **options).names == ("age",)
+    assert "(age, mass) = [" in fab.power(sets, theta, axes=[1, 0], **options).summary()
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def test_a_report_of_sets_takes_the_names_of_their_grid():
+    calibrator, _ = _calibrator()
+    theta, x = _fresh(50, 90)
+    grid = fab.Grid([[-4.0], [0.0], [4.0]], names=["mu"])
+    sets = calibrator.confidence_sets(grid, x, 0.9)
+    assert fab.coverage(sets, theta, n_boot=0, rng=0).names == ("mu",)
+    for exact in (fab.coverage_exact, fab.power_exact):
+        report = exact(
+            lambda x: calibrator.confidence_sets(grid, x, 0.9),
+            MODEL.simulate,
+            [[0.0]],
+            n_rep=5,
+            rng=0,
+        )
+        assert report.names == ("mu",)
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+@pytest.mark.parametrize("estimate", [fab.coverage, fab.power])
+def test_theta_of_more_columns_than_the_named_grid_of_the_sets_is_refused(estimate):
+    mesh = fab.Grid.regular([[-1, 1]] * 2, 3, names=["mass", "age"])
+    sets = fab.ConfidenceSets(np.ones((100, 1, 9), bool), mesh, 0.9)
+    with pytest.raises(ValueError, match="theta must have shape \\(n, 2\\)"):
+        estimate(sets, np.zeros((100, 3)), n_boot=0, rng=0)

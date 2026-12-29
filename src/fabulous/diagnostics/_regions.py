@@ -42,6 +42,11 @@ def _single(sets: ConfidenceSets, theta: FloatArray, level: float | None) -> Con
     return sets._one_level(level)
 
 
+def _parameter_names(regions: Any) -> tuple[str, ...] | None:
+    # the names of θ's columns, which the grid of sets can carry
+    return regions.grid.names if isinstance(regions, ConfidenceSets) else None
+
+
 def _indicators(value: Any, shape: tuple[int, ...]) -> BoolArray:
     # one row per pair, and with a second axis one column per level
     array = np.asarray(value)

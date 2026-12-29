@@ -1,4 +1,5 @@
 import abc
+from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -13,6 +14,7 @@ from fabulous._arrays import (
     as_parameters,
     positive_int,
 )
+from fabulous.grid import _check_names
 
 
 class CoverageBins(NamedTuple):
@@ -36,7 +38,7 @@ class CoverageBins(NamedTuple):
     >>> rng = np.random.default_rng(0)
     >>> theta = rng.uniform(-1, 1, size=(1000, 1))
     >>> covered = rng.uniform(size=1000) < 0.9
-    >>> bins = fab.coverage(covered, theta, level=0.9, bins=4, n_boot=2, rng=1).bins
+    >>> bins = fab.coverage(covered, theta, level=0.9, bins=4, n_boot=0, rng=1).bins
     >>> bins.size.tolist()
     [250, 250, 250, 250]
     """
@@ -49,30 +51,50 @@ class CoverageBins(NamedTuple):
 
 
 class _Report(abc.ABC):
-    # a quantity estimated at each θ, with its band, for regions of a nominal level
+    # a quantity estimated at each θ, with its band if any, for regions of a nominal level
+    _largest: float  # the quantity's largest possible value; its smallest is 0
+
     def __init__(
-        self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float, *, axes: Any
+        self,
+        theta: Any,
+        estimate: Any,
+        lower: Any,
+        upper: Any,
+        level: float,
+        *,
+        axes: Any,
+        names: Any,
     ):
         self.theta = as_parameters("theta", theta)
-        self.axes = _report_axes(axes, self.theta.shape[1])
-        k = len(self.theta)
-        self.estimate, self.lower, self.upper = (
-            _per_point(name, value, k)
-            for name, value in (("estimate", estimate), ("lower", lower), ("upper", upper))
-        )
+        k, d = self.theta.shape
+        self.axes = _report_axes(axes, d)
+        self.names = _check_names(names, d)
+        self.estimate = _in_range("estimate", estimate, k, self._largest)
+        self.lower: FloatArray | None = None
+        self.upper: FloatArray | None = None
+        if lower is not None or upper is not None:
+            self.lower = _in_range("lower", lower, k, self._largest)
+            self.upper = _in_range("upper", upper, k, self._largest)
+            crossed = np.flatnonzero(self.lower > self.upper)
+            if crossed.size:
+                raise ValueError(
+                    f"lower must be at most upper; rows {crossed[:5].tolist()} are not"
+                )
         self.level = float(as_levels("level", level))
 
     @abc.abstractmethod
     def summary(self) -> str: ...
 
     def _labels(self) -> tuple[str, ...]:
-        # the names of θ's columns, θ1 for the parameter's first, that plots and summaries use
-        return tuple(f"θ{j + 1}" for j in self.axes)
+        # what plots and summaries call θ's columns: their names, or θ1 for the parameter's first
+        return self.names or tuple(f"θ{j + 1}" for j in self.axes)
 
     def _at(self, theta: FloatArray) -> str:
-        # "θ = [..]" over all the parameter's columns in order, "(θ2, θ4) = [..]" otherwise
-        where = "θ" if self.axes == tuple(range(len(self.axes))) else ", ".join(self._labels())
-        if len(self.axes) > 1 and where != "θ":
+        # "θ = [..]" over all the parameter's columns in order when they have no names,
+        # "(θ2, θ4) = [..]" or "(mass, age) = [..]" otherwise
+        whole = self.names is None and self.axes == tuple(range(len(self.axes)))
+        where = "θ" if whole else ", ".join(self._labels())
+        if len(self.axes) > 1 and not whole:
             where = f"({where})"
         return f"{where} = {np.array2string(theta, precision=3)}"
 
@@ -87,8 +109,10 @@ class CoverageReport(_Report):
     ----------
     theta : array_like, shape (k, p)
         The parameter values at which coverage is reported.
-    estimate, lower, upper : array_like, shape (k,)
-        The estimate of C(θ) and its band.
+    estimate : array_like, shape (k,)
+        The estimate of C(θ), in [0, 1].
+    lower, upper : array_like, shape (k,), or None
+        Its band, in [0, 1]; both None for a report without one.
     level : float
         The nominal level of the regions.
     bins : CoverageBins, optional
@@ -96,14 +120,18 @@ class CoverageReport(_Report):
     axes : sequence of int, optional
         The parameter's columns that ``theta``'s are, for a report over chosen axes
         (`coverage`'s ``axes``); 0, …, p − 1 by default.
+    names : sequence of str, optional
+        One distinct name per column of ``theta``, for plots and summaries.
 
     Attributes
     ----------
     theta : ndarray, shape (k, p)
-    estimate, lower, upper : ndarray, shape (k,)
+    estimate : ndarray, shape (k,)
+    lower, upper : ndarray, shape (k,), or None
     level : float
     bins : CoverageBins or None
     axes : tuple of int
+    names : tuple of str or None
 
     Examples
     --------
@@ -115,6 +143,8 @@ class CoverageReport(_Report):
     nominal 0.900, mean 0.800, minimum 0.700 at θ = [1.], under-covering 1 of 2 (50.0%)
     """
 
+    _largest = 1.0
+
     def __init__(
         self,
         theta: Any,
@@ -125,8 +155,9 @@ class CoverageReport(_Report):
         bins: CoverageBins | None = None,
         *,
         axes: Any = None,
+        names: Sequence[str] | None = None,
     ):
-        super().__init__(theta, estimate, lower, upper, level, axes=axes)
+        super().__init__(theta, estimate, lower, upper, level, axes=axes, names=names)
         self.bins = bins
 
     def undercovered(self, tol: float = 0.0) -> FloatArray:
@@ -143,6 +174,11 @@ class CoverageReport(_Report):
         -------
         ndarray, shape (u, p)
 
+        Raises
+        ------
+        ValueError
+            For a report without a band.
+
         Examples
         --------
         >>> import fabulous as fab
@@ -152,10 +188,17 @@ class CoverageReport(_Report):
         """
         if not tol >= 0:
             raise ValueError(f"tol must be nonnegative, got {tol!r}")
+        if self.upper is None:
+            raise ValueError(
+                "this report has no band, which flags the θ that under-cover; estimate it "
+                "with n_boot > 0"
+            )
         return self.theta[self._below(tol)]
 
     def _below(self, tol: float) -> BoolArray:
-        # the screening flag of undercovered, which plot marks too
+        # the screening flag of undercovered, which plot marks too; none without a band
+        if self.upper is None:
+            return np.zeros(len(self.theta), dtype=bool)
         return self.upper < self.level - tol
 
     def plot(self, *, ax: Any = None) -> Any:
@@ -201,6 +244,8 @@ class CoverageReport(_Report):
     def summary(self) -> str:
         """A one-line summary: nominal level, mean and minimum estimate, under-covering θ.
 
+        Without a band, "no band" stands in place of the count of under-covering θ.
+
         Returns
         -------
         str
@@ -213,11 +258,13 @@ class CoverageReport(_Report):
         'nominal 0.900, mean 0.910, minimum 0.910 at θ = [0.], under-covering 0 of 1 (0.0%)'
         """
         theta, minimum = self.worst()
-        under = len(self.undercovered())
+        flagged = "no band"
+        if self.upper is not None:
+            under = len(self.undercovered())
+            flagged = f"under-covering {under} of {len(self.theta)} ({under / len(self.theta):.1%})"
         return (
             f"nominal {self.level:.3f}, mean {self.estimate.mean():.3f}, minimum "
-            f"{minimum:.3f} at {self._at(theta)}, under-covering "
-            f"{under} of {len(self.theta)} ({under / len(self.theta):.1%})"
+            f"{minimum:.3f} at {self._at(theta)}, {flagged}"
         )
 
 
@@ -233,20 +280,26 @@ class PowerReport(_Report):
     ----------
     theta : array_like, shape (k, p)
         The parameter values at which the volume is reported.
-    estimate, lower, upper : array_like, shape (k,)
-        The estimate of V(θ) and its band.
+    estimate : array_like, shape (k,)
+        The estimate of V(θ), nonnegative.
+    lower, upper : array_like, shape (k,), or None
+        Its band, nonnegative; both None for a report without one.
     level : float
         The nominal level of the regions.
     axes : sequence of int, optional
         The parameter's columns that ``theta``'s are, for a report over chosen axes
         (`coverage`'s ``axes``); 0, …, p − 1 by default.
+    names : sequence of str, optional
+        One distinct name per column of ``theta``, for plots and summaries.
 
     Attributes
     ----------
     theta : ndarray, shape (k, p)
-    estimate, lower, upper : ndarray, shape (k,)
+    estimate : ndarray, shape (k,)
+    lower, upper : ndarray, shape (k,), or None
     level : float
     axes : tuple of int
+    names : tuple of str or None
 
     Examples
     --------
@@ -256,10 +309,20 @@ class PowerReport(_Report):
     nominal 0.900, mean volume 2.5, largest 3 at θ = [1.]
     """
 
+    _largest = np.inf
+
     def __init__(
-        self, theta: Any, estimate: Any, lower: Any, upper: Any, level: float, *, axes: Any = None
+        self,
+        theta: Any,
+        estimate: Any,
+        lower: Any,
+        upper: Any,
+        level: float,
+        *,
+        axes: Any = None,
+        names: Sequence[str] | None = None,
     ):
-        super().__init__(theta, estimate, lower, upper, level, axes=axes)
+        super().__init__(theta, estimate, lower, upper, level, axes=axes, names=names)
 
     def plot(self, *, ax: Any = None) -> Any:
         """Draw the expected volume and its band: `fabulous.plot.power`.
@@ -459,6 +522,22 @@ def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
             f"axes must be {p} distinct nonnegative columns, one per column of theta, got {axes!r}"
         )
     return tuple(int(j) for j in array)
+
+
+def _in_range(name: str, value: Any, k: int, largest: float = np.inf) -> FloatArray:
+    # one finite value in [0, largest] per θ; a value outside by rounding error, a few units
+    # of roundoff of the largest value (at least 1), moves to the limit
+    array = _per_point(name, value, k)
+    slack = 4 * np.finfo(np.float64).eps * max(1.0, np.abs(array).max())
+    possible = (array >= -slack) & (array <= largest + slack) & np.isfinite(array)
+    bad = np.flatnonzero(~possible)
+    if bad.size:
+        limits = "nonnegative" if np.isinf(largest) else f"in [0, {largest:g}]"
+        raise ValueError(
+            f"{name} must be finite and {limits}, got {array[bad[:5]].tolist()} at rows "
+            f"{bad[:5].tolist()}"
+        )
+    return np.clip(array, 0.0, largest)
 
 
 def _per_point(name: str, value: Any, k: int, each: str = "θ") -> FloatArray:
