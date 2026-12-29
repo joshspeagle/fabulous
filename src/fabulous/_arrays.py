@@ -149,6 +149,12 @@ def row_keys(array: FloatArray) -> npt.NDArray[np.void]:
     return rows.view(np.dtype((np.void, rows.itemsize * rows.shape[1])))[:, 0]
 
 
+def distinct_rows(theta: FloatArray) -> tuple[FloatArray, npt.NDArray[np.intp]]:
+    # the distinct rows of θ, and the index of each row among them
+    _, first, inverse = np.unique(row_keys(theta), return_index=True, return_inverse=True)
+    return theta[first], inverse
+
+
 def read_only(array: ArrayT) -> ArrayT:
     array.setflags(write=False)
     return array

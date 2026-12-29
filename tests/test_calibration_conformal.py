@@ -1,0 +1,162 @@
+import warnings
+
+import numpy as np
+import pytest
+from scipy import special
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.exceptions import NotFittedError
+from sklearn.linear_model import QuantileRegressor
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+import fabulous as fab
+from fabulous.calibration import _conformal
+from tests.calibration_cases import INSIDE, QUICK, THETA, X, _Level, _uniform
+
+
+class _Crossing(_Level):
+    # a quantile learner of a standard normal statistic whose fits decrease steeply with
+    # the level at θ > 0.9, where few pairs lie, so that CV+'s shift leaves them crossed
+    def fit(self, theta, t):
+        return self
+
+    def predict(self, theta):
+        return np.where(theta[:, 0] > 0.9, 10 * (1 - self.quantile), special.ndtri(self.quantile))
+
+
+@pytest.mark.parametrize("estimator", [QUICK, _Crossing()], ids=["network", "crossing"])
+def test_quantile_conformal_cutoffs_are_cv_plus_raised_to_be_monotone_in_the_level(estimator):
+    # CV+ (Barber et al. 2021, Eq. 11): the ⌈(n + 1)(1 − α)⌉-th smallest of
+    # q̂₋ₖ₍ᵢ₎(θ) + sᵢ over the n pairs, computed here by sorting them all, then the
+    # running maximum over the levels, which keeps each level at or above its own CV+
+    # cutoff; the calibrator's bisection may only err upward, by a few units of roundoff.
+    # With n = 2003 the folds take 5 · 400 pairs, as CV+ needs equal folds
+    theta, levels = np.linspace(-1, 1, 2003)[:, None], [0.5, 0.68, 0.9]
+    t = np.random.default_rng(0).standard_normal(2003)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator = fab.Calibrator(
+            method="quantile_conformal", levels=levels, estimator=estimator, random_state=1
+        ).fit_statistics(theta, t)
+    method = calibrator._method
+    fitted = [fit.predict(INSIDE) for fit in method.fits]
+    shifted = np.concatenate(
+        [f[:, None, :] + s[None] for f, s in zip(fitted, method.scores, strict=True)], axis=1
+    )
+    assert [len(scores) for scores in method.scores] == [400] * 5
+    ranks = np.ceil(np.round((2000 + 1) * np.array(levels), 9)).astype(int)
+    exact = np.sort(shifted, axis=1)[:, ranks - 1, np.arange(len(levels))]
+    if isinstance(estimator, _Crossing):
+        assert (np.diff(exact, axis=1) < 0).any()  # the running maximum is exercised
+    expected = np.maximum.accumulate(exact, axis=1)
+    values = calibrator.critical_values(INSIDE, levels)
+    assert (values >= expected).all()
+    # the error bound: twice the margin of 8 units of roundoff of |q̂₋ₖ(θ)| + max |sᵢ|,
+    # the inputs' scale, plus the bisection's 2⁻⁶⁰ of the bracket, under one more unit
+    scale = max(
+        np.abs(f).max() + np.abs(s).max() for f, s in zip(fitted, method.scores, strict=True)
+    )
+    np.testing.assert_allclose(values, expected, rtol=0, atol=17 * np.finfo(float).eps * scale)
+
+
+@pytest.mark.parametrize(
+    ("estimator", "name"),
+    [
+        (GradientBoostingRegressor(loss="quantile", n_estimators=20), "alpha"),
+        (QuantileRegressor(alpha=0.0), "quantile"),
+        (DummyRegressor(strategy="quantile"), "quantile"),
+        (
+            make_pipeline(StandardScaler(), QuantileRegressor(alpha=0.0)),
+            "quantileregressor__quantile",
+        ),
+    ],
+)
+def test_each_fold_fits_its_own_clone_with_its_level_set(estimator, name):
+    # the given regressor is left unfitted, and each of the five folds' learners is a
+    # distinct object at the level, under the parameter its library names it by
+    calibrator = fab.Calibrator(
+        method="quantile_conformal", levels=0.68, estimator=estimator, random_state=0
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.CalibrationWarning)
+        calibrator.fit_statistics(THETA[:1000], X[:1000, 0] ** 2)
+    models = [fit.models[0] for fit in calibrator._method.fits]
+    assert len({id(model) for model in models}) == 5
+    assert all(model.get_params()[name] == 0.68 for model in models)
+    assert estimator.get_params()[name] != 0.68
+    with pytest.raises(NotFittedError):
+        estimator.predict(THETA[:1])
+
+
+def test_the_kth_of_shifted_values_agrees_with_sorting_through_ties_and_infinities():
+    rng = np.random.default_rng(0)
+    for case in range(200):
+        groups = rng.integers(1, 4)
+        shifts = [rng.choice([-1.0, 0.0, 3.0], size=4) for _ in range(groups)]
+        values = [
+            np.sort(rng.choice([-np.inf, 0.0, 0.5, 2.0, np.inf], size=rng.integers(0, 6)))
+            for _ in range(groups)
+        ]
+        everything = np.sort(
+            np.concatenate([s[:, None] + v[None] for s, v in zip(shifts, values, strict=True)], 1)
+        )
+        for k in range(1, everything.shape[1] + 2):
+            exact = everything[:, k - 1] if k <= everything.shape[1] else np.full(4, np.inf)
+            found = _conformal._kth_of_shifted(shifts, values, k)
+            finite = np.isfinite(exact)
+            np.testing.assert_array_equal(found[~finite], exact[~finite], err_msg=f"{case}")
+            assert (found[finite] >= exact[finite]).all()
+            # the bound of the test above, at the inputs' largest scale |3| + |2|
+            atol = 17 * np.finfo(float).eps * 5
+            np.testing.assert_allclose(found[finite], exact[finite], rtol=0, atol=atol)
+
+
+def test_quantile_conformal_needs_a_pair_per_fold():
+    with pytest.raises(ValueError, match="at least 5 calibration pairs, one per fold, got 4"):
+        fab.Calibrator(method="quantile_conformal", levels=0.9).fit_statistics(
+            _uniform(4), np.arange(4.0)
+        )
+
+
+def test_split_conformal_cutoff_is_the_ceiling_rank_and_infinite_past_n():
+    # n = 9 with ties: the ⌈10 · 0.5⌉ = 5th smallest is 2, the ⌈10 · 0.8⌉ = 8th is 4
+    t = np.array([3.0, 1.0, 2.0, 2.0, 2.0, 4.0, 4.0, 0.0, 5.0])
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(_uniform(9), t)
+    np.testing.assert_array_equal(calibrator.critical_values([[0.5]], [0.5, 0.8]), [[2.0, 4.0]])
+    # α = 0.05 < 1/(n + 1): the 10th smallest of 9 does not exist, every value is accepted
+    with pytest.warns(fab.CalibrationWarning, match="infinite at 100.0%"):
+        assert np.isposinf(calibrator.critical_values([[0.5]], 0.95)).all()
+
+
+def test_split_conformal_rank_ignores_the_representation_error_of_the_level():
+    # 75 · 0.68 is 51.00000000000001 in float64; the rank is 51, not 52
+    calibrator = fab.Calibrator(method="marginal_conformal").fit_statistics(
+        _uniform(74), np.arange(74.0)
+    )
+    cutoffs = calibrator.critical_values([[0.5]], 0.68)
+    np.testing.assert_array_equal(cutoffs, [50.0])
+    cutoffs += 1  # a writable array, as from every method
+
+
+def test_split_conformal_pvalues_count_the_ties_as_at_least():
+    t = np.array([3.0, 1.0, 2.0, 2.0, 2.0, 4.0, 4.0, 0.0, 5.0])
+    method = _conformal.Conformal(np.array([0.95]), None).fit(
+        _uniform(9), t, np.random.default_rng(0)
+    )
+    # (1 + #{tᵢ ≥ t}) / 10, with the three ties at 2 counted for t = 2
+    values = method.pvalues(np.array([2.0, 2.5, 6.0, -1.0]), _uniform(4))
+    np.testing.assert_array_equal(values, [0.8, 0.5, 0.1, 1.0])
+
+
+def test_partition_conformal_uses_disjoint_halves_and_cells_of_the_minimum_size():
+    rng = np.random.default_rng(5)
+    method = _conformal.Partition(np.array([0.9]), None)
+    assert method.min_cell_size == 200  # max(100, ⌈20 / 0.1⌉)
+    theta = rng.uniform(size=(4000, 2))
+    method.fit(theta, rng.exponential(size=4000) * (1 + theta[:, 0]), rng)
+    sizes = [len(values) for values in method.sorted]
+    assert len(sizes) > 1
+    assert min(sizes) >= method.min_cell_size
+    assert sum(sizes) == 2000  # the conformal half alone; the tree saw the other
+    assert method.tree.tree_.n_node_samples[0] == 2000

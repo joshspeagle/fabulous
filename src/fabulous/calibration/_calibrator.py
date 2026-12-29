@@ -1,0 +1,691 @@
+import warnings
+from typing import Any
+
+import numpy as np
+from sklearn.base import BaseEstimator, clone
+from sklearn.utils.validation import check_is_fitted
+
+from fabulous._arrays import (
+    BoolArray,
+    FloatArray,
+    as_float64,
+    as_observations,
+    as_parameters,
+    as_rng,
+    check_paired,
+    row_keys,
+    user_stacklevel,
+    warn_reuse,
+)
+from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method
+from fabulous.calibration._discrete import Atoms, distinct_observations
+from fabulous.calibration._extrapolation import Extrapolation
+from fabulous.calibration._fitted import Fitted
+from fabulous.calibration._settings import (
+    Settings,
+    check_levels,
+    check_randomize,
+    interest_dim,
+    requested_levels,
+    resolve,
+)
+from fabulous.grid import Grid, _as_grid
+from fabulous.results import ConfidenceSets, PValues
+from fabulous.statistics import Statistic, _no_nan
+from fabulous.warnings import CalibrationWarning
+
+
+class Calibrator(BaseEstimator):
+    """Critical values ĉ_α(θ) or p-values p̂(x; θ) of a statistic, calibrated at every θ.
+
+    Fitted on calibration pairs (θᵢ, xᵢ) with θᵢ drawn from a proposal r(θ) and xᵢ
+    simulated at θᵢ. Each method estimates the law of Λ_θ = λ(X; θ) as a function of θ:
+
+    - ``"quantile"``: quantile regression of tᵢ = λ(xᵢ; θᵢ) on θᵢ at each level 1 − α,
+      ĉ_α(θ) = inf{t : P(Λ_θ ≤ t) ≥ 1 − α};
+    - ``"pvalue"``: a classifier, monotone in the cutoff τ, of 1{tᵢ ≥ τ} on (τ, θᵢ), which
+      estimates the survival function G(τ ∣ θ) = P(Λ_θ ≥ τ) at all levels at once;
+    - ``"quantile_conformal"``: ``"quantile"`` cross-fitted on 5 folds and shifted by the
+      out-of-fold scores (CV+), whose mean coverage over r is at least 1 − 2α − √(2/n)
+      in finite samples, at five fits' cost;
+    - ``"marginal_conformal"``: split conformal, one cutoff for every θ, valid
+      marginally over r;
+    - ``"partition"``: split conformal within the cells of a regression tree on θ;
+    - ``"auto"``: ``"quantile"`` when ``levels`` is given, ``"pvalue"`` otherwise.
+
+    For a discrete statistic (`Statistic.discrete`), quantile cutoffs are projected onto
+    the values the statistic takes at the calibration observations, so that an estimate
+    just below an atom of Λ_θ does not lose the atom's probability, and ``"pvalue"``
+    evaluates Ĝ(t ∣ θ) halfway between t and the next lower of those values, where the
+    step function G is constant, rather than at its jump (spec §7.2).
+
+    With nuisance parameters ν, the calibration parameters are (θ, ν), the statistic
+    depends on θ alone, and the number p of parameters of interest is the number of
+    columns of θ less the dimension of ``nuisance_grid``, or is given to `fit` as
+    ``theta_dim`` (spec §9). Two strategies:
+
+    - ``"max"``: calibrate on (θ, ν), then p̂(x; θ) = max over the nuisance grid of
+      p̂(x; θ, ν) and ĉ_α(θ) = max over the grid of ĉ_α(θ, ν), the supremum p-value of
+      the composite null θ = θ₀. Locally valid in (θ, ν) up to the calibration error
+      and the grid's resolution, and conservative elsewhere;
+    - ``"average"``: calibrate on θ alone, so that Λ_θ's law is averaged over the
+      proposal's ν given θ. Valid at θ only on average over that ν: at a fixed ν the
+      coverage can be far below 1 − α.
+
+    The parameters are checked, and ``"auto"`` resolved, at `fit`, so that the calibrator
+    follows scikit-learn's conventions: `get_params`, `set_params` and
+    `sklearn.base.clone` work, and a clone shares the statistic or posterior.
+
+    Parameters
+    ----------
+    statistic : Statistic or posterior, optional
+        The statistic that `fit` evaluates and inference uses. A trained posterior, an
+        `sbi` posterior or any object with ``log_prob(theta, x)``, stands for its
+        log-posterior statistic, `LogPosterior` (λ(x; θ) = −log π̂(θ ∣ x)). Wrap a
+        function as `Statistic` and a conditional distribution as `LogPosterior`.
+        `fit_statistics` needs a statistic only for inference that evaluates it.
+    method : str, default "auto"
+        One of ``"auto"``, ``"pvalue"``, ``"quantile"``, ``"quantile_conformal"``,
+        ``"marginal_conformal"`` and ``"partition"``.
+    levels : float or sequence of float, optional
+        Confidence levels 1 − α in (0, 1). Required for ``"quantile"`` and
+        ``"quantile_conformal"``, which fit one regression per level. For the other
+        methods they set the budget warning's level and, for ``"partition"``, the
+        cells' minimum size. One level, given as a number or a sequence, is the scalar
+        default ``level`` of `critical_values`, `contains` and `confidence_sets`.
+    estimator : optional
+        The calibration learner. For ``"quantile"`` and ``"quantile_conformal"``, an
+        unfitted scikit-learn-compatible quantile regressor, or a pipeline that holds
+        one, cloned for each level with its level set: CatBoost's ``loss_function`` or
+        ``objective`` ``"Quantile"``, the parameter ``quantile``, or ``alpha`` beside
+        ``loss="quantile"`` or ``objective="quantile"``; a ``loss``, ``objective`` or
+        ``strategy`` must be the quantile one. Each fit is checked for the share of
+        statistics it leaves above it; it is fitted to
+        the standardized statistics (t − m)/s, m their median and s their
+        interquartile range, and its predictions are mapped back, so it must not assume
+        non-negative or raw-scale targets, and a learner whose fit ignores its targets
+        has its predictions mapped back too (spec §7.6); for
+        ``"pvalue"``, an unfitted scikit-learn-compatible classifier instance with
+        ``predict_proba``, which should be non-increasing in its first feature, the
+        cutoff τ. By default, the networks `fabulous.calibration.backends.NeuralQuantile`
+        for ``"quantile"`` and ``"quantile_conformal"`` and
+        `fabulous.calibration.backends.NeuralMonotone` for ``"pvalue"`` (spec §7.6).
+    nuisance : {"max", "average"}, default "max"
+        The strategy for nuisance parameters, used when θ has columns beyond the p
+        parameters of interest.
+    nuisance_grid : Grid or array_like, shape (g, q), optional
+        The values of ν over which ``"max"`` takes its maximum; required for it. Each
+        p-value or cutoff costs g evaluations of the calibration.
+    random_state : numpy.random.Generator, int or None, optional
+        The source of randomness of a fit: of a randomized statistic in `fit`, and of the
+        learner. An integer gives the same fit each time; a `Generator` changes with each
+        fit, so successive fits differ, and its clones each start from a copy of it. A
+        legacy ``numpy.random.RandomState`` is refused.
+
+    Attributes
+    ----------
+    statistic_ : Statistic or None
+        The statistic the calibration was fitted with, which inference uses until the
+        next fit; None after `fit_statistics` on a calibrator without one.
+    method_ : str
+        The method fitted, ``"auto"`` resolved.
+    levels_ : ndarray, shape (k,) or None
+        The sorted distinct levels, None when none were given.
+    n_calibration_ : int
+        The number of calibration pairs.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fabulous as fab
+    >>> model = fab.examples.Heteroscedastic(1)
+    >>> theta = model.prior.sample(2000, rng=0)
+    >>> x = model.simulate(theta, rng=1)
+    >>> statistic = fab.Statistic(lambda theta, x: ((x - theta) ** 2)[:, 0])
+    >>> calibrator = fab.Calibrator(statistic, levels=0.9, random_state=2).fit(theta, x)
+    >>> estimate = calibrator.critical_values([[0.0], [4.0]], 0.9)
+    >>> model.critical_value([[0.0], [4.0]], 0.9).round(2)  # the exact ones
+    array([0.24, 3.27])
+    >>> coverage = model.law([[0.0], [4.0]]).cdf(estimate)  # exact, from the model's law
+    >>> local_error = np.sqrt(0.9 * 0.1 / 200)  # 2,000 pairs in 10 neighborhoods
+    >>> bool(np.all(np.abs(coverage - 0.9) < 3 * local_error))
+    True
+    """
+
+    def __init__(
+        self,
+        statistic: Any = None,
+        *,
+        method: str = "auto",
+        levels: Any = None,
+        estimator: Any = None,
+        nuisance: str = "max",
+        nuisance_grid: Any = None,
+        random_state: np.random.Generator | int | None = None,
+    ):
+        self.statistic = statistic
+        self.method = method
+        self.levels = levels
+        self.estimator = estimator
+        self.nuisance = nuisance
+        self.nuisance_grid = nuisance_grid
+        self.random_state = random_state
+
+    def fit(
+        self,
+        theta: Any,
+        x: Any,
+        *,
+        theta_dim: int | None = None,
+        batch_size: int | None = None,
+    ) -> "Calibrator":
+        """Evaluate tᵢ = λ(xᵢ; θᵢ) on the calibration pairs, then fit the calibration.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p) or (n, p + q)
+            The calibration parameters, drawn from the proposal r(θ), followed by the
+            nuisance parameters ν if there are any.
+        x : array_like or tensor, shape (n, *event_shape)
+            One observation simulated at each θᵢ, or at each (θᵢ, νᵢ).
+        theta_dim : int, optional
+            The number p of parameters of interest, the first columns of ``theta``; the
+            remaining q are nuisances, handled by the calibrator's ``nuisance``
+            strategy. By default, all but the q columns of ``nuisance_grid`` when it is
+            given, and every column otherwise.
+        batch_size : int, optional
+            Passed to `Statistic.paired`.
+
+        Returns
+        -------
+        Calibrator
+            ``self``, fitted.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(500, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> statistic = fab.LogPosterior(model.posterior)
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal", random_state=2)
+        >>> calibrator.fit(theta, x).n_calibration_
+        500
+
+        With a nuisance ν, the second column of the parameters of `OnOff`:
+
+        >>> model = fab.examples.OnOff()
+        >>> parameters = model.prior.sample(4000, rng=0)
+        >>> x = model.simulate(parameters, rng=1)
+        >>> statistic = model.statistic()
+        >>> nuisance_grid = fab.Grid.regular(model.nuisance_range, 9)
+        >>> calibrator = fab.Calibrator(
+        ...     statistic, method="partition", nuisance_grid=nuisance_grid, random_state=2
+        ... )
+        >>> calibrator = calibrator.fit(parameters, x, theta_dim=1)
+        >>> calibrator.critical_values([[0.0], [2.5]], 0.9).shape
+        (2,)
+        """
+        settings = self._resolve()
+        if settings.statistic is None:
+            raise TypeError(
+                "this calibrator has no statistic; pass one to Calibrator, or use "
+                "fit_statistics(theta, t) with statistics computed elsewhere"
+            )
+        theta_array = as_parameters("theta", theta)
+        x_array = as_observations("x", x)
+        check_paired(theta_array, x_array)
+        p = interest_dim(theta_array.shape[1], theta_dim, settings)
+        statistic_rng, fit_rng = settings.rng.spawn(2)
+        t = settings.statistic.paired(
+            theta_array[:, :p], x_array, batch_size=batch_size, rng=statistic_rng
+        )
+        atoms = (
+            Atoms(settings.statistic, distinct_observations(x_array))
+            if settings.uses_atoms
+            else None
+        )
+        return self._fit(settings, theta_array, p, t, fit_rng, atoms)
+
+    def fit_statistics(
+        self,
+        theta: Any,
+        t: Any,
+        *,
+        theta_dim: int | None = None,
+    ) -> "Calibrator":
+        """Fit the calibration on statistics tᵢ = λ(xᵢ; θᵢ) computed elsewhere.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p) or (n, p + q)
+            The calibration parameters, followed by the nuisance parameters if any.
+        t : array_like, shape (n,)
+            The statistic at each calibration pair. NaN and −inf raise; +inf is kept.
+        theta_dim : int, optional
+            The number p of parameters of interest, as in `fit`.
+
+        Returns
+        -------
+        Calibrator
+            ``self``, fitted.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> theta = np.linspace(0, 1, 999)[:, None]
+        >>> calibrator = fab.Calibrator(method="marginal_conformal")
+        >>> calibrator.fit_statistics(theta, np.arange(999.0)).critical_values([[0.5]], 0.9)
+        array([899.])
+        """
+        settings = self._resolve()
+        theta_array = as_parameters("theta", theta)
+        t_array = as_float64("t", t)
+        if t_array.shape != (len(theta_array),):
+            raise ValueError(
+                f"t must have shape ({len(theta_array)},), one value per row of theta, "
+                f"got {t_array.shape}"
+            )
+        _no_nan(t_array, "pair {}")
+        p = interest_dim(theta_array.shape[1], theta_dim, settings)
+        if settings.uses_atoms:
+            warnings.warn(
+                "the statistic is discrete, but without the calibration observations its "
+                "values at θ are unknown, so its cutoffs or p-values cannot be placed "
+                "relative to them and the sets may lose part of an atom's probability; use "
+                "fit(theta, x) instead",
+                CalibrationWarning,
+                stacklevel=user_stacklevel(),
+            )
+        return self._fit(settings, theta_array, p, t_array, settings.rng, None)
+
+    def critical_values(self, theta: Any, level: Any = None) -> FloatArray:
+        """ĉ_α(θ) at each θ: the set at level 1 − α accepts θ when λ(x; θ) ≤ ĉ_α(θ).
+
+        For ``"pvalue"`` it is inf{t : Ĝ(t ∣ θ) ≤ α}, found by bisection over the
+        range of the calibration statistics, so that λ ≤ ĉ_α(θ) agrees with p̂ > α up
+        to a tie at the cutoff wherever Ĝ is non-increasing in t. With a discrete
+        statistic, p̂ reads Ĝ below each value (spec §7.2), and the critical value is the
+        largest t whose p̂ exceeds α, for values the calibration observations take and
+        values they do not. With an estimator of
+        one's own, Ĝ is checked at each θ on 60 quantiles of the calibration
+        statistics; an increase confined between two of them goes unseen.
+
+        Each distinct θ is evaluated once, so repeating a θ, as the exact diagnostics
+        do for each replicate, costs only the indexing; the extrapolation warning
+        counts distinct values of θ.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p)
+        level : float, sequence of float or None, optional
+            Confidence levels 1 − α in (0, 1); for ``"quantile"`` and
+            ``"quantile_conformal"``, among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one.
+
+        Returns
+        -------
+        ndarray, shape (n,) for one level or (n, k) for k levels
+            +inf where every value of the statistic is accepted.
+
+        Raises
+        ------
+        ValueError
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, listing the fitted levels; for a ``"pvalue"`` calibrator whose
+            estimator's survival function increases in the cutoff at any of the θ, even
+            where the cutoff there would be correct; without ``level``, for a calibrator
+            not fitted at exactly one level.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> theta = np.linspace(0, 1, 999)[:, None]
+        >>> calibrator = fab.Calibrator(method="marginal_conformal", levels=[0.5, 0.9])
+        >>> calibrator = calibrator.fit_statistics(theta, np.arange(999.0))
+        >>> calibrator.critical_values([[0.0], [1.0]], [0.5, 0.9])
+        array([[499., 899.],
+               [499., 899.]])
+        """
+        self._check_fitted()
+        levels = requested_levels(level, self.levels_)
+        requested = np.atleast_1d(levels)
+        if not isinstance(self._method, AtLevels):
+            # the quantile methods accept only their fitted levels, checked at fit
+            self._fitted.warn_budget(requested)
+        theta_array = as_parameters("theta", theta, dim=self._fitted.dim)
+        values = self._fitted.critical_values(theta_array, requested)
+        return values[:, 0] if levels.ndim == 0 else values
+
+    def contains(
+        self,
+        theta: Any,
+        x: Any,
+        level: Any = None,
+        *,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> BoolArray:
+        """Whether θᵢ is in the confidence set of xᵢ, for paired held-out (θᵢ, xᵢ).
+
+        Zᵢ = 1{θᵢ ∈ R_α(xᵢ)}, decided at θᵢ itself as `confidence_sets` decides at a
+        grid point, so it needs no grid. These are the indicators `fabulous.coverage`
+        takes. Costs n evaluations of the statistic, against n · m for sets on a grid of
+        m points, and, for ``"pvalue"`` with a discrete statistic, one per distinct
+        calibration observation and distinct θᵢ.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p)
+            The parameters of interest the observations were simulated at, the first p
+            columns of the calibration's θ: ``theta_dim`` of them when `fit` was given
+            it, and otherwise all but the last ``nuisance_grid.dim``.
+        x : array_like or tensor, shape (n, *event_shape)
+        level : float, sequence of float or None, optional
+            Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
+            among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one.
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic and of U.
+        batch_size : int, optional
+            Passed to `Statistic.paired`.
+
+        Returns
+        -------
+        ndarray of bool, shape (n,) for a scalar level or (n, k) for a sequence of k levels
+
+        Raises
+        ------
+        ValueError
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one
+            level.
+
+        Warns
+        -----
+        DataReuseWarning
+            When rows of ``theta`` are among the calibration parameters, with their
+            count: coverage on calibration data is optimistic.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(3000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9, random_state=2)
+        >>> calibrator = calibrator.fit(theta[:2000], x[:2000])
+        >>> inside = calibrator.contains(theta[2000:], x[2000:])  # its level, 0.9
+        >>> inside.shape
+        (1000,)
+        >>> inside.dtype
+        dtype('bool')
+        """
+        self._check_fitted()
+        levels = requested_levels(level, self.levels_)
+        requested = np.atleast_1d(levels)
+        check_randomize(randomize, self.method_)
+        if isinstance(self._method, AtLevels):
+            check_levels(requested, self._method.levels)
+        else:
+            self._fitted.warn_budget(requested)
+        statistic = self._check_statistic("contains")
+        theta_array = as_parameters("theta", theta, dim=self._fitted.dim)
+        x_array = as_observations("x", x)
+        check_paired(theta_array, x_array)
+        warn_reuse(self._fitted.shared(theta_array), len(theta_array))
+        generator = as_rng("rng", rng)
+        t = statistic.paired(theta_array, x_array, batch_size=batch_size, rng=generator)
+        # after the statistic's draws, so that randomize leaves the statistic as it is
+        u = generator.random(len(theta_array)) if randomize else None
+        inside = self._fitted.accepts(t, theta_array, requested, u).T
+        return inside[:, 0] if levels.ndim == 0 else inside
+
+    def pvalues(
+        self,
+        grid: Any,
+        x: Any,
+        *,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> PValues:
+        """The calibrated p-values p̂(xᵢ; θⱼ) = Ĝ(λ(xᵢ; θⱼ) ∣ θⱼ) on a grid.
+
+        The statistic is evaluated once for every observation and grid point, and, for
+        ``"pvalue"`` with a discrete statistic, once more for every distinct calibration
+        observation and distinct grid point, to read Ĝ below each value (spec §7.2).
+
+        Parameters
+        ----------
+        grid : Grid or array_like, shape (m, p)
+        x : array_like or tensor, shape (n, *event_shape)
+        randomize : bool, default False
+            Whether to use the smoothed conformal p-value p = P̂(Λ > t) + U · P̂(Λ = t),
+            with the ties of the calibration statistics counted and one uniform draw U
+            per observation, shared by its grid points and levels. Its sets cover
+            exactly 1 − α on average over calibration sets, or within each cell for
+            ``"partition"``, where ties or a discrete statistic make the default sets
+            conservative (spec §7.2). For ``"marginal_conformal"`` and ``"partition"`` only.
+            With a nuisance grid, the maximum over the grid of these p-values is valid
+            but no longer exact.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic and of U.
+        batch_size : int, optional
+            Passed to `Statistic.grid`.
+
+        Returns
+        -------
+        PValues
+            Values of shape (n, m).
+
+        Raises
+        ------
+        TypeError
+            For ``"quantile"`` and ``"quantile_conformal"``, which give critical values at their
+            fitted levels only,
+            and with ``randomize`` for a method other than ``"marginal_conformal"`` and
+            ``"partition"``.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(2000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> statistic = fab.LogPosterior(model.posterior)
+        >>> calibrator = fab.Calibrator(statistic, method="marginal_conformal", random_state=2)
+        >>> calibrator = calibrator.fit(theta, x)
+        >>> calibrator.pvalues(fab.Grid.regular([-4, 4], 81), x[:3]).values.shape
+        (3, 81)
+        """
+        self._check_fitted()
+        if isinstance(self._method, AtLevels):
+            raise TypeError(QUANTILE_PVALUES)
+        return self._pvalues(x, grid, randomize, rng, batch_size, "pvalues")
+
+    def confidence_sets(
+        self,
+        grid: Any,
+        x: Any,
+        level: Any = None,
+        *,
+        randomize: bool = False,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> ConfidenceSets:
+        """The confidence sets R_α(xᵢ) on a grid, at one or several levels 1 − α.
+
+        A grid point θⱼ is in the set when λ(xᵢ; θⱼ) ≤ ĉ_α(θⱼ) for ``"quantile"`` and
+        ``"quantile_conformal"``, and
+        when p̂(xᵢ; θⱼ) > α for the other methods, whose sets keep their `PValues`. The
+        statistic is evaluated once for all levels, so the sets of several levels are
+        nested.
+
+        Parameters
+        ----------
+        grid : Grid or array_like, shape (m, p)
+        x : array_like or tensor, shape (n, *event_shape)
+        level : float, sequence of float or None, optional
+            Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
+            among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one.
+        randomize : bool, default False
+            Whether to use smoothed conformal p-values, as in `pvalues`.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic and of U.
+        batch_size : int, optional
+            Passed to `Statistic.grid`.
+
+        Returns
+        -------
+        ConfidenceSets
+            With ``mask`` of shape (n, k, m), k the number of levels.
+
+        Raises
+        ------
+        ValueError
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one
+            level, before the statistic is evaluated.
+        TypeError
+            With ``randomize`` for a method other than ``"marginal_conformal"`` and
+            ``"partition"``.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean()
+        >>> theta = model.prior.sample(2000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9, random_state=2)
+        >>> calibrator = calibrator.fit(theta, x)
+        >>> sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.0]], 0.9)
+        >>> sets.mask.shape
+        (1, 1, 161)
+        """
+        self._check_fitted()
+        levels = np.atleast_1d(requested_levels(level, self.levels_)).copy()
+        check_randomize(randomize, self.method_)
+        if not isinstance(self._method, AtLevels):
+            return self._pvalues(x, grid, randomize, rng, batch_size, "confidence_sets").sets(
+                levels
+            )
+        # before the statistic, which may take long, is evaluated
+        check_levels(levels, self._method.levels)
+        grid_object, t = self._statistic_on(x, grid, rng, batch_size, "confidence_sets")
+        return ConfidenceSets._trusted(
+            self._fitted.accepts(t, grid_object.points, levels),
+            grid_object,
+            levels,
+            None,
+            self._fitted.membership(x, batch_size),
+        )
+
+    def __sklearn_clone__(self) -> "Calibrator":
+        # a posterior is shared, as Statistic.__sklearn_clone__ shares a statistic: a
+        # model may be large, and may not be copyable
+        parameters = self.get_params(deep=False)
+        statistic = parameters.pop("statistic")
+        cloned = {name: clone(value, safe=False) for name, value in parameters.items()}
+        return type(self)(statistic=statistic, **cloned)
+
+    @property
+    def _method(self) -> Method:
+        return self._fitted.method
+
+    def _check_fitted(self) -> None:
+        check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
+
+    def _resolve(self) -> Settings:
+        # at each fit, so that set_params and clone see the parameters as given
+        # (scikit-learn's convention); the fit stores them only once it succeeds
+        return resolve(
+            statistic=self.statistic,
+            method=self.method,
+            levels=self.levels,
+            estimator=self.estimator,
+            nuisance=self.nuisance,
+            nuisance_grid=self.nuisance_grid,
+            random_state=self.random_state,
+        )
+
+    def _fit(
+        self,
+        settings: Settings,
+        theta: FloatArray,
+        p: int,
+        t: FloatArray,
+        rng: np.random.Generator,
+        atoms: Atoms | None,
+    ) -> "Calibrator":
+        # "max" calibrates on (θ, ν), "average" on θ alone
+        grid = settings.nuisance_grid
+        nuisance = np.empty((1, 0)) if grid is None else grid.points
+        theta = theta[:, : p + nuisance.shape[1]]
+        extrapolation = Extrapolation.from_parameters(theta)
+        # a fresh method, so that a fit that fails leaves a fitted calibrator as it was
+        method = settings.method.fit(theta, t, rng)
+        fitted = Fitted(
+            method=method,
+            statistic=settings.statistic,
+            atoms=atoms,
+            dim=p,
+            n=len(t),
+            nuisance_points=nuisance,
+            extrapolation=extrapolation,
+            theta_keys=np.unique(row_keys(theta[:, :p])),
+        )
+        # before any state is replaced, so that a warning raised as an error leaves the
+        # calibrator as it was
+        fitted.warn_budget(settings.levels)
+        self._fitted = fitted
+        self.statistic_, self.method_ = settings.statistic, method.name
+        self.levels_, self.n_calibration_ = settings.levels, len(t)
+        return self
+
+    def _pvalues(
+        self, x: Any, grid: Any, randomize: bool, rng: Any, batch_size: int | None, name: str
+    ) -> PValues:
+        check_randomize(randomize, self.method_)
+        generator = as_rng("rng", rng)
+        grid_object, t = self._statistic_on(x, grid, generator, batch_size, name)
+        # one uniform draw per observation, after the statistic's, so that randomize=False
+        # leaves the statistic's draws as they were
+        u = generator.random(len(t)) if randomize else None
+        draws = None if u is None else np.broadcast_to(u[:, None], t.shape)
+        pvalues = PValues(self._pvalues_at(t, grid_object.points, draws), grid_object)
+        pvalues._membership = self._fitted.membership(x, batch_size, u)
+        return pvalues
+
+    def _pvalues_at(
+        self, t: FloatArray, theta: FloatArray, u: FloatArray | None = None
+    ) -> FloatArray:
+        return self._fitted.pvalues(t, theta, u)
+
+    def _statistic_on(
+        self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str
+    ) -> tuple[Grid, FloatArray]:
+        # λ(xᵢ; θⱼ), (n, m), after the checks every inference shares
+        statistic = self._check_statistic(name)
+        grid_object = _as_grid("grid", grid)
+        dim = self._fitted.dim
+        if grid_object.dim != dim:
+            raise ValueError(
+                f"grid must have {dim} parameters, as in the calibration, got {grid_object.dim}"
+            )
+        t = statistic.grid(grid_object, x, batch_size=batch_size, rng=rng)
+        return grid_object, t
+
+    def _check_statistic(self, name: str) -> Statistic:
+        if self.statistic_ is None:
+            raise TypeError(
+                f"{name} evaluates the statistic, and this calibrator has none; pass it to "
+                "Calibrator(statistic) or set_params(statistic=...) before fitting"
+            )
+        return self.statistic_
