@@ -58,8 +58,8 @@ Per module, the contracts of the spec:
   argument `x` and one-dimensional θ.
 * **Adapters (spec §5).** Each adapter on a minimal fake object and, with the extra
   installed, on a real `sbi` posterior and ratio estimator trained in seconds on
-  `GaussianMean(1)`; `ClassifierRatio` clipping warns past 1%; unknown objects raise with
-  the accepted kinds listed.
+  `GaussianMean(1)`, and a likelihood network; `ClassifierRatio` clipping warns past 1%;
+  unknown objects raise with the accepted kinds listed.
 * **Statistics (spec §6).** Each built-in matches its formula on `GaussianMean` with
   the exact posterior to 1e-10; `grid` equals `paired` on the Cartesian product (the base
   implementation and every override); orientation (S1): the statistic is minimal near the

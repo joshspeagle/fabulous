@@ -5,7 +5,15 @@ from scipy import special
 
 from fabulous._arrays import BoolArray, as_levels, as_parameters, check_paired
 from fabulous.grid import _as_grid
+from fabulous.models import as_posterior
 from fabulous.statistics import LogPosterior
+
+
+class _LogDensity(LogPosterior):
+    # without the warning of LogPosterior: a region is normalized over its grid, so a factor
+    # of x that the density leaves out cancels
+    def __init__(self, posterior: Any):
+        self.posterior = as_posterior(posterior)
 
 
 def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) -> BoolArray:
@@ -49,7 +57,7 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) ->
     >>> fab.hpd_indicators(model.posterior, [[0.5], [3.0]], [[0.0], [0.0]], grid, 0.9)
     array([ True, False])
     """
-    statistic = LogPosterior(posterior)
+    statistic = _LogDensity(posterior)
     grid = _as_grid("grid", grid)
     levels = as_levels("level", level)
     theta_array = as_parameters("theta", theta, dim=grid.dim)

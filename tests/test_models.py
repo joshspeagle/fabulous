@@ -1,4 +1,5 @@
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -7,7 +8,12 @@ from scipy import special, stats
 
 import fabulous as fab
 from fabulous._torch import torch_seeded
-from fabulous.adapters import ClassifierRatio, DistributionPosterior, SbiPosterior
+from fabulous.adapters import (
+    ClassifierRatio,
+    DistributionPosterior,
+    SbiLikelihood,
+    SbiPosterior,
+)
 
 
 class _Classifier:
@@ -127,6 +133,16 @@ def test_a_distribution_of_independent_coordinates_is_told_to_make_them_one_even
         broadcast.log_prob(np.zeros((3, 1)), np.zeros((3, 1)))
 
 
+def _flow_matching_network():
+    from sbi.inference import FMPE
+
+    with torch_seeded(np.random.default_rng(0)), warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # sbi warns that one epoch does not converge
+        trainer = FMPE(show_progress_bars=False)
+        pairs = torch.randn(100, 1), torch.randn(100, 1)
+        return trainer.append_simulations(*pairs).train(max_num_epochs=1)
+
+
 def test_a_model_passed_in_place_of_a_posterior_is_told_the_call_that_makes_one(sbi_models):
     from sklearn.linear_model import LogisticRegression
 
@@ -139,10 +155,13 @@ def test_a_model_passed_in_place_of_a_posterior_is_told_the_call_that_makes_one(
         (ratio, acore),
         (_Ratio(), acore),
         (trainer, build),
-        (estimator, r"trainer\.build_posterior\(model\)"),
+        (estimator, r"trainer\.build_posterior\(model\).*fab\.adapters\.SbiLikelihood\(model\)"),
     ]:
         with pytest.raises(TypeError, match=call):
             fab.as_posterior(model)
+    # a flow-matching network has no log_prob of its own
+    with pytest.raises(TypeError, match=r"trainer\.build_posterior\(model\)$"):
+        fab.as_posterior(_flow_matching_network())
     for model, call in [(classifier, acore), (trainer, build)]:
         with pytest.raises(TypeError, match=call):
             fab.Calibrator(model).fit(np.zeros((40, 1)), np.zeros((40, 1)))
@@ -155,7 +174,8 @@ def test_a_model_passed_in_place_of_a_ratio_is_told_the_call_that_makes_one(sbi_
         (posterior, log_posterior),
         (torch.distributions.Normal(0.0, 1.0), r"got Normal$"),
         (trainer, r"trainer\.train\(\)"),
-        (estimator, r"trainer\.build_posterior\(model\)"),
+        # θ and x are both of shape (1,), so the network could be of either density
+        (estimator, r"same shape.*build_posterior\(model\).*fab\.adapters\.SbiLikelihood\(model\)"),
     ]:
         with pytest.raises(TypeError, match=call):
             fab.ACORE(model, reference=np.zeros((2, 1)))
@@ -309,3 +329,165 @@ def test_an_sbi_ratio_estimator_gives_its_unnormalized_log_ratio(sbi_models):
             torch.tensor(theta, dtype=torch.float32), torch.tensor(x, dtype=torch.float32)
         )
     np.testing.assert_array_equal(ratio.log_ratio(theta, x), expected.numpy().astype(np.float64))
+
+
+def _nle(theta, x, **options):
+    # sbi's NLE, trained on pairs with θ uniform on [−2, 2], and its network
+    from sbi.inference import NLE
+    from sbi.utils import BoxUniform
+
+    prior = BoxUniform(torch.tensor([-2.0]), torch.tensor([2.0]))
+    trainer = NLE(prior, show_progress_bars=False)
+    pairs = [torch.tensor(a, dtype=torch.float32) for a in (theta, x)]
+    return trainer, trainer.append_simulations(*pairs).train(**options)
+
+
+@pytest.fixture(scope="module")
+def nle():
+    pytest.importorskip("sbi")
+    # x of 3 draws of N(θ, 1); 3 epochs, since only the adapter is checked
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(-2, 2, size=(500, 1))
+    x = theta + rng.standard_normal((500, 3))
+    with torch_seeded(np.random.default_rng(0)), warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # sbi warns that a few epochs do not converge
+        return _nle(theta, x, max_num_epochs=3)
+
+
+def test_an_sbi_likelihood_network_gives_its_log_density_summed_over_draws(nle):
+    _, network = nle
+    likelihood = fab.as_ratio(network)
+    assert isinstance(likelihood, SbiLikelihood)
+    rng = np.random.default_rng(1)
+    theta, x = rng.uniform(-2, 2, (4, 1)), rng.standard_normal((4, 5, 3))
+    expected = np.empty((4, 5))
+    with torch.no_grad():
+        for i, j in np.ndindex(4, 5):  # one pair and one draw per call
+            draw = torch.tensor(x[i, j], dtype=torch.float32)
+            at = torch.tensor(theta[i], dtype=torch.float32)
+            expected[i, j] = float(network.log_prob(draw[None, None], condition=at[None]))
+    # float32: a relative error of about 1e-7 in each of the flow's layers
+    np.testing.assert_allclose(likelihood.log_ratio(theta, x[:, 0]), expected[:, 0], rtol=1e-5)
+    np.testing.assert_allclose(likelihood.log_ratio(theta, x), expected.sum(axis=1), rtol=1e-5)
+    from_tensor = likelihood.log_ratio(theta, torch.tensor(x, dtype=torch.float32))
+    np.testing.assert_array_equal(from_tensor, likelihood.log_ratio(theta, x))
+
+
+@pytest.mark.parametrize(
+    ("theta_shape", "x_shape", "hint"),
+    [
+        ((3, 1), (3, 10), False),  # ten draws of one feature, for a network of three
+        ((3, 1), (3, 3, 10), False),  # the draws on the last axis
+        ((3, 1), (3, 2, 2, 3), False),
+        ((3, 2), (3, 3), False),
+        ((3, 3), (3, 1), True),  # a posterior network's shapes
+    ],
+)
+def test_a_likelihood_network_refuses_other_shapes(nle, theta_shape, x_shape, hint):
+    with pytest.raises(ValueError, match=r"x of shape \(n, 3\), or \(n, T, 3\)") as error:
+        SbiLikelihood(nle[1]).log_ratio(np.zeros(theta_shape), np.zeros(x_shape))
+    assert ("a network of p(θ ∣ x)" in str(error.value)) is hint
+
+
+def test_an_sbi_likelihood_refuses_what_is_no_likelihood_network(sbi_models):
+    posterior, _, _, estimator = sbi_models
+    SbiLikelihood(estimator)  # θ and x of one shape: the user says which it is
+    with pytest.raises(TypeError, match="got DirectPosterior"):
+        SbiLikelihood(posterior)
+    # a network of p(θ ∣ x) with images x
+    image = SimpleNamespace(log_prob=None, input_shape=(1,), condition_shape=(8, 8))
+    with pytest.raises(ValueError, match=r"theta of shape \(n, 8, 8\) .*a network of p\(θ ∣ x\)"):
+        SbiLikelihood(image).log_ratio(np.zeros((3, 1)), np.zeros((3, 8, 8)))
+
+
+def _calibration_warnings(function):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        function()
+    return [
+        warning
+        for warning in caught
+        if issubclass(warning.category, fab.CalibrationWarning)
+        and "leaves out p(x)" in str(warning.message)
+    ]
+
+
+def test_a_log_posterior_warns_of_a_posterior_from_a_likelihood_network(nle, sbi_models):
+    from sbi.inference import EnsemblePosterior
+
+    trainer, _ = nle
+    likelihood_based = [
+        trainer.build_posterior(sample_with="mcmc"),
+        trainer.build_posterior(sample_with="rejection"),
+        trainer.build_posterior(sample_with="vi"),
+        EnsemblePosterior([trainer.build_posterior(), trainer.build_posterior()]),
+    ]
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(-2, 2, (300, 1))
+    x = theta + rng.standard_normal((300, 3))
+    grid = np.linspace(-2, 2, 5)[:, None]
+    for posterior in likelihood_based:
+        (warning,) = _calibration_warnings(lambda p=posterior: fab.LogPosterior(p))
+        assert "fab.adapters.SbiLikelihood(network)" in str(warning.message)
+        assert warning.filename == __file__
+        # draws do not depend on the factor
+        assert not _calibration_warnings(lambda p=posterior: fab.Waldo(p))
+    posterior = likelihood_based[0]
+    calibrator = fab.Calibrator(posterior, method="marginal_conformal")
+    assert len(_calibration_warnings(lambda: calibrator.fit(theta, x))) == 1
+    # an HPD region is normalized on its grid
+    assert not _calibration_warnings(
+        lambda: fab.hpd_indicators(posterior, theta[:2], x[:2], grid, 0.9)
+    )
+    npe = sbi_models[2]
+    neural = [
+        sbi_models[0],
+        npe.build_posterior(sample_with="mcmc"),
+        EnsemblePosterior([npe.build_posterior(), npe.build_posterior()]),
+    ]
+    for posterior in neural:
+        assert not _calibration_warnings(lambda p=posterior: fab.LogPosterior(p))
+
+
+@pytest.mark.slow
+def test_a_likelihood_network_gives_sets_that_cover_and_are_as_long_as_the_posteriors():
+    pytest.importorskip("sbi")
+    # x holds 20 draws of N(θ, 1), and θ ~ U(−2, 2): the posterior is N(x̄, 1/20) truncated
+    # to [−2, 2], where p(x) varies much from one x to the next
+    d, sd = 20, 20**-0.5
+
+    def simulate(n, rng):
+        theta = rng.uniform(-2, 2, size=(n, 1))
+        return theta, theta + rng.standard_normal((n, d))
+
+    class Posterior:
+        def log_prob(self, theta, x):
+            mean = x.mean(axis=1)
+            return stats.truncnorm.logpdf(theta[:, 0], (-2 - mean) / sd, (2 - mean) / sd, mean, sd)
+
+    rng = np.random.default_rng(100)
+    calibration, (theta, x) = simulate(10_000, rng), simulate(2_000, rng)
+    grid = fab.Grid.regular([-2, 2], 401, support=[-2, 2])
+    learner = fab.calibration.backends.boosting_quantile()
+
+    def coverage_and_length(statistic):
+        calibrator = fab.Calibrator(statistic, levels=0.9, estimator=learner, random_state=0)
+        calibrator.fit(*calibration)
+        volume = calibrator.confidence_sets(grid, x).volume
+        return calibrator.contains(theta, x).mean(), volume.mean()
+
+    _, exact = coverage_and_length(Posterior())
+    reference = fab.Grid.regular([-2, 2], 81)
+    results = []
+    for seed in range(5):
+        train = simulate(5_000, np.random.default_rng(seed))
+        with torch_seeded(np.random.default_rng(seed)):
+            _, network = _nle(*train)
+        results.append(coverage_and_length(fab.BFF(network, reference=reference)))
+    coverage, length = np.transpose(results)
+    # The coverage of one seed has the binomial errors of 2,000 test pairs and of the
+    # critical values from 10,000 calibration pairs, sd √(0.09/2000 + 0.09/10000) = 0.0073;
+    # four of them
+    np.testing.assert_allclose(coverage, 0.9, atol=0.03)
+    # issue #205's criterion; the posterior built from the network gives 1.7 times the length
+    np.testing.assert_allclose(length.mean(), exact, rtol=0.05)

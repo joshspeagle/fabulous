@@ -165,6 +165,15 @@ def test_hpd_indicators_raise_when_the_grid_misses_the_posterior_support():
         fab.hpd_indicators(_Uniform(), [[0.5]], [[0.0]], grid, 0.9)
 
 
+def test_hpd_indicators_name_log_prob_when_it_returns_the_wrong_shape():
+    class Posterior:
+        def log_prob(self, theta, x):
+            return np.zeros((len(theta), 1))
+
+    with pytest.raises(ValueError, match="log_prob must return shape"):
+        fab.hpd_indicators(Posterior(), [[0.5]], [[0.0]], fab.Grid.regular([0, 1], 11), 0.9)
+
+
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
 def test_coverage_of_sets_rejects_theta_of_the_wrong_shape_before_the_reuse_check():
     calibrator, theta = _calibrator()

@@ -27,7 +27,13 @@ from fabulous._torch import (
 )
 from fabulous.warnings import CalibrationWarning
 
-__all__ = ["ClassifierRatio", "DistributionPosterior", "SbiPosterior", "SbiRatio"]
+__all__ = [
+    "ClassifierRatio",
+    "DistributionPosterior",
+    "SbiLikelihood",
+    "SbiPosterior",
+    "SbiRatio",
+]
 
 # Probabilities are clipped to [ε, 1 − ε] so that a classifier's 0 or 1 gives a finite
 # log ratio, bounded by logit(1 − ε) ≈ 27.6; past 1% of pairs the classifier, not the
@@ -132,6 +138,8 @@ class SbiPosterior(_TorchPosterior):
     mass is estimated by sampling, so the density would be random and depend on the batch
     (DECISIONS #21). Draws use the batched sampler where the posterior has one.
 
+    For a posterior built from a likelihood network, use `SbiLikelihood` with the network.
+
     Parameters
     ----------
     posterior : sbi posterior
@@ -155,6 +163,12 @@ class SbiPosterior(_TorchPosterior):
         self._batched = batched is not None and "norm_posterior" in _parameters(batched)
         self._batched_options = _progress_off(posterior.sample_batched)
         self._sample_options = _progress_off(posterior.sample)
+
+    def _from_likelihood(self) -> bool:
+        # an ensemble's potential holds those of its members
+        potential = getattr(self.posterior, "potential_fn", None)
+        parts = [potential, *getattr(potential, "potential_fns", ())]
+        return any(hasattr(part, "likelihood_estimator") for part in parts)
 
     def _log_prob(self, theta: Any, x: Any) -> Any:
         if self._batched:
@@ -284,6 +298,96 @@ class SbiRatio:
         return as_float64("log_ratio", values)
 
 
+class SbiLikelihood:
+    """The `RatioModel` of an `sbi` likelihood network, for `ACORE` and `BFF`.
+
+    ``log_ratio`` returns the network's log density log q̂(x ∣ θ), the log ratio up to a term
+    in x alone, which cancels in `ACORE` and `BFF`. It does not cancel between observations,
+    so do not calibrate the values as a statistic of their own with `fab.Statistic` (the
+    guide "Wrap your model" says why).
+
+    An observation is one draw of the network's input, or T independent draws at the same
+    θ, whose log densities add. The number of axes of x tells the two apart: for a network
+    trained on x of shape (N, d), x of shape (n, d) holds n observations of one draw, and x
+    of shape (n, T, d) holds n observations of T draws. Any other shape raises. Calibrate
+    with the number of draws that the observed data has.
+
+    Parameters
+    ----------
+    estimator : sbi ConditionalDensityEstimator
+        The trained network of p(x ∣ θ) that ``NLE.train()`` or ``MNLE.train()`` returns.
+        `fab.as_ratio` wraps it too, except where θ and x have the same shape, as `sbi`
+        uses the same classes for networks of p(θ ∣ x).
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> likelihood = fab.adapters.SbiLikelihood(estimator)  # doctest: +SKIP
+    >>> statistic = fab.BFF(likelihood, reference=grid)  # doctest: +SKIP
+    """
+
+    def __init__(self, estimator: Any):
+        if not _is_density_network(estimator):
+            raise TypeError(
+                f"estimator must be an sbi likelihood network, got {type(estimator).__name__}"
+            )
+        self.estimator = estimator
+
+    def log_ratio(self, theta: Any, x: Any) -> FloatArray:
+        """log q̂(xᵢ ∣ θᵢ) for each pair, summed over the draws of an observation.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p)
+        x : array_like or tensor, shape (n, *event_shape) or (n, T, *event_shape)
+            With ``event_shape`` the shape of one draw, the network's ``input_shape``.
+
+        Returns
+        -------
+        ndarray, shape (n,)
+
+        Raises
+        ------
+        ValueError
+            If θ or x has another shape.
+
+        Examples
+        --------
+        One draw of two features for each observation, then ten:
+
+        >>> likelihood.log_ratio([[0.0]], np.zeros((1, 2))).shape  # doctest: +SKIP
+        (1,)
+        >>> likelihood.log_ratio([[0.0]], np.zeros((1, 10, 2))).shape  # doctest: +SKIP
+        (1,)
+        """
+        import torch
+
+        theta_tensor, x_tensor = _paired_tensors(theta, x, self.estimator)
+        self._check_shapes(tuple(theta_tensor.shape), tuple(x_tensor.shape))
+        # sbi's order of axes: the draws first, then the pairs
+        single = x_tensor.ndim == 1 + len(self.estimator.input_shape)
+        draws = x_tensor[None] if single else x_tensor.transpose(0, 1)
+        with evaluation_mode(self.estimator), torch.no_grad():
+            values = self.estimator.log_prob(draws, condition=theta_tensor)
+        # the sum over draws in float64
+        return np.asarray(as_float64("log_prob", values).sum(axis=0), np.float64)
+
+    def _check_shapes(self, theta: tuple[int, ...], x: tuple[int, ...]) -> None:
+        event = tuple(self.estimator.input_shape)
+        condition = tuple(self.estimator.condition_shape)
+        if theta[1:] == condition and event in (x[1:], x[2:]):
+            return
+        parameters, draw = (", ".join(map(str, shape)) for shape in (condition, event))
+        hint = ""
+        if theta[1:] == event and x[1:] == condition:
+            hint = "; a network of p(θ ∣ x) gives a posterior as trainer.build_posterior(model)"
+        raise ValueError(
+            f"the likelihood network takes theta of shape (n, {parameters}) and x of shape "
+            f"(n, {draw}), or (n, T, {draw}) for T draws at each theta; got theta of shape "
+            f"{theta} and x of shape {x}{hint}"
+        )
+
+
 class ClassifierRatio:
     """The `RatioModel` of a probabilistic classifier of joint against marginal pairs.
 
@@ -382,6 +486,12 @@ class ClassifierRatio:
                 stacklevel=user_stacklevel(),
             )
         return np.asarray(special.logit(clipped), np.float64)
+
+
+def _is_density_network(model: Any) -> bool:
+    # an sbi conditional density estimator, of p(x ∣ θ) or of p(θ ∣ x): the same classes
+    # serve both
+    return all(hasattr(model, name) for name in ("log_prob", "input_shape", "condition_shape"))
 
 
 def _parameters(method: Any) -> dict[str, inspect.Parameter]:

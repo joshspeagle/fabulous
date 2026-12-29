@@ -2,6 +2,8 @@
 
 import functools
 import inspect
+import types
+import warnings
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
 from typing import Any
@@ -20,11 +22,14 @@ from fabulous._arrays import (
     positive_int,
     squared_norm,
     take,
+    user_stacklevel,
     with_nuisance,
 )
 from fabulous._torch import evaluation_mode
+from fabulous.adapters import SbiPosterior
 from fabulous.grid import Grid, _as_grid
 from fabulous.models import _Prior, as_posterior, as_ratio
+from fabulous.warnings import CalibrationWarning
 
 __all__ = ["ACORE", "BFF", "LogPosterior", "PosteriorRatio", "Statistic", "Waldo"]
 
@@ -36,6 +41,12 @@ _BATCH_ENTRIES = 2**23
 class _Immutable(ABCMeta):
     # a statistic is frozen once constructed: calibrators and their clones share it, so a
     # change would alter every calibration fitted with it (#73)
+    @property
+    def __signature__(cls: Any) -> inspect.Signature:
+        # inspect.signature of the class would otherwise be that of __call__ below
+        own: inspect.Signature | None = vars(cls).get("__signature__")
+        return own or inspect.signature(types.MethodType(cls.__init__, cls))
+
     def __call__(cls, *args: Any, **kwargs: Any) -> Any:
         statistic = super().__call__(*args, **kwargs)
         statistic._freeze()
@@ -114,9 +125,8 @@ class Statistic(metaclass=_Immutable):
         named = (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
         shown = [
             f"{name}={_brief(value)}"
-            for name, parameter in inspect.signature(type(self).__init__).parameters.items()
-            if name != "self"
-            and parameter.kind in named
+            for name, parameter in inspect.signature(type(self)).parameters.items()
+            if parameter.kind in named
             and _differs(value := getattr(self, name, parameter.default), parameter.default)
         ]
         return f"{type(self).__name__}({', '.join(shown)})"
@@ -268,6 +278,10 @@ class Statistic(metaclass=_Immutable):
 class LogPosterior(Statistic):
     """The negative log posterior, λ(x; θ) = −log π̂(θ ∣ x).
 
+    A density that leaves out a factor of x gives sets that are longer than they need to be.
+    The posterior of an `sbi` likelihood network raises a `CalibrationWarning` for it, which
+    names the alternative; the guide "Wrap your model" explains both.
+
     Parameters
     ----------
     posterior : PosteriorModel or adaptable model
@@ -283,6 +297,15 @@ class LogPosterior(Statistic):
 
     def __init__(self, posterior: Any):
         self.posterior = as_posterior(posterior)
+        if isinstance(self.posterior, SbiPosterior) and self.posterior._from_likelihood():
+            warnings.warn(
+                "the density of an sbi posterior built from a likelihood network leaves out "
+                "p(x), so its sets cover but are longer than they need to be; use the network "
+                "that trainer.train() returns, as "
+                "fab.BFF(fab.adapters.SbiLikelihood(network), reference=...) or fab.ACORE(...)",
+                CalibrationWarning,
+                stacklevel=user_stacklevel(),
+            )
 
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:
         return -_values("log_prob", self.posterior.log_prob(theta, x), len(theta))
