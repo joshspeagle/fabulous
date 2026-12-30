@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import runpy
+import unicodedata
 from importlib.metadata import metadata
 from typing import ClassVar
 
@@ -159,22 +160,26 @@ class Figure(SphinxDirective):
 
 
 # MathJax sets the hat of a Greek letter, which a web font, split into files by script, places
-# beside the letter
-HAT = re.compile("([\u0391-\u03c9])\u0302")
+# beside the letter, and the subscripts that docstrings write as in ĉ_α
+SYMBOL = re.compile("((?<!\\w)[^\\W\\d_]\u0302?_[\u03b1-\u03c9]|[\u0391-\u03c9]\u0302)")
 
 
-class Hats(SphinxTransform):
+def tex(symbol):
+    return re.sub("(.)\u0302", r"\\hat{\1}", unicodedata.normalize("NFD", symbol))
+
+
+class Symbols(SphinxTransform):
     default_priority = 400
 
     def apply(self):
         # not in a title, whose text the browser's tab and the search show too
         verbatim = (nodes.literal, nodes.math, nodes.FixedTextElement, nodes.title)
         for text in list(self.document.findall(nodes.Text)):
-            if isinstance(text.parent, verbatim) or not HAT.search(text):
+            if isinstance(text.parent, verbatim) or not SYMBOL.search(text):
                 continue
-            parts = HAT.split(text)
+            parts = SYMBOL.split(text)
             parts[::2] = [nodes.Text(part) for part in parts[::2]]
-            parts[1::2] = [nodes.math("", rf"\hat{{{letter}}}") for letter in parts[1::2]]
+            parts[1::2] = [nodes.math("", tex(symbol)) for symbol in parts[1::2]]
             text.parent.replace(text, [part for part in parts if part.astext()])
 
 
@@ -219,6 +224,7 @@ def wrap_output(app, pagename, templatename, context, doctree):
     if "body" in context:
         # autosummary joins the parameters of a signature by spaces that do not break
         body = context["body"].replace(",\N{NO-BREAK SPACE}", ", ")
+        body = body.replace("</code></a>(", "</code></a><wbr>(")
         context["body"] = OUTPUT.sub(lines, body)
 
 
@@ -226,7 +232,7 @@ def setup(app):
     # before Sphinx collects the images, at priority 500
     app.connect("doctree-read", follow_theme, priority=400)
     app.add_directive("fab-figure", Figure)
-    app.add_transform(Hats)
+    app.add_transform(Symbols)
     # before numpydoc, which writes markup of its own
     app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)

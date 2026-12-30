@@ -237,6 +237,8 @@ div.highlight pre, div.output pre {
   overflow-x: auto;
   line-height: 1.6;
 }
+/* a warning has the frame of its pre alone; the fourth class outweighs MyST-NB */
+.fab-body .cell_output .output.stderr { background: transparent; border: 0; }
 .fab-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* scikit-learn's display of an estimator chooses its theme once, when the page loads */
 .fab-body div.sk-global {
@@ -298,6 +300,7 @@ table.docutils td, table.docutils th {
 table.docutils th { background: var(--surface); }
 /* Sphinx never breaks a line within code, which can then leave the table */
 table.docutils code span.pre { white-space: normal; }
+table.autosummary code.literal { overflow-wrap: break-word; }
 
 .fab-pagination {
   display: flex;
