@@ -109,15 +109,9 @@ def render(page):
         if cell.source != old.source:
             break
         cell.outputs = old.outputs
-    if kept is not None:
-        commit = kept.metadata.get("fabulous", {}).get("commit", "unknown")
-        note = f"This page is stored with its outputs, computed at commit `{commit}`."
-        if page in outdated():
-            note += (
-                " The code has changed since, and the cells from the first changed one show"
-                " no output until the page is refreshed."
-            )
-        current.cells.insert(1, nbformat.v4.new_markdown_cell(f"```{{note}}\n{note}\n```"))
+    if kept is not None and page in outdated():
+        note = "```{note}\nAn earlier state of the package computed the outputs of this page.\n```"
+        current.cells.append(nbformat.v4.new_markdown_cell(note))
     path = DOCS / f"{page}.ipynb"
     text = nbformat.writes(current)
     if not path.exists() or path.read_text(encoding="utf-8") != text:
