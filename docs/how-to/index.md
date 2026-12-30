@@ -5,6 +5,7 @@ Choose a recipe for the part of the workflow you are adapting.
 ## Connect and calibrate a model
 
 - [Wrap your model](wrap-your-model.md). Match your model's output to a test statistic.
+- [Calibrate an `sbi` likelihood or ratio network](calibrate-sbi-likelihoods-and-ratios.md). Use the networks of `NLE` and `NRE`, and avoid the unnormalized densities built from them.
 - [Choose a calibrator](choose-a-calibrator.md). Compare calibration methods against exact coverage on a reference problem.
 - [Size the calibration budget](size-the-budget.md). Estimate how many simulations you need to calibrate a tail quantile.
 
@@ -22,6 +23,7 @@ Choose a recipe for the part of the workflow you are adapting.
 :hidden:
 
 wrap-your-model
+Calibrate an sbi likelihood or ratio <calibrate-sbi-likelihoods-and-ratios>
 choose-a-calibrator
 size-the-budget
 handle-nuisances

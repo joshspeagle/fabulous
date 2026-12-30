@@ -237,6 +237,14 @@ div.highlight pre, div.output pre {
   overflow-x: auto;
   line-height: 1.6;
 }
+.fab-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* scikit-learn's display of an estimator chooses its theme once, when the page loads */
+.fab-body div.sk-global {
+  --sklearn-color-text-on-default-background: var(--fab-ink);
+  --sklearn-color-background: var(--fab-background);
+  --sklearn-color-border-box: var(--fab-ink);
+  --sklearn-color-icon: var(--fab-muted);
+}
 .fab-code-controls {
   display: flex;
   align-items: center;

@@ -217,6 +217,10 @@ statistic = fab.BFF(likelihood, reference=reference)
 calibrator = fab.Calibrator(statistic, levels=0.9).fit(theta_calibration, x_calibration)
 ```
 
+{doc}`calibrate-sbi-likelihoods-and-ratios` runs both kinds of `sbi` network on one simulator
+and compares their sets with the exact ones.
+
+(repeated-draws)=
 When an observation is T independent draws at the same θ, train the network on single
 draws, of shape (N, d), and give the calibrator x of shape (n, T, d). The adapter adds the
 log densities of the T draws. The errors of the network add over the draws too, so a large T

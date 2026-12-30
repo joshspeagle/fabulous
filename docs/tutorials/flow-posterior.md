@@ -16,7 +16,6 @@ sign, so the posterior has a mode near x and another near −x.
 
 ```{code-cell} python
 :tags: [remove-stderr]
-import textwrap
 import warnings
 
 import matplotlib.pyplot as plt
@@ -87,7 +86,7 @@ with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
     calibrator.fit(theta_calibration, x_calibration)
 for warning in caught:
-    print(textwrap.fill(str(warning.message), 88))
+    print(warning.message)
 ```
 
 A warning names a range of θ where the learned critical value is too low for the calibration

@@ -1,11 +1,12 @@
-"""The site's pages and the docstrings: every public name is listed, and no internal record
-is cited."""
+"""The site's pages and the docstrings: every public name is listed, no internal record is
+cited, and the figures keep to the identity's colors."""
 
 import ast
 import pathlib
 import re
 
 import pytest
+from matplotlib.colors import is_color_like
 
 import fabulous
 
@@ -101,3 +102,31 @@ def test_no_docstring_or_message_cites_an_internal_record():
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 found += [(path.name, node.lineno, cited) for cited in internal(node.value)]
     assert found == []
+
+
+CELL = re.compile(r"^```\{code-cell\} python\n(?:---\n.*?\n---\n|:.*?\n)*(.*?)^```", re.M | re.S)
+
+
+def color_literals(code):
+    # the colors and color maps that a call names, other than those of the style's cycle
+    found = []
+    for keyword in (node for node in ast.walk(ast.parse(code)) if isinstance(node, ast.keyword)):
+        if keyword.arg == "cmap":
+            found.append(ast.unparse(keyword))
+        elif keyword.arg and re.search(r"color|^(?:c|[fe]c|m[fe]c)$", keyword.arg):
+            strings = [n.value for n in ast.walk(keyword.value) if isinstance(n, ast.Constant)]
+            found += [s for s in strings if is_color_like(s) and not re.fullmatch(r"C\d|none", s)]
+    return found
+
+
+def test_the_search_finds_a_color_that_the_dark_theme_does_not_have():
+    assert color_literals("ax.plot(x, color='red')\nax.scatter(x, x, c='#123456', cmap='jet')")
+    assert not color_literals("ax.plot(x, color='C1')\nfab.plot.sets(sets, color='bayes')")
+
+
+def test_the_figures_of_the_pages_draw_in_the_colors_of_the_style():
+    # the site shows each in both themes, by replacing the light colors of the style
+    pages = {page.name: page.read_text("utf-8") for page in (ROOT / "docs").rglob("*.md")}
+    cells = [(name, code) for name, text in pages.items() for code in CELL.findall(text)]
+    assert cells
+    assert [(name, found) for name, code in cells if (found := color_literals(code))] == []
