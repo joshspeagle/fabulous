@@ -10,15 +10,15 @@ kernelspec:
 agrees less with the parameter θ. The model you have trained decides which statistic to
 use and how to give it to the calibrator:
 
-| You have | Give the calibrator | Statistic |
-|---|---|---|
-| a posterior with `log_prob(theta, x)`, such as an `sbi` neural posterior | the posterior itself | `LogPosterior` |
-| a conditional distribution, `x -> torch.distributions.Distribution`, such as a `zuko` flow | `fab.LogPosterior(flow)` | `LogPosterior` |
-| a posterior that can also `sample(n, x, *, rng)`, or any of the above | `fab.Waldo(posterior)` | `Waldo` |
-| a point predictor of θ, with or without a variance | `fab.Waldo.from_moments(mean, cov=None)` | `Waldo` |
-| a classifier of joint against marginal pairs, or an `sbi` ratio estimator | `fab.ACORE(ratio, reference=...)` or `fab.BFF(ratio, reference=...)` | `ACORE`, `BFF` |
-| an `sbi` likelihood network, from `NLE` or `MNLE` | `fab.BFF(fab.adapters.SbiLikelihood(network), reference=...)`, or `fab.ACORE` | `BFF`, `ACORE` |
-| any function of x and θ | `fab.Statistic(fn)` | `Statistic` |
+| You have | Give the calibrator |
+|---|---|
+| a posterior with `log_prob(theta, x)`, such as an `sbi` neural posterior | the posterior itself, which it wraps in `fab.LogPosterior` |
+| a conditional distribution, `x -> torch.distributions.Distribution`, such as a `zuko` flow | `fab.LogPosterior(flow)` |
+| a posterior that can also `sample(n, x, *, rng)`, or any of the above | `fab.Waldo(posterior)` |
+| a point predictor of θ, with or without a variance | `fab.Waldo.from_moments(mean, cov=None)` |
+| a classifier of joint against marginal pairs, or an `sbi` ratio estimator | `fab.ACORE(ratio, reference=...)` or `fab.BFF(ratio, reference=...)` |
+| an `sbi` likelihood network, from `NLE` or `MNLE` | `fab.BFF(network, reference=...)` or `fab.ACORE(network, reference=...)`, with `network` in `fab.adapters.SbiLikelihood` |
+| any function of x and θ | `fab.Statistic(fn)` |
 
 {doc}`../concepts/statistics` explains what each statistic measures. This guide wraps a
 model of each kind on one simulator and calibrates it. The simulator observes θ with

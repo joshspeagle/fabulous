@@ -12,9 +12,9 @@ A high confidence level requires estimating a tail quantile. Before choosing a s
 
 The local error depends on how many calibration pairs near θ have a statistic beyond
 the critical value, since those pairs place it. With a miscoverage rate α = 1 − level,
-a neighborhood of m_loc pairs holds about m_loc · α of them, and the coverage error has
-a standard deviation of about √(α(1 − α) / m_loc). Relative to α, that is about
-1/√(m_loc · α), so 20 pairs beyond the cutoff give an error of about 0.22 α.
+a neighborhood of $k$ pairs holds about $k\alpha$ of them, and the coverage error has a
+standard deviation of about $\sqrt{\alpha(1 - \alpha)/k}$. Relative to $\alpha$, that is about
+$1/\sqrt{k\alpha}$, so 20 pairs beyond the cutoff give an error of about 0.22 α.
 
 `fab.Calibrator` warns when n · α / m < 20: at `fit`, for the highest level it was
 given or for 0.95 without levels, and again for a level asked for later. Here m is the

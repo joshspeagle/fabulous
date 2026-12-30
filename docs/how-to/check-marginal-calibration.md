@@ -140,10 +140,19 @@ mystnb:
   image:
     alt: Two square panels of coverage against nominal level from 0 to 1, each with five points and their intervals near the dashed diagonal.
 ---
-fig, axes = plt.subplots(1, 2, figsize=(7, 3.5), layout="constrained")
-for ax, (name, report) in zip(axes, marginal.items(), strict=True):
-    report.plot(ax=ax)
-    ax.set_title(name)
+def beside(reports, **options):
+    # a panel for each report, and one legend below them
+    fig, axes = plt.subplots(1, 2, figsize=(7, 4), layout="constrained", **options)
+    entries = {}
+    for ax, (name, report) in zip(axes, reports.items(), strict=True):
+        report.plot(ax=ax).set_title(name)
+        handles, labels = ax.get_legend_handles_labels()
+        entries |= dict(zip(labels, handles, strict=True))
+        ax.get_legend().remove()
+    fig.legend(entries.values(), entries.keys(), loc="outside lower center", ncols=3)
+
+
+beside(marginal)
 ```
 
 ```{code-cell} python
@@ -177,10 +186,7 @@ local = {
     "credible regions": fab.coverage(credible[:, 3], theta_test, level=0.9, rng=rng),
     "fabulous sets": fab.coverage(sets, theta_test, level=0.9, rng=rng),
 }
-fig, axes = plt.subplots(1, 2, figsize=(7, 3), sharey=True, layout="constrained")
-for ax, (name, report) in zip(axes, local.items(), strict=True):
-    report.plot(ax=ax)
-    ax.set_title(name)
+beside(local, sharey=True)
 for name, report in local.items():
     print(f"{name}: {report.summary()}\n  binned: {report.bins.estimate.round(2)}")
 ```

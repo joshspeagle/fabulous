@@ -17,9 +17,11 @@ calls their function. The colors follow the background behind the axes, and
 ## A critical value and the pairs it is learned from
 
 The noise of this model jumps from 0.5 to 1.5 at θ = 0. A learner that is linear in θ cannot
-follow the jump, and `fit` warns that its critical values are too low at some θ.
+follow the jump, and `fit` warns that its critical values are too low at some θ. The
+plot marks these ranges.
 
 ```{code-cell} python
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import norm
 from sklearn.linear_model import QuantileRegressor
@@ -44,8 +46,6 @@ x_test = simulate(theta_test, rng)
 ```{code-cell} python
 :tags: [remove-cell]
 import warnings
-
-import matplotlib.pyplot as plt
 
 from myst_nb import glue
 

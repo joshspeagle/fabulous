@@ -111,7 +111,7 @@ mystnb:
     alt: A coverage estimate with a band, over θ from −5 to 5, around the dashed nominal line at 0.9. Ten squares with vertical intervals, one for each cell of θ, lie around the same line.
 ---
 report = calibrator.coverage(theta_test, x_test, rng=rng)
-report.plot()
+report.plot().set_ylim(0.6, 1)
 print(report.summary())
 ```
 

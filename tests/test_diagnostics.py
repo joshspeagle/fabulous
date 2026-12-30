@@ -589,6 +589,19 @@ def test_a_report_over_chosen_axes_labels_its_plot_with_those_parameters():
     assert report.plot().get_xlabel() == "θ4"
 
 
+@pytest.mark.filterwarnings("ignore::fabulous.DiagnosticWarning")  # no refits
+def test_a_report_of_one_column_says_whether_it_is_the_whole_parameter():
+    theta = np.random.default_rng(51).uniform(-1, 1, size=(200, 2))
+    covered = theta[:, 0] < 0.8
+    whole = fab.coverage(covered, theta[:, :1], level=0.9, n_boot=0)
+    first = fab.coverage(covered, theta, level=0.9, n_boot=0, axes=[0])
+    both = fab.coverage(covered, theta, level=0.9, n_boot=0, axes=[0, 1])
+    assert "at θ = [" in both.summary()
+    for report, name in ((whole, "θ"), (first, "θ1")):
+        assert report.plot().get_xlabel() == name
+        assert f"at {name} = [" in report.summary()
+
+
 # Coverage 0.99 on one side of θ = 0 and 0.5 on the other
 def _step(n, seed):
     rng = np.random.default_rng(seed)

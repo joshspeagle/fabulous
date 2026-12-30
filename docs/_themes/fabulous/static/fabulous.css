@@ -254,7 +254,8 @@ div.highlight pre, div.output pre {
 }
 .fab-copy { min-height: 2rem; font-size: 0.82rem; }
 .fab-copy-status { color: var(--fab-muted); font-size: 0.85rem; }
-div.cell div.cell_input {
+/* the child selector outweighs the styles of MyST-NB, which load later */
+.fab-body div.cell > div.cell_input {
   border: 0;
   background: transparent;
 }
@@ -284,6 +285,8 @@ dl.py > dt {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
+/* a line of a signature breaks between its parameters */
+dl.py > dt em.sig-param { display: inline-block; max-width: 100%; }
 dl.py > dd { margin-inline-start: 1.05rem; }
 table.docutils { width: 100%; border-collapse: collapse; }
 table.docutils td, table.docutils th {
@@ -293,6 +296,8 @@ table.docutils td, table.docutils th {
   vertical-align: top;
 }
 table.docutils th { background: var(--surface); }
+/* Sphinx never breaks a line within code, which can then leave the table */
+table.docutils code span.pre { white-space: normal; }
 
 .fab-pagination {
   display: flex;
@@ -309,7 +314,7 @@ table.docutils th { background: var(--surface); }
   font-weight: 600;
 }
 .fab-pagination a:hover { background: var(--tint); }
-.fab-pagination span {
+.fab-pagination a > span {
   display: block;
   color: var(--fab-muted);
   font-size: 0.85rem;

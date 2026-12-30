@@ -1,0 +1,2 @@
+# the figures that the code of a page draws, about 1300 px wide (conf.py)
+figure.dpi: 200
