@@ -744,6 +744,16 @@ def test_a_report_takes_the_names_of_its_grid_and_of_the_axes_of_the_sets_grid()
 
 
 @pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+@pytest.mark.parametrize("kind", [fab.CoverageReport, fab.PowerReport])
+def test_a_report_pickled_without_names_is_read_as_one_without(kind):
+    # as a pickle of 0.6.0, whose reports had no names
+    report = kind([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1.0, 0.8], 0.9)
+    old = kind.__new__(kind)
+    old.__dict__.update((key, value) for key, value in vars(report).items() if key != "names")
+    assert repr(old) == repr(report)
+    assert old.plot().get_xlabel() == report.plot().get_xlabel()
+
+
 def test_a_report_of_sets_takes_the_names_of_their_grid():
     calibrator, _ = _calibrator()
     theta, x = _fresh(50, 90)

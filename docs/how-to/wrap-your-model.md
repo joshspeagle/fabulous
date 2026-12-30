@@ -284,7 +284,9 @@ statistic, so it records no shape, and the comparison is then yours.
 When θ or x is a data frame at `fit`, its column names are compared with those of a data frame
 at inference, and other names or another order raise. A `fab.Grid` whose `names` include one of
 the calibration's parameters must have them all in the order of `fit`; a grid with other names,
-such as labels for a plot, and input without names are taken to be in that order.
+such as labels for a plot, and input without names are taken to be in that order. `fit`
+compares the names of a `nuisance_grid` with those of the nuisance columns of θ by the rule for a
+`fab.Grid`.
 
 ## PyTorch models
 
@@ -298,8 +300,12 @@ call `torch.nn.functional.dropout(x, p, training=True)`. A layer that caches val
 evaluation mode, such as those of `nflows` with `using_cache=True`, needs a call of `train()`
 before its weights change.
 
-A θ outside the support that a `torch.distributions` prior or posterior declares has
-density zero, so no set contains it. A distribution that declares no support decides
+Where a `torch.distributions` prior or posterior declares a support, θ outside it has density
+zero, so the statistic there is infinite for every observation. No set contains such a θ when the
+calibration θ lie in the support. Where calibration pairs are simulated at such θ, `"quantile"`
+and `"pvalue"` learn that the critical value is infinite, and the sets contain those θ. If most
+pairs are simulated there, the learned critical value can be infinite inside the support too. Draw
+the calibration θ from the support alone. A distribution that declares no support decides
 itself what its `log_prob` returns there.
 
 Fits and inference in several threads give the results of the same calls in sequence. Two

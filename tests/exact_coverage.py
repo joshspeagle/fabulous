@@ -161,11 +161,10 @@ def example(name):
 
 
 @functools.cache
-def coverage(name, method, n, seed, estimator=None, levels=tuple(LEVELS)):
-    # the exact coverage at each grid point and level, (m, k), and the grid's weights
+def coverage(name, method, n, seed, estimator=None):
+    # the exact coverage at each grid point and level, (m, 3), and the grid's weights
     # under the proposal, (m,)
-    calibrator = calibrate(name, method, n, seed, levels=levels, estimator=estimator)
-    return evaluate(name, calibrator, levels)
+    return evaluate(name, calibrate(name, method, n, seed, estimator=estimator))
 
 
 def calibrate(name, method, n, seed, *, levels=LEVELS, estimator=None):

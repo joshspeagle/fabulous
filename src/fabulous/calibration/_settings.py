@@ -16,7 +16,7 @@ from fabulous._arrays import (
 from fabulous.calibration._base import AtLevels, Method
 from fabulous.calibration._budget import DEFAULT_LEVEL
 from fabulous.calibration._conformal import Conformal, Partition, QuantileConformal
-from fabulous.calibration._inputs import check_theta_dim
+from fabulous.calibration._inputs import check_labels, check_theta_dim
 from fabulous.calibration._pvalue import PValue
 from fabulous.calibration._quantile import Quantile
 from fabulous.grid import Grid, _as_grid
@@ -121,13 +121,15 @@ def _resolve_statistic(statistic: Any) -> Statistic | None:
     return statistic
 
 
-def interest_dim(d: int, theta_dim: Any, settings: Settings) -> int:
+def interest_dim(d: int, names: tuple[str, ...] | None, theta_dim: Any, settings: Settings) -> int:
     # the number p of parameters of interest among the d columns of θ, checked against the
-    # nuisance strategy and, before the statistic is evaluated, against a "pvalue"
-    # classifier's constraint
-    p = _interest(d, theta_dim, settings.nuisance, settings.nuisance_grid)
+    # nuisance strategy and, before the statistic is evaluated, against the names of the
+    # nuisance grid and a "pvalue" classifier's constraint
+    grid = settings.nuisance_grid
+    p = _interest(d, theta_dim, settings.nuisance, grid)
+    if grid is not None and names is not None:
+        check_labels("nuisance_grid", grid.names, names[p:])
     if isinstance(settings.method, PValue):
-        grid = settings.nuisance_grid
         settings.method.check_columns(p + (0 if grid is None else grid.dim))
     return p
 

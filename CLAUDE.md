@@ -27,8 +27,11 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 |---|---|
 | `src/fabulous/` | the package |
 | `tests/` | the pytest suite; `slow` marks statistical tests; `tests/golden/` compares with the recorded outputs of `lf2i` 0.4.2 |
+| `benchmarks/` | comparisons of calibration learners, and of coverage, time and memory between two commits |
+| `scripts/` | `verify.sh`, the gate |
 | `docs/` | the site's sources: `conf.py`, the pages in MyST Markdown, the theme in `_themes/fabulous/`, the scripts that write its tokens and figures in `_scripts/`; `docs/design/` holds the vision, roadmap, identity brief, spec and plans, read in the repository and not built |
 | `notes/` | decisions, questions, the inventory and experiments; not part of the site |
+| `changelog.d/` | one fragment for each user-visible change since the last release |
 | `research_notes/` | the literature survey and the surveys of Josh's other packages behind the process |
 | `.agents/briefs/` | the briefs of each agent role and the formats of their outputs |
 

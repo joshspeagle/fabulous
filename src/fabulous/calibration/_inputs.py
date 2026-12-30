@@ -47,7 +47,7 @@ class Inputs:
             return Grid(self.parameters(value, "grid"), names=_frame_names(value))
         if value.dim != self.dim:
             raise ValueError(self._wrong_columns("grid", value.points.shape))
-        _check_labels("grid", value.names, self.interest)
+        check_labels("grid", value.names, self.interest)
         return value
 
     def check_points(self, theta: Any, d: int, theta_dim: int | None) -> tuple[str, ...] | None:
@@ -58,7 +58,7 @@ class Inputs:
         check_interest("the calibrator has", self.dim, d, split)
         expected = self.names if same else self.interest
         if isinstance(theta, Grid):
-            _check_labels("theta", theta.names, expected)
+            check_labels("theta", theta.names, expected)
         else:
             _check_names("theta", column_names(theta), expected)
         return expected
@@ -104,7 +104,7 @@ def _check_names(
         )
 
 
-def _check_labels(
+def check_labels(
     name: str, names: tuple[str, ...] | None, expected: tuple[str, ...] | None
 ) -> None:
     # names of which the calibration has none are labels for a plot, such as "$\mu$"

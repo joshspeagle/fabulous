@@ -24,7 +24,7 @@ benchmarks of issue #4 (`notes/experiments/`).
 | c_α(θ) | the critical value inf{t : P(Λ_θ ≤ t) ≥ 1 − α} |
 | p(x; θ) | the p-value G(λ(x; θ) ∣ θ) |
 | α, 1 − α | the significance level and the confidence level (`level`) |
-| R_α(x) | the confidence set {θ : p(x; θ) > α}; it equals {θ : λ(x; θ) ≤ c_α(θ)} up to a null event for a continuous statistic and is contained in it for a discrete one (both cover at ≥ 1 − α) |
+| R_α(x) | the confidence set {θ : p(x; θ) > α}; it equals {θ : λ(x; θ) ≤ c_α(θ)}, up to a null event for a continuous statistic and exactly for a discrete one with isolated values (both cover at ≥ 1 − α) |
 | r(θ) | the proposal from which calibration parameters are drawn |
 | π(θ) | a prior, when a statistic uses one |
 | π̂(θ ∣ x) | an estimated posterior density |
@@ -78,7 +78,8 @@ fabulous makes, and its documentation states, exactly these claims:
    statements and are never described as local validity. A designed calibration set
    (several x per θ on a grid) breaks exchangeability and voids them.
 4. **Nuisance parameters** (§9): the default `"max"` strategy keeps local validity in
-   (θ, ν) to the accuracy of the calibrator and the resolution of the nuisance grid; the
+   (θ, ν) to the accuracy of the calibrator and the resolution of the nuisance grid, except
+   with `"partition"`, whose guarantee is an average over each cell of (θ, ν); the
    `"average"` strategy is valid at θ only on average over r(ν ∣ θ), and its coverage at a
    fixed ν can be far below 1 − α, which the documentation says plainly.
 5. **The proposal r(θ)** affects the accuracy of calibration where it puts few points,
@@ -109,12 +110,12 @@ fabulous makes, and its documentation states, exactly these claims:
 |---|---|
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
-| Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1) |
-| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport` |
-| Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `power`, `power_exact` |
+| Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1); its learners in `fab.calibration.backends` (§7.6) |
+| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins` |
+| Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `hpd_indicators`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
 | Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DiagnosticWarning`, `DataReuseWarning` |
-| Submodules | `fab.examples`, `fab.plot`, `fab.adapters` |
+| Submodules | `fab.examples`, `fab.plot`, `fab.adapters`, `fab.calibration.backends` |
 | Metadata | `__version__` |
 
 `fab.examples` holds the models with exact answers that the tests and tutorials share;
@@ -138,7 +139,9 @@ notice.
   number of parameters of interest, the column names of θ and of x when they are data
   frames, and `event_shape`. A difference raises `ValueError` that says what to pass, since
   the calibration holds for the law of the statistic of such pairs. A `Grid` whose names
-  include none of the calibration's passes, since they may be labels for a plot.
+  include none of the calibration's passes, since they may be labels for a plot. `fit`
+  compares the names of `nuisance_grid` with those of θ's last q columns by the rule for a
+  `Grid` (DECISIONS #223).
   `event_shape` `()` and `(1,)` are the same, and x takes the form of the fit. Unnamed input
   passes without a warning (DECISIONS #206).
 * **Accepted types**: NumPy arrays, anything `numpy.asarray` accepts, and PyTorch
@@ -303,9 +306,11 @@ cal = fab.Calibrator(statistic=None, *, method="auto", levels=None, estimator=No
 cal.fit(theta, x, *, theta_dim=None, batch_size=None)    # evaluates λ(xᵢ; θᵢ), then fits
 cal.fit_statistics(theta, t, *, theta_dim=None)          # when λ was computed elsewhere
 cal.critical_values(theta, level=None) -> np.ndarray     # (n,) or (n, k) for k levels
-cal.pvalues(grid, x, *, rng=None, batch_size=None) -> fab.PValues
-cal.confidence_sets(grid, x, level=None, *, rng=None, batch_size=None) -> fab.ConfidenceSets
-cal.contains(theta, x, level=None, *, rng=None, batch_size=None) -> np.ndarray  # (n,) for a scalar level, (n, k) for k levels
+cal.pvalues(grid, x, *, randomize=False, rng=None, batch_size=None) -> fab.PValues
+cal.confidence_sets(grid, x, level=None, *, randomize=False, rng=None,
+                    batch_size=None) -> fab.ConfidenceSets
+cal.contains(theta, x, level=None, *, randomize=False, rng=None,
+             batch_size=None) -> np.ndarray              # (n,) for a scalar level, (n, k) for k levels
 cal.pvalues_at(theta, x, *, randomize=False, rng=None, batch_size=None) -> np.ndarray  # (n,)
 cal.coverage(theta, x, level=None, *, grid=None, n_boot=100, bins=10, axes=None,
              randomize=False, rng=None, batch_size=None) -> fab.CoverageReport
@@ -483,7 +488,7 @@ evidence for K = 5 and for this form is
 
 Estimates the survival function Ĝ(t ∣ θ) for all t at once.
 
-1. Augment: for each calibration pair i, draw `n_cutoffs` cutoffs τ (default 5, S7)
+1. Augment: for each calibration pair i, draw five cutoffs τ (S7)
    from the statistics of the 50 calibration pairs whose θ are nearest θᵢ (standardized
    per coordinate), excluding pair i itself (S13), so cutoffs follow the law of Λ near
    θᵢ in any dimension; label each (τ, θᵢ) with 1{tᵢ ≥ τ}. Because τ is then independent
@@ -636,8 +641,8 @@ that is sensitive to scale should be given a scaled τ. The learners:
 The default learners are a sensible start, not a claim of optimality. Both are networks,
 whose smooth fits in θ erred locally about half as much as gradient boosting on the
 continuous examples (DECISIONS #68, #69), at the cost of about 2 s per level at 2,000
-pairs and 57 s at 50,000 for the quantile network, five times that under
-`"quantile_conformal"`, where boosting takes under two seconds; `boosting_quantile`
+pairs and 8 s at 50,000 for the quantile network (one thread of a 2.3 GHz Xeon), about four
+times that under `"quantile_conformal"`, where boosting takes under two seconds; `boosting_quantile`
 and `boosting_monotone` remain for a fast fit, or for a statistic whose law jumps in θ, which trees follow and a
 network smooths over. `"auto"` prefers `"quantile"` when the levels are known (S6).
 
@@ -889,8 +894,7 @@ coarse); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReus
 ### 11.2 Emission
 
 Each warning is emitted at most once per public call, with counts, and names the action
-that removes it. No function prints; progress is reported only when `progress=True` is
-passed, through `tqdm` if installed.
+that removes it. No function prints or reports progress.
 
 ### 11.3 Data reuse
 
@@ -969,7 +973,7 @@ Each enters only through `notes/experiments/` and Josh's review of its evidence:
 | S4 | Results are objects (`ConfidenceSets`, `PValues`, reports) with a stable array layout | fixes the shape-dependent returns of D-14; makes plotting and diagnostics one call | lists of arrays |
 | S5 | ACORE and BFF take their maximum or average over a reference set of points | exact at the reference's resolution, vectorized, no optimizer to tune | coordinate descent or Nelder-Mead per observation, as in `lf2i` |
 | S6 | Calibration learners are pluggable; the core's default learners are networks on the core's PyTorch, a quantile network for `"quantile"` (DECISIONS #69) and a monotone network for `"pvalue"` (DECISIONS #68); CatBoost learners are an extension behind an extra and neural learners use the core's PyTorch (DECISIONS #60), compared by `benchmarks/calibrators/`; `"auto"` is `"quantile"` when levels are given, `"pvalue"` otherwise | fabulous wraps models it does not train, but the calibration regression is its own step; a light core (DECISIONS #7) with learners swapped by evidence; at fixed levels the quantile regressor's local errors were about half the classifier's (issue #4); with the networks of DECISIONS #68 and #69 as defaults (#148, #154), the worst deficits at level 0.9 were 0.020, 0.025 and 0.047 for `"quantile"` against 0.010, 0.033 and 0.086 for `"pvalue"` on three continuous examples and 0.035 against 0.030 on a discrete one, so neither errs less everywhere, and only the quantile regressor covers at the nominal level on average over r(θ) by its loss | one fixed back end; CatBoost in the core; `"pvalue"` always |
-| S7 | `n_cutoffs = 5` cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
+| S7 | Five cutoffs per calibration pair for `"pvalue"` | the inherited default; issue #4 may revise it | 1 (the inherited function's own default), 10 |
 | S8 | `min_cell_size` for `"partition"`: max(100, ⌈20/α_min⌉) pairs in the conformal half, α_min the smallest requested level (0.05 for p-values alone) | gives each cell enough points for its smallest conformal quantile to be informative | a fixed number of cells; counting the tree half |
 | S9 | Budget warning when n · α / m < 20 | with 20 points beyond the cutoff per neighborhood the standard deviation of the local coverage error is about α/4.5 (§2.2, §7.7), so the miscoverage rate is known to about ±20% of itself | a fixed n; no warning; a learned diagnostic |
 | S10 | Nuisance strategies `"max"` (default, supremum p-value over a nuisance grid) and `"average"`; hybrid deferred | `"max"` is the only one locally valid in (θ, ν), which is the package's promise; `"average"` under-covers at fixed ν (0.854 at nominal 0.95, issue #3) and is offered as a cheaper, documented alternative | `"average"` as default; include the hybrid in v1 |

@@ -132,6 +132,50 @@ def test_a_grid_whose_names_are_labels_for_a_plot_passes():
     )
 
 
+def test_a_nuisance_grid_with_exchanged_columns_raises_at_fit():
+    # the maximum over ν would be taken at wrong values without a message
+    theta = DataFrame(np.hstack([THETA[:, :1], THETA[:, ::-1]]), columns=["mu", "nu", "eta"])
+    points = fab.Grid.regular([[-3, 3], [0, 1]], 3).points
+
+    def cutoffs(grid, parameters=theta):
+        calibrator = fab.Calibrator(
+            STATISTIC, method="partition", levels=0.9, nuisance_grid=grid, random_state=0
+        )
+        t = THETA[:, 1] ** 2  # a law that depends on ν alone
+        return calibrator.fit_statistics(parameters, t).critical_values([[0.0], [1.0]])
+
+    expected = cutoffs(points)
+    for columns in (["eta", "nu"], ["nu", "other"]):
+        for grid in (DataFrame(points, columns=columns), fab.Grid(points, names=columns)):
+            calibrator = fab.Calibrator(STATISTIC, method="partition", nuisance_grid=grid)
+            message = rf"nuisance_grid has the names \{columns}.* \['nu', 'eta'\]"
+            with pytest.raises(ValueError, match=message):
+                calibrator.fit(theta, X)
+            with pytest.raises(ValueError, match=message):
+                cutoffs(grid)
+    # the names of θ, labels for a plot, or no names on one side
+    for grid in (
+        DataFrame(points, columns=["nu", "eta"]),
+        fab.Grid(points, names=["nu", "eta"]),
+        fab.Grid(points, names=[r"$\nu$", r"$\eta$"]),
+    ):
+        np.testing.assert_array_equal(cutoffs(grid), expected)
+    exchanged = fab.Grid(points, names=["eta", "nu"])
+    np.testing.assert_array_equal(cutoffs(exchanged, theta.values), expected)
+
+
+def test_a_missing_grid_or_parameter_raises_naming_it():
+    calibrator = _fit()
+    for name, call in [
+        ("grid", lambda: calibrator.confidence_sets(None, X[:3])),
+        ("grid", lambda: calibrator.pvalues(None, X[:3])),
+        ("theta", lambda: calibrator.critical_values(None)),
+        ("theta", lambda: calibrator.fit(None, X)),
+    ]:
+        with pytest.raises(TypeError, match=rf"{name} must be parameter values.*got None"):
+            call()
+
+
 def test_exchanged_columns_of_the_observations_raise():
     x = X.mean(axis=1)
     calibrator = _fit(x=DataFrame(x, columns=["u", "v"]))
@@ -405,3 +449,23 @@ def test_exact_diagnostics_compare_the_names_of_the_points_with_those_of_the_set
         (DataFrame([[0, 0]], columns=["mass", "age"]), ("a", "b")),
     ):
         assert exact(method, _simulate_draws, points, n_rep=2).names == expected
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")  # a coarse grid
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")  # its corners
+def test_reports_of_a_calibrator_name_the_parameters_as_the_calibration_does():
+    names, points = ("a", "b"), THETA[:40] + 0.01
+    calibrator = _fit(DataFrame(THETA, columns=names))
+    labeled = fab.Grid(GRID.points, names=["$a$", "$b$"])
+
+    def coverage(owner, **options):
+        return owner.coverage(points, X[:40], n_boot=0, **options).names
+
+    def power(grid, **options):
+        return calibrator.power(grid, points, X[:40], n_boot=0, **options).names
+
+    assert coverage(calibrator) == power(GRID) == names
+    assert coverage(calibrator, axes=[1]) == power(GRID, axes=[1]) == ("b",)
+    assert coverage(calibrator, grid=labeled) == power(labeled) == ("$a$", "$b$")
+    # repeated names tell nothing apart
+    assert coverage(_fit(DataFrame(THETA, columns=["a", "a"]))) is None
