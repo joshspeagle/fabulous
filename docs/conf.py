@@ -1,6 +1,7 @@
 """Sphinx configuration of fabulous's documentation site (DECISIONS #41)."""
 
 import html
+import os
 import pathlib
 import re
 import runpy
@@ -10,6 +11,7 @@ from typing import ClassVar
 from docutils import nodes
 from docutils.parsers.rst import directives
 from pygments.formatters import HtmlFormatter
+from sphinx.transforms import SphinxTransform
 from sphinx.util.docutils import SphinxDirective
 
 import fabulous
@@ -61,6 +63,10 @@ nb_execution_in_temp = True
 # a whole tutorial is meant to run in under two minutes (implementation plan 5.5), so
 # no cell needs more; the default of 30 s failed a cell on a loaded machine
 nb_execution_timeout = 120
+# the lines that a cell prints are one output, whatever parts the kernel sends them in
+nb_merge_streams = True
+# figures of twice the resolution at which a page shows them, sharp on a phone's screen
+os.environ["MATPLOTLIBRC"] = str(HERE / "matplotlibrc")
 
 autosummary_generate = True
 autosummary_ignore_module_all = False
@@ -152,6 +158,26 @@ class Figure(SphinxDirective):
         return [figure]
 
 
+# MathJax sets the hat of a Greek letter, which a web font, split into files by script, places
+# beside the letter
+HAT = re.compile("([\u0391-\u03c9])\u0302")
+
+
+class Hats(SphinxTransform):
+    default_priority = 400
+
+    def apply(self):
+        # not in a title, whose text the browser's tab and the search show too
+        verbatim = (nodes.literal, nodes.math, nodes.FixedTextElement, nodes.title)
+        for text in list(self.document.findall(nodes.Text)):
+            if isinstance(text.parent, verbatim) or not HAT.search(text):
+                continue
+            parts = HAT.split(text)
+            parts[::2] = [nodes.Text(part) for part in parts[::2]]
+            parts[1::2] = [nodes.math("", rf"\hat{{{letter}}}") for letter in parts[1::2]]
+            text.parent.replace(text, [part for part in parts if part.astext()])
+
+
 # beside the image of a figure that a page's code draws, which MyST-NB writes to its output
 # folder, the dark one, under the same caption and the hidden theme's image never loaded
 def follow_theme(app, doctree):
@@ -191,13 +217,16 @@ def wrap_output(app, pagename, templatename, context, doctree):
         return match[1] + "\n".join(marked) + "</pre>"
 
     if "body" in context:
-        context["body"] = OUTPUT.sub(lines, context["body"])
+        # autosummary joins the parameters of a signature by spaces that do not break
+        body = context["body"].replace(",\N{NO-BREAK SPACE}", ", ")
+        context["body"] = OUTPUT.sub(lines, body)
 
 
 def setup(app):
     # before Sphinx collects the images, at priority 500
     app.connect("doctree-read", follow_theme, priority=400)
     app.add_directive("fab-figure", Figure)
+    app.add_transform(Hats)
     # before numpydoc, which writes markup of its own
     app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)

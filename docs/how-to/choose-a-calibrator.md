@@ -35,6 +35,7 @@ on the same 10,000 pairs, with θ drawn uniformly on [−5, 5]. Coverage is eval
 at 201 values of θ, spaced 0.05 apart.
 
 ```{code-cell} python
+import matplotlib.pyplot as plt
 import numpy as np
 
 import fabulous as fab
@@ -78,7 +79,6 @@ for name, calibrator in choices.items():
 
 ```{code-cell} python
 :tags: [remove-cell]
-import matplotlib.pyplot as plt
 from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))

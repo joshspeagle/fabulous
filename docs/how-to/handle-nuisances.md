@@ -76,10 +76,10 @@ so it also accepts the (θ, ν) rows of this calibration.
 joint = fab.Calibrator(statistic, levels=0.9, random_state=rng)
 joint.fit(parameters_calibration, x_calibration)
 nu = np.linspace(-1, 1, 9)
-print("ν:          ", nu.round(2))
+print("ν:       ", *(f"{value:5.2f}" for value in nu))
 for theta in [-3.0, 0.0, 3.0]:
     rows = np.column_stack([np.full(9, theta), nu])
-    print(f"θ = {theta:4}:  ", joint.critical_values(rows, 0.9).round(2))
+    print(f"θ = {theta:4}:", *(f"{value:5.2f}" for value in joint.critical_values(rows, 0.9)))
 ```
 
 ```{code-cell} python

@@ -16,6 +16,7 @@ region.
 ```{code-cell} python
 import warnings
 
+import matplotlib.pyplot as plt
 import numpy as np
 
 import fabulous as fab
@@ -44,8 +45,6 @@ intervals = calibrator.confidence_sets(grid, observed, 0.9).intervals()[:, 0, 0]
 
 ```{code-cell} python
 :tags: [remove-cell]
-import matplotlib.pyplot as plt
-
 plt.rcParams.update(fab.plot.style("light"))
 ```
 

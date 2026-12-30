@@ -3,9 +3,19 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from fabulous._arrays import BoolArray, FloatArray, miscoverage
+from fabulous._arrays import BoolArray, FloatArray, miscoverage, symbols
 from fabulous._brand import FILL
-from fabulous.plot._axes import _at_most_two, _axis, _corner, _names, _once, _show, _size, _wrapped
+from fabulous.plot._axes import (
+    _at_most_two,
+    _axis,
+    _corner,
+    _legend,
+    _names,
+    _once,
+    _show,
+    _size,
+    _wrapped,
+)
 from fabulous.plot._colors import _check_series, _diverging, _sequential, _series, _theme
 
 if TYPE_CHECKING:
@@ -73,7 +83,7 @@ def coverage(
     if report.theta.shape[1] == 1:
         _coverage_line(ax, report, label, color)
         ax.set_ylabel("coverage")
-        ax.legend()
+        _legend(ax)
     else:
         _coverage_key(ax, [(_coverage_map(ax, report, report.theta), report)])
     return ax
@@ -122,7 +132,7 @@ def power(
     if report.theta.shape[1] == 1:
         _estimate(ax, report, label, _series(ax, color))
         ax.set_ylabel("expected volume")
-        ax.legend()
+        _legend(ax)
     else:
         first, second = report.theta.T
         size = _size(ax, len(first))
@@ -181,7 +191,7 @@ def expected_coverage(
     ax.set(
         xlim=(0, 1), ylim=(0, 1), xlabel="nominal level", ylabel="expected coverage", aspect="equal"
     )
-    ax.legend()
+    _legend(ax)
     return ax
 
 
@@ -260,7 +270,7 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
     grid = _corner(ax, p)
     volumes = [report.estimate for (i, j), report in panels.items() if i < j]
     # a report that names its axes names them in every panel
-    names = {j: f"θ{j + 1}" for j in range(p)}
+    names = dict(enumerate(symbols("θ", p)))
     for report in reports:
         if report.names is not None:
             names.update(zip(report.axes, report.names, strict=True))
@@ -329,10 +339,10 @@ def _estimate(
             report.upper[order],
             facecolor=(color, FILL),
             edgecolor=color,
-            linewidth=0.8,
+            linewidth=0.4,
             label="band" if label is None else None,
         )
-    ax.plot(theta, report.estimate[order], color=color, linewidth=1.2, label=label or "estimate")
+    ax.plot(theta, report.estimate[order], color=color, linewidth=1.6, label=label or "estimate")
     return ax.transData
 
 

@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from fabulous._arrays import FloatArray
+from fabulous._arrays import FloatArray, symbols
 from fabulous.plot._colors import _theme
 
 if TYPE_CHECKING:
@@ -56,7 +56,7 @@ def _observation(i: int, n: int) -> None:
 
 
 def _names(ax: Any, names: tuple[str, ...] | None, p: int, axes: tuple[int, ...]) -> None:
-    names = names or tuple(f"θ{j + 1}" for j in range(p))
+    names = names or symbols("θ", p)
     ax.set_xlabel(_wrapped(names[axes[0]]))
     if len(axes) > 1:
         ax.set_ylabel(_wrapped(names[axes[1]]))

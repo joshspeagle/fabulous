@@ -13,6 +13,7 @@ is large; ordering the outcomes by this ratio is the construction of Feldman and
 (1998). `fab.examples.Counting` computes these sets exactly; here a calibrator learns them from 20,000 simulations.
 
 ```{code-cell} python
+import matplotlib.pyplot as plt
 import numpy as np
 
 import fabulous as fab
@@ -35,7 +36,6 @@ np.column_stack([counts[:, 0], learned, exact]).round(2)  # n, learned, exact
 
 ```{code-cell} python
 :tags: [remove-cell]
-import matplotlib.pyplot as plt
 from myst_nb import glue
 
 plt.rcParams.update(fab.plot.style("light"))

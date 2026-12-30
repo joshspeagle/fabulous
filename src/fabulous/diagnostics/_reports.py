@@ -13,6 +13,7 @@ from fabulous._arrays import (
     as_levels,
     as_parameters,
     positive_int,
+    symbols,
 )
 from fabulous.grid import _check_names
 
@@ -56,8 +57,10 @@ class _Report(abc.ABC):
     # whether lower and upper are an interval at each θ from simulations there, as those of
     # the exact diagnostics, which a plot does not join into a band
     _intervals = False
-    # reports pickled by 0.6.0 have no names
+    # reports pickled by 0.6.0 have no names, and do not say whether θ has all columns of the
+    # parameter
     names: tuple[str, ...] | None = None
+    _whole = False
 
     def __init__(
         self,
@@ -73,6 +76,7 @@ class _Report(abc.ABC):
         self.theta = as_parameters("theta", theta)
         k, d = self.theta.shape
         self.axes = _report_axes(axes, d)
+        self._whole = axes is None
         self.names = _check_names(names, d)
         self.estimate = _in_range("estimate", estimate, k, self._largest)
         self.lower: FloatArray | None = None
@@ -91,13 +95,16 @@ class _Report(abc.ABC):
     def summary(self) -> str: ...
 
     def _labels(self) -> tuple[str, ...]:
-        # what plots and summaries call θ's columns: their names, or θ1 for the parameter's first
+        # what plots and summaries call θ's columns: their names, or θ for a parameter of one
+        # column and θ1 for the first of several
+        if self.names is None and self._whole:
+            return symbols("θ", len(self.axes))
         return self.names or tuple(f"θ{j + 1}" for j in self.axes)
 
     def _at(self, theta: FloatArray) -> str:
-        # "θ = [..]" over all the parameter's columns in order when they have no names,
+        # "θ = [..]" over all the parameter's columns when they have no names,
         # "(θ2, θ4) = [..]" or "(mass, age) = [..]" otherwise
-        whole = self.names is None and self.axes == tuple(range(len(self.axes)))
+        whole = self.names is None and self._whole
         where = "θ" if whole else ", ".join(self._labels())
         if len(self.axes) > 1 and not whole:
             where = f"({where})"

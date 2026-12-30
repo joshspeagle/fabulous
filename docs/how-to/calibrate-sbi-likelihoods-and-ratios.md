@@ -211,7 +211,7 @@ labels = {
 }
 for key, label in labels.items():
     fab.power(sets[key], theta_test, grid=line, n_boot=0, rng=1).plot(ax=ax, label=label)
-ax.set_ylim(0);
+ax.set(ylim=(0, None), ylabel="expected length");
 ```
 
 The posterior that `NRE` builds has the same fault, [without the warning](sbi-likelihood), and

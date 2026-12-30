@@ -156,7 +156,9 @@ def coverage(
         ends = _clopper_pearson(indicators.sum(), len(fitted))
         lower, upper = (np.full(len(points), end) for end in ends)
     binned = _binned(fitted, indicators, bins)
-    return CoverageReport(points, estimate, lower, upper, level, binned, axes=columns, names=names)
+    return CoverageReport(
+        points, estimate, lower, upper, level, binned, axes=_axes(columns, theta_array), names=names
+    )
 
 
 def expected_coverage(
@@ -317,7 +319,9 @@ def power(
     if grid is not None:
         _warn_extrapolation(points, fitted)
     estimate, lower, upper = _bands(fitted, volumes, points, n_boot, generator, _mean)
-    return PowerReport(points, estimate, lower, upper, level, axes=columns, names=names)
+    return PowerReport(
+        points, estimate, lower, upper, level, axes=_axes(columns, theta_array), names=names
+    )
 
 
 def _report_options(
@@ -339,6 +343,11 @@ def _columns(axes: Any, p: int) -> tuple[int, ...]:
     if len(np.unique(array)) != len(array) or not ((array >= 0) & (array < p)).all():
         raise ValueError(f"axes must be distinct columns of theta, in [0, {p}), got {axes!r}")
     return tuple(int(j) for j in array)
+
+
+def _axes(columns: tuple[int, ...], theta: FloatArray) -> tuple[int, ...] | None:
+    # a report's axes: none given for all the columns of θ in order
+    return None if columns == tuple(range(theta.shape[1])) else columns
 
 
 def _refits(n_boot: Any) -> int:

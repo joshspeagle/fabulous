@@ -40,7 +40,7 @@ def test_one_dimensional_sets_draw_each_level_as_the_cells_of_its_interval():
     # the widest set holds the whole grid, whose end cells are clipped to its bounds
     sets = _sets(REGULAR[1], [1.0, 2.0, 5.0], [0.68, 0.9, 0.99])
     ax = sets.plot()
-    assert (ax.get_xlabel(), ax.get_ylabel()) == ("θ1", "level")
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("θ", "level")
     for collection, interval in zip(ax.collections, sets.intervals()[0], strict=True):
         (low, high), *_ = collection.get_paths()[0].get_extents().get_points().T
         np.testing.assert_allclose([low, high], interval[0])
