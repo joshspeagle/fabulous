@@ -5,6 +5,139 @@ semantic versioning.
 
 <!-- towncrier release notes start -->
 
+## 0.7.0 - 2026-12-30
+
+An alpha. The default calibration follows statistics whose scale varies strongly over θ, `fit`
+warns where its own pairs contradict it, and wrong input raises where it gave wrong sets before.
+Critical values change, and calibrators pickled by 0.6.0 do not load: see
+[Upgrade to 0.7.0](https://joshspeagle.com/fabulous/reference/upgrading.html).
+
+### Added
+
+- `coverage_exact` and `power_exact` take points (θ, ν) with nuisance parameters, as
+  `theta_dim` says, and points in a `Grid`, whose names the report uses. `coverage_exact` also
+  takes a fitted `Calibrator`, whose sets need no grid. (#79)
+- `Calibrator.coverage(theta, x)` and `Calibrator.power(grid, theta, x)` report the local coverage
+  and the expected volume of the calibrator's sets from held-out pairs in one call, at the level of
+  the fit by default and with the calibration's names of the parameters.
+  `Calibrator.pvalues_at(theta, x)` gives the p-value p̂(xᵢ; θᵢ) of each pair, without a grid. (#108)
+- `fab.plot.critical_values` draws the learned critical value of a calibrator of one parameter
+  over held-out statistics, with the ranges of θ that `fit` flagged. The plots of one parameter
+  take `label=` and `color=`, so that several reports share an axis and a legend. `plot.sets`,
+  `ConfidenceSets.plot` and `plot.compare` take `points=`, such as the true values, and `compare`
+  takes `color=`, a mapping of method names to colors. (#112)
+- The package ships its type information (`py.typed`), so type checkers read its
+  annotations. (#190)
+- `Calibrator.fit` and `fit_statistics` warn where the calibration pairs contradict the learned
+  critical values or p-values: a `CalibrationWarning` names the range of θ, the share of its
+  pairs outside their sets and the remedies. (#204)
+- `fab.adapters.SbiLikelihood` gives an `sbi` likelihood network, from `NLE` or `MNLE`, to
+  `ACORE` and `BFF`, with observations of one draw or of T independent draws at the same θ.
+  `ACORE` and `BFF` also take the network as it is where θ and x differ in shape. (#205)
+- A `Calibrator` records `n_features_in_`, `feature_names_in_` and `event_shape_`, and raises
+  when x at inference has another `event_shape` than at `fit`, or when θ, x or a grid has other
+  column names. Such input gave wrong sets without a message before. (#206)
+- `coverage` and `power` emit a `DiagnosticWarning` for fewer than 30 pairs, fewer than 39
+  refits or points outside the held-out parameters, and `hpd_indicators` emits a `GridWarning`
+  for a grid too coarse for its regions. (#207)
+- `CoverageReport` and `PowerReport` take `names=`, which their summaries and plots show. The
+  reports of `coverage` and `power` have the names of the `Grid` they are given, and `n_boot=0`
+  gives a report without a band. (#207)
+- A how-to guide on calibrating `sbi` likelihood and ratio networks: which statistic each takes,
+  why the density of a posterior built from one gives longer sets, and what sequential training
+  changes. (#216)
+
+### Changed
+
+- Rebuild the documentation around a runnable quickstart, task-based navigation, and
+  explanations of local coverage and calibration. (#57)
+- The documentation recommends `levels` for a calibration with two or more parameters. The lowest
+  local coverage was higher with `"quantile"` than with `"pvalue"` for two parameters of interest,
+  and on one of two examples with a nuisance parameter. (#104)
+- The documentation names the training, calibration and test pairs in the same way on every page
+  (`theta_train`, `theta_calibration`, `theta_test`), and a new concept page says which pairs each
+  step may read and measures the effect of reuse. The quickstart trains a model, splits its
+  simulations and explains the coverage report that it prints. The start page has an install
+  command and a first example, and the quickstart and the README give the CPU installation. (#108)
+- The plots of sets show the whole grid and mark empty sets. A second report on an axis takes
+  another color by default, and its exact intervals at the same θ are drawn beside the first's.
+  The panels of a new corner share the axis of each parameter. (#112)
+- The plots of coverage draw the exact 95% intervals: at each θ for `coverage_exact`, in place of
+  a band, and on each cell for `coverage`. A map of coverage, also in `plot.pairs`, has a fixed
+  scale of colors centered on the nominal level, from 1 − 2α to 1, and rings the θ whose interval
+  or band excludes that level on either side. Reports of `power_exact` are points with their
+  intervals. (#112)
+- Fitted calibrators that were pickled by 0.6.0, and the p-values and confidence sets that
+  they returned, no longer load. Fit the calibrator again and compute them again. (#191)
+- `fabulous.diagnostics` and `fabulous.examples` are packages. Every public name keeps its
+  import path. Example models pickled by an earlier version do not load, nor do calibrators
+  fitted with an example's statistic or posterior. (#192)
+- P-values and confidence sets evaluate the calibrator once at each grid point, whatever the
+  number of observations: `"pvalue"` sets for 1,000 observations on 1,000 points take 0.2 s in
+  place of 1.6 s, with less memory. P-values can change in the last digits. (#194)
+- `"quantile"` and `"quantile_conformal"` fit their learners to the normal scores of the
+  statistics, Φ⁻¹(F̂(t)), and map the cutoffs back. On a statistic whose scale varies by 10⁶
+  with θ, the worst coverage of 90% sets from 10,000 pairs rises from 0.28 to 0.87 with
+  `"quantile"`. Beside a step in its law, the worst coverage falls from 0.81 to 0.80. Critical
+  values change for every learner. An `estimator` of your own now receives normal scores as its
+  targets, on which a critical value that is linear in θ is a curve. (#202)
+- `LogPosterior`, `PosteriorRatio` and `Calibrator` raise a `CalibrationWarning` for an `sbi`
+  posterior built from a likelihood network. Its density leaves out p(x), so its sets cover but
+  are longer than they need to be; the message names `fab.adapters.SbiLikelihood`. (#205)
+- Error messages for likely mistakes say what to pass. Complex numbers and levels within 1e-12
+  of 0 or 1 are refused, and `levels` that are all below 0.5 give a `CalibrationWarning`. (#206)
+- A `Grid` of a data frame takes its column names. (#206)
+- `coverage` and `power` fit smaller leaves below 112 pairs, so that the estimate depends on θ,
+  and return the average below 30. `CoverageReport` and `PowerReport` refuse values that a
+  coverage or a volume cannot take. (#207)
+- The regressor tutorial learns a variance for the prediction and gives it to
+  `Waldo.from_moments`, beside the statistic without one, whose sets miss the lower end of the
+  range. The results that a page's code measures are now inserted into its text at every build. The
+  pages and docstrings cite no internal record. The figures that a page's code draws follow the
+  site's light or dark theme, and long lines of output wrap. (#216)
+- Plots of an unnamed parameter with one column call it θ, as the summaries do, and reports over the
+  first of several columns call it θ1 in both. The band of a coverage or power report has a thinner
+  edge than its estimate, and the legends of reports have a ground, so that data behind them do not
+  read as marks. Reports pickled by 0.6.0 number the columns in both. (#225)
+
+### Fixed
+
+- Long names of parameters and methods wrap, and new figures leave room for them. (#112)
+- The default networks can be fitted inside `torch.no_grad()` and `torch.inference_mode()` and
+  under any default device, and their seeded fits no longer depend on the default dtype. (#195)
+- NumPy arrays with negative strides, such as `x[::-1]`, can be given to PyTorch models and to
+  the default networks. (#195)
+- The networks that a model holds, or that its functions refer to, are evaluated in evaluation
+  mode, so a network left in training mode no longer gives sets that undercover. Each module
+  has its own mode again afterwards. (#195)
+- A parameter outside the declared support of a PyTorch prior or posterior has the statistic
+  +∞, where PyTorch raised an error. (#195)
+- Seeded fits and posterior draws in several threads equal the same calls in sequence, and
+  PyTorch's global random state is left as it was. (#195)
+- The membership of a θ for a discrete statistic no longer changes with `batch_size` when the model
+  rounds a value differently. Its critical values lie above a value of the statistic by a tolerance
+  of at most 2⁻¹⁷ of that value, or of the statistic's typical size if that is larger. (#203)
+- Where the statistic is infinite with a probability above α, `"quantile"` and `"pvalue"` sets now
+  cover: the critical value is infinite there and the sets contain θ. Sets, p-values and critical
+  values agree for infinite statistics. Outside the calibration parameters an infinite statistic
+  excludes θ, also where the critical value is infinite, which is new for `"marginal_conformal"` and
+  `"partition"`. Fits of `"quantile"` and `"quantile_conformal"` with infinite statistics take about
+  twice as long. (#203)
+- `inspect.signature` and `help` show the named parameters of each statistic, where they
+  showed `(*args, **kwargs)`. (#205)
+- Observations of shape (n,) and (n, 1) give the same sets, `0.7 + 0.2` finds a fitted level
+  0.9, and the arrays of results and grids stay read-only through `pickle` and
+  `copy.deepcopy`. (#206)
+- Expected volumes and their bands are never negative, and `hpd_indicators` evaluates the
+  posterior in blocks, so its memory no longer grows with the number of pairs times the number
+  of grid points. (#207)
+- `fit` compares the column names of `nuisance_grid` with those of θ. A grid with the name of any
+  column of θ raises unless its names are those of the nuisance columns, in the same order.
+  Exchanged columns gave a maximum over wrong values of ν before, without a message.
+  `CoverageReport` and `PowerReport` pickled by 0.6.0 can be printed and drawn, and `None` in
+  place of a grid or θ raises an error that names the argument. (#223)
+
+
 ## 0.6.0 - 2026-12-08
 
 The first release on PyPI, an alpha: documentation and identity, and the method and API
