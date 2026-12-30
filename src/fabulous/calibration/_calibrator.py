@@ -80,7 +80,10 @@ class Calibrator(BaseEstimator):
     - ``"max"``: calibrate on (θ, ν), then p̂(x; θ) = max over the nuisance grid of
       p̂(x; θ, ν) and ĉ_α(θ) = max over the grid of ĉ_α(θ, ν), the supremum p-value of
       the composite null θ = θ₀. Locally valid in (θ, ν) up to the calibration error
-      and the grid's resolution, and conservative elsewhere;
+      and the grid's resolution, and conservative elsewhere. The guarantee of
+      ``"partition"`` is an average over each cell of (θ, ν), so its coverage can be lower
+      at some ν: in a counting experiment, with a statistic that fixes the background, the
+      worst coverage of its 90% sets was 0.80 with 20,000 pairs and 0.84 with 200,000;
     - ``"average"``: calibrate on θ alone, so that Λ_θ's law is averaged over the
       proposal's ν given θ. Valid at θ only on average over that ν: at a fixed ν the
       coverage can be far below 1 − α.
@@ -127,7 +130,9 @@ class Calibrator(BaseEstimator):
         parameters of interest.
     nuisance_grid : Grid or array_like, shape (g, q), optional
         The values of ν over which ``"max"`` takes its maximum; required for it. Each
-        p-value or cutoff costs g evaluations of the calibration.
+        p-value or cutoff costs g evaluations of the calibration. When θ is a data frame
+        at `fit` and the grid has the name of one of its columns, the grid's names must be
+        those of the last q columns, in the same order.
     random_state : numpy.random.Generator, int or None, optional
         The source of randomness of a fit: of a randomized statistic in `fit`, and of the
         learner. An integer gives the same fit each time; a `Generator` changes with each
@@ -281,7 +286,8 @@ class Calibrator(BaseEstimator):
         theta_array = as_parameters("theta", theta)
         x_array = as_observations("x", x)
         check_paired(theta_array, x_array)
-        p = interest_dim(theta_array.shape[1], theta_dim, settings)
+        names = column_names(theta)
+        p = interest_dim(theta_array.shape[1], names, theta_dim, settings)
         statistic_rng, fit_rng = settings.rng.spawn(2)
         t = evaluate(
             settings.statistic.paired,
@@ -296,7 +302,7 @@ class Calibrator(BaseEstimator):
             else None
         )
         event_shape = tuple(x_array.shape[1:])
-        inputs = Inputs(p, theta_array.shape[1], column_names(theta), event_shape, column_names(x))
+        inputs = Inputs(p, theta_array.shape[1], names, event_shape, column_names(x))
         return self._fit(settings, theta_array, inputs, t, fit_rng, atoms)
 
     def fit_statistics(
@@ -346,7 +352,8 @@ class Calibrator(BaseEstimator):
                 f"got {t_array.shape}"
             )
         _no_nan(t_array, "pair {}")
-        p = interest_dim(theta_array.shape[1], theta_dim, settings)
+        names = column_names(theta)
+        p = interest_dim(theta_array.shape[1], names, theta_dim, settings)
         if settings.uses_atoms:
             warnings.warn(
                 "the statistic is discrete, but without the calibration observations its "
@@ -356,7 +363,7 @@ class Calibrator(BaseEstimator):
                 CalibrationWarning,
                 stacklevel=user_stacklevel(),
             )
-        inputs = Inputs(p, theta_array.shape[1], column_names(theta))
+        inputs = Inputs(p, theta_array.shape[1], names)
         return self._fit(settings, theta_array, inputs, t_array, settings.rng, None)
 
     def critical_values(self, theta: Any, level: Any = None) -> FloatArray:
@@ -546,6 +553,7 @@ class Calibrator(BaseEstimator):
         Returns
         -------
         CoverageReport
+            With the names of ``grid``, or without them those of the calibration's θ.
 
         Raises
         ------
@@ -586,9 +594,11 @@ class Calibrator(BaseEstimator):
         positive_int("bins", bins)
         _report_options(theta, n_boot, axes, grid)
         inside = self.contains(theta, x, level, randomize=randomize, rng=rng, batch_size=batch_size)
-        return coverage(
+        report = coverage(
             inside, theta, grid=grid, level=level, n_boot=n_boot, bins=bins, axes=axes, rng=rng
         )
+        self._name_columns(report)
+        return report
 
     def power(
         self,
@@ -636,6 +646,8 @@ class Calibrator(BaseEstimator):
         Returns
         -------
         PowerReport
+            With the names of ``report_grid``, or without them those of ``grid`` or of the
+            calibration's θ.
 
         Raises
         ------
@@ -680,7 +692,9 @@ class Calibrator(BaseEstimator):
         sets = self.confidence_sets(
             grid, x, level, randomize=randomize, rng=rng, batch_size=batch_size
         )
-        return power(sets, theta, grid=report_grid, n_boot=n_boot, axes=axes, rng=rng)
+        report = power(sets, theta, grid=report_grid, n_boot=n_boot, axes=axes, rng=rng)
+        self._name_columns(report)
+        return report
 
     def pvalues(
         self,
@@ -912,6 +926,12 @@ class Calibrator(BaseEstimator):
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
+
+    def _name_columns(self, report: "CoverageReport | PowerReport") -> None:
+        # by the calibration's names, where no grid named them; repeated ones are no names
+        names = self._fitted.inputs.interest
+        if report.names is None and names is not None and len(set(names)) == len(names):
+            report.names = tuple(names[j] for j in report.axes)
 
     def _check_membership(self, level: Any, name: str) -> tuple[Statistic, FloatArray]:
         # the statistic and the levels of `contains`, which the diagnostics check before they

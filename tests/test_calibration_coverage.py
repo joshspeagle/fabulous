@@ -41,12 +41,6 @@ def case(name, method, *values):
     return pytest.param(name, *values, marks=group(name, method))
 
 
-def hard_levels(method):
-    # a "quantile_conformal" fit costs five of "quantile" at each level, so it is tested at
-    # one level
-    return (0.9,) if method == "quantile_conformal" else tuple(LEVELS.tolist())
-
-
 def hard_case(name, method, level):
     marks = [group(name, method)]
     reason = EXPECTED_FAILURES.get((name, method, level))
@@ -62,7 +56,7 @@ HARD_CASES = [
     hard_case(name, method, level)
     for name in HARD
     for method in METHODS
-    for level in hard_levels(method)
+    for level in LEVELS.tolist()
     if (name, method, level) not in UNDECIDED
 ]
 
@@ -101,14 +95,9 @@ def test_the_worst_local_deficit_on_a_hard_case_is_within_that_of_a_smooth_scale
     # easy to follow, so a larger one is due to what makes the case hard. The same bound
     # holds for "infinite", whose atom raises a correct set's coverage to 1 at 0.9 and
     # 0.95, and for "nuisance", where a discrete statistic and a maximum over ν raise it
-    levels = hard_levels(method)
-    k = levels.index(level)
-    runs = (coverage(name, method, 10_000, seed, levels=levels) for seed in SEEDS)
-    deficits = [level - covered[:, k].min() for covered, _ in runs]
-    mean, sd = (
-        values[LEVELS.tolist().index(level)] for values in RECORDED["heteroscedastic", method]
-    )
-    assert np.mean(deficits) <= mean + 3 * sd
+    k = LEVELS.tolist().index(level)
+    mean, sd = (values[k] for values in RECORDED["heteroscedastic", method])
+    assert worst_deficit(name, method, 10_000)[:, k].mean() <= mean + 3 * sd
 
 
 @pytest.mark.slow

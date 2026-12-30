@@ -29,7 +29,7 @@ Learned thresholds can under- or over-cover. A sparse proposal, a boundary, or a
 
 ## Infinite statistics
 
-A statistic can be infinite, for example where a posterior gives the true parameter no density. Infinity counts as its largest value. Where more than a fraction $\alpha$ of the statistics at $\theta$ are infinite, the exact critical value is infinite, and the sets contain $\theta$ whatever the observation. Such sets cover and say little about $\theta$, so a `CalibrationWarning` gives the share of infinite critical values. Where infinite statistics are rarer, the critical value is finite and an infinite statistic excludes $\theta$. It also excludes every $\theta$ outside the calibration parameters or in a gap between them, whatever the critical value, since no pair there shows how often the statistic is infinite.
+A statistic can be infinite, for example where a posterior gives the true parameter no density. Infinity counts as its largest value. Where more than a fraction $\alpha$ of the statistics at $\theta$ are infinite, the exact critical value is infinite, and the sets contain $\theta$ whatever the observation. Such sets cover and say little about $\theta$, so a `CalibrationWarning` gives the share of infinite critical values. `critical_values` gives this warning with every method, and the sets give it with `"quantile"` and `"quantile_conformal"` alone, since the other methods compute sets from p-values. Where infinite statistics are rarer, the critical value is finite and an infinite statistic excludes $\theta$. It also excludes every $\theta$ outside the calibration parameters or in a gap between them, whatever the critical value, since no pair there shows how often the statistic is infinite.
 
 (calibration-check)=
 ### What `fit` checks
@@ -43,7 +43,7 @@ At most 5% of fits with exact critical values give the warning. It finds a large
 | Smooth, one parameter | 10,000 | 15 of 400 |
 | Smooth, two parameters | 10,000 | 3 of 200 |
 | The first statistic of the regressor tutorial, whose sets miss $\theta = 0.1$ | 20,000 | 10 of 10 |
-| A scale that varies by a factor $10^3$, which the critical values follow | 10,000 | 0 of 10 |
+| Noise whose scale varies by a factor $10^3$, and so the statistic by $10^6$, which the critical values follow | 10,000 | 0 of 10 |
 | A step in the scale by a factor 2 | 10,000 | 28 of 100 |
 | The same step | 50,000 | 16 of 20 |
 | A scale that falls by a factor 10, mostly within 3% of the range | 10,000 | 0 of 20 |

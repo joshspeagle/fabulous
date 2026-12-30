@@ -284,7 +284,9 @@ statistic, so it records no shape, and the comparison is then yours.
 When θ or x is a data frame at `fit`, its column names are compared with those of a data frame
 at inference, and other names or another order raise. A `fab.Grid` whose `names` include one of
 the calibration's parameters must have them all in the order of `fit`; a grid with other names,
-such as labels for a plot, and input without names are taken to be in that order.
+such as labels for a plot, and input without names are taken to be in that order. A
+`nuisance_grid` that has the name of any column of θ must have the names of the nuisance columns
+in their order.
 
 ## PyTorch models
 
@@ -298,8 +300,13 @@ call `torch.nn.functional.dropout(x, p, training=True)`. A layer that caches val
 evaluation mode, such as those of `nflows` with `using_cache=True`, needs a call of `train()`
 before its weights change.
 
-A θ outside the support that a `torch.distributions` prior or posterior declares has
-density zero, so no set contains it. A distribution that declares no support decides
+Where a `torch.distributions` prior or posterior declares a support, θ outside it has density
+zero, so the statistic there is infinite for every observation. No set contains such a θ when the
+calibration θ lie in the support. Where calibration pairs are simulated at such θ, every method
+learns that the critical value is infinite, and the sets contain those θ. The learned critical
+value can then be infinite inside the support too. With `"marginal_conformal"`, which has one
+critical value for all θ, this happens once more than a fraction α of the pairs lie outside.
+Draw the calibration θ from the support alone. A distribution that declares no support decides
 itself what its `log_prob` returns there.
 
 Fits and inference in several threads give the results of the same calls in sequence. Two

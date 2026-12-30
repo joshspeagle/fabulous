@@ -71,6 +71,9 @@ def symbols(symbol: str, n: int) -> tuple[str, ...]:
 
 
 def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArray:
+    if value is None:
+        # NumPy would convert it to one NaN
+        raise TypeError(f"{name} must be parameter values, shape (n, p), got None")
     array = as_float64(name, value)
     shape = array.shape
     if array.ndim < 2:

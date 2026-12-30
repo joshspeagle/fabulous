@@ -21,8 +21,8 @@ This page states what fabulous computes and what it guarantees, in one notation.
 | $\pi(\theta)$, $\hat\pi(\theta \mid x)$ | a prior and an estimated posterior density |
 
 For a continuous statistic, $R_\alpha(x) = \{\theta : \lambda(x; \theta) \le
-c_\alpha(\theta)\}$ up to a null event; for a discrete one, the p-value set is contained
-in it. Both cover at level $1 - \alpha$ or more.
+c_\alpha(\theta)\}$ up to a null event. For a discrete one with isolated values, such as a
+count, the two sets are equal. Both cover at level $1 - \alpha$ or more.
 
 The coverage of a method that maps $x$ to a region $R(x)$ is
 

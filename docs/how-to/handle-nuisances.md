@@ -146,6 +146,36 @@ at the edges of the proposal.
 Check the coverage at the ν where the critical value peaks, the ν where the sets are
 least likely to cover.
 
+(nuisance-wider-range)=
+## Draw ν from a wider range than the grid
+
+A learned critical value is least accurate at the edges of the proposal. When the largest
+critical value lies at an end of ν's range, the maximum takes it from an edge. If your
+simulator runs beyond that range, draw the calibration ν from a range about 10% wider at each
+end, and keep the nuisance grid as it is:
+
+```python
+low, high = 0.6, 1.4  # the range of ν, which the nuisance grid spans
+margin = 0.1 * (high - low)
+nu_calibration = rng.uniform(low - margin, high + margin, 20_000)
+```
+
+This reduces the undercoverage and does not remove it. The table gives the worst coverage of
+90% sets in the counting experiment of the {doc}`on-off tutorial <../tutorials/on-off>`, with
+the likelihood ratio at a fixed background and 20,000 calibration pairs. Each number is a mean
+over 30 calibration sets, and exact critical values give 0.912.
+
+| ν drawn from | `"quantile"` | `"pvalue"` |
+| --- | --- | --- |
+| [0.6, 1.4], the range of the grid | 0.882 | 0.850 |
+| [0.52, 1.48], 10% wider at each end | 0.889 | 0.882 |
+| [0.4, 1.6], 25% wider at each end | 0.887 | 0.871 |
+
+With `"quantile"` the gain is small: with the range that is 10% wider, the worst coverage rose in
+15 of the 30 sets, fell in 10 and did not change in 5. A much wider range leaves fewer pairs near
+the grid. With each of these ranges the worst coverage lay at an end of the grid, so check the
+coverage there.
+
 ## Count the cost
 
 `critical_values`, `pvalues` and `confidence_sets` evaluate the calibration's learner at

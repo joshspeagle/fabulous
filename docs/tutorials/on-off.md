@@ -138,6 +138,11 @@ A learned critical value is least accurate at the edges of the proposal
 price of the maximum is also visible: at the nominal background its sets over-cover,
 because they also accept every θ that some other background would explain.
 
+One remedy for the error at the edges is to draw the calibration ν from a wider range than the
+nuisance grid, here [0.52, 1.48] in place of [0.6, 1.4]. It repairs a part of the undercoverage,
+a small one with `"quantile"`, the method above. The [guide on nuisances](#nuisance-wider-range)
+shows the code and measures the gain.
+
 ## A statistic that profiles the nuisance out
 
 The profile likelihood ratio maximizes the likelihood over ν at each θ, using the

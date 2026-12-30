@@ -56,6 +56,8 @@ class _Report(abc.ABC):
     # whether lower and upper are an interval at each θ from simulations there, as those of
     # the exact diagnostics, which a plot does not join into a band
     _intervals = False
+    # reports pickled by 0.6.0 have no names
+    names: tuple[str, ...] | None = None
 
     def __init__(
         self,

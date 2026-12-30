@@ -170,20 +170,23 @@ def follow_theme(app, doctree):
 
 # the text of an output
 OUTPUT = re.compile(r'(<div class="output [^"]*"><div class="highlight"><pre>)(.*?)</pre>', re.S)
+# where a cell's warning was raised, a temporary file of the build
+CELL = re.compile(r"[^\s<>]*/ipykernel_\d+/\d+\.py:\d+: ")
 # the characters of fabulous.css's code font that an output holds in a 1280 px window
 FITS = 78
 
 
 def wrap_output(app, pagename, templatename, context, doctree):
-    # marks the lines that no window shows whole, such as a warning, for fabulous.css to
-    # wrap. The shorter ones scroll on a phone, so that the rows of a table and of an array
-    # stay aligned. Pygments closes its spans at the end of each line
+    # leaves out the paths of cells, and marks the lines that no window shows whole, such as
+    # a warning, for fabulous.css to wrap. The shorter ones scroll on a phone, so that the
+    # rows of a table and of an array stay aligned. Pygments closes its spans at the end of
+    # each line
     def lines(match):
         marked = [
             f'<span class="fab-wrap">{line}</span>'
             if len(html.unescape(re.sub(r"<[^>]+>", "", line))) > FITS
             else line
-            for line in match[2].split("\n")
+            for line in CELL.sub("", match[2]).split("\n")
         ]
         return match[1] + "\n".join(marked) + "</pre>"
 

@@ -33,7 +33,7 @@ statistic = fab.Statistic(lambda theta, x: np.sum((x - theta) ** 2, axis=1))
 theta_calibration = rng.uniform(-5, 5, size=(20_000, 3))
 x_calibration = simulate(theta_calibration, rng)
 calibrator = fab.Calibrator(statistic, levels=0.9, random_state=rng)
-calibrator.fit(theta_calibration, x_calibration)
+calibrator.fit(theta_calibration, x_calibration);
 ```
 
 ```{code-cell} python
