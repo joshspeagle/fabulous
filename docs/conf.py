@@ -186,12 +186,12 @@ def wrap_output(app, pagename, templatename, context, doctree):
             f'<span class="fab-wrap">{line}</span>'
             if len(html.unescape(re.sub(r"<[^>]+>", "", line))) > FITS
             else line
-            for line in match[2].split("\n")
+            for line in CELL.sub("", match[2]).split("\n")
         ]
         return match[1] + "\n".join(marked) + "</pre>"
 
     if "body" in context:
-        context["body"] = OUTPUT.sub(lines, CELL.sub("", context["body"]))
+        context["body"] = OUTPUT.sub(lines, context["body"])
 
 
 def setup(app):

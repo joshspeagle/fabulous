@@ -128,7 +128,7 @@ def interest_dim(d: int, names: tuple[str, ...] | None, theta_dim: Any, settings
     grid = settings.nuisance_grid
     p = _interest(d, theta_dim, settings.nuisance, grid)
     if grid is not None and names is not None:
-        check_labels("nuisance_grid", grid.names, names[p:])
+        check_labels("nuisance_grid", grid.names, names[p:], among=names)
     if isinstance(settings.method, PValue):
         settings.method.check_columns(p + (0 if grid is None else grid.dim))
     return p

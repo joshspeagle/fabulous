@@ -9,11 +9,11 @@
   "expected_failures": {
     "step": {
       "levels": [0.68, 0.9, 0.95],
-      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; fit warns in some of the fits (#204)"
+      "reason": "a law that changes within the resolution of the learner: a jump that the learner cannot follow. A documented limit, of which fit warns in some of the fits (#204)"
     },
     "edge": {
       "levels": [0.9, 0.95],
-      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; fit warns in some of the fits (#204)"
+      "reason": "a law that changes within the resolution of the learner: a jump that the learner cannot follow. A documented limit, of which fit warns in some of the fits (#204)"
     }
   },
   "undecided": {

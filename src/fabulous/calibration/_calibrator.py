@@ -82,8 +82,8 @@ class Calibrator(BaseEstimator):
       the composite null θ = θ₀. Locally valid in (θ, ν) up to the calibration error
       and the grid's resolution, and conservative elsewhere. The guarantee of
       ``"partition"`` is an average over each cell of (θ, ν), so its coverage can be lower
-      at some ν: in a counting experiment with a known background, the worst coverage of
-      its 90% sets was 0.80 with 20,000 pairs and 0.84 with 200,000;
+      at some ν: in a counting experiment, with a statistic that fixes the background, the
+      worst coverage of its 90% sets was 0.80 with 20,000 pairs and 0.84 with 200,000;
     - ``"average"``: calibrate on θ alone, so that Λ_θ's law is averaged over the
       proposal's ν given θ. Valid at θ only on average over that ν: at a fixed ν the
       coverage can be far below 1 − α.
@@ -131,8 +131,8 @@ class Calibrator(BaseEstimator):
     nuisance_grid : Grid or array_like, shape (g, q), optional
         The values of ν over which ``"max"`` takes its maximum; required for it. Each
         p-value or cutoff costs g evaluations of the calibration. When θ is a data frame
-        at `fit` and the grid has the name of one of its last q columns, the grid's names
-        must be those of these columns, in the same order.
+        at `fit` and the grid has the name of one of its columns, the grid's names must be
+        those of the last q columns, in the same order.
     random_state : numpy.random.Generator, int or None, optional
         The source of randomness of a fit: of a randomized statistic in `fit`, and of the
         learner. An integer gives the same fit each time; a `Generator` changes with each

@@ -1,5 +1,5 @@
 {
-  "source": "Measured by tests/exact_coverage.py when the learners were first fitted to normal scores (#202, DECISIONS #202).",
+  "source": "Measured by tests/exact_coverage.py when the learners were first fitted to normal scores (#202, DECISIONS #202). The hard cases at 0.68 and 0.95 were measured at #223.",
   "worst_deficit": {
     "gaussian": {"mean": [0.021, 0.018, 0.011], "sd": [0.007, 0.008, 0.005]},
     "heteroscedastic": {"mean": [0.027, 0.012, 0.01], "sd": [0.008, 0.002, 0.003]},
@@ -13,11 +13,11 @@
     },
     "step": {
       "levels": [0.68, 0.9, 0.95],
-      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; fit warns in some of the fits (#204)"
+      "reason": "a law that changes within the resolution of the learner: a jump that the learner cannot follow. A documented limit, of which fit warns in some of the fits (#204)"
     },
     "edge": {
       "levels": [0.68, 0.9, 0.95],
-      "reason": "#80, a law that changes within the resolution of the learner: a jump that the learner cannot follow; fit warns in some of the fits (#204)"
+      "reason": "a law that changes within the resolution of the learner: a jump that the learner cannot follow. A documented limit, of which fit warns in some of the fits (#204)"
     }
   },
   "undecided": {

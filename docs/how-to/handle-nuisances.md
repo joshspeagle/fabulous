@@ -171,9 +171,10 @@ over 30 calibration sets, and exact critical values give 0.912.
 | [0.52, 1.48], 10% wider at each end | 0.889 | 0.882 |
 | [0.4, 1.6], 25% wider at each end | 0.887 | 0.871 |
 
-With `"quantile"` the gain is small. The worst coverage rose in 15 of the 30 sets with the range
-that is 10% wider. A much wider range leaves fewer pairs near the grid. With each of these ranges
-the worst coverage lay at an end of the grid, so check the coverage there.
+With `"quantile"` the gain is small: with the range that is 10% wider, the worst coverage rose in
+15 of the 30 sets, fell in 10 and did not change in 5. A much wider range leaves fewer pairs near
+the grid. With each of these ranges the worst coverage lay at an end of the grid, so check the
+coverage there.
 
 ## Count the cost
 

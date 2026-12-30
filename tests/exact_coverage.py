@@ -27,10 +27,10 @@ NUISANCE_GRID = np.linspace(0.6, 1.4, 9)[:, None]  # of "nuisance", over OnOff's
 # One file for each method, so that changes to different methods edit different files. It
 # holds the worst deficit at n = 10,000 per level (0.68, 0.90, 0.95) on the smooth
 # examples, mean and standard deviation over the five seeds. For the hard cases it names
-# the levels that the method fails, with the cause and the plan, and the levels that are
-# undecided: their mean deficit is within two standard errors of the bound of
-# tests/test_calibration_coverage.py, so it shows neither a failure nor a pass. Lower a
-# value when a change lowers the measured deficits.
+# the levels that the method fails, with the cause, and the levels that are undecided: their
+# mean deficit is within two standard errors of the bound of tests/test_calibration_coverage.py,
+# so it shows neither a failure nor a pass. Lower a value when a change lowers the measured
+# deficits.
 _RECORDS = {
     path.stem: json.loads(path.read_text(encoding="utf-8"))
     for path in sorted((Path(__file__).parent / "recorded_coverage").glob("*.json"))

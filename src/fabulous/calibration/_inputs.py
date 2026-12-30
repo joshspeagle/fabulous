@@ -105,10 +105,14 @@ def _check_names(
 
 
 def check_labels(
-    name: str, names: tuple[str, ...] | None, expected: tuple[str, ...] | None
+    name: str,
+    names: tuple[str, ...] | None,
+    expected: tuple[str, ...] | None,
+    among: tuple[str, ...] | None = None,
 ) -> None:
-    # names of which the calibration has none are labels for a plot, such as "$\mu$"
-    if names and expected and set(names) & set(expected):
+    # names of which the calibration has none (`among`, by default those expected) are labels
+    # for a plot, such as "$\mu$"
+    if names and expected and set(names) & set(among or expected):
         _check_names(name, names, expected)
 
 

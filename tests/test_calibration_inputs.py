@@ -153,6 +153,13 @@ def test_a_nuisance_grid_with_exchanged_columns_raises_at_fit():
                 calibrator.fit(theta, X)
             with pytest.raises(ValueError, match=message):
                 cutoffs(grid)
+    # ν before the parameters of interest, where the grid has the name of one of them
+    first = theta.values[:, [1, 2, 0]]
+    with pytest.raises(ValueError, match=r"nuisance_grid has the names \['nu', 'eta'\]"):
+        cutoffs(
+            DataFrame(points, columns=["nu", "eta"]),
+            DataFrame(first, columns=["nu", "eta", "mu"]),
+        )
     # the names of θ, labels for a plot, or no names on one side
     for grid in (
         DataFrame(points, columns=["nu", "eta"]),

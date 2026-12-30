@@ -139,10 +139,9 @@ price of the maximum is also visible: at the nominal background its sets over-co
 because they also accept every θ that some other background would explain.
 
 One remedy for the error at the edges is to draw the calibration ν from a wider range than the
-nuisance grid, here [0.52, 1.48] in place of [0.6, 1.4]. It repairs a part of the undercoverage.
-Over 30 calibration sets of 20,000 pairs, the worst coverage of these 90% sets rose on average
-from 0.882 to 0.889 with `"quantile"`, the method above, and from 0.850 to 0.882 with
-`"pvalue"`. The [guide on nuisances](#nuisance-wider-range) shows the code.
+nuisance grid, here [0.52, 1.48] in place of [0.6, 1.4]. It repairs a part of the undercoverage,
+a small one with `"quantile"`, the method above. The [guide on nuisances](#nuisance-wider-range)
+shows the code and measures the gain.
 
 ## A statistic that profiles the nuisance out
 
