@@ -7,9 +7,10 @@ semantic versioning.
 
 ## 0.7.0 - 2026-12-30
 
-An alpha. The default calibration follows statistics whose scale varies strongly over θ, `fit`
-warns where its own pairs contradict it, and wrong input raises where it gave wrong sets before.
-Critical values change, and calibrators pickled by 0.6.0 do not load: see
+An alpha. The default calibration with `levels` follows statistics whose scale varies strongly
+over θ, `fit` warns where its own pairs contradict it, and wrong input raises where it gave wrong
+sets before. The critical values of `"quantile"` and `"quantile_conformal"` change, and
+calibrators pickled by 0.6.0 do not load. See
 [Upgrade to 0.7.0](https://joshspeagle.com/fabulous/reference/upgrading.html).
 
 ### Added
@@ -35,8 +36,8 @@ Critical values change, and calibrators pickled by 0.6.0 do not load: see
   `ACORE` and `BFF`, with observations of one draw or of T independent draws at the same θ.
   `ACORE` and `BFF` also take the network as it is where θ and x differ in shape. (#205)
 - A `Calibrator` records `n_features_in_`, `feature_names_in_` and `event_shape_`, and raises
-  when x at inference has another `event_shape` than at `fit`, or when θ, x or a grid has other
-  column names. Such input gave wrong sets without a message before. (#206)
+  when x at inference has another `event_shape` than at `fit`, or when θ or x has other
+  column names. A grid that has the name of a parameter must have them all in the order of `fit`. Such input gave wrong sets without a message before. (#206)
 - `coverage` and `power` emit a `DiagnosticWarning` for fewer than 30 pairs, fewer than 39
   refits or points outside the held-out parameters, and `hpd_indicators` emits a `GridWarning`
   for a grid too coarse for its regions. (#207)
@@ -92,21 +93,21 @@ Critical values change, and calibrators pickled by 0.6.0 do not load: see
   coverage or a volume cannot take. (#207)
 - The regressor tutorial learns a variance for the prediction and gives it to
   `Waldo.from_moments`, beside the statistic without one, whose sets miss the lower end of the
-  range. The results that a page's code measures are now inserted into its text at every build. The
-  pages and docstrings cite no internal record. The figures that a page's code draws follow the
+  range. The results that a page's code measures are now inserted into its text at every build. The figures that a page's code draws follow the
   site's light or dark theme, and long lines of output wrap. (#216)
 - Plots of an unnamed parameter with one column call it θ, as the summaries do, and reports over the
   first of several columns call it θ1 in both. The band of a coverage or power report has a thinner
   edge than its estimate, and the legends of reports have a ground, so that data behind them do not
-  read as marks. Reports pickled by 0.6.0 number the columns in both. (#225)
+  read as marks. A report
+  of one parameter that was pickled by 0.6.0 shows θ1. (#225)
 
 ### Fixed
 
 - Long names of parameters and methods wrap, and new figures leave room for them. (#112)
 - The default networks can be fitted inside `torch.no_grad()` and `torch.inference_mode()` and
   under any default device, and their seeded fits no longer depend on the default dtype. (#195)
-- NumPy arrays with negative strides, such as `x[::-1]`, can be given to PyTorch models and to
-  the default networks. (#195)
+- NumPy arrays with negative strides, such as `x[::-1]`, can be given to the default networks
+  and to functions that return a PyTorch distribution. (#195)
 - The networks that a model holds, or that its functions refer to, are evaluated in evaluation
   mode, so a network left in training mode no longer gives sets that undercover. Each module
   has its own mode again afterwards. (#195)
