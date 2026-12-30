@@ -12,6 +12,6 @@ The statistic determines which candidates receive stronger evidence against them
 | A likelihood-to-evidence ratio, or a likelihood | {class}`~fabulous.ACORE` or {class}`~fabulous.BFF` |
 | A custom score with the signature `fn(theta, x)` | {class}`~fabulous.Statistic` |
 
-Use independent simulations to train the model and calibrate its statistic. When building sets, evaluate the same statistic you calibrated. Check the resulting coverage on a third set of simulations.
+Train the model, calibrate its statistic and check the coverage on [separate sets of simulations](data-split.md). When building sets, evaluate the same statistic you calibrated.
 
 The [model guide](../how-to/wrap-your-model.md) shows how to construct each statistic. {ref}`theory-statistics` gives the formulas.

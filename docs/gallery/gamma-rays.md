@@ -23,8 +23,8 @@ import fabulous as fab
 warnings.filterwarnings("ignore", message=".*touch the grid's boundary")  # sets cut at θ = 5
 model = fab.examples.OnOff()
 rng = np.random.default_rng(0)
-parameters = model.prior.sample(20_000, rng=rng)  # columns θ and ν
-x = model.simulate(parameters, rng=rng)  # columns N_on and N_off
+parameters_calibration = model.prior.sample(20_000, rng=rng)  # columns θ and ν
+x_calibration = model.simulate(parameters_calibration, rng=rng)  # columns N_on and N_off
 
 profile = model.statistic()  # the profile likelihood ratio, discrete
 calibrator = fab.Calibrator(
@@ -34,7 +34,7 @@ calibrator = fab.Calibrator(
     nuisance_grid=fab.Grid.regular(model.nuisance_range, 9),
     random_state=rng,
 )
-calibrator.fit(parameters, x, theta_dim=1)
+calibrator.fit(parameters_calibration, x_calibration, theta_dim=1)
 
 grid = fab.Grid.regular([0, model.theta_max], 501, support=[0, np.inf])  # θ ≥ 0
 n_on = np.arange(60.0, 151.0, 10.0)

@@ -36,6 +36,12 @@ def proposal(n, rng):
 
 
 rng = np.random.default_rng(0)
+theta_train = proposal(20_000, rng)
+x_train = simulate(theta_train, rng)
+theta_calibration = proposal(20_000, rng)
+x_calibration = simulate(theta_calibration, rng)
+theta_test = proposal(5_000, rng)
+x_test = simulate(theta_test, rng)
 ```
 
 ```{code-cell} python
@@ -60,12 +66,10 @@ warnings.showwarning = show  # a long warning wraps on the page
 
 ## Train a point predictor
 
-Any regressor will do. This one is a gradient-boosted tree ensemble, trained on 20,000
-simulated pairs.
+Any regressor will do. This one is a gradient-boosted tree ensemble, trained on the 20,000
+training pairs.
 
 ```{code-cell} python
-theta_train = proposal(20_000, rng)
-x_train = simulate(theta_train, rng)
 regressor = HistGradientBoostingRegressor(random_state=int(rng.integers(2**31)))
 regressor.fit(x_train, theta_train[:, 0]);  # scikit-learn takes a 1-D target
 ```
@@ -75,12 +79,11 @@ regressor.fit(x_train, theta_train[:, 0]);  # scikit-learn takes a 1-D target
 The Waldo statistic measures how far the prediction μ̂(x) lies from θ, in units of a
 variance σ̂²(x): λ(x; θ) = (μ̂(x) − θ)² / σ̂²(x). A point predictor gives no variance, so
 `from_moments` takes σ̂² = 1 when given the mean alone: the calibration learns, at each
-θ, how far the prediction usually lies from θ ({doc}`../concepts/statistics`). The calibration pairs must be new simulations,
-independent of the training pairs.
+θ, how far the prediction usually lies from θ ({doc}`../concepts/statistics`). The calibration pairs are
+separate from the training pairs, because a regressor's errors are too small on the pairs it
+was trained on ({doc}`../concepts/data-split`).
 
 ```{code-cell} python
-theta_calibration = proposal(20_000, rng)
-x_calibration = simulate(theta_calibration, rng)
 first = fab.Calibrator(
     fab.Waldo.from_moments(regressor.predict), levels=0.9, random_state=rng
 )
@@ -125,18 +128,18 @@ smooth function of θ, does not follow this rise, so the sets miss θ = 0.1 toge
 
 ## Learn the variance of the prediction
 
-A second regressor can learn how large the squared error of the first one is for each x. Its
-training pairs must be new too: on its own training pairs, a regressor's errors are too
+A second regressor can learn how large the squared error of the first one is for each x. It
+needs training pairs of its own, since the errors of the first regressor on `x_train` are too
 small. This one predicts the logarithm of the squared error, so that the variance, its
 exponential, is positive. The exponential of a mean logarithm is smaller than the mean, but
 a factor that is the same for every x changes nothing, since the calibration absorbs it.
 
 ```{code-cell} python
-theta_error = proposal(20_000, rng)
-x_error = simulate(theta_error, rng)
-squared_error = (regressor.predict(x_error) - theta_error[:, 0]) ** 2
+theta_train_error = proposal(20_000, rng)
+x_train_error = simulate(theta_train_error, rng)
+squared_error = (regressor.predict(x_train_error) - theta_train_error[:, 0]) ** 2
 error_regressor = HistGradientBoostingRegressor(random_state=int(rng.integers(2**31)))
-error_regressor.fit(x_error, np.log(squared_error))
+error_regressor.fit(x_train_error, np.log(squared_error))
 
 
 def variance(x):
@@ -181,7 +184,7 @@ set's span, which may contain gaps where the learned critical value falls as θ 
 
 ## Diagnose coverage
 
-Held-out simulations check the coverage as a function of θ:
+The test pairs check the coverage as a function of θ:
 
 ```{code-cell} python
 ---
@@ -191,10 +194,7 @@ mystnb:
   image:
     alt: A coverage estimate with a band, over θ from 0.1 to 3, around the dashed nominal line at 0.9. Ten squares with vertical intervals, one for each cell of θ, lie around the same line.
 ---
-theta_test = proposal(5_000, rng)
-x_test = simulate(theta_test, rng)
-inside = calibrator.contains(theta_test, x_test, 0.9)
-report = fab.coverage(inside, theta_test, level=0.9, rng=rng)
+report = calibrator.coverage(theta_test, x_test, rng=rng)
 report.plot()
 print(report.summary())
 ```
@@ -240,7 +240,7 @@ The variance helps at the lower end. At θ = 0.1 the coverage is {glue:text}`low
 the first statistic gives {glue:text}`first_low:.2f`. At θ = 3 it brings no such gain: the
 coverage is {glue:text}`high_end:.2f`, and the first statistic gives
 {glue:text}`first_high:.2f`. The length of the sets stays about the same. Its mean over 2,000 of
-the held-out observations is {glue:text}`length:.2f`, and that of the first statistic's sets is
+the test observations is {glue:text}`length:.2f`, and that of the first statistic's sets is
 {glue:text}`first_length:.2f`.
 
 ## Move the ends out of the range
