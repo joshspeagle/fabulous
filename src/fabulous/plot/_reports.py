@@ -26,6 +26,12 @@ if TYPE_CHECKING:
 # the legend's name of estimates with an interval at each point: Clopper-Pearson for
 # coverage, Student's t for the volumes of power_exact
 _INTERVAL = "estimate, 95% interval"
+# and of the marks on a difference from the nominal level
+_BELOW = "below the band"
+# the start of the legend's name of a band about the nominal level, and the lines of the bands of
+# one axis, in turn
+_BANDS = "95% band"
+_DASHES: tuple[Any, ...] = ("-", ":", "-.", (0, (6, 2)), (0, (1, 4)), (0, (8, 2, 2, 2, 2, 2)))
 
 
 def coverage(
@@ -144,6 +150,7 @@ def power(
 def expected_coverage(
     report: "ExpectedCoverageReport",
     *,
+    difference: bool = False,
     ax: "Axes | None" = None,
     label: str | None = None,
     color: Any = None,
@@ -154,9 +161,20 @@ def expected_coverage(
     the diagonal on which coverage equals the nominal level; points whose interval lies
     wholly below it are marked in the alert color.
 
+    With ``difference``, the fraction covered minus the nominal level is drawn at each level,
+    which shows small departures. The solid lines are the 95% band of a method whose coverage
+    is nominal, for the report's number of pairs: at all the levels at once, its points lie
+    within them in at least 95% of reports. The points below the band are marked in the alert
+    color. They are the levels at which `ExpectedCoverageReport.band` lies below nominal.
+
+    Several methods are drawn on one axis, one call for each, with ``ax`` and ``label``. Reports
+    of other numbers of pairs or levels have bands of their own, in other styles of line.
+
     Parameters
     ----------
     report : ExpectedCoverageReport
+    difference : bool, optional
+        Whether to draw the coverage minus the nominal level.
     ax : matplotlib.axes.Axes, optional
         Where to draw; a new axis by default.
     label : str, optional
@@ -180,10 +198,25 @@ def expected_coverage(
     ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
     ... )
     >>> ax = fab.plot.expected_coverage(report)
+    >>> other = fab.ExpectedCoverageReport(
+    ...     [0.68, 0.9], [0.6, 0.8], [0.55, 0.76], [0.64, 0.83], 500
+    ... )
+    >>> ax = fab.plot.expected_coverage(report, difference=True, label="first")
+    >>> ax = fab.plot.expected_coverage(other, difference=True, ax=ax, label="second")
     """
     ax = _axis(ax)
     nominal = _theme(ax)["nominal"]
     color = _series(ax, color)
+    if difference:
+        from fabulous.diagnostics._regions import _BAND
+
+        order, tail = np.argsort(report.levels), miscoverage(_BAND) / len(report.levels) / 2
+        _about_nominal(ax, {report.n: tail}, _count(len(report.levels), "level"))
+        style = {"color": color, "marker": "o", "markersize": 4, "label": label or "estimate"}
+        _difference(ax, report.levels[order], report.estimate[order], report.n, tail, **style)
+        ax.set_ylabel("expected coverage − nominal")
+        _legend_under(ax)
+        return ax
     ax.plot([0, 1], [0, 1], color=nominal, linestyle="--", label=_once(ax, "nominal"))
     _bars(ax, report.levels, report, color, label or _INTERVAL)
     below = report._below()
@@ -195,6 +228,69 @@ def expected_coverage(
     return ax
 
 
+def _count(n: int, thing: str) -> str:
+    return f"{n} {thing}{'s' * (n != 1)}"
+
+
+def _about_nominal(ax: Any, tails: dict[int, float], over: str) -> None:
+    # zero and, about it, the fractions covered of n pairs, minus the nominal level, whose
+    # Clopper–Pearson interval just reaches the level. `tails` holds, for each n of one entry of
+    # the legend, the probability beyond each end, which holds for all of the `over`, a count of
+    # levels or regions
+    from fabulous.diagnostics._regions import _clopper_pearson
+
+    color = _theme(ax)["nominal"]
+    ax.axhline(0, color=color, linestyle="--", linewidth=1.6, label=_once(ax, "nominal"))
+    name = f"{_BANDS}, {_count(min(tails), 'pair')}, {over}"
+    names = [each for each in ax.get_legend_handles_labels()[1] if each.startswith(_BANDS)]
+    line = _DASHES[[*names, name].index(name) % len(_DASHES)]
+    for n, tail in tails.items():
+        # closer together near 0 and n, where the edges are steep
+        counts = np.unique(np.rint(n * np.sin(np.linspace(0, np.pi / 2, 201)) ** 2))
+        # up to the levels 0 and 1, where nothing and everything is covered
+        covered = np.concatenate([[0], counts / n, [1]])
+        for edge in _clopper_pearson(counts, n, tail):
+            level = np.concatenate([[0], edge, [1]])
+            style = {"color": color, "linewidth": 0.8, "linestyle": line}
+            ax.plot(level, covered - level, label=_once(ax, name), **style)
+    ax.set(xlim=(0, 1), xlabel="nominal level")
+
+
+def _difference(
+    ax: Any,
+    levels: FloatArray,
+    covered: FloatArray,
+    n: int,
+    tail: float,
+    under: bool = False,
+    **style: Any,
+) -> None:
+    # the fraction covered of n pairs minus each level, marked where it is below that band, on
+    # the curve or, where the points are too close together to show its color, under it
+    from fabulous.diagnostics._regions import _clopper_pearson
+
+    ax.plot(levels, covered - levels, linewidth=1.4, **style)
+    below = _clopper_pearson(np.rint(covered * n), n, tail)[1] < levels
+    # under the curve, small enough to leave that of another region visible beside it
+    size, zorder = (9, 1.5) if under else (20, 3)
+    _alert(ax, levels[below], (covered - levels)[below], size, _BELOW, zorder)
+
+
+def _legend_under(ax: Any) -> None:
+    # under the panel, which the curves can fill, and compact, for two panels side by side; the
+    # marks come after the curves of all methods or regions
+    entries = zip(*ax.get_legend_handles_labels(), strict=True)
+    handles, labels = zip(*sorted(entries, key=lambda entry: entry[1] == _BELOW), strict=True)
+    # what the bands are over, named only where it tells them apart
+    over = [label.rpartition(", ") for label in labels if label.startswith(_BANDS)]
+    if len({last for *_, last in over}) == 1:
+        shorter = {"".join(parts): parts[0] for parts in over}
+        labels = tuple(shorter.get(label, label) for label in labels)
+    place = {"loc": "upper center", "bbox_to_anchor": (0.5, 0), "borderaxespad": 4, "ncols": 2}
+    space = {"columnspacing": 1, "handlelength": 1.6, "handletextpad": 0.5}
+    _legend(ax, handles=handles, labels=labels, **place, **space)
+
+
 def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) -> Any:
     """Draw coverage and expected volume over the axes of θ as a corner of panels.
 
@@ -204,21 +300,24 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
     nominal level. Expected volume over (θᵢ, θⱼ) is drawn above the diagonal, on one scale
     of colors for its panels. The panels of a new figure share the axis of each parameter.
     Panels without a report are hidden. A method that covers by being large shows its volume
-    beside its coverage. Expected volume over one axis has no panel: draw it with `power`, on an
-    axis below that of the coverage.
+    beside its coverage.
+
+    Expected volume over one axis θⱼ is drawn as a curve, or as points with their intervals, in
+    a row of panels below the corner, in the column of θⱼ. For one parameter, the coverage is
+    above the volume.
 
     Parameters
     ----------
     reports : sequence of CoverageReport and PowerReport
-        Coverage over one or two axes and expected volume over two, at one nominal level,
-        one report per panel.
-    ax : (p, p) array of matplotlib.axes.Axes, optional
-        Where to draw, with p one more than the largest axis named; a new figure by
-        default.
+        Coverage and expected volume over one or two axes, at one nominal level, one report
+        per panel.
+    ax : (p, p) or (p + 1, p) array of matplotlib.axes.Axes, optional
+        Where to draw, with p one more than the largest axis named, and one more row with a
+        report of expected volume over one axis; a new figure by default.
 
     Returns
     -------
-    ndarray of matplotlib.axes.Axes, shape (p, p)
+    ndarray of matplotlib.axes.Axes, shape (p, p) or (p + 1, p)
 
     Examples
     --------
@@ -251,23 +350,22 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
     levels = sorted({report.level for report in reports})
     if len(levels) > 1:
         raise ValueError(f"reports must be of one level, got levels {levels}")
+    p = 1 + max(max(report.axes) for report in reports)
     panels: dict[tuple[int, int], Any] = {}
     for report in reports:
-        coverage = isinstance(report, CoverageReport)
-        sizes = (1, 2) if coverage else (2,)
-        if len(report.axes) not in sizes:
+        if len(report.axes) > 2:
             raise ValueError(
-                f"a {type(report).__name__} must be over {' or '.join(map(str, sizes))} "
-                f"axes to be drawn, got one over axes {report.axes}; report.plot() draws one over "
-                "a single axis"
+                f"a {type(report).__name__} must be over 1 or 2 axes to be drawn, got one over "
+                f"axes {report.axes}"
             )
         low, high = min(report.axes), max(report.axes)
-        panel = (high, low) if coverage else (low, high)
+        panel = (high, low)
+        if isinstance(report, PowerReport):
+            panel = (low, high) if low < high else (p, low)
         if panel in panels:
             raise ValueError(f"reports must hold one per panel, got two for axes {report.axes}")
         panels[panel] = report
-    p = 1 + max(map(max, panels))
-    grid = _corner(ax, p)
+    grid = _corner(ax, p, below=int(any(i == p for i, _ in panels)))
     volumes = [report.estimate for (i, j), report in panels.items() if i < j]
     # a report that names its axes names them in every panel
     names = dict(enumerate(symbols("θ", p)))
@@ -283,7 +381,9 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
         if drawn is None:
             each.set_axis_off()
             continue
-        if i == j:
+        if i == p:
+            _estimate(each, drawn, None, _theme(each)["other"])
+        elif i == j:
             _coverage_line(each, drawn)
         else:
             theta = drawn.theta[:, [drawn.axes.index(j), drawn.axes.index(i)]]
@@ -300,7 +400,8 @@ def pairs(reports: "Sequence[CoverageReport | PowerReport]", *, ax: Any = None) 
                     **limits,
                 )
         each.set_xlabel(_wrapped(names[j]))
-        each.set_ylabel("coverage" if i == j else _wrapped(names[i]))
+        quantity = "coverage" if i == j else "expected volume" if i == p else None
+        each.set_ylabel(quantity or _wrapped(names[i]))
     beside = list(grid.ravel())
     if maps:
         _coverage_key(beside, maps)
@@ -372,11 +473,19 @@ def _bars(
     _show(ax, np.array([[at.min(), values.lower.min()], [at.max(), values.upper.max()]]))
 
 
-def _alert(ax: Any, at: FloatArray, estimate: FloatArray, size: float = 20, **kwargs: Any) -> None:
+def _alert(
+    ax: Any,
+    at: FloatArray,
+    estimate: FloatArray,
+    size: float = 20,
+    name: str = "below nominal",
+    zorder: float = 3,
+    **kwargs: Any,
+) -> None:
     # the estimates whose interval or band is below the nominal level
     if at.size:
-        alert, label = _theme(ax)["alert"], _once(ax, "below nominal")
-        ax.scatter(at, estimate, color=alert, s=size, zorder=3, label=label, **kwargs)
+        alert, label = _theme(ax)["alert"], _once(ax, name)
+        ax.scatter(at, estimate, color=alert, s=size, zorder=zorder, label=label, **kwargs)
 
 
 def _coverage_line(

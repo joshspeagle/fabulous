@@ -49,4 +49,5 @@ diagnosis.plot()
 - {ref}`Check coverage on test pairs <quickstart-coverage>`.
 - [Count coverage at selected parameter values](../tutorials/gaussian-mean.md).
 - [Diagnose a credible region](../tutorials/credible-region.md).
+- [Read plots of good and bad calibration](../gallery/calibration.md).
 - [Compare local and marginal diagnostics](../how-to/check-marginal-calibration.md).

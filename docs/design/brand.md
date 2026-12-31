@@ -92,7 +92,8 @@ Drawing rules:
 * Each role keeps its color of §2: the Bayes color for posteriors, credible regions and
   statistics; the frequentist color for sets, critical values and coverage; the alert
   for under-coverage; the nominal color for the nominal level, as a dashed line, with its
-  Monte Carlo uncertainty as solid lines of the same color, never as a fill.
+  Monte Carlo uncertainty as thin lines of the same color, never as a fill. They are solid for
+  the first band of an axis and in another style for each further one (DECISIONS #233).
 * A map of coverage runs from the alert, for under-coverage, through the nominal color at an
   opacity of 0.6 at the nominal level to the frequentist color, on a scale fixed by that level.
   Each of its colors has a contrast of at least 3:1 (DECISIONS #112).

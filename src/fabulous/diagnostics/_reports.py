@@ -680,11 +680,21 @@ class ExpectedCoverageReport(Saved):
         tail = miscoverage(_BAND) / len(self.levels) / 2
         return _clopper_pearson(np.rint(self.estimate * self.n), self.n, tail)
 
-    def plot(self, *, ax: Any = None, label: str | None = None, color: Any = None) -> Any:
+    def plot(
+        self,
+        *,
+        difference: bool = False,
+        ax: Any = None,
+        label: str | None = None,
+        color: Any = None,
+    ) -> Any:
         """Draw the coverage against the nominal level: `fabulous.plot.expected_coverage`.
 
         Parameters
         ----------
+        difference : bool, optional
+            Whether to draw the coverage minus the nominal level, with a 95% band about zero
+            for all the levels at once.
         ax : matplotlib.axes.Axes, optional
             Where to draw; a new axis by default.
         label, color : optional
@@ -704,7 +714,9 @@ class ExpectedCoverageReport(Saved):
         ... )
         >>> ax = report.plot()
         """
-        return plotting.expected_coverage(self, ax=ax, label=label, color=color)
+        return plotting.expected_coverage(
+            self, difference=difference, ax=ax, label=label, color=color
+        )
 
     def to_frame(self) -> Any:
         """The report as a table with one row for each nominal level.
