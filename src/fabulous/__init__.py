@@ -1,6 +1,7 @@
 """Confidence sets with local frequentist coverage from any simulation-based inference model."""
 
 from fabulous import adapters, examples, plot
+from fabulous._files import load
 from fabulous.calibration import Calibrator
 from fabulous.diagnostics import (
     CoverageBins,
@@ -57,6 +58,7 @@ __all__ = [
     "examples",
     "expected_coverage",
     "hpd_indicators",
+    "load",
     "plot",
     "power",
     "power_exact",

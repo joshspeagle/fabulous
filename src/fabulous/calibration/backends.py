@@ -139,7 +139,7 @@ def catboost_quantile(**options: Any) -> Any:
     >>> estimator = catboost_quantile()  # doctest: +SKIP
     >>> calibrator = fab.Calibrator(levels=[0.68, 0.95], estimator=estimator)  # doctest: +SKIP
     """
-    catboost = import_extra("catboost", "CatBoost", "catboost")
+    catboost = import_extra("catboost", "CatBoost", "fabulous-sbi[catboost]")
     options = {"loss_function": "Quantile:alpha=0.5", **options}
     return catboost.CatBoostRegressor(**_catboost_options(options))
 
@@ -169,6 +169,6 @@ def catboost_monotone(**options: Any) -> Any:
     >>> estimator = catboost_monotone()  # doctest: +SKIP
     >>> calibrator = fab.Calibrator(method="pvalue", estimator=estimator)  # doctest: +SKIP
     """
-    catboost = import_extra("catboost", "CatBoost", "catboost")
+    catboost = import_extra("catboost", "CatBoost", "fabulous-sbi[catboost]")
     options = {"monotone_constraints": "0:-1", **options}
     return catboost.CatBoostClassifier(**_catboost_options(options))

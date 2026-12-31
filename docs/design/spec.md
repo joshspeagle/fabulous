@@ -97,7 +97,8 @@ fabulous makes, and its documentation states, exactly these claims:
 * Core dependencies: NumPy ≥ 1.26, SciPy ≥ 1.11, scikit-learn ≥ 1.7, matplotlib ≥ 3.8
   and PyTorch ≥ 2.1 (DECISIONS #7, #58, #60). Extras: `sbi` (adapters for `sbi`
   objects), `catboost` (the CatBoost calibration learner, §7.6), and dependency groups
-  `dev`, `docs` (Phase 5). Importing `fabulous` imports neither PyTorch nor an extra:
+  `dev`, `docs` (Phase 5). pandas and xarray are optional and have no extra (DECISIONS #231).
+  Importing `fabulous` imports neither PyTorch nor an extra:
   PyTorch is imported on first use (DECISIONS #61), and an adapter that needs an extra
   raises `ImportError` naming the extra to install.
 * One flat public namespace. Everything a user needs is `fab.<name>`; submodules exist for
@@ -111,7 +112,7 @@ fabulous makes, and its documentation states, exactly these claims:
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
 | Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1); its learners in `fab.calibration.backends` (§7.6) |
-| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins` |
+| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins`; `load` for a saved one (§8.5) |
 | Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `hpd_indicators`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
 | Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DiagnosticWarning`, `DataReuseWarning` |
@@ -379,7 +380,8 @@ cal.power(grid, theta, x, level=None, *, report_grid=None, n_boot=100, axes=None
   stretch makes that probability 10⁻⁹, and the factor 2 keeps it at a vertex of a
   box-shaped r(θ), where only 2⁻ᵖ of a ball around θ lies inside (DECISIONS #23). This catches holes in r(θ)
   inside the bounding box (§2.5), not only points outside it.
-* A fitted calibrator is picklable. There is no other persistence format in v1.
+* A fitted calibrator is picklable, which is its only persistence format in v1. The results
+  have a file format of their own (§8.5).
 
 ### 7.2 Quantile calibration (`"quantile"`)
 
@@ -757,6 +759,33 @@ coarse to represent it; S12), each once per call with counts.
 
 Holds `values` (n_obs, m) float64 in [0, 1] and `grid`; `.sets(level)` returns
 `ConfidenceSets`; `.plot(i=0)` (with `fab.plot`, Phase 4).
+
+### 8.5 Files and tables of results
+
+`ConfidenceSets`, `PValues`, `CoverageReport`, `PowerReport` and `ExpectedCoverageReport`
+share these methods (DECISIONS #231).
+
+* `save(path)` writes the result to a compressed `.npz` of that exact name, and
+  `fab.load(path)` returns it, equal to the last bit: arrays, levels, names, axes, bins and the
+  grid with its weights and support. A regular grid is stored as its bounds and shape. The file
+  holds a format number, 1, the name of the class and the list of its entries. It holds no
+  pickled object, and loading runs no code from it. Damaged or inconsistent content, a missing
+  entry and another format number raise `ValueError`, the last with a message that asks for an
+  upgrade. The file leaves out the calibrator and the observations, so loaded sets refuse
+  `contains`, as sets built from a mask do. Loading does not repeat the `GridWarning` of
+  construction.
+* `to_frame()` gives a pandas data frame. A row is a grid point in a set (`observation`,
+  `level`, the parameters), an observation at a grid point (`observation`, the parameters,
+  `pvalue`), a θ of a report (the parameters, `level`, `estimate`, `lower`, `upper`), or a level
+  of an expected coverage report (`level`, `estimate`, `lower`, `upper`, `n`). `observation`
+  counts from 0 within the object. Parameters without names are θ, or θ1, θ2, …, as in the plots.
+  `CoverageReport.bins` is left out.
+* `to_xarray()`, of sets and p-values, gives a `DataArray` with the dimensions `observation`,
+  `level` for sets, and one for each parameter on a regular grid, or `point` on any other. It
+  shares the memory of the result and is read-only.
+* A parameter with the name of another column or dimension raises `ValueError`. Without pandas
+  or xarray, `ImportError` names the package.
+* In a notebook each result shows a table of at most ten rows, with every text escaped.
 
 ## 9. Nuisance parameters
 
