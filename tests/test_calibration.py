@@ -66,6 +66,7 @@ def test_the_calibrator_passes_scikit_learns_estimator_checks():
     expected = {
         "check_fit_score_takes_y": "the second argument is x, the observations",
         "check_fit1d": "a 1-D theta holds the values of one parameter",
+        "check_n_features_in_after_fitting": "it gives score the observations as y, not x",
     }
     results = check_estimator(
         fab.Calibrator(fab.Statistic(_first_coordinates), method="marginal_conformal", levels=0.5),

@@ -42,6 +42,14 @@ class Inputs:
         _check_names(name, column_names(theta), self.interest)
         return array
 
+    def interest_of(self, theta: Any) -> FloatArray:
+        # the parameters of interest of pairs given with or without the nuisance columns that
+        # the calibration's θ had
+        if np.shape(theta)[1:] != (self.columns,):
+            return self.parameters(theta)
+        _check_names("theta", column_names(theta), self.names)
+        return as_parameters("theta", theta)[:, : self.dim]
+
     def grid(self, value: Any) -> Grid:
         if not isinstance(value, Grid):
             return Grid(self.parameters(value, "grid"), names=_frame_names(value))

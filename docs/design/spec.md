@@ -316,6 +316,7 @@ cal.coverage(theta, x, level=None, *, grid=None, n_boot=100, bins=10, axes=None,
              randomize=False, rng=None, batch_size=None) -> fab.CoverageReport
 cal.power(grid, theta, x, level=None, *, report_grid=None, n_boot=100, axes=None,
           randomize=False, rng=None, batch_size=None) -> fab.PowerReport
+cal.score(theta, x, *, rng=None, batch_size=None) -> float   # to compare learners
 ```
 
 * `contains` decides 1{θᵢ ∈ R_α(xᵢ)} for paired (θᵢ, xᵢ) at θᵢ itself, as
@@ -324,6 +325,15 @@ cal.power(grid, theta, x, level=None, *, report_grid=None, n_boot=100, axes=None
 * `pvalues_at` gives p̂(xᵢ; θᵢ) for the same pairs, where `pvalues` is available. `coverage`
   and `power` are `fab.coverage` of `contains` and `fab.power` of `confidence_sets` at one
   level, on held-out pairs (§10, DECISIONS #108).
+* `score` is the negative mean over held-out pairs and fitted levels of the pinball loss
+  ρ_{1−α}(g(tᵢ) − g(ĉ_α(θᵢ))), with g the normal scores (§7.6) of the held-out tᵢ, and an
+  infinite value taken as the largest finite score plus one. scikit-learn's model selection
+  uses it. To second order in the error, a candidate's excess loss over the exact critical
+  values is E_r[(C(θ) − (1 − α))² / (2 f_θ)], with f_θ the density of g(Λ_θ) at its 1 − α
+  quantile, so it orders the learners of one statistic by a weighted mean square of their
+  coverage error. A randomized statistic draws from a seed derived from `random_state` unless
+  `rng` is given. Without levels it is taken at 0.95, as the budget warning is (§7.7). With a
+  nuisance grid it raises, since a maximum over ν is no quantile of Λ_θ (DECISIONS #234).
 
 * `method` is one of `"pvalue"` (amortized survival function, all levels at once),
   `"quantile"` (critical values at the levels given in `levels`),
@@ -904,6 +914,9 @@ A calibrator stores the distinct rows of its calibration θ. `Calibrator.contain
 (DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared,
 so reuse of part of the calibration set is caught as well as reuse of all of it; they
 cannot detect reuse of training data, which the documentation warns about instead.
+`Calibrator.score` matches them in the same way when the calibration θ are distinct. Otherwise
+it does not warn, since cross-validation of a design that repeats its θ holds out pairs that
+share θ with the others (DECISIONS #234).
 
 ## 12. Plotting (`fab.plot`)
 

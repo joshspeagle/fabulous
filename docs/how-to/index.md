@@ -8,6 +8,7 @@ Choose a recipe for the part of the workflow you are adapting.
 - [Calibrate an `sbi` likelihood or ratio network](calibrate-sbi-likelihoods-and-ratios.md). Use the networks of `NLE` and `NRE`, and avoid the unnormalized densities built from them.
 - [Choose a calibrator](choose-a-calibrator.md). Compare calibration methods against exact coverage on a reference problem.
 - [Size the calibration budget](size-the-budget.md). Estimate how many simulations you need to calibrate a tail quantile.
+- [Tune the calibration learner](tune-the-learner.md). Choose a learner's options with `GridSearchCV`, and read from a learning curve whether more pairs would help.
 
 ## Build sets across a parameter space
 
@@ -26,6 +27,7 @@ wrap-your-model
 Calibrate an sbi likelihood or ratio <calibrate-sbi-likelihoods-and-ratios>
 choose-a-calibrator
 size-the-budget
+tune-the-learner
 handle-nuisances
 Go beyond a regular grid <go-beyond-a-grid>
 check-coverage-in-many-dimensions
