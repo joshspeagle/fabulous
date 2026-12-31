@@ -3,6 +3,7 @@ change."""
 
 import copy
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -239,6 +240,16 @@ def test_exchanged_arguments_raise_naming_the_order():
             calibrator.pvalues(x[:3], GRID.points)
 
 
+def test_a_pair_in_place_of_a_grid_is_said_to_be_two_values_and_a_list_is_not():
+    calibrator = _fit(THETA[:, :1], X[:, 0, :1])
+    with pytest.warns(fab.GridWarning, match=r"read as two .* fab\.Grid\.regular\(\(-4, 4\), n\)"):
+        assert calibrator.confidence_sets((-4, 4), X[:2, 0, :1]).mask.shape == (2, 1, 2)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", ".*read as two")
+        calibrator.confidence_sets([-4, 4], X[:2, 0, :1])
+        _fit().confidence_sets((THETA[0], THETA[1]), X[:2])
+
+
 def test_one_parameter_value_without_its_axis_raises_with_the_shape_given():
     with pytest.raises(ValueError, match=r"got shape \(2,\); pass one .* with shape \(1, 2\)"):
         _fit().critical_values([0.0, 1.0])
@@ -328,6 +339,19 @@ def test_a_level_matches_the_fitted_one_up_to_the_rounding_of_its_arithmetic():
         calibrator.critical_values(THETA[:3], 0.9 + 1e-9)
     # a method of p-values takes any level, so its sets keep the one asked for
     assert _fit().confidence_sets(GRID, X[:2], 0.7 + 0.2).levels.tolist() == [0.7 + 0.2]
+
+
+def test_a_float32_level_is_the_decimal_it_was_typed_as():
+    level = np.float32(0.9)
+    assert float(level) != 0.9
+    calibrator = fab.Calibrator(STATISTIC, method="marginal_conformal", levels=level)
+    calibrator.fit(THETA, X)
+    assert calibrator.levels_.tolist() == [0.9]
+    sets = calibrator.confidence_sets(GRID, X[:2], np.array([0.68, 0.9], np.float32))
+    assert sets.levels.tolist() == [0.68, 0.9]
+    assert sets.at(level).levels.tolist() == sets.at([0.9]).levels.tolist() == [0.9]
+    # a float64 level stays as it is, also where it is the value of a float32 number
+    assert calibrator.confidence_sets(GRID, X[:2], float(level)).levels.tolist() == [float(level)]
 
 
 @pytest.mark.parametrize("level", [1 - 1e-13, 1e-13])

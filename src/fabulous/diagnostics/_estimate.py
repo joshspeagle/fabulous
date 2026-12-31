@@ -120,8 +120,13 @@ def coverage(
     Notes
     -----
     Costs ``n_boot + 1`` classifier fits on n points. A leaf of the classifier's trees holds
-    at least 50 pairs, or a third of them for fewer than 112 pairs. The report takes the
-    names of its parameters from ``grid`` when it is a `Grid` with names, or else from the
+    at least 50 pairs, or a third of them for fewer than 112 pairs. Where all the pairs are
+    covered, or none, the refits are equal, so the band is the 95% Clopper–Pearson interval of
+    the fraction over all pairs, as for fewer than 30 pairs. That interval holds for the average
+    of C(θ) and can miss C(θ) at one θ; the binned intervals show each cell. Where some pairs
+    are missed, but none near a θ, the refits hardly vary there either, and the band at that θ
+    can still be close to [1, 1]. Read the binned interval of its cell instead. The report takes
+    the names of its parameters from ``grid`` when it is a `Grid` with names, or else from the
     sets' grid.
 
     Examples
@@ -151,8 +156,8 @@ def coverage(
     few = len(fitted) < _FEWEST
     refits = 0 if few else n_boot
     estimate, lower, upper = _bands(fitted, indicators, points, refits, generator, _probability)
-    if few and n_boot:
-        # an average, whose exact interval needs no refits
+    if n_boot and (few or indicators.all() or not indicators.any()):
+        # an average, whose refits do not vary where the indicators have one value
         ends = _clopper_pearson(indicators.sum(), len(fitted))
         lower, upper = (np.full(len(points), end) for end in ends)
     binned = _binned(fitted, indicators, bins)

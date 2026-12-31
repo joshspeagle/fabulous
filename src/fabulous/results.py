@@ -47,8 +47,9 @@ class _MembershipRule(Protocol):
 
 def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
     # p̂ > α, the acceptance rule (spec §1), with α rounded so that p̂ = α is rejected at
-    # levels such as 0.9, where 1 − 0.9 < 0.1: p̂ of shape (..., m) gives (..., k, m)
-    return np.asarray(pvalues[..., None, :] > miscoverage(levels)[:, None])
+    # levels such as 0.9, where 1 − 0.9 < 0.1, and at 2/3, where the rounded α is below 1/3:
+    # p̂ of shape (..., m) gives (..., k, m)
+    return np.asarray(pvalues[..., None, :] > miscoverage(levels)[:, None] + LEVEL_TOLERANCE)
 
 
 def _check_pvalues(values: FloatArray) -> None:
@@ -550,6 +551,7 @@ class ConfidenceSets(ReadOnlyArrays):
         return self.at(level)
 
     def _level_index(self, level: float) -> int:
+        level = as_levels("level", level).item()
         matches = np.flatnonzero(np.isclose(self.levels, level, rtol=0, atol=LEVEL_TOLERANCE))
         if not matches.size:
             held = ", ".join(f"{value:g}" for value in self.levels)
