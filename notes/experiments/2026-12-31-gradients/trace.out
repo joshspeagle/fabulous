@@ -1,0 +1,209 @@
+today: statistic.fn on tensors has a gradient: True
+  Statistic.paired of a tensor θ that requires one returns: ndarray
+  the network of a learner fitted alone: True and equal to predict: True
+  networks_ on calibrator.estimator after a fit: False
+lines of code: search 32  SLSQP 41  cutoff on tensors 18
+
+gaussian-2: fit of 50000 pairs in 10.0 s
+  f on tensors less f of the package, largest: 2.3e-06
+  gradient less a forward difference with step 1e-6: 1.3e-06 median, 3.8e-01 largest
+  slope of the normal-score map near 0.9, sd/mean over 1,000 gaps: 1.02
+  size of the gradient of the cutoff over that of f, median: 0.054
+  a value with its gradient costs 3.21 values, 256 rows
+  20 observations, 0 without a start
+  ends       setting  mean short ± se     >1%   values  gradients  calls   ms
+  search             3  0.00140 ± 0.00026   0.025      480        0      480     7.6
+  search             4  0.00067 ± 0.00018   0.013      640        0      640     9.0
+  search             6  0.00041 ± 0.00016   0.000      960        0      960    13.3  <- reaches it
+  search             8  0.00042 ± 0.00014   0.000     1280        0     1280    17.7
+  search            12  0.00010 ± 0.00005   0.000     1920        0     1920    25.8
+  search            24  0.00000 ± 0.00000   0.000     3840        0     3840    28.7
+  search            48  0.00000 ± 0.00000   0.000     7680        0     7680    38.2
+  differences        2  0.00139 ± 0.00020   0.000       51        0       51    59.8
+  PyTorch, exact     2  0.00235 ± 0.00025   0.037       29       12       68    22.6
+  PyTorch, smooth    2  0.00139 ± 0.00021   0.000       27       12       64    21.9
+  differences        3  0.00052 ± 0.00009   0.000       66        0       66    80.6  <- reaches it
+  PyTorch, exact     3  0.00094 ± 0.00013   0.000       39       16       90    27.6  <- reaches it
+  PyTorch, smooth    3  0.00023 ± 0.00005   0.000       38       15       87    27.4  <- reaches it
+  differences        4  0.00026 ± 0.00004   0.000       87        0       87   114.8
+  PyTorch, exact     4  0.00057 ± 0.00007   0.000       48       20      111    31.5
+  PyTorch, smooth    4  0.00014 ± 0.00002   0.000       52       18      110    32.1
+  differences        5  0.00020 ± 0.00003   0.000      108        0      108   148.7
+  PyTorch, exact     5  0.00042 ± 0.00007   0.000       58       22      130    34.7
+  PyTorch, smooth    5  0.00012 ± 0.00002   0.000       68       20      133    35.3
+  differences        6  0.00016 ± 0.00002   0.000      132        0      132   189.8
+  PyTorch, exact     6  0.00040 ± 0.00006   0.000       67       25      147    40.6
+  PyTorch, smooth    6  0.00011 ± 0.00002   0.000       84       22      155    42.6
+  differences        8  0.00015 ± 0.00002   0.000      181        0      181   279.8
+  PyTorch, exact     8  0.00035 ± 0.00006   0.000       82       28      173    45.6
+  PyTorch, smooth    8  0.00011 ± 0.00002   0.000      118       26      201    50.9
+  differences       12  0.00014 ± 0.00002   0.000      274        0      274   452.1
+  PyTorch, exact    12  0.00027 ± 0.00005   0.000      112       34      219    52.7
+  PyTorch, smooth   12  0.00011 ± 0.00002   0.000      191       33      298    65.9
+  differences       16  0.00013 ± 0.00002   0.000      362        0      362   581.2
+  PyTorch, exact    16  0.00026 ± 0.00005   0.000      132       37      250    61.3
+  PyTorch, smooth   16  0.00011 ± 0.00002   0.000      267       40      397    89.1
+  reference         60  0.00000 ± 0.00000   0.000    38400        0    38400   190.0  <- reaches it
+  grid              25  0.02328 ± 0.00168   0.725      625        0      625     3.7
+  grid              50  0.01254 ± 0.00093   0.562     2500        0     2500     6.2
+  grid             100  0.00641 ± 0.00041   0.237    10000        0    10000    16.3
+  grid             200  0.00298 ± 0.00017   0.000    40000        0    40000    57.7
+  grid             400  0.00162 ± 0.00011   0.000   160000        0   160000   231.6
+  grid             800  0.00080 ± 0.00006   0.000   640000        0   640000   916.7  <- reaches it
+  radii: steps until 99% of the rays are within 0.1%, and the error then
+  bisection        11  99%: 5.2e-04  largest: 5.5e-04
+  secant            5  99%: 4.2e-04  largest: 6.9e-04
+  Newton, exact     5  99%: 7.9e-04  largest: 5.0e-01
+  Newton, smooth    4  99%: 1.2e-04  largest: 2.2e-04
+
+CPU 1.7 min
+
+noisy-2: fit of 50000 pairs in 10.0 s
+  f on tensors less f of the package, largest: 2.1e-06
+  gradient less a forward difference with step 1e-6: 1.0e-06 median, 1.0e-06 largest
+  slope of the normal-score map near 0.9, sd/mean over 1,000 gaps: 1.05
+  size of the gradient of the cutoff over that of f, median: 0.061
+  a value with its gradient costs 3.41 values, 256 rows
+  20 observations, 0 without a start
+  ends       setting  mean short ± se     >1%   values  gradients  calls   ms
+  search             3  0.00728 ± 0.00306   0.062      480        0      480     7.4
+  search             4  0.00432 ± 0.00225   0.037      640        0      640     9.1
+  search             6  0.00252 ± 0.00170   0.037      960        0      960    13.3
+  search             8  0.00350 ± 0.00226   0.025     1280        0     1280    17.5
+  search            12  0.00342 ± 0.00204   0.050     1920        0     1920    26.1
+  search            24  0.00002 ± 0.00000   0.000     3840        0     3840    29.3  <- reaches it
+  search            48  0.00004 ± 0.00004   0.000     7680        0     7680    38.7
+  differences        2  0.00521 ± 0.00126   0.150       51        0       51    59.6
+  PyTorch, exact     2  0.00800 ± 0.00127   0.250       29       12       70    22.5
+  PyTorch, smooth    2  0.00502 ± 0.00132   0.100       26       12       67    21.9
+  differences        3  0.00234 ± 0.00043   0.050       66        0       66    88.6
+  PyTorch, exact     3  0.00572 ± 0.00077   0.188       38       16       92    26.5
+  PyTorch, smooth    3  0.00190 ± 0.00063   0.025       32       16       86    25.8
+  differences        4  0.00144 ± 0.00026   0.025       85        0       85   108.7
+  PyTorch, exact     4  0.00413 ± 0.00061   0.138       47       19      113    30.7
+  PyTorch, smooth    4  0.00055 ± 0.00014   0.000       44       19      110    31.1  <- reaches it
+  differences        5  0.00124 ± 0.00046   0.013      102        0      102   136.6
+  PyTorch, exact     5  0.00326 ± 0.00058   0.100       56       22      131    35.0
+  PyTorch, smooth    5  0.00028 ± 0.00003   0.000       62       22      136    36.4
+  differences        6  0.00109 ± 0.00046   0.013      120        0      120   166.2
+  PyTorch, exact     6  0.00291 ± 0.00056   0.087       65       25      149    37.7
+  PyTorch, smooth    6  0.00024 ± 0.00002   0.000       78       24      160    40.6
+  differences        8  0.00101 ± 0.00046   0.013      160        0      160   232.0
+  PyTorch, exact     8  0.00294 ± 0.00097   0.075       79       29      177    43.7
+  PyTorch, smooth    8  0.00042 ± 0.00018   0.013      113       28      209    53.2
+  differences       12  0.00096 ± 0.00045   0.013      236        0      236   368.4
+  PyTorch, exact    12  0.00255 ± 0.00097   0.062       99       33      213    51.5
+  PyTorch, smooth   12  0.00047 ± 0.00019   0.013      189       36      310    68.3
+  differences       16  0.00087 ± 0.00044   0.013      304        0      304   466.4
+  PyTorch, exact    16  0.00272 ± 0.00099   0.075      113       36      234    53.3
+  PyTorch, smooth   16  0.00047 ± 0.00019   0.013      264       43      411    85.4
+  reference         60  0.00001 ± 0.00000   0.000    38400        0    38400   189.9  <- reaches it
+  grid              25  0.02433 ± 0.00111   0.787      625        0      625     3.6
+  grid              50  0.01110 ± 0.00090   0.512     2500        0     2500     6.0
+  grid             100  0.00555 ± 0.00037   0.138    10000        0    10000    16.2
+  grid             200  0.00254 ± 0.00019   0.000    40000        0    40000    57.9
+  grid             400  0.00122 ± 0.00011   0.000   160000        0   160000   225.2
+  grid             800  0.00072 ± 0.00005   0.000   640000        0   640000   903.3  <- reaches it
+  radii: steps until 99% of the rays are within 0.1%, and the error then
+  bisection        11  99%: 5.7e-04  largest: 6.8e-04
+  secant            6  99%: 6.0e-04  largest: 1.4e-03
+  Newton, exact    12  99%: 7.0e-04  largest: 1.8e-02
+  Newton, smooth    4  99%: 3.0e-04  largest: 7.8e-04
+
+CPU 1.5 min
+
+gaussian-5: fit of 50000 pairs in 10.5 s
+  f on tensors less f of the package, largest: 2.7e-06
+  gradient less a forward difference with step 1e-6: 1.3e-06 median, 2.6e+00 largest
+  slope of the normal-score map near 0.9, sd/mean over 1,000 gaps: 1.02
+  size of the gradient of the cutoff over that of f, median: 0.046
+  a value with its gradient costs 3.67 values, 256 rows
+  20 observations, 0 without a start
+  ends       setting  mean short ± se     >1%   values  gradients  calls   ms
+  search             3  0.01262 ± 0.00066   0.475     3000        0     3000    22.3
+  search             4  0.00792 ± 0.00046   0.260     4000        0     4000    28.2
+  search             6  0.00476 ± 0.00053   0.125     6000        0     6000    41.6
+  search             8  0.00351 ± 0.00051   0.075     8000        0     8000    54.3
+  search            12  0.00190 ± 0.00035   0.055    12000        0    12000    77.7
+  search            24  0.00006 ± 0.00001   0.000    24000        0    24000   141.7  <- reaches it
+  search            48  0.00001 ± 0.00000   0.000    48000        0    48000   283.7
+  differences        2  0.01666 ± 0.00078   0.645      211        0      211   142.4
+  PyTorch, exact     2  0.01674 ± 0.00088   0.690       64       30      174    53.6
+  PyTorch, smooth    2  0.01624 ± 0.00093   0.660       61       30      171    54.0
+  differences        3  0.00391 ± 0.00026   0.080      272        0      272   175.6
+  PyTorch, exact     3  0.00666 ± 0.00053   0.210       79       40      225    62.6
+  PyTorch, smooth    3  0.00269 ± 0.00017   0.020       71       40      218    63.2
+  differences        4  0.00089 ± 0.00008   0.005      335        0      335   221.0  <- reaches it
+  PyTorch, exact     4  0.00285 ± 0.00021   0.050       98       50      282    74.0
+  PyTorch, smooth    4  0.00037 ± 0.00003   0.000       84       50      268    72.9  <- reaches it
+  differences        5  0.00045 ± 0.00007   0.005      408        0      408   284.0
+  PyTorch, exact     5  0.00158 ± 0.00015   0.010      118       60      338    86.3
+  PyTorch, smooth    5  0.00015 ± 0.00001   0.000      106       59      322    85.4
+  differences        6  0.00030 ± 0.00003   0.000      498        0      498   381.5
+  PyTorch, exact     6  0.00112 ± 0.00015   0.010      141       70      396    94.5
+  PyTorch, smooth    6  0.00011 ± 0.00001   0.000      131       66      374    93.7
+  differences        8  0.00021 ± 0.00002   0.000      704        0      704   617.8
+  PyTorch, exact     8  0.00078 ± 0.00014   0.005      182       87      501   113.0  <- reaches it
+  PyTorch, smooth    8  0.00010 ± 0.00001   0.000      206       76      486   121.8
+  differences       12  0.00018 ± 0.00002   0.000     1180        0     1180  1232.5
+  PyTorch, exact    12  0.00048 ± 0.00004   0.000      237      104      619   135.1
+  PyTorch, smooth   12  0.00010 ± 0.00001   0.000      368       93      710   150.9
+  differences       16  0.00016 ± 0.00002   0.000     1654        0     1654  1842.0
+  PyTorch, exact    16  0.00042 ± 0.00003   0.000      263      111      670   146.5
+  PyTorch, smooth   16  0.00010 ± 0.00001   0.000      532      109      933   191.6
+  reference         60  0.00000 ± 0.00000   0.000   240000        0   240000  1352.9  <- reaches it
+  radii: steps until 99% of the rays are within 0.1%, and the error then
+  bisection        10  99%: 7.7e-04  largest: 9.0e-04
+  secant            5  99%: 2.0e-04  largest: 4.3e-04
+  Newton, exact     4  99%: 7.4e-04  largest: 7.9e-02
+  Newton, smooth    3  99%: 2.8e-04  largest: 4.8e-04
+
+CPU 3.1 min
+
+flow-5: fit of 50000 pairs in 10.7 s
+  f on tensors less f of the package, largest: 3.7e-06
+  gradient less a forward difference with step 1e-6: not compared, the flow is in float32
+  slope of the normal-score map near 0.9, sd/mean over 1,000 gaps: 0.96
+  size of the gradient of the cutoff over that of f, median: 0.042
+  a value with its gradient costs 2.56 values, 256 rows
+  20 observations, 0 without a start
+  ends       setting  mean short ± se     >1%   values  gradients  calls   ms
+  search             3  0.01303 ± 0.00070   0.505     3000        0     3000    39.5
+  search             4  0.00846 ± 0.00048   0.255     4000        0     4000    51.4
+  search             6  0.00443 ± 0.00040   0.125     6000        0     6000    75.8
+  search             8  0.00281 ± 0.00043   0.075     8000        0     8000   102.0
+  search            12  0.00223 ± 0.00038   0.055    12000        0    12000   153.4
+  search            24  0.00005 ± 0.00000   0.000    24000        0    24000   232.1  <- reaches it
+  search            48  0.00002 ± 0.00000   0.000    48000        0    48000   415.0
+  differences        2  0.01487 ± 0.00095   0.605      211        0      211   406.3
+  PyTorch, exact     2  0.01646 ± 0.00084   0.650       62       30      139   164.7
+  PyTorch, smooth    2  0.01481 ± 0.00083   0.580       61       30      138   159.6
+  differences        3  0.00391 ± 0.00028   0.060      272        0      272   515.4
+  PyTorch, exact     3  0.00612 ± 0.00042   0.180       75       40      178   196.7
+  PyTorch, smooth    3  0.00306 ± 0.00021   0.025       72       40      174   192.9
+  differences        4  0.00117 ± 0.00014   0.005      335        0      335   638.5
+  PyTorch, exact     4  0.00284 ± 0.00024   0.045       95       50      223   233.0
+  PyTorch, smooth    4  0.00050 ± 0.00005   0.000       84       50      212   221.5  <- reaches it
+  differences        5  0.00059 ± 0.00006   0.000      407        0      407   801.0  <- reaches it
+  PyTorch, exact     5  0.00179 ± 0.00020   0.020      119       60      273   268.3
+  PyTorch, smooth    5  0.00023 ± 0.00002   0.000      103       59      254   257.4
+  differences        6  0.00041 ± 0.00004   0.000      485        0      485  1044.0
+  PyTorch, exact     6  0.00127 ± 0.00019   0.015      143       70      321   315.9
+  PyTorch, smooth    6  0.00016 ± 0.00001   0.000      124       67      295   293.3
+  differences        8  0.00027 ± 0.00002   0.000      666        0      666  1630.2
+  PyTorch, exact     8  0.00077 ± 0.00010   0.005      184       86      405   401.5  <- reaches it
+  PyTorch, smooth    8  0.00012 ± 0.00001   0.000      175       77      372   379.3
+  differences       12  0.00020 ± 0.00002   0.000     1058        0     1058  3134.1
+  PyTorch, exact    12  0.00059 ± 0.00009   0.005      237      103      502   494.7
+  PyTorch, smooth   12  0.00011 ± 0.00001   0.000      288       92      524   510.2
+  differences       16  0.00017 ± 0.00001   0.000     1438        0     1438  4525.5
+  PyTorch, exact    16  0.00049 ± 0.00008   0.005      272      111      555   518.4
+  PyTorch, smooth   16  0.00011 ± 0.00001   0.000      394      105      662   616.9
+  reference         60  0.00000 ± 0.00000   0.000   240000        0   240000  2083.9  <- reaches it
+  radii: steps until 99% of the rays are within 0.1%, and the error then
+  bisection        10  99%: 7.5e-04  largest: 8.3e-04
+  secant            5  99%: 1.6e-04  largest: 4.0e-04
+  Newton, exact     4  99%: 5.4e-04  largest: 3.2e-03
+  Newton, smooth    3  99%: 2.4e-04  largest: 3.7e-04
+
+CPU 7.6 min
