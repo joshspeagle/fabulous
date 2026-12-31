@@ -58,7 +58,9 @@ class Calibrator(BaseEstimator):
       in finite samples, at five fits' cost;
     - ``"marginal_conformal"``: split conformal, one cutoff for every θ, valid
       marginally over r;
-    - ``"partition"``: split conformal within the cells of a regression tree on θ;
+    - ``"partition"``: split conformal within the cells of a regression tree on θ, grown on half
+      of the pairs. A split whose sides do not both hold max(100, ⌈20/α⌉) pairs of the other
+      half, with α of the highest level, is undone;
     - ``"auto"``: ``"quantile"`` when ``levels`` is given, ``"pvalue"`` otherwise.
 
     Give ``levels`` for two or more calibration parameters, where the levels are known.

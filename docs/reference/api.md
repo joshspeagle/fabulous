@@ -35,6 +35,7 @@ Calibration and sets
    ConfidenceSets
    PValues
    hpd_indicators
+   load
 
 Diagnostics
 -----------

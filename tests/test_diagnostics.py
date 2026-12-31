@@ -65,7 +65,38 @@ def test_data_reuse_warns_with_the_count_for_any_shared_row_and_not_otherwise():
         fab.coverage(sets, fresh, n_boot=0, rng=0)
 
 
-@pytest.mark.filterwarnings("ignore::fabulous.GridWarning")
+def _reused(calibration, held_out):
+    # whether a check on the held-out θ reports that they are among the calibration's
+    statistic = fab.Statistic(lambda theta, x: x)
+    calibrator = fab.Calibrator(statistic, method="marginal_conformal", levels=0.9)
+    calibrator.fit(calibration, np.arange(len(calibration)))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        calibrator.contains(held_out, np.arange(len(held_out)))
+    return any(warning.category is fab.DataReuseWarning for warning in caught)
+
+
+def test_reuse_is_found_in_float32_copies():
+    theta = _fresh(400, 11)[0]
+    single = theta.astype(np.float32)
+    assert _reused(theta, single) and _reused(single, theta)
+    assert _reused(single, np.vstack([single[:40], _fresh(360, 13)[0].astype(np.float32)]))
+
+
+def test_independent_theta_in_float32_are_not_reuse_though_some_values_repeat():
+    rng = np.random.default_rng(12)
+
+    def uniform(n):
+        return rng.random((n, 1), np.float32)
+
+    assert not _reused(uniform(100_000), uniform(2_000))
+    # a tenth of the calibration θ, and all the held-out θ, in one narrow range
+    calibration = np.vstack([uniform(90_000) * 20 - 10, 1 + uniform(10_000) / 50])
+    assert not _reused(calibration, 1 + uniform(2_000) / 50)
+    days = 2_460_000 + rng.random((2, 400, 1))  # 5 values in float32
+    assert not _reused(days[0], days[1]) and not _reused(days[0], days[1].astype(np.float32))
+
+
 def test_indicators_of_sets_are_decided_at_the_true_theta_not_its_nearest_grid_point():
     calibrator, _ = _calibrator()
     theta, x = _fresh(300, 20)
@@ -631,6 +662,17 @@ def test_fewer_than_30_pairs_give_their_average_with_its_exact_interval_and_a_wa
     with pytest.warns(fab.DiagnosticWarning, match="29 pairs are too few"):
         volume = fab.power(1 + theta[:, 0] ** 2, theta, level=0.9, rng=73)
     np.testing.assert_allclose(volume.estimate, np.mean(1 + theta[:, 0] ** 2))
+
+
+@pytest.mark.parametrize("covered", [True, False])
+def test_the_band_of_pairs_all_covered_or_all_missed_is_the_exact_interval(covered):
+    theta = np.linspace(-1, 1, 200)[:, None]
+    report = fab.coverage(np.full(200, covered), theta, grid=[[0.0]], level=0.9, n_boot=39, rng=0)
+    limit = 0.025 ** (1 / 200)  # the probability of 200 of 200 is 2.5% there
+    expected = [limit, 1.0] if covered else [0.0, 1 - limit]
+    assert report.estimate == [float(covered)]
+    np.testing.assert_allclose([report.lower[0], report.upper[0]], expected)
+    assert fab.coverage(np.full(200, covered), theta, level=0.9, n_boot=0).lower is None
 
 
 @pytest.mark.slow

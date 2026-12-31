@@ -104,7 +104,7 @@ def test_pvalues_of_a_quantile_calibrator_raise_naming_the_methods_that_give_the
 
 
 def test_contains_needs_sets_from_a_calibrator_and_one_theta_per_observation(calibrator):
-    with pytest.raises(TypeError, match="not built by a calibrator"):
+    with pytest.raises(TypeError, match="have no calibrator"):
         _sets(_between(5, 25)).contains([[1.0]])
     sets = calibrator.confidence_sets(GRID, OBSERVED, LEVELS)
     with pytest.raises(ValueError, match="one row per observation, 3"):

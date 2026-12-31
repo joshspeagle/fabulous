@@ -290,14 +290,15 @@ dl.py > dt {
 /* a line of a signature breaks between its parameters */
 dl.py > dt em.sig-param { display: inline-block; max-width: 100%; }
 dl.py > dd { margin-inline-start: 1.05rem; }
-table.docutils { width: 100%; border-collapse: collapse; }
-table.docutils td, table.docutils th {
+/* .cell_output: the table that a result or a data frame shows in a notebook */
+table.docutils, .cell_output table { width: 100%; border-collapse: collapse; }
+table.docutils td, table.docutils th, .cell_output td, .cell_output th {
   padding: 0.44rem 0.65rem;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
 }
-table.docutils th { background: var(--surface); }
+table.docutils th, .cell_output th { background: var(--surface); }
 /* Sphinx never breaks a line within code, which can then leave the table */
 table.docutils code span.pre { white-space: normal; }
 table.autosummary code.literal { overflow-wrap: break-word; }
@@ -464,7 +465,7 @@ table.autosummary code.literal { overflow-wrap: break-word; }
   .fab-search { grid-row: 2; grid-column: 1 / -1; width: 100%; }
   .fab-source { display: none; }
   .fab-paths { grid-template-columns: 1fr; }
-  table.docutils { display: block; overflow-x: auto; }
+  table.docutils, .cell_output table { display: block; overflow-x: auto; }
 }
 
 @media (max-width: 48rem) {
