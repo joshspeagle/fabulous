@@ -32,12 +32,13 @@ def from_package(value: object, package: str) -> bool:
     return any(cls.__module__.split(".")[0] == package for cls in type(value).__mro__)
 
 
-def import_extra(module: str, name: str, extra: str) -> Any:
+def import_extra(module: str, name: str | None = None, package: str | None = None) -> Any:
+    # name: what the message calls the module; package: what pip installs
     try:
         return importlib.import_module(module)
     except ImportError as error:
         raise ImportError(
-            f"this needs {name}; install it with pip install 'fabulous-sbi[{extra}]'"
+            f"this needs {name or module}; install it with pip install '{package or module}'"
         ) from error
 
 

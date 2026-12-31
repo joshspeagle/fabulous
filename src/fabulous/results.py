@@ -1,5 +1,6 @@
 """Confidence sets and p-values on a grid, the results of Neyman inversion."""
 
+import math
 import warnings
 from typing import Any, Protocol
 
@@ -17,6 +18,15 @@ from fabulous._arrays import (
     miscoverage,
     read_only,
     user_stacklevel,
+)
+from fabulous._files import Saved, pack_grid, unpack_grid
+from fabulous._tables import (
+    ROWS,
+    data_array,
+    data_frame,
+    html_table,
+    interval_text,
+    parameter_names,
 )
 from fabulous.grid import Grid, _as_grid
 from fabulous.warnings import GridWarning
@@ -58,7 +68,7 @@ def _check_pvalues(values: FloatArray) -> None:
         raise ValueError("values must be p-values in [0, 1]")
 
 
-class PValues(ReadOnlyArrays):
+class PValues(ReadOnlyArrays, Saved):
     """Estimated p-values p̂(xᵢ; θⱼ) of each observation at each grid point.
 
     The confidence set at level 1 − α is R_α(x) = {θⱼ : p̂(x; θⱼ) > α}.
@@ -167,6 +177,97 @@ class PValues(ReadOnlyArrays):
         """
         return plotting.pvalues(self, i, ax=ax, label=label, color=color)
 
+    def to_frame(self) -> Any:
+        """The p-values as a table with one row per observation and grid point.
+
+        The n · m rows are ordered by observation, then by grid point. The columns are
+        ``observation``, one for each parameter, with its name or θ (θ1, θ2, … for
+        several), and ``pvalue``, 8 bytes each per row. ``observation`` is the index i in
+        these p-values, from 0.
+
+        Returns
+        -------
+        pandas.DataFrame
+
+        Raises
+        ------
+        ImportError
+            Without pandas, which fabulous does not install.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> grid = fab.Grid([[0.0], [1.0]], names=["mass"])
+        >>> fab.PValues([[0.3, 0.8], [0.5, 0.1]], grid).to_frame()
+           observation  mass  pvalue
+        0            0   0.0     0.3
+        1            0   1.0     0.8
+        2            1   0.0     0.5
+        3            1   1.0     0.1
+        """
+        n, m = self.values.shape
+        coordinates = (np.tile(coordinate, n) for coordinate in self.grid.points.T)
+        return data_frame(
+            [
+                ("observation", np.repeat(np.arange(n), m)),
+                *zip(parameter_names(self.grid), coordinates, strict=True),
+                ("pvalue", self.values.flatten()),
+            ],
+            copy=False,
+        )
+
+    def to_xarray(self) -> Any:
+        """The p-values as an array with named dimensions.
+
+        On a regular grid the dimensions are ``observation`` and one for each parameter,
+        with its name or θ (θ1, θ2, … for several) and its values along that axis. On any
+        other grid they are ``observation`` and ``point``, and each parameter is a
+        coordinate of ``point``. ``observation`` is the index i in these p-values, from 0.
+        The array shares the memory of ``values`` and is read-only.
+
+        The coordinates are floating-point numbers, so select θ with ``method="nearest"``.
+
+        Returns
+        -------
+        xarray.DataArray
+
+        Raises
+        ------
+        ImportError
+            Without xarray, which fabulous does not install.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([[0, 30], [0, 1]], [31, 3], names=["mass", "age"])
+        >>> pvalues = fab.PValues(np.linspace(0, 1, 93)[None], grid).to_xarray()
+        >>> dict(pvalues.sizes)
+        {'observation': 1, 'mass': 31, 'age': 3}
+        >>> float(pvalues.sel(observation=0, mass=30, age=1, method="nearest"))
+        1.0
+        """
+        return data_array("pvalue", self.values, {"observation": np.arange(len(self))}, self.grid)
+
+    def _pack(self) -> dict[str, Any]:
+        return {"values": self.values, **pack_grid(self.grid)}
+
+    @classmethod
+    def _unpack(cls, arrays: dict[str, Any]) -> "PValues":
+        values = arrays["values"]
+        return cls(values, unpack_grid(arrays, values.shape[-1]))
+
+    def _repr_html_(self) -> str:
+        shown = self.values[:ROWS]
+        best = shown.argmax(axis=1)
+        names = (f"at {name}" for name in parameter_names(self.grid))
+        columns = [
+            ("observation", np.arange(len(shown))),
+            ("largest p-value", shown.max(axis=1)),
+            *zip(names, self.grid.points[best].T, strict=True),
+        ]
+        return html_table(repr(self), columns, len(self))
+
     def __len__(self) -> int:
         return len(self.values)
 
@@ -174,7 +275,7 @@ class PValues(ReadOnlyArrays):
         return f"PValues(n={len(self)}, grid={self.grid!r})"
 
 
-class ConfidenceSets(ReadOnlyArrays):
+class ConfidenceSets(ReadOnlyArrays, Saved):
     """Confidence sets of n observations at k levels, as masks over the points of a grid.
 
     Parameters
@@ -220,6 +321,10 @@ class ConfidenceSets(ReadOnlyArrays):
     """
 
     def __init__(self, mask: Any, grid: Any, levels: Any, *, pvalues: PValues | None = None):
+        self._check(mask, grid, levels, pvalues)
+        self._warn()
+
+    def _check(self, mask: Any, grid: Any, levels: Any, pvalues: PValues | None) -> None:
         grid = _as_grid("grid", grid)
         levels = np.atleast_1d(as_levels("levels", levels)).copy()
         array = np.array(mask)
@@ -240,7 +345,6 @@ class ConfidenceSets(ReadOnlyArrays):
                     f"pvalues must be on the sets' grid with one row per observation, {len(array)}"
                 )
         self._assign(array, grid, levels, pvalues, None)
-        self._warn()
 
     @classmethod
     def _trusted(
@@ -386,8 +490,6 @@ class ConfidenceSets(ReadOnlyArrays):
         array([[ 8.5 , 21.5 ],
                [ 0.25,  0.75]])
         """
-        p = self.grid.dim
-        result = np.empty((*self.mask.shape[:2], p, 2))
         if self.grid.spacing is None:
             warnings.warn(
                 "the grid is not regular, so the intervals are the inner projection "
@@ -395,6 +497,12 @@ class ConfidenceSets(ReadOnlyArrays):
                 GridWarning,
                 stacklevel=user_stacklevel(),
             )
+        return self._projections()
+
+    def _projections(self) -> FloatArray:
+        # what `intervals` returns
+        p = self.grid.dim
+        result = np.empty((*self.mask.shape[:2], p, 2))
         for axis in range(p):
             low, high = _extent(self.mask, self.grid.points[:, axis])
             if self.grid.spacing is not None:
@@ -476,7 +584,8 @@ class ConfidenceSets(ReadOnlyArrays):
         Raises
         ------
         TypeError
-            For sets that were not built by a calibrator.
+            For sets without a calibrator: those built from a mask or from p-values, or
+            loaded from a file.
 
         Examples
         --------
@@ -492,8 +601,8 @@ class ConfidenceSets(ReadOnlyArrays):
         """
         if self._membership is None:
             raise TypeError(
-                "these sets were not built by a calibrator, so membership off the grid is "
-                "unknown; use Calibrator.confidence_sets"
+                "these sets have no calibrator: they were built from a mask or p-values, or "
+                "loaded from a file; use Calibrator.contains"
             )
         theta_array = self._membership.parameters(theta)
         if len(theta_array) != len(self):
@@ -528,6 +637,125 @@ class ConfidenceSets(ReadOnlyArrays):
         >>> ax = fab.ConfidenceSets((abs(grid.points.T) <= 1)[None], grid, 0.9).plot()
         """
         return plotting.sets(self, i, points=points, ax=ax)
+
+    def to_frame(self) -> Any:
+        """The sets as a table with one row for each grid point in each set.
+
+        The columns are ``observation``, ``level``, and one for each parameter, with its
+        name or θ (θ1, θ2, … for several). ``observation`` is the index i in these sets,
+        from 0, so add an offset before you join the tables of several parts. A point in the
+        sets of several levels has a row for each of them, and an empty set has no row. The
+        rows are ordered by observation, then level, then grid point.
+
+        There are ``mask.sum()`` rows of 8 bytes per column. A table of all n · k · m pairs
+        of a set and a grid point can be much larger; `to_xarray` holds them all in one
+        byte each.
+
+        Returns
+        -------
+        pandas.DataFrame
+
+        Raises
+        ------
+        ImportError
+            Without pandas, which fabulous does not install.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([0, 30], 31, names=["mass"])
+        >>> pvalues = fab.PValues(np.exp(-((grid.points.T - 15) ** 2) / 50), grid)
+        >>> frame = pvalues.sets([0.68, 0.95]).to_frame()
+        >>> frame.head(2)
+           observation  level  mass
+        0            0   0.68   8.0
+        1            0   0.68   9.0
+        >>> frame.groupby(["observation", "level"])["mass"].agg(["min", "max"]).reset_index()
+           observation  level  min   max
+        0            0   0.68  8.0  22.0
+        1            0   0.95  3.0  27.0
+        """
+        i, column, point = np.nonzero(self.mask)
+        coordinates = (coordinate[point] for coordinate in self.grid.points.T)
+        return data_frame(
+            [
+                # a copy, since NumPy's three indices are views of one array of all of them
+                ("observation", i.copy()),
+                ("level", self.levels[column]),
+                *zip(parameter_names(self.grid), coordinates, strict=True),
+            ],
+            copy=False,
+        )
+
+    def to_xarray(self) -> Any:
+        """The masks as an array of bool with named dimensions.
+
+        On a regular grid the dimensions are ``observation``, ``level`` and one for each
+        parameter, with its name or θ (θ1, θ2, … for several) and its values along that
+        axis. On any other grid they are ``observation``, ``level`` and ``point``, and each
+        parameter is a coordinate of ``point``. ``observation`` is the index i in these
+        sets, from 0. The array shares the memory of ``mask`` and is read-only.
+
+        The levels and the parameters are floating-point numbers, so select them with
+        ``method="nearest"``.
+
+        Returns
+        -------
+        xarray.DataArray
+
+        Raises
+        ------
+        ImportError
+            Without xarray, which fabulous does not install.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> grid = fab.Grid.regular([[0, 30], [0, 30]], 31, names=["mass", "age"])
+        >>> mask = (np.abs(grid.points - 15) <= 6).all(axis=1)[None, None]
+        >>> sets = fab.ConfidenceSets(mask, grid, 0.9).to_xarray()
+        >>> dict(sets.sizes)
+        {'observation': 1, 'level': 1, 'mass': 31, 'age': 31}
+        >>> bool(sets.sel(observation=0, level=0.9, mass=10, age=20, method="nearest"))
+        True
+        """
+        return data_array(
+            "mask",
+            self.mask,
+            {"observation": np.arange(len(self)), "level": self.levels},
+            self.grid,
+        )
+
+    def _pack(self) -> dict[str, Any]:
+        packed = {"mask": self.mask, "levels": self.levels, **pack_grid(self.grid)}
+        if self.pvalues is not None:
+            packed["pvalues"] = self.pvalues.values
+        return packed
+
+    @classmethod
+    def _unpack(cls, arrays: dict[str, Any]) -> "ConfidenceSets":
+        grid = unpack_grid(arrays, arrays["mask"].shape[-1])
+        pvalues = PValues(arrays["pvalues"], grid) if "pvalues" in arrays else None
+        # without the warnings of new sets, as for the sets of an index
+        sets = cls.__new__(cls)
+        sets._check(arrays["mask"], grid, arrays["levels"], pvalues)
+        return sets
+
+    def _repr_html_(self) -> str:
+        k = len(self.levels)
+        shown = self[: math.ceil(ROWS / k)]
+        n, p = len(shown), self.grid.dim
+        intervals = shown._projections().reshape(n * k, p, 2)
+        texts = ([interval_text(interval) for interval in intervals[:, j]] for j in range(p))
+        columns = [
+            ("observation", np.repeat(np.arange(n), k)),
+            ("level", np.tile(self.levels, n)),
+            ("volume", shown.volume.ravel()),
+            *zip(parameter_names(self.grid), texts, strict=True),
+        ]
+        return html_table(repr(self), columns, len(self) * k)
 
     def __getitem__(self, index: Any) -> "ConfidenceSets":
         rows = np.arange(len(self))[index]
