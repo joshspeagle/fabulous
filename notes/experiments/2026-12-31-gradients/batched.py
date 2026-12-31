@@ -133,12 +133,12 @@ def solve(batch: Batch, method: str, rounds: int) -> Floats:
         if before is not None:
             s, y = z - before[0], g - before[1]
             hs = np.einsum("nij,nj->ni", hessian, s)
-            shs, sy = (hs * s).sum(axis=1), (y * s).sum(axis=1)
+            bounds, sy = (hs * s).sum(axis=1), (y * s).sum(axis=1)
             # the second condition keeps the Hessian positive definite
-            use = (np.linalg.norm(s, axis=1) > SHORTEST) & (sy > 0.05 * shs)
+            use = (np.linalg.norm(s, axis=1) > SHORTEST) & (sy > 0.05 * bounds)
             hessian[use] += (
                 np.einsum("ni,nj->nij", y, y)[use] / sy[use, None, None]
-                - np.einsum("ni,nj->nij", hs, hs)[use] / shs[use, None, None]
+                - np.einsum("ni,nj->nij", hs, hs)[use] / bounds[use, None, None]
             )
         before = z, g
         both = np.linalg.solve(hessian, np.stack([g, toward], axis=2))
