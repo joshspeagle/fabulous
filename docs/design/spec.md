@@ -112,8 +112,8 @@ fabulous makes, and its documentation states, exactly these claims:
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
 | Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1); its learners in `fab.calibration.backends` (§7.6) |
-| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins`; `load` for a saved one (§8.5) |
-| Diagnostics | `coverage`, `coverage_exact`, `expected_coverage`, `hpd_indicators`, `power`, `power_exact` |
+| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins`, `Diagnosis`; `load` for a saved one (§8.5) |
+| Diagnostics | `diagnose`, `coverage`, `coverage_exact`, `expected_coverage`, `hpd_indicators`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
 | Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DiagnosticWarning`, `DataReuseWarning` |
 | Submodules | `fab.examples`, `fab.plot`, `fab.adapters`, `fab.calibration.backends` |
@@ -766,8 +766,8 @@ Holds `values` (n_obs, m) float64 in [0, 1] and `grid`; `.sets(level)` returns
 share these methods (DECISIONS #231).
 
 * `save(path)` writes the result to a compressed `.npz` of that exact name, and
-  `fab.load(path)` returns it, equal to the last bit: arrays, levels, names, axes, bins and the
-  grid with its weights and support. A regular grid is stored as its bounds and shape. The file
+  `fab.load(path)` returns it, equal to the last bit: arrays, levels, names, axes, bins, the
+  counts that `CoverageReport.pvalue` tests, and the grid with its weights and support. A regular grid is stored as its bounds and shape. The file
   holds a format number, 1, the name of the class and the list of its entries. It holds no
   pickled object, and loading runs no code from it. Damaged or inconsistent content, a missing
   entry and another format number raise `ValueError`, the last with a message that asks for an
@@ -872,8 +872,10 @@ are called θ and ν), and for the binned estimate `bins`. `lower` and `upper` a
 None in a report without a band. NaN, coverage outside [0, 1] by more than rounding
 error and `lower` above `upper` raise. Methods: `undercovered(tol=0)` (the θ whose upper
 band is below the nominal level minus `tol`; a screening flag for where to look, not a
-test with a stated error rate), `worst()` (θ and its estimate), `summary()` (a short
-text table: nominal, mean, minimum, fraction under-covering),
+test with a stated error rate), `pvalue()` (a valid test that C(θ) ≥ 1 − α at every θ: the
+least binomial p-value over cells of θ at every scale, or over the θ of `coverage_exact`,
+times their number; DECISIONS #232), `worst()` (θ and its estimate), `summary()` (a short
+text table: nominal, mean, minimum, fraction under-covering, p-value),
 `plot(*, ax=None, label=None, color=None)`.
 
 ### 10.3 Power
@@ -908,10 +910,28 @@ interval exact at each level. It takes `ConfidenceSets` at all their levels, dec
 θᵢ itself and checked for reuse of calibration data as in §11.3, or bool indicators of
 shape (n, L) with their L `levels`. The report holds `levels`, `estimate`, `lower`,
 `upper` (L,) and `n`, with `undercovered()` (the levels whose interval lies wholly
-below them, each exact alone), `summary()` and `plot(*, ax=None, label=None, color=None)`,
+below them, each exact alone), `band()` (a 95% band that holds at all levels at once, by the
+union bound; DECISIONS #232), `summary()` and `plot(*, ax=None, label=None, color=None)`,
 which draws the coverage against the nominal level over the diagonal. A method can pass it while
 under-covering at some θ, which §10.1 estimates; SBC and TARP, the marginal checks of a
 posterior from its samples, are `sbi`'s, used as they are (DECISIONS #76).
+
+### 10.5 All diagnostics of a calibrator
+
+```python
+fab.diagnose(calibrator, theta, x, level=None, *, grid=None, report_grid=None, n_boot=100, axes=None, randomize=False, rng=None, batch_size=None) -> fab.Diagnosis
+```
+
+The results of `Calibrator.coverage`, `expected_coverage`, `Calibrator.critical_values` at the
+held-out θ and, with the `grid` of the sets, `Calibrator.power`, at every fitted level or those
+given, from one evaluation of the statistic at the pairs and one on the grid. `Diagnosis` holds
+`coverage` and `power` (a report for each level), `expected_coverage`, `theta`, `statistics` and
+`critical_values`, with `pvalue()` (the least p-value over the levels times their number),
+`summary()` (first the levels at which the band of average coverage or, at the 5% level, the
+test is below nominal, then what the test can see, then a line for each level) and `plot()` (one
+figure with a panel for each). `axes` chooses the parameters of the reports and their panels, and
+the test is of all the parameters for any `axes`. Reports over more than two have no panel
+(DECISIONS #232).
 
 ## 11. Warnings, errors and data hygiene
 

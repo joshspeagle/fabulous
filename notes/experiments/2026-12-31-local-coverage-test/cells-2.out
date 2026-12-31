@@ -1,0 +1,60 @@
+
+2 parameters, level 0.68, 500 pairs, 30 dips
+                                10 bins  one scale   together    2x, 0.8    2x, 0.5    3x, 0.8    3x, 0.5
+mean power                         0.57       0.24       0.51       0.62       0.65       0.69       0.69
+most below the best                0.67       0.86       0.75       0.55       0.63       0.62       0.62
+end of the first                   0.48       0.20       0.49       0.69       0.72       0.77       0.77
+middle of the first                0.52       0.21       0.43       0.61       0.68       0.73       0.73
+end of the last                    0.47       0.23       0.44       0.68       0.74       0.78       0.78
+corner                             0.70       0.32       0.74       0.64       0.66       0.68       0.68
+center                             0.73       0.26       0.49       0.49       0.47       0.47       0.47
+
+2 parameters, level 0.68, 2000 pairs, 22 dips
+                                10 bins  one scale   together    2x, 0.8    2x, 0.5    3x, 0.8    3x, 0.5
+mean power                         0.58       0.41       0.58       0.80       0.80       0.82       0.82
+most below the best                0.80       0.94       0.85       0.42       0.42       0.38       0.38
+end of the first                   0.43       0.39       0.51       0.86       0.86       0.88       0.88
+middle of the first                0.51       0.37       0.47       0.84       0.84       0.85       0.85
+end of the last                    0.50       0.29       0.46       0.89       0.89       0.90       0.90
+corner                             0.74       0.61       0.86       0.82       0.82       0.85       0.85
+center                             0.76       0.45       0.63       0.54       0.54       0.57       0.57
+
+2 parameters, level 0.68, 10000 pairs, 17 dips
+                                10 bins  one scale   together    2x, 0.8    2x, 0.5    3x, 0.8    3x, 0.5
+mean power                         0.85       0.46       0.86       0.99       0.99       0.99       0.99
+most below the best                0.72       0.93       0.83       0.09       0.09       0.06       0.06
+end of the first                   0.79       0.56       0.87       1.00       1.00       1.00       1.00
+middle of the first                0.80       0.36       0.73       1.00       1.00       1.00       1.00
+end of the last                    0.76       0.43       0.73       1.00       1.00       1.00       1.00
+corner                             0.97       0.48       1.00       1.00       1.00       1.00       1.00
+center                             0.99       0.46       0.99       0.96       0.96       0.97       0.97
+
+2 parameters, level 0.95, 500 pairs, 21 dips
+                                10 bins  one scale   together    2x, 0.8    2x, 0.5    3x, 0.8    3x, 0.5
+mean power                         0.35       0.36       0.40       0.50       0.38       0.43       0.43
+most below the best                0.43       0.45       0.28       0.19       0.29       0.30       0.30
+end of the first                   0.28       0.43       0.43       0.48       0.40       0.48       0.48
+middle of the first                0.29       0.29       0.28       0.48       0.28       0.33       0.33
+end of the last                    0.29       0.31       0.37       0.46       0.40       0.46       0.46
+corner                             0.41       0.44       0.49       0.48       0.42       0.45       0.45
+center                             0.45       0.35       0.43       0.58       0.42       0.43       0.43
+
+2 parameters, level 0.95, 2000 pairs, 26 dips
+                                10 bins  one scale   together    2x, 0.8    2x, 0.5    3x, 0.8    3x, 0.5
+mean power                         0.51       0.36       0.47       0.46       0.53       0.53       0.59
+most below the best                0.47       0.60       0.44       0.48       0.42       0.42       0.35
+end of the first                   0.33       0.25       0.39       0.43       0.52       0.52       0.58
+middle of the first                0.51       0.28       0.41       0.43       0.54       0.54       0.63
+end of the last                    0.38       0.32       0.40       0.52       0.62       0.62       0.69
+corner                             0.66       0.56       0.66       0.55       0.59       0.59       0.64
+center                             0.60       0.35       0.44       0.39       0.42       0.42       0.45
+
+2 parameters, level 0.95, 10000 pairs, 27 dips
+                                10 bins  one scale   together    2x, 0.8    2x, 0.5    3x, 0.8    3x, 0.5
+mean power                         0.55       0.38       0.50       0.64       0.69       0.70       0.70
+most below the best                0.79       0.86       0.76       0.45       0.45       0.38       0.38
+end of the first                   0.39       0.32       0.46       0.69       0.76       0.78       0.78
+middle of the first                0.56       0.33       0.45       0.65       0.72       0.75       0.75
+end of the last                    0.40       0.28       0.37       0.69       0.76       0.75       0.75
+corner                             0.69       0.61       0.79       0.70       0.72       0.73       0.73
+center                             0.68       0.40       0.48       0.46       0.46       0.46       0.46

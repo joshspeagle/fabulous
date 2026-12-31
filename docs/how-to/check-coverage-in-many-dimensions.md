@@ -95,5 +95,17 @@ fab.plot.pairs(reports);
 ```
 
 A dip confined to one corner of the full space is diluted in every view of fewer
-parameters, so the panels say where to look; `undercovered` on a report over all the
-parameters, at the points of interest, says whether the deficit is there.
+parameters. A report over all the parameters keeps it: `pvalue` tests that the coverage is at
+least nominal at every θ, in cells of each parameter and of all three together, and
+`undercovered` lists the test θ whose band lies below the nominal level. A small p-value is
+evidence of a deficit, and the list and the panels show where to look for it. A large p-value
+does not exclude a deficit, above all one in a small corner of the space.
+
+```{code-cell} python
+report = fab.coverage(covered, theta_test, **options)
+print(report.summary())
+```
+
+`fab.diagnose(calibrator, theta_test, x_test)` gives this report together with the expected
+coverage and the critical values. With `axes=[0, 1]` its local coverage is estimated and drawn
+over those two parameters. Its first line and its p-value are of all three for any `axes`.

@@ -50,6 +50,14 @@ def _results():
         "p-values": fab.PValues(values, weighted),
         "coverage with bins": fab.coverage(covered, theta, axes=[2, 0], bins=3, **options),
         "coverage of all axes": fab.coverage(covered, theta, **options),
+        "exact coverage": fab.coverage_exact(
+            lambda x: lambda theta: x[:, 0] < 0.9,
+            lambda theta, rng: rng.uniform(size=(len(theta), 1)),
+            [[0.0], [1.0]],
+            level=0.9,
+            n_rep=50,
+            rng=2,
+        ),
         "coverage without a band": fab.CoverageReport([[1.0]], [0.9], None, None, 0.9, names="m"),
         "exact power": fab.power_exact(
             lambda x: fab.PValues(rng.uniform(size=(len(x), 31)), np.arange(31.0)).sets(0.9),
@@ -133,6 +141,7 @@ def test_a_file_with_a_pickled_object_is_refused_without_reading_the_object(tmp_
     [
         ("p-values", {"format": 2}, "format 2, and this version of fabulous reads format 1; up"),
         ("p-values", {"format": np.inf}, "cannot convert float infinity"),
+        ("coverage of all axes", {"cells_covered": np.array([300])}, "counts of covered pairs"),
         ("p-values", {"class": "Calibrator"}, "'Calibrator'"),
         ("p-values", {"values": np.full((4, 217), 2.0)}, r"p-values in \[0, 1\]"),
         ("p-values", {"weights": np.ones(217)}, "weights do not sum to one"),
@@ -184,12 +193,11 @@ def test_the_files_of_format_1_stay_readable():
     options = {"names": ["mass"], "support": [0, np.inf]}
     grid = fab.Grid([[0.0], [1.0], [4.0]], weights=[1, 2, 4], **options)
     bins = fab.CoverageBins(([0.5],), [3, 5], [1, 0.6], [0.3, 0.2], [1, 1])
+    report = fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1, 0.8], 0.9, bins)
+    report._counts = np.array([8, 3, 5]), np.array([6, 3, 3])
     for name, result in (
         ("sets-1.npz", fab.PValues([[0.05, 0.3, 0.7]], grid).sets([0.5, 0.9])),
         ("pvalues-1.npz", fab.PValues([[0.3, 0.7]], fab.Grid.regular([0, 1], 2, **options))),
-        (
-            "coverage-1.npz",
-            fab.CoverageReport([[0.0], [1.0]], [0.9, 0.7], [0.8, 0.6], [1, 0.8], 0.9, bins),
-        ),
+        ("coverage-1.npz", report),
     ):
         _same(fab.load(SAVED / name), result)

@@ -18,6 +18,7 @@ from fabulous._arrays import (
 )
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration.backends import _BOOSTING
+from fabulous.diagnostics._local import _count
 from fabulous.diagnostics._regions import (
     _BAND,
     _as_level,
@@ -161,9 +162,11 @@ def coverage(
         ends = _clopper_pearson(indicators.sum(), len(fitted))
         lower, upper = (np.full(len(points), end) for end in ends)
     binned = _binned(fitted, indicators, bins)
-    return CoverageReport(
+    report = CoverageReport(
         points, estimate, lower, upper, level, binned, axes=_axes(columns, theta_array), names=names
     )
+    report._counts = _count(fitted, indicators, level)
+    return report
 
 
 def expected_coverage(

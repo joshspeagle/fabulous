@@ -94,11 +94,28 @@ def critical_values(
     theta, t, _ = calibrator._at_pairs(statistic, theta, x, False, rng, None)
     line = np.linspace(theta.min(), theta.max(), 401)
     curves = calibrator.critical_values(line[:, None], np.atleast_1d(levels))
-    t, curves = (np.where(values < _LARGE, values, np.inf) for values in (t, curves))
     ax = _axis(ax)
+    ranges = _flagged_ranges(calibrator)
+    _draw(ax, theta[:, 0], t, line, curves, np.atleast_1d(levels), ranges)
+    _names(ax, inputs.interest, 1, (0,))
+    return ax
+
+
+def _draw(
+    ax: Any,
+    theta: FloatArray,
+    t: FloatArray,
+    line: FloatArray,
+    curves: FloatArray,
+    levels: FloatArray,
+    ranges: list[tuple[float, float]],
+) -> None:
+    # the statistics t (n,) at θ (n,), the critical values (k, L) along the increasing θ of
+    # `line` (k,) and the flagged ranges of θ
+    t, curves = (np.where(values < _LARGE, values, np.inf) for values in (t, curves))
     colors = _theme(ax)
     top = _statistic_limits(ax, t, curves)
-    for start, stop in _flagged_ranges(calibrator):
+    for start, stop in ranges:
         ax.axvspan(
             start,
             stop,
@@ -112,10 +129,10 @@ def critical_values(
     fraction, above = ax.get_xaxis_transform(), t > top
     dots: dict[str, Any] = {"color": colors["bayes"], "linewidths": 0, "rasterized": True}
     size = min(20.0, 1.5 * _size(ax, len(theta)))
-    ax.scatter(theta[~above, 0], t[~above], s=size, alpha=0.5, label="held-out statistic", **dots)
+    ax.scatter(theta[~above], t[~above], s=size, alpha=0.5, label="held-out statistic", **dots)
     if above.any():
         at_top = np.full(above.sum(), 0.955)
-        ax.scatter(theta[above, 0], at_top, s=14, marker="^", transform=fraction, **dots)
+        ax.scatter(theta[above], at_top, s=14, marker="^", transform=fraction, **dots)
     # a gap in a curve where it is infinite, and one row of triangles for all the levels
     line_color, unbounded = colors["frequentist"], np.isinf(curves)
     drawn = ax.plot(line, np.where(unbounded, np.nan, curves), color=line_color, linewidth=2)
@@ -128,7 +145,7 @@ def critical_values(
         ax.plot(infinite, at_top, "^", **style)
     # each level's name at the right end of its curve, those of infinite ends together
     ends: dict[float, list[str]] = {}
-    for value, end in zip(np.atleast_1d(levels), curves[-1], strict=True):
+    for value, end in zip(levels, curves[-1], strict=True):
         ends.setdefault(float(min(end, top)), []).append(f"{value:g}")
     for end, values in ends.items():
         ax.annotate(
@@ -140,11 +157,9 @@ def critical_values(
             color=line_color,
             annotation_clip=False,
         )
-    _names(ax, inputs.interest, 1, (0,))
     ax.set_ylabel("statistic")
     # below the triangles
     _legend(ax, bbox_to_anchor=(0, 0, 1, 0.94))
-    return ax
 
 
 def _statistic_limits(ax: Any, t: FloatArray, curves: FloatArray) -> float:

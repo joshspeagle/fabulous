@@ -504,10 +504,7 @@ class Calibrator(BaseEstimator):
         """
         statistic, levels = self._check_membership(level, "contains")
         requested = np.atleast_1d(levels)
-        if not isinstance(self._method, AtLevels):
-            self._fitted.warn_budget(requested)
-        theta_array, t, u = self._at_pairs(statistic, theta, x, randomize, rng, batch_size)
-        inside = self._fitted.accepts(t, theta_array, requested, u).T
+        inside = self._contains(statistic, theta, x, requested, randomize, rng, batch_size)[2]
         return inside[:, 0] if levels.ndim == 0 else inside
 
     def coverage(
@@ -1036,6 +1033,22 @@ class Calibrator(BaseEstimator):
         t = evaluate(statistic.paired, theta_array, x_array, batch_size, generator)
         # after the statistic's draws, so that randomize leaves the statistic as it is
         return theta_array, t, generator.random(len(theta_array)) if randomize else None
+
+    def _contains(
+        self,
+        statistic: Statistic,
+        theta: Any,
+        x: Any,
+        levels: FloatArray,
+        randomize: bool,
+        rng: Any,
+        batch_size: int | None,
+    ) -> tuple[FloatArray, FloatArray, BoolArray]:
+        # θᵢ, λ(xᵢ; θᵢ) and whether θᵢ is in the set of xᵢ at each of the levels (k,), (n, k)
+        if not isinstance(self._method, AtLevels):
+            self._fitted.warn_budget(levels)
+        theta_array, t, u = self._at_pairs(statistic, theta, x, randomize, rng, batch_size)
+        return theta_array, t, self._fitted.accepts(t, theta_array, levels, u).T
 
     def _statistic_on(
         self, x: Any, grid: Any, rng: Any, batch_size: int | None, name: str

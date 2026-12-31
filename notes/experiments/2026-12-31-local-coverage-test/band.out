@@ -1,0 +1,14 @@
+1000 pairs: half width of the band of Dvoretzky, Kiefer and Wolfowitz 0.0429
+half width of the Bonferroni band at coverage 0.5, 0.68, 0.9, 0.95
+   1 levels [0.0315 0.0294 0.0191 0.014 ]
+   2 levels [0.0359 0.0335 0.0218 0.016 ]
+   5 levels [0.0411 0.0384 0.0249 0.0183]
+  10 levels [0.0448 0.0418 0.0271 0.0199]
+  20 levels [0.0482 0.045  0.0292 0.0214]
+  50 levels [0.0524 0.0489 0.0317 0.0232]
+ 100 levels [0.0554 0.0517 0.0335 0.0246]
+probability that a band misses some level, for exact coverage at each
+   5 levels: nested, Bonferroni 0.0285, DKW 0.0215; not nested, Bonferroni 0.0452, DKW 0.0326
+  10 levels: nested, Bonferroni 0.0145, DKW 0.0200; not nested, Bonferroni 0.0401, DKW 0.0553
+  20 levels: nested, Bonferroni 0.0080, DKW 0.0225; not nested, Bonferroni 0.0467, DKW 0.1182
+  50 levels: nested, Bonferroni 0.0065, DKW 0.0240; not nested, Bonferroni 0.0418, DKW 0.2664
