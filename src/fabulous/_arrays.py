@@ -95,7 +95,11 @@ def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArra
 
 def as_levels(name: str, value: Any) -> FloatArray:
     # confidence levels 1 − α: a number, shape (), or a sequence, shape (k,)
-    levels = np.asarray(value, dtype=np.float64)
+    levels = np.asarray(value)
+    if levels.dtype in (np.float16, np.float32):
+        # the decimal it was typed as: 0.9 in float32 is 0.89999998 in float64
+        levels = levels.astype(str)
+    levels = levels.astype(np.float64)
     if levels.ndim > 1 or levels.size == 0:
         raise ValueError(
             f"{name} must be a number or a sequence of numbers, got shape {levels.shape}"

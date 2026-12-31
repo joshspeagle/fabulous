@@ -37,6 +37,10 @@ __all__ = ["ACORE", "BFF", "LogPosterior", "PosteriorRatio", "Statistic", "Waldo
 # float64, whatever their size, so that memory stays bounded (spec §4)
 _BATCH_ENTRIES = 2**23
 
+# The largest |Σᵢⱼ − Σⱼᵢ| / √(Σᵢᵢ Σⱼⱼ) taken as rounding. The inverse of a float32 precision
+# matrix of 10 parameters and condition number 10⁶ reaches 0.004 (DECISIONS #226)
+_ASYMMETRY = 0.01
+
 
 class _Immutable(ABCMeta):
     # a statistic is frozen once constructed: calibrators and their clones share it, so a
@@ -411,7 +415,7 @@ class Waldo(Statistic):
         mean : callable
             ``mean(x)``: μ̂(x), shape (n, p), or (n,) when p = 1.
         cov : callable or None, optional
-            ``cov(x)``: Σ̂(x), shape (n, p, p), or its diagonal, shape (n, p), or the
+            ``cov(x)``: Σ̂(x), symmetric, shape (n, p, p), or its diagonal, shape (n, p), or the
             variances, shape (n,), when p = 1. None takes Σ̂ = I, for a point predictor
             without a variance.
 
@@ -734,7 +738,20 @@ def _cov(value: Any, p: int, rows: slice) -> FloatArray:
     elif array.shape[1:] != (p, p):
         raise ValueError(f"cov(x) must return shape (n, {p}, {p}) or (n, {p}), got {array.shape}")
     _check_rows("cov(x)", array, rows)
+    _check_symmetric(array, rows.start)
     return array
+
+
+def _check_symmetric(cov: FloatArray, start: int) -> None:
+    # the Cholesky factorization reads the lower triangle alone
+    scale = np.sqrt(np.abs(np.diagonal(cov, axis1=1, axis2=2)))
+    allowed = _ASYMMETRY * scale[:, :, None] * scale[:, None, :]
+    bad = (np.abs(cov - cov.transpose(0, 2, 1)) > allowed).any(axis=(1, 2))
+    if bad.any():
+        raise ValueError(
+            "cov(x) must return symmetric matrices, and that of observation "
+            f"{start + bad.argmax()} is not; a covariance is L @ L.T for a Cholesky factor L"
+        )
 
 
 def _check_rows(name: str, array: FloatArray, rows: slice) -> None:

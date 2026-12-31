@@ -175,13 +175,15 @@ def log_density(distribution: Any, value: Any) -> Any:
     # raises or may return NaN or a finite number (DECISIONS #195, c and d)
     import torch
 
-    if (
-        not isinstance(distribution, torch.distributions.Distribution)
-        or not _fits(distribution, value)
-        or any(
-            isinstance(part, torch.Tensor) and part.isnan().any() for part in _parts(distribution)
+    if not isinstance(distribution, torch.distributions.Distribution):
+        return distribution.log_prob(value)
+    if not _fits(distribution, value):
+        # PyTorch would broadcast one column of θ over several parameters
+        raise ValueError(
+            "the last axis of theta must match event_shape of the distribution, "
+            f"{tuple(distribution.event_shape)}, got shape {tuple(value.shape)}"
         )
-    ):
+    if any(isinstance(part, torch.Tensor) and part.isnan().any() for part in _parts(distribution)):
         return distribution.log_prob(value)
     return _extended(distribution).log_prob(value)
 

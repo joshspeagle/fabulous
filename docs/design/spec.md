@@ -811,10 +811,11 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
 * The fit's leaves hold at least 50 pairs, or a third of the pairs below 112, where
   leaves of 50 leave the fit too few to split. Below 30 pairs the estimate is the fraction
   covered over all pairs, with its Clopper–Pearson interval as the band, and a
-  `DiagnosticWarning` says so. The same warning is emitted for 1 ≤ `n_boot` < 39, the least
-  number of refits that resolves the tails of a 95% band, and for points of `grid` that
-  extrapolate from the held-out θ by the calibrator's rule (§7.1). `n_boot=0` gives a
-  report without a band (DECISIONS #207).
+  `DiagnosticWarning` says so. The band is that interval too where every pair is covered, or
+  none, since the refits are then equal (DECISIONS #226). The same warning is emitted for
+  1 ≤ `n_boot` < 39, the least number of refits that resolves the tails of a 95% band, and
+  for points of `grid` that extrapolate from the held-out θ by the calibrator's rule (§7.1).
+  `n_boot=0` gives a report without a band (DECISIONS #207).
 * `fab.coverage_exact` simulates `n_rep` observations at each θ of `theta` with
   `simulator(theta, rng=rng)` (shape (n, *event_shape)), applies `method(x)` (anything
   that returns `ConfidenceSets` or a bool membership function, or a fitted `Calibrator`,
@@ -903,7 +904,11 @@ A calibrator stores the distinct rows of its calibration θ. `Calibrator.contain
 `ConfidenceSets` from a calibrator, match each diagnostic θ against them exactly
 (DECISIONS #32e) and emit a `DataReuseWarning`, with the count, when any row is shared,
 so reuse of part of the calibration set is caught as well as reuse of all of it; they
-cannot detect reuse of training data, which the documentation warns about instead.
+cannot detect reuse of training data, which the documentation warns about instead. When all
+values of one of the two sets are exact in float32, the sets are compared at that precision,
+where independent θ also repeat values. The shared rows then count only when more of the
+repeated values lie between the sets than two independent sets give in 1 of 10,000 cases
+(DECISIONS #226).
 
 ## 12. Plotting (`fab.plot`)
 

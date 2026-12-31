@@ -181,6 +181,26 @@ def test_waldo_raises_on_a_covariance_that_is_not_positive_definite_naming_it():
         statistic.grid(GRID, np.zeros((3, 1)))
 
 
+def test_waldo_refuses_an_asymmetric_covariance_and_passes_the_rounding_of_float32():
+    # an ill-conditioned precision matrix, whose inverse in float32 is asymmetric
+    basis = np.linalg.qr(np.random.default_rng(0).normal(size=(10, 10)))[0]
+    precision = torch.tensor((basis * np.geomspace(1, 1e5, 10)) @ basis.T, dtype=torch.float32)
+    rounded = torch.linalg.inv(precision).numpy()
+    assert not np.array_equal(rounded, rounded.T)
+    factors = np.linalg.cholesky([np.eye(2), np.eye(2), [[1.0, 0.5], [0.5, 1.0]]])
+
+    def waldo(cov):
+        n, p = cov.shape[:2]
+        moments = fab.Waldo.from_moments(
+            lambda x: np.zeros((len(x), p)), lambda x: cov[x[:, 0].astype(int)]
+        )
+        return moments.paired(np.ones((n, p)), np.arange(n)[:, None], batch_size=1)
+
+    assert np.isfinite(waldo(rounded[None])).all()
+    with pytest.raises(ValueError, match="symmetric matrices, and that of observation 2 is not"):
+        waldo(factors)
+
+
 @pytest.mark.parametrize(
     ("mean", "cov", "message"),
     [

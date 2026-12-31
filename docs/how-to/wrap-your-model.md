@@ -261,6 +261,8 @@ calibrator.fit(theta_calibration, x_calibration)
 calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 ```
 
+Compute each value from its own row of θ and x.
+
 A statistic that takes only a few values at each θ, such as a function of counts, also
 takes `discrete=True`, so that quantile calibration accounts for its atoms
 ({doc}`../tutorials/on-off`).
