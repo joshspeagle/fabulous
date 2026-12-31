@@ -1,0 +1,230 @@
+COVERAGE LOSS (misses, false members, loss, 95% interval) and box loss
+matched-1           draws n   500 exact 0.8920 | stored   0   0 +0.0000 [-0.0039, +0.0039] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-1           rays  n   500 exact 0.8920 | stored   0   0 +0.0000 [-0.0039, +0.0039] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-1           tree  n   500 exact 0.8920 | stored   0   0 +0.0000 [-0.0039, +0.0039] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-1           grid  n   500 exact 0.8920 | stored   0   0 +0.0000 [-0.0039, +0.0039] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-2           draws n   500 exact 0.9060 | stored   2   1 +0.0020 [-0.0058, +0.0098] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-2           rays  n   500 exact 0.9060 | stored   0   0 +0.0000 [-0.0039, +0.0039] | reach   0   1 -0.0020 [-0.0075, +0.0035] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-2           tree  n   500 exact 0.9060 | stored   1   1 +0.0000 [-0.0068, +0.0068] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-2           grid  n   500 exact 0.9060 | stored   2   1 +0.0020 [-0.0058, +0.0098] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   1 0.0020 < 0.0075
+matched-3           draws n  2000 exact 0.9100 | stored   6   5 +0.0005 [-0.0029, +0.0039] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-3           rays  n  2000 exact 0.9100 | stored   0   0 +0.0000 [-0.0010, +0.0010] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-3           tree  n  2000 exact 0.9100 | stored   6   2 +0.0020 [-0.0009, +0.0049] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-3           grid  n  2000 exact 0.9100 | stored   8   1 +0.0035 [+0.0004, +0.0066] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   1 0.0005 < 0.0019 | searched box   1 0.0005 < 0.0019
+matched-4           draws n  2000 exact 0.9005 | stored  15  14 +0.0005 [-0.0049, +0.0059] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-4           rays  n  2000 exact 0.9005 | stored   1   0 +0.0005 [-0.0009, +0.0019] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-4           tree  n  2000 exact 0.9005 | stored  12  13 -0.0005 [-0.0055, +0.0045] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-4           grid  n  2000 exact 0.9005 | stored  16  19 -0.0015 [-0.0074, +0.0044] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   1 0.0005 < 0.0019
+matched-5           draws n  2000 exact 0.8930 | stored  34  24 +0.0050 [-0.0025, +0.0125] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   1 0.0005 < 0.0019 | searched box   0 0.0000 < 0.0010
+matched-5           rays  n  2000 exact 0.8930 | stored   0   1 -0.0005 [-0.0019, +0.0009] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+matched-5           tree  n  2000 exact 0.8930 | stored  38  24 +0.0070 [-0.0008, +0.0148] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   1 0.0005 < 0.0019 | searched box   3 0.0015 < 0.0035
+matched-5           grid  n  2000 exact 0.8930 | stored  47  18 +0.0145 [+0.0066, +0.0224] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   3 0.0015 < 0.0035 | searched box  27 0.0135 < 0.0186
+matched-10          draws n   500 exact 0.8880 | stored  64  18 +0.0920 [+0.0570, +0.1263] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-10          rays  n   500 exact 0.8880 | stored   2   2 +0.0000 [-0.0087, +0.0087] | reach   0   1 -0.0020 [-0.0075, +0.0035] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-10          tree  n   500 exact 0.8880 | stored 444   0 +0.8880 [+0.8562, +0.9127] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box 444 0.8880 < 0.9127 | searched box 444 0.8880 < 0.9127
+matched-10          grid  n   500 exact 0.8880 | stored 116   4 +0.2240 [+0.1849, +0.2614] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-5 (31,250)  draws n   500 exact 0.8820 | stored  16   7 +0.0180 [-0.0011, +0.0370] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-5 (31,250)  rays  n   500 exact 0.8820 | stored   0   0 +0.0000 [-0.0039, +0.0039] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+matched-5 (31,250)  tree  n   500 exact 0.8820 | stored  19   7 +0.0240 [+0.0037, +0.0441] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   7 0.0140 < 0.0249
+matched-5 (31,250)  grid  n   500 exact 0.8820 | stored  34  10 +0.0480 [+0.0220, +0.0737] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   2 0.0040 < 0.0107 | searched box  57 0.1140 < 0.1416
+correlated-5        draws n  2000 exact 0.9085 | stored  40  23 +0.0085 [+0.0007, +0.0163] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+correlated-5        rays  n  2000 exact 0.9085 | stored   2   1 +0.0005 [-0.0015, +0.0025] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+correlated-5        tree  n  2000 exact 0.9085 | stored  48  13 +0.0175 [+0.0098, +0.0252] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+correlated-5        grid  n  2000 exact 0.9085 | stored  60  33 +0.0135 [+0.0040, +0.0230] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   1 0.0005 < 0.0019 | searched box   4 0.0020 < 0.0042
+wrong-5             draws n  2000 exact 0.9055 | stored  40  22 +0.0090 [+0.0012, +0.0168] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+wrong-5             rays  n  2000 exact 0.9055 | stored   3   0 +0.0015 [-0.0005, +0.0035] | reach   0   1 -0.0005 [-0.0019, +0.0009] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+wrong-5             tree  n  2000 exact 0.9055 | stored  52  22 +0.0150 [+0.0065, +0.0234] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   1 0.0005 < 0.0019
+wrong-5             grid  n  2000 exact 0.9055 | stored  53  24 +0.0145 [+0.0059, +0.0231] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box  24 0.0120 < 0.0169
+strong-prior-5      draws n  2000 exact 0.9105 | stored  34  16 +0.0090 [+0.0020, +0.0160] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+strong-prior-5      rays  n  2000 exact 0.9105 | stored   3   0 +0.0015 [-0.0005, +0.0035] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   0 0.0000 < 0.0010
+strong-prior-5      tree  n  2000 exact 0.9105 | stored  36  18 +0.0090 [+0.0017, +0.0162] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   0 0.0000 < 0.0010 | searched box   4 0.0020 < 0.0042
+strong-prior-5      grid  n  2000 exact 0.9105 | stored  52  25 +0.0135 [+0.0049, +0.0221] | reach   0   0 +0.0000 [-0.0010, +0.0010] | own box   4 0.0020 < 0.0042 | searched box  23 0.0115 < 0.0163
+fitted              draws n   400 exact 0.9200 | stored   6   5 +0.0025 [-0.0144, +0.0194] | reach   0   0 +0.0000 [-0.0049, +0.0049] | own box   0 0.0000 < 0.0049 | searched box   0 0.0000 < 0.0049
+fitted              rays  n   400 exact 0.9200 | stored   1   0 +0.0025 [-0.0044, +0.0094] | reach   0   0 +0.0000 [-0.0049, +0.0049] | own box   0 0.0000 < 0.0049 | searched box   0 0.0000 < 0.0049
+fitted              tree  n   400 exact 0.9200 | stored  10   6 +0.0100 [-0.0101, +0.0300] | reach   0   0 +0.0000 [-0.0049, +0.0049] | own box   0 0.0000 < 0.0049 | searched box   1 0.0025 < 0.0094
+ring                draws n   500 exact 0.9100 | stored   2   3 -0.0020 [-0.0116, +0.0076] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+ring                rays  n   500 exact 0.9100 | stored  70  15 +0.1100 [+0.0746, +0.1445] | reach  70  15 +0.1100 [+0.0746, +0.1445] | own box  19 0.0380 < 0.0550 | searched box  11 0.0220 < 0.0353
+ring                tree  n   500 exact 0.9100 | stored   1   0 +0.0020 [-0.0035, +0.0075] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+ring                grid  n   500 exact 0.9100 | stored   1   3 -0.0040 [-0.0127, +0.0047] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+pieces              draws n   500 exact 0.9240 | stored   1   4 -0.0060 [-0.0155, +0.0036] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+pieces              rays  n   500 exact 0.9240 | stored  29   1 +0.0560 [+0.0346, +0.0770] | reach  26   3 +0.0460 [+0.0248, +0.0668] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+pieces              tree  n   500 exact 0.9240 | stored   0   1 -0.0020 [-0.0075, +0.0035] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   0 0.0000 < 0.0039
+pieces              grid  n   500 exact 0.9240 | stored   0   2 -0.0040 [-0.0107, +0.0028] | reach   0   0 +0.0000 [-0.0039, +0.0039] | own box   0 0.0000 < 0.0039 | searched box   1 0.0020 < 0.0075
+hidden-piece        draws n   500 exact 0.9020 | stored 191   2 +0.3780 [+0.3332, +0.4198] | reach 188   0 +0.3760 [+0.3320, +0.4170] | own box 188 0.3760 < 0.4170 | searched box 188 0.3760 < 0.4170
+hidden-piece        rays  n   500 exact 0.9020 | stored 191   0 +0.3820 [+0.3378, +0.4231] | reach 190   0 +0.3800 [+0.3359, +0.4211] | own box 189 0.3780 < 0.4191 | searched box 188 0.3760 < 0.4170
+hidden-piece        tree  n   500 exact 0.9020 | stored 189   1 +0.3760 [+0.3316, +0.4174] | reach 188   0 +0.3760 [+0.3320, +0.4170] | own box 189 0.3780 < 0.4191 | searched box 189 0.3780 < 0.4191
+hidden-piece        grid  n   500 exact 0.9020 | stored 188   0 +0.3760 [+0.3320, +0.4170] | reach 188   0 +0.3760 [+0.3320, +0.4170] | own box 188 0.3760 < 0.4170 | searched box 189 0.3780 < 0.4191
+
+VOLUME, INTERVALS (error of an end, in lengths) AND COST
+matched-1           draws volume rms 0.0034 ± 0.0001 mean -0.0000 ± 0.0002 | own 0.0001 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.001 | calls 20000 max 20000 located 10000 seconds 0.0035 ± 0.0000 searching 0.0012
+matched-1           rays  volume rms 0.0001 ± 0.0000 mean 0.0000 ± 0.0000 | own 0.0001 ± 0.0000 searched 0.0001 ± 0.0000 worst 0.000 | calls 10039 max 10039 located 10000 seconds 0.0022 ± 0.0000 searching 0.0000
+matched-1           tree  volume rms 0.0000 ± 0.0000 mean 0.0000 ± 0.0000 | own 0.0000 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.000 | calls 10576 max 10576 located 10000 seconds 0.0045 ± 0.0000 searching 0.0009
+matched-1           grid  volume rms 0.0000 ± 0.0000 mean 0.0000 ± 0.0000 | own 0.0000 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.000 | calls 20000 max 20000 located 10000 seconds 0.0032 ± 0.0000 searching 0.0011
+matched-2           draws volume rms 0.0057 ± 0.0002 mean -0.0003 ± 0.0003 | own 0.0019 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.002 | calls 20000 max 20000 located 10000 seconds 0.0063 ± 0.0000 searching 0.0019
+matched-2           rays  volume rms 0.0014 ± 0.0001 mean -0.0001 ± 0.0001 | own 0.0001 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.000 | calls 19977 max 19977 located 10000 seconds 0.0057 ± 0.0000 searching 0.0015
+matched-2           tree  volume rms 0.0001 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0009 ± 0.0000 searched 0.0005 ± 0.0000 worst 0.002 | calls 20000 max 20000 located 10000 seconds 0.0085 ± 0.0000 searching 0.0017
+matched-2           grid  volume rms 0.0009 ± 0.0000 mean 0.0002 ± 0.0000 | own 0.0029 ± 0.0000 searched 0.0054 ± 0.0001 worst 0.013 | calls 19841 max 19841 located 10000 seconds 0.0059 ± 0.0000 searching 0.0018
+matched-3           draws volume rms 0.0020 ± 0.0000 mean 0.0001 ± 0.0000 | own 0.0019 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.003 | calls 125000 max 125000 located 10470 seconds 0.0535 ± 0.0002 searching 0.0160
+matched-3           rays  volume rms 0.0008 ± 0.0000 mean 0.0000 ± 0.0000 | own 0.0002 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.001 | calls 124982 max 125001 located 10470 seconds 0.0252 ± 0.0001 searching 0.0041
+matched-3           tree  volume rms 0.0002 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0038 ± 0.0000 searched 0.0026 ± 0.0000 worst 0.009 | calls 125000 max 125000 located 10470 seconds 0.0700 ± 0.0003 searching 0.0102
+matched-3           grid  volume rms 0.0005 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0060 ± 0.0000 searched 0.0101 ± 0.0001 worst 0.025 | calls 123900 max 124912 located 10470 seconds 0.0395 ± 0.0002 searching 0.0083
+matched-4           draws volume rms 0.0026 ± 0.0000 mean -0.0001 ± 0.0001 | own 0.0055 ± 0.0000 searched 0.0001 ± 0.0000 worst 0.007 | calls 125000 max 125000 located 11633 seconds 0.0571 ± 0.0002 searching 0.0185
+matched-4           rays  volume rms 0.0012 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0021 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.004 | calls 124983 max 124993 located 11633 seconds 0.0280 ± 0.0001 searching 0.0060
+matched-4           tree  volume rms 0.0012 ± 0.0000 mean -0.0002 ± 0.0000 | own 0.0131 ± 0.0001 searched 0.0069 ± 0.0001 worst 0.035 | calls 124992 max 124992 located 11633 seconds 0.0833 ± 0.0003 searching 0.0125
+matched-4           grid  volume rms 0.0020 ± 0.0000 mean -0.0005 ± 0.0000 | own 0.0121 ± 0.0001 searched 0.0233 ± 0.0001 worst 0.072 | calls 122744 max 124656 located 11633 seconds 0.0408 ± 0.0002 searching 0.0081
+matched-5           draws volume rms 0.0031 ± 0.0001 mean -0.0000 ± 0.0001 | own 0.0112 ± 0.0000 searched 0.0003 ± 0.0000 worst 0.014 | calls 125000 max 125000 located 10527 seconds 0.0663 ± 0.0002 searching 0.0228
+matched-5           rays  volume rms 0.0017 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0070 ± 0.0000 searched 0.0002 ± 0.0000 worst 0.012 | calls 124980 max 125001 located 10527 seconds 0.0338 ± 0.0001 searching 0.0099
+matched-5           tree  volume rms 0.0065 ± 0.0001 mean -0.0050 ± 0.0001 | own 0.0133 ± 0.0001 searched 0.0265 ± 0.0001 worst 0.072 | calls 124978 max 124992 located 10527 seconds 0.1199 ± 0.0005 searching 0.0171
+matched-5           grid  volume rms 0.0082 ± 0.0002 mean -0.0004 ± 0.0002 | own 0.0325 ± 0.0001 searched 0.0881 ± 0.0002 worst 0.129 | calls 119640 max 124000 located 10527 seconds 0.0468 ± 0.0002 searching 0.0105
+matched-10          draws volume rms 0.0080 ± 0.0003 mean 0.0002 ± 0.0004 | own 0.0628 ± 0.0002 searched 0.0072 ± 0.0001 worst 0.074 | calls 125000 max 125000 located 10932 seconds 0.0900 ± 0.0005 searching 0.0529
+matched-10          rays  volume rms 0.0038 ± 0.0001 mean 0.0001 ± 0.0002 | own 0.0620 ± 0.0002 searched 0.0069 ± 0.0001 worst 0.046 | calls 124988 max 124995 located 10932 seconds 0.0700 ± 0.0004 searching 0.0474
+matched-10          tree  volume rms 1.0000 ± 0.0000 mean -1.0000 ± 0.0000 | own none searched none worst 0.000 | calls 11956 max 15024 located 10932 seconds 0.0080 ± 0.0001 searching 0.0000
+matched-10          grid  volume rms 0.3967 ± 0.0037 mean -0.3056 ± 0.0113 | own 0.0997 ± 0.0008 searched 0.0124 ± 0.0001 worst 0.081 | calls 117981 max 121049 located 10932 seconds 0.0651 ± 0.0004 searching 0.0321
+matched-5 (31,250)  draws volume rms 0.0109 ± 0.0004 mean -0.0003 ± 0.0005 | own 0.0260 ± 0.0002 searched 0.0007 ± 0.0000 worst 0.027 | calls 31257 max 34000 located 10592 seconds 0.0149 ± 0.0001 searching 0.0081
+matched-5 (31,250)  rays  volume rms 0.0062 ± 0.0003 mean -0.0004 ± 0.0003 | own 0.0249 ± 0.0003 searched 0.0008 ± 0.0000 worst 0.037 | calls 31241 max 33977 located 10592 seconds 0.0136 ± 0.0001 searching 0.0073
+matched-5 (31,250)  tree  volume rms 0.0726 ± 0.0035 mean -0.0247 ± 0.0031 | own 0.0485 ± 0.0005 searched 0.0675 ± 0.0012 worst 0.215 | calls 31251 max 33971 located 10592 seconds 0.0189 ± 0.0001 searching 0.0079
+matched-5 (31,250)  grid  volume rms 0.1208 ± 0.0036 mean -0.1093 ± 0.0023 | own 0.0855 ± 0.0004 searched 0.1086 ± 0.0024 worst 0.356 | calls 29634 max 33024 located 10592 seconds 0.0130 ± 0.0000 searching 0.0073
+correlated-5        draws volume rms 0.0030 ± 0.0000 mean -0.0001 ± 0.0001 | own 0.0113 ± 0.0000 searched 0.0003 ± 0.0000 worst 0.014 | calls 125000 max 125000 located 10458 seconds 0.0669 ± 0.0002 searching 0.0233
+correlated-5        rays  volume rms 0.0017 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0070 ± 0.0000 searched 0.0002 ± 0.0000 worst 0.012 | calls 124980 max 125001 located 10458 seconds 0.0345 ± 0.0001 searching 0.0102
+correlated-5        tree  volume rms 0.0065 ± 0.0001 mean -0.0050 ± 0.0001 | own 0.0460 ± 0.0001 searched 0.0082 ± 0.0001 worst 0.073 | calls 124978 max 124992 located 10458 seconds 0.1224 ± 0.0005 searching 0.0181
+correlated-5        grid  volume rms 0.0082 ± 0.0002 mean -0.0003 ± 0.0002 | own 0.0548 ± 0.0001 searched 0.0321 ± 0.0001 worst 0.129 | calls 119796 max 124000 located 10458 seconds 0.0476 ± 0.0002 searching 0.0108
+wrong-5             draws volume rms 0.0031 ± 0.0001 mean -0.0000 ± 0.0001 | own 0.0113 ± 0.0000 searched 0.0003 ± 0.0000 worst 0.014 | calls 125000 max 125000 located 12385 seconds 0.0691 ± 0.0002 searching 0.0238
+wrong-5             rays  volume rms 0.0020 ± 0.0000 mean 0.0000 ± 0.0000 | own 0.0072 ± 0.0000 searched 0.0002 ± 0.0000 worst 0.011 | calls 124971 max 125001 located 12385 seconds 0.0371 ± 0.0001 searching 0.0106
+wrong-5             tree  volume rms 0.0073 ± 0.0001 mean -0.0062 ± 0.0001 | own 0.0129 ± 0.0001 searched 0.0267 ± 0.0001 worst 0.071 | calls 124989 max 124992 located 12385 seconds 0.1246 ± 0.0005 searching 0.0180
+wrong-5             grid  volume rms 0.0117 ± 0.0002 mean 0.0040 ± 0.0002 | own 0.0315 ± 0.0002 searched 0.0864 ± 0.0002 worst 0.127 | calls 117178 max 124000 located 12385 seconds 0.0484 ± 0.0002 searching 0.0112
+strong-prior-5      draws volume rms 0.0031 ± 0.0000 mean -0.0001 ± 0.0001 | own 0.0114 ± 0.0000 searched 0.0003 ± 0.0000 worst 0.013 | calls 125000 max 125000 located 12822 seconds 0.0628 ± 0.0002 searching 0.0205
+strong-prior-5      rays  volume rms 0.0020 ± 0.0000 mean -0.0000 ± 0.0000 | own 0.0071 ± 0.0000 searched 0.0002 ± 0.0000 worst 0.017 | calls 124977 max 125001 located 12822 seconds 0.0341 ± 0.0001 searching 0.0093
+strong-prior-5      tree  volume rms 0.0073 ± 0.0001 mean -0.0062 ± 0.0001 | own 0.0128 ± 0.0001 searched 0.0263 ± 0.0001 worst 0.073 | calls 124985 max 124992 located 12822 seconds 0.1101 ± 0.0004 searching 0.0158
+strong-prior-5      grid  volume rms 0.0152 ± 0.0002 mean 0.0083 ± 0.0003 | own 0.0333 ± 0.0002 searched 0.0856 ± 0.0002 worst 0.130 | calls 108564 max 124000 located 12822 seconds 0.0412 ± 0.0002 searching 0.0097
+fitted              draws volume rms 0.0037 ± 0.0003 mean -0.0004 ± 0.0004 | own 0.0115 ± 0.0002 searched 0.0004 ± 0.0000 worst 0.008 | calls 125000 max 125000 located 10580 seconds 1.2346 ± 0.0153 searching 0.2484
+fitted              rays  volume rms 0.0027 ± 0.0002 mean -0.0002 ± 0.0003 | own 0.0073 ± 0.0002 searched 0.0003 ± 0.0000 worst 0.006 | calls 124980 max 125001 located 10580 seconds 1.3352 ± 0.0157 searching 0.2341
+fitted              tree  volume rms 0.0074 ± 0.0004 mean -0.0060 ± 0.0005 | own 0.0131 ± 0.0004 searched 0.0259 ± 0.0007 worst 0.060 | calls 124978 max 124992 located 10580 seconds 1.2437 ± 0.0134 searching 0.2420
+ring                draws volume rms 0.0079 ± 0.0003 mean 0.0002 ± 0.0004 | own 0.0018 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.003 | calls 20024 max 26000 located 10068 seconds 0.0047 ± 0.0000 searching 0.0015
+ring                rays  volume rms 0.2195 ± 0.0078 mean -0.0964 ± 0.0088 | own 0.0156 ± 0.0012 searched 0.0111 ± 0.0009 worst 0.429 | calls 20001 max 26000 located 10068 seconds 0.0040 ± 0.0000 searching 0.0012
+ring                tree  volume rms 0.0009 ± 0.0001 mean 0.0001 ± 0.0000 | own 0.0010 ± 0.0000 searched 0.0006 ± 0.0000 worst 0.004 | calls 20024 max 26000 located 10068 seconds 0.0073 ± 0.0000 searching 0.0013
+ring                grid  volume rms 0.0011 ± 0.0000 mean 0.0001 ± 0.0001 | own 0.0028 ± 0.0000 searched 0.0055 ± 0.0001 worst 0.013 | calls 19866 max 26000 located 10068 seconds 0.0044 ± 0.0000 searching 0.0014
+pieces              draws volume rms 0.0168 ± 0.0005 mean -0.0009 ± 0.0008 | own 0.0026 ± 0.0000 searched 0.0003 ± 0.0000 worst 0.007 | calls 20000 max 20000 located 10036 seconds 0.0037 ± 0.0000 searching 0.0013
+pieces              rays  volume rms 0.0517 ± 0.0018 mean 0.0276 ± 0.0020 | own 0.0004 ± 0.0000 searched 0.0000 ± 0.0000 worst 0.002 | calls 19977 max 20001 located 10036 seconds 0.0035 ± 0.0000 searching 0.0011
+pieces              tree  volume rms 0.0030 ± 0.0003 mean -0.0002 ± 0.0001 | own 0.0012 ± 0.0000 searched 0.0008 ± 0.0000 worst 0.005 | calls 20000 max 20000 located 10036 seconds 0.0071 ± 0.0000 searching 0.0013
+pieces              grid  volume rms 0.0038 ± 0.0002 mean 0.0001 ± 0.0002 | own 0.0040 ± 0.0001 searched 0.0054 ± 0.0001 worst 0.023 | calls 19841 max 19889 located 10036 seconds 0.0036 ± 0.0000 searching 0.0012
+hidden-piece        draws volume rms 0.4730 ± 0.0036 mean -0.4466 ± 0.0070 | own 0.1802 ± 0.0028 searched 0.1787 ± 0.0028 worst 0.887 | calls 20000 max 20000 located 10340 seconds 0.0042 ± 0.0000 searching 0.0015
+hidden-piece        rays  volume rms 0.4739 ± 0.0036 mean -0.4437 ± 0.0075 | own 0.1797 ± 0.0028 searched 0.1788 ± 0.0028 worst 0.887 | calls 19979 max 20001 located 10340 seconds 0.0036 ± 0.0000 searching 0.0011
+hidden-piece        tree  volume rms 0.4750 ± 0.0039 mean -0.4493 ± 0.0069 | own 0.1798 ± 0.0028 searched 0.1794 ± 0.0028 worst 0.887 | calls 19996 max 20000 located 10340 seconds 0.0065 ± 0.0000 searching 0.0013
+hidden-piece        grid  volume rms 0.4727 ± 0.0036 mean -0.4469 ± 0.0069 | own 0.1808 ± 0.0028 searched 0.1820 ± 0.0028 worst 0.888 | calls 19845 max 19984 located 10340 seconds 0.0040 ± 0.0000 searching 0.0014
+
+FLAGS: raised, wrong (volume off by 10% or reach), and wrong ones that are flagged
+matched-1           draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-1           rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-1           tree  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-1           grid  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-2           draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-2           rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    1 of 500, flagged among them 0
+matched-2           tree  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-2           grid  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-3           draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-3           rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-3           tree  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-3           grid  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-4           draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-4           rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-4           tree  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-4           grid  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-5           draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-5           rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-5           tree  flagged 0.0550 (edge 0.055 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-5           grid  flagged 0.2440 (edge 0.244 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+matched-10          draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-10          rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    1 of 500, flagged among them 0
+matched-10          tree  flagged 1.0000 (edge 0.000 few 1.000 star 0.000) wrong  500 of 500, flagged among them 500
+matched-10          grid  flagged 1.0000 (edge 1.000 few 1.000 star 0.000) wrong  499 of 500, flagged among them 499
+matched-5 (31,250)  draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-5 (31,250)  rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+matched-5 (31,250)  tree  flagged 0.7660 (edge 0.766 few 0.000 star 0.000) wrong   70 of 500, flagged among them 69
+matched-5 (31,250)  grid  flagged 0.9940 (edge 0.994 few 0.004 star 0.000) wrong  327 of 500, flagged among them 325
+correlated-5        draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+correlated-5        rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+correlated-5        tree  flagged 0.0600 (edge 0.060 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+correlated-5        grid  flagged 0.2435 (edge 0.243 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+wrong-5             draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+wrong-5             rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    1 of 2000, flagged among them 0
+wrong-5             tree  flagged 0.0185 (edge 0.018 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+wrong-5             grid  flagged 0.2480 (edge 0.248 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+strong-prior-5      draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+strong-prior-5      rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+strong-prior-5      tree  flagged 0.0210 (edge 0.021 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+strong-prior-5      grid  flagged 0.4115 (edge 0.411 few 0.000 star 0.000) wrong    0 of 2000, flagged among them 0
+fitted              draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 400, flagged among them 0
+fitted              rays  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 400, flagged among them 0
+fitted              tree  flagged 0.0875 (edge 0.087 few 0.000 star 0.000) wrong    0 of 400, flagged among them 0
+ring                draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+ring                rays  flagged 0.7100 (edge 0.000 few 0.000 star 0.710) wrong  237 of 500, flagged among them 237
+ring                tree  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+ring                grid  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+pieces              draws flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+pieces              rays  flagged 0.9740 (edge 0.000 few 0.000 star 0.974) wrong   45 of 500, flagged among them 45
+pieces              tree  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+pieces              grid  flagged 0.0000 (edge 0.000 few 0.000 star 0.000) wrong    0 of 500, flagged among them 0
+hidden-piece        draws flagged 0.0040 (edge 0.000 few 0.004 star 0.000) wrong  449 of 500, flagged among them 2
+hidden-piece        rays  flagged 0.0960 (edge 0.000 few 0.000 star 0.096) wrong  454 of 500, flagged among them 7
+hidden-piece        tree  flagged 0.0040 (edge 0.000 few 0.004 star 0.000) wrong  449 of 500, flagged among them 2
+hidden-piece        grid  flagged 0.0040 (edge 0.000 few 0.004 star 0.000) wrong  447 of 500, flagged among them 0
+
+VERDICTS: 1 stored, 1 reach, 2 volume, 3 intervals
+draws matched-1           pass pass pass pass
+draws matched-2           pass pass pass pass
+draws matched-3           pass pass pass pass
+draws matched-4           pass pass pass pass
+draws matched-5           FAIL pass pass pass
+draws matched-10          FAIL pass pass pass
+draws matched-5 (31,250)  FAIL pass pass pass
+draws correlated-5        FAIL pass pass pass
+draws wrong-5             FAIL pass pass pass
+draws strong-prior-5      FAIL pass pass pass
+draws all four at p = 5   FAIL pass pass pass
+rays  matched-1           pass pass pass pass
+rays  matched-2           pass pass pass pass
+rays  matched-3           pass pass pass pass
+rays  matched-4           pass pass pass pass
+rays  matched-5           pass pass pass pass
+rays  matched-10          pass pass pass pass
+rays  matched-5 (31,250)  pass pass pass pass
+rays  correlated-5        pass pass pass pass
+rays  wrong-5             pass pass pass pass
+rays  strong-prior-5      pass pass pass pass
+rays  all four at p = 5   pass pass pass pass
+tree  matched-1           pass pass pass pass
+tree  matched-2           pass pass pass pass
+tree  matched-3           pass pass pass pass
+tree  matched-4           pass pass pass pass
+tree  matched-5           FAIL pass pass pass
+tree  matched-10          FAIL pass FAIL FAIL
+tree  matched-5 (31,250)  FAIL pass FAIL FAIL
+tree  correlated-5        FAIL pass pass pass
+tree  wrong-5             FAIL pass pass pass
+tree  strong-prior-5      FAIL pass pass pass
+tree  all four at p = 5   FAIL pass pass pass
+grid  matched-1           pass pass pass pass
+grid  matched-2           pass pass pass pass
+grid  matched-3           pass pass pass pass
+grid  matched-4           pass pass pass pass
+grid  matched-5           FAIL pass pass FAIL
+grid  matched-10          FAIL pass FAIL pass
+grid  matched-5 (31,250)  FAIL pass FAIL FAIL
+grid  correlated-5        FAIL pass pass FAIL
+grid  wrong-5             FAIL pass pass FAIL
+grid  strong-prior-5      FAIL pass pass FAIL
+grid  all four at p = 5   FAIL pass pass FAIL
+
+hidden-piece: both discs found by draws, by the distance of their centers
+   0 to  4:   4 of   4
+   4 to  8:  47 of  52
+   8 to 12:   2 of  82
+  12 to 16:   0 of  74
+  16 to 20:   0 of  82
+  20 to 24:   0 of  97
+  24 to 28:   0 of  69
+  28 to 32:   0 of  35
+  32 to 36:   0 of   5
+  36 to 40:   0 of   0
+
+ring: 2 empty sets, 2 reported as not found, 2 are both
