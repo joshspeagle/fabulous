@@ -1,0 +1,9 @@
+least favorable ν: agrees with a grid of 401² points to 1e-4 in σ
+grid of 9 per axis: the cutoffs are those of the package's Calibrator
+exact coverage: largest |z| against 40,000 simulations 1.8 of 21
+"pvalue": the largest p̂ exceeds α just below the largest cutoff, and not above it
+gradient: median cosine with central differences 1.00000000
+gradient: median cosine with central differences 0.99999953
+search on a quadratic with center 0.37: largest error in ν 7.9e-04
+search on a quadratic with center 1.2: largest error in ν 0.0e+00
+onoff: exact cutoffs have a least coverage of 0.903

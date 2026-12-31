@@ -65,12 +65,14 @@ checks.
 ## Choose and check the nuisance grid
 
 The maximum over the grid is the maximum over ν only if a grid point lies near the
-largest critical value in ν at every θ. A grid on which the critical value changes
-little between neighboring points finds it wherever it lies; when the critical value is
-largest at an end of ν's range at every θ, the two ends suffice. To see where it lies,
-calibrate on (θ, ν) without a nuisance grid, leaving every column of interest, and read the
-critical value along ν at a few values of θ. The statistic reads only the first column,
-so it also accepts the (θ, ν) rows of this calibration.
+largest critical value in ν at every θ. A coarse grid can miss it, which gives critical
+values that are too low and sets that under-cover at that ν. Refine the grid until the
+largest critical value at the θ of interest stops changing. A peak narrower than the
+spacing can still be missed. When the critical value is largest at an end of ν's range
+at every θ, the two ends suffice. To see where it lies, calibrate on (θ, ν) without a
+nuisance grid, leaving every column of interest, and read the critical value along ν at
+a few values of θ. The statistic reads only the first column, so it also accepts the (θ,
+ν) rows of this calibration.
 
 ```{code-cell} python
 joint = fab.Calibrator(statistic, levels=0.9, random_state=rng)
