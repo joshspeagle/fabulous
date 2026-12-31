@@ -1,0 +1,17 @@
+{
+ "warm-up": 0.012819016999856103,
+ "p-values, grid 8": 0.690128377000292,
+ "cutoffs, grid 8": 0.6982149880004727,
+ "p-values, grid 9": 1.1334023620001972,
+ "cutoffs, grid 9": 0.9933890290012641,
+ "p-values, grid 15": 4.728402742999606,
+ "cutoffs, grid 15": 4.506113546998677,
+ "p-values, search": 7.103011326000342,
+ "cutoffs, search": 0.6686077670001396,
+ "quantile, grid 15": 0.18658667900126602,
+ "quantile, search": 0.052239598999221926,
+ "quantile, 20,200 values": 0.010041905001344276,
+ "quantile, 20,200 values and gradients": 0.03651368299870228,
+ "pvalue, 20,200 values": 0.22344435099876137,
+ "pvalue, 20,200 values and gradients": 0.2892158920003567
+}
