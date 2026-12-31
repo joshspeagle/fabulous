@@ -191,6 +191,14 @@ def test_split_conformal_pvalues_count_the_ties_as_at_least():
     np.testing.assert_array_equal(values, [0.8, 0.5, 0.1, 1.0])
 
 
+def test_a_pvalue_equal_to_alpha_is_rejected_where_alpha_is_no_short_decimal():
+    calibrator = fab.Calibrator(fab.Statistic(lambda theta, x: x), method="marginal_conformal")
+    with pytest.warns(fab.CalibrationWarning):  # the budget
+        calibrator.fit([[0.0], [1.0]], np.array([0.0, 1.0]))
+        inside = calibrator.contains([[0.5], [0.5]], np.array([1.0, 2.0]), 2 / 3)
+    assert inside.tolist() == [True, False]  # p-values 2/3 and 1/3
+
+
 def test_partition_conformal_uses_disjoint_halves_and_cells_of_the_minimum_size():
     rng = np.random.default_rng(5)
     method = _conformal.Partition(np.array([0.9]), None)

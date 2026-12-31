@@ -15,6 +15,10 @@ Choose a recipe for the part of the workflow you are adapting.
 - [Handle nuisance parameters](handle-nuisances.md). Calibrate with parameters that affect the simulator and report a set for the parameters of interest.
 - [Go beyond a regular grid](go-beyond-a-grid.md). Test a single candidate, refine an existing grid, or sample candidates from a prior.
 
+## Use the results elsewhere
+
+- [Save results and make tables of them](save-and-tabulate.md). Write a file that opens without the calibrator, or continue in pandas or xarray.
+
 ## Diagnose the result
 
 - [Check coverage in many dimensions](check-coverage-in-many-dimensions.md). Use membership checks and pairwise diagnostic plots.
@@ -30,6 +34,7 @@ size-the-budget
 tune-the-learner
 handle-nuisances
 Go beyond a regular grid <go-beyond-a-grid>
+Save and tabulate results <save-and-tabulate>
 check-coverage-in-many-dimensions
 check-marginal-calibration
 ```

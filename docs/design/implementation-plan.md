@@ -40,6 +40,8 @@ fabulous/
 │   │   ├── _networks.py      # NeuralQuantile and NeuralMonotone (spec §7.6)
 │   │   └── backends.py       # the learners' public module: the networks, gradient boosting, and CatBoost behind an extra
 │   ├── results.py            # ConfidenceSets, PValues (spec §8.3, §8.4)
+│   ├── _files.py             # save and load of the results (spec §8.5)
+│   ├── _tables.py            # the results as data frames, labeled arrays and tables of a notebook (spec §8.5)
 │   ├── diagnostics/          # spec §10 (public submodule)
 │   │   ├── __init__.py       # the public names
 │   │   ├── _reports.py       # CoverageBins, CoverageReport, ExpectedCoverageReport, PowerReport (spec §10.2)

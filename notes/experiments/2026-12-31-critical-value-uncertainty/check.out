@@ -1,0 +1,2 @@
+heteroscedastic n=2000: largest difference 2.2e-15 in score, CPU for each network 0.44 s batched, 3.32 s alone
+heteroscedastic_2d n=10000: largest difference 1.7e-13 in score, CPU for each network 1.86 s batched, 4.25 s alone

@@ -39,8 +39,9 @@ def warn_infinite(values: FloatArray) -> None:
         warnings.warn(
             f"the critical value is infinite at {infinite.mean():.1%} of the "
             "parameter values and levels, so every finite value of the statistic is accepted "
-            "there; that is exact where more than α of the statistics are infinite, and "
-            "elsewhere a larger calibration set, or a lower level, gives a finite one",
+            "there; that is exact where more than α of the statistics are infinite, as at θ "
+            "outside the support that a posterior declares, and elsewhere a larger calibration "
+            "set, calibration θ in the support alone, or a lower level, gives a finite one",
             CalibrationWarning,
             stacklevel=user_stacklevel(),
         )

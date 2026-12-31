@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -11,8 +12,10 @@ from fabulous._arrays import (
     column_names,
     from_package,
     positive_int,
+    user_stacklevel,
 )
 from fabulous.grid import Grid, _frame_names
+from fabulous.warnings import GridWarning
 
 
 @dataclass(frozen=True)
@@ -52,7 +55,16 @@ class Inputs:
 
     def grid(self, value: Any) -> Grid:
         if not isinstance(value, Grid):
-            return Grid(self.parameters(value, "grid"), names=_frame_names(value))
+            points = self.parameters(value, "grid")
+            if isinstance(value, tuple) and np.shape(value) == (2,) and value[0] < value[1]:
+                warnings.warn(
+                    f"the grid {value} is read as two parameter values; for the range between "
+                    f"them pass fab.Grid.regular({value}, n), with n points, and for the two "
+                    "values a list",
+                    GridWarning,
+                    stacklevel=user_stacklevel(),
+                )
+            return Grid(points, names=_frame_names(value))
         if value.dim != self.dim:
             raise ValueError(self._wrong_columns("grid", value.points.shape))
         check_labels("grid", value.names, self.interest)

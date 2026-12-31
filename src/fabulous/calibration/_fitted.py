@@ -3,6 +3,7 @@ from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
+from scipy import special
 
 from fabulous._arrays import (
     BoolArray,
@@ -24,6 +25,16 @@ from fabulous.calibration._pvalue import PValue
 from fabulous.calibration._settings import check_levels
 from fabulous.results import _above
 from fabulous.statistics import Statistic
+
+# The largest probability of a data-reuse warning for independent θ in float32
+# (DECISIONS #226)
+_REUSE_ERROR = 1e-4
+
+
+def _in_float32(theta: FloatArray) -> FloatArray:
+    # θ rounded to float32, an infinity beyond its range
+    with np.errstate(over="ignore"):
+        return theta.astype(np.float32).astype(np.float64)
 
 
 @dataclass(frozen=True, eq=False)
@@ -116,7 +127,22 @@ class Fitted:
 
     def shared(self, theta: FloatArray) -> int:
         # how many rows of θ (n, p) were among the calibration's (spec §11.3)
-        return int(np.isin(row_keys(theta), self.theta_keys).sum())
+        keys, known = row_keys(theta), self.theta_keys
+        calibration = known.view(np.float64).reshape(-1, theta.shape[1])
+        rounded, known_rounded = _in_float32(theta), _in_float32(calibration)
+        if (rounded != theta).any() and (known_rounded != calibration).any():
+            return int(np.isin(keys, known).sum())
+        # Independent draws also repeat a value in float32. For n and m draws of any two laws
+        # p and q on its values, the n m Σpq repeats expected between the sets are at most the
+        # (n² Σp² + m² Σq²)/2 expected within them, so at most half of all repeats, up to
+        # chance, are between
+        keys, known = row_keys(rounded), np.unique(row_keys(known_rounded))
+        distinct = np.unique(keys)
+        between = int(np.isin(distinct, known).sum())
+        within = self.n + len(theta) - len(known) - len(distinct)
+        if special.bdtrc(between - 1, between + within, 0.5) > _REUSE_ERROR:
+            return 0
+        return int(np.isin(keys, known).sum())
 
     def warn_budget(self, levels: FloatArray | None) -> None:
         # the calibration's dimension is p + q under nuisance="max", else p

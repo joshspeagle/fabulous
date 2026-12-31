@@ -353,6 +353,17 @@ def test_the_exclusion_outside_the_support_hides_no_other_error():
         fab.PosteriorRatio(posterior, three).paired(POINTS, np.zeros((4, 1)))
 
 
+def test_one_column_of_theta_is_not_broadcast_over_the_parameters_of_a_distribution():
+    def three(x):
+        return D.Independent(D.Normal(x.expand(-1, 3), 1.0), 1)
+
+    with pytest.raises(ValueError, match=r"event_shape of the distribution, \(3,\), got .*4, 1"):
+        fab.LogPosterior(three).paired(POINTS, np.zeros((4, 1)))
+    prior = three(torch.zeros(1, 1)).expand((1,))
+    with pytest.raises(ValueError, match="event_shape"):
+        fab.PosteriorRatio(fab.examples.GaussianMean().posterior, prior).paired(POINTS, POINTS)
+
+
 @pytest.mark.parametrize("inverse", [False, True])
 def test_the_points_that_a_transform_caches_do_not_change_the_density(inverse):
     transform = D.ExpTransform(cache_size=1)

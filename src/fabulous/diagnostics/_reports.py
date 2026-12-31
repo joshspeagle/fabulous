@@ -1,4 +1,5 @@
 import abc
+import math
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
@@ -15,6 +16,8 @@ from fabulous._arrays import (
     positive_int,
     symbols,
 )
+from fabulous._files import Saved, pack_names, unpack_names
+from fabulous._tables import data_frame, html_table
 from fabulous.grid import _check_names
 
 
@@ -51,7 +54,11 @@ class CoverageBins(NamedTuple):
     upper: FloatArray
 
 
-class _Report(abc.ABC):
+# the entries of a saved file for the fields of CoverageBins after its edges
+_CELLS = tuple(f"bins_{field}" for field in CoverageBins._fields[1:])
+
+
+class _Report(Saved):
     # a quantity estimated at each θ, with its band if any, for regions of a nominal level
     _largest: float  # the quantity's largest possible value; its smallest is 0
     # whether lower and upper are an interval at each θ from simulations there, as those of
@@ -109,6 +116,78 @@ class _Report(abc.ABC):
         if len(self.axes) > 1 and not whole:
             where = f"({where})"
         return f"{where} = {np.array2string(theta, precision=3)}"
+
+    def to_frame(self) -> Any:
+        """The report as a table with one row for each θ.
+
+        The columns are one for each column of ``theta``, with its name or θ (θ1, θ2, … for
+        several), then ``level`` (the nominal one, in every row), ``estimate``, ``lower``
+        and ``upper``, which are NaN in a report without a band. The ``bins`` of a
+        `CoverageReport` are not in the table.
+
+        Returns
+        -------
+        pandas.DataFrame
+
+        Raises
+        ------
+        ImportError
+            Without pandas, which fabulous does not install.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.CoverageReport(
+        ...     [[0.0], [1.0]], [0.9, 0.7], [0.85, 0.6], [0.95, 0.8], 0.9, names=["mass"]
+        ... )
+        >>> report.to_frame()
+           mass  level  estimate  lower  upper
+        0   0.0    0.9       0.9   0.85   0.95
+        1   1.0    0.9       0.7   0.60   0.80
+        """
+        return data_frame(
+            [
+                *zip(self._labels(), self.theta.T, strict=True),
+                ("level", self.level),
+                ("estimate", self.estimate),
+                ("lower", np.nan if self.lower is None else self.lower),
+                ("upper", np.nan if self.upper is None else self.upper),
+            ]
+        )
+
+    def _pack(self) -> dict[str, Any]:
+        packed = {
+            "theta": self.theta,
+            "estimate": self.estimate,
+            "level": self.level,
+            "intervals": self._intervals,
+            **pack_names(self.names),
+        }
+        if self.lower is not None and self.upper is not None:
+            packed |= {"lower": self.lower, "upper": self.upper}
+        if not self._whole:
+            packed["axes"] = self.axes
+        return packed
+
+    @classmethod
+    def _unpack(cls, arrays: dict[str, Any]) -> Any:
+        report = cls(
+            arrays["theta"],
+            arrays["estimate"],
+            arrays.get("lower"),
+            arrays.get("upper"),
+            float(arrays["level"]),
+            axes=arrays.get("axes"),
+            names=unpack_names(arrays),
+        )
+        report._intervals = bool(arrays["intervals"])
+        return report
+
+    def _repr_html_(self) -> str:
+        columns = [*zip(self._labels(), self.theta.T, strict=True), ("estimate", self.estimate)]
+        if self.lower is not None:
+            columns += [("lower", self.lower), ("upper", self.upper)]
+        return html_table(repr(self), columns, len(self.theta))
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.summary()})"
@@ -170,7 +249,7 @@ class CoverageReport(_Report):
         names: Sequence[str] | None = None,
     ):
         super().__init__(theta, estimate, lower, upper, level, axes=axes, names=names)
-        self.bins = bins
+        self.bins = None if bins is None else _check_bins(bins, self.theta.shape[1])
 
     def undercovered(self, tol: float = 0.0) -> FloatArray:
         """The θ whose upper band is below the nominal level minus ``tol``, shape (u, p).
@@ -236,6 +315,23 @@ class CoverageReport(_Report):
         >>> ax = report.plot()
         """
         return plotting.coverage(self, ax=ax, label=label, color=color)
+
+    def _pack(self) -> dict[str, Any]:
+        packed = super()._pack()
+        if self.bins is not None:
+            edges, *cells = self.bins
+            packed |= zip(_CELLS, cells, strict=True)
+            packed |= {f"bins_edges_{j}": array for j, array in enumerate(edges)}
+        return packed
+
+    @classmethod
+    def _unpack(cls, arrays: dict[str, Any]) -> Any:
+        report = super()._unpack(arrays)
+        if "bins_size" in arrays:
+            p = report.theta.shape[1]
+            edges = tuple(arrays[f"bins_edges_{j}"] for j in range(p))
+            report.bins = _check_bins(CoverageBins(edges, *(arrays[name] for name in _CELLS)), p)
+        return report
 
     def worst(self) -> tuple[FloatArray, float]:
         """The θ of lowest estimated coverage and its estimate.
@@ -400,7 +496,7 @@ class PowerReport(_Report):
         )
 
 
-class ExpectedCoverageReport:
+class ExpectedCoverageReport(Saved):
     """The result of `expected_coverage`: the fraction covered at each nominal level.
 
     Parameters
@@ -497,6 +593,53 @@ class ExpectedCoverageReport:
         """
         return plotting.expected_coverage(self, ax=ax, label=label, color=color)
 
+    def to_frame(self) -> Any:
+        """The report as a table with one row for each nominal level.
+
+        The columns are ``level``, ``estimate``, ``lower``, ``upper`` and ``n`` (the number
+        of pairs, in every row).
+
+        Returns
+        -------
+        pandas.DataFrame
+
+        Raises
+        ------
+        ImportError
+            Without pandas, which fabulous does not install.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.ExpectedCoverageReport(
+        ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+        ... )
+        >>> report.to_frame()
+           level  estimate  lower  upper    n
+        0   0.68      0.70   0.66   0.74  500
+        1   0.90      0.85   0.82   0.88  500
+        """
+        return data_frame(list(self._pack().items()))
+
+    def _pack(self) -> dict[str, Any]:
+        return {
+            "level": self.levels,
+            "estimate": self.estimate,
+            "lower": self.lower,
+            "upper": self.upper,
+            "n": self.n,
+        }
+
+    @classmethod
+    def _unpack(cls, arrays: dict[str, Any]) -> "ExpectedCoverageReport":
+        levels, estimate = arrays["level"], arrays["estimate"]
+        return cls(levels, estimate, arrays["lower"], arrays["upper"], arrays["n"].item())
+
+    def _repr_html_(self) -> str:
+        columns = self._pack()
+        del columns["n"]  # in the caption
+        return html_table(repr(self), list(columns.items()), len(self.levels))
+
     def summary(self) -> str:
         """A one-line summary: the number of pairs and the levels below their interval.
 
@@ -540,6 +683,21 @@ def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
             f"axes must be {p} distinct nonnegative columns, one per column of theta, got {axes!r}"
         )
     return tuple(int(j) for j in array)
+
+
+def _check_bins(bins: CoverageBins, p: int) -> CoverageBins:
+    # the arrays of a partition of θ's p columns, whose shapes agree
+    edges = tuple(as_float64("bins.edges", edge) for edge in bins.edges)
+    if len(edges) != p or any(edge.ndim != 1 for edge in edges):
+        raise ValueError(f"bins.edges must be {p} vectors, one per column of theta")
+    if not np.issubdtype(np.asarray(bins.size).dtype, np.integer):
+        raise TypeError("bins.size must be integers, the number of pairs in each cell")
+    cells = math.prod(len(edge) + 1 for edge in edges)
+    size, *others = (
+        _per_point(f"bins.{field}", value, cells, "cell")
+        for field, value in zip(CoverageBins._fields[1:], bins[1:], strict=True)
+    )
+    return CoverageBins(edges, size.astype(np.int64), *others)
 
 
 def _in_range(name: str, value: Any, k: int, largest: float = np.inf) -> FloatArray:
