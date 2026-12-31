@@ -1,3 +1,4 @@
+import copy
 import warnings
 from typing import TYPE_CHECKING, Any
 
@@ -21,11 +22,13 @@ from fabulous._arrays import (
     warn_reuse,
 )
 from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method, typical_size
+from fabulous.calibration._budget import DEFAULT_LEVEL
 from fabulous.calibration._discrete import Atoms, distinct_observations
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._fitted import Fitted
 from fabulous.calibration._inputs import Inputs, evaluate
 from fabulous.calibration._misfit import check_pairs
+from fabulous.calibration._quantile import pinball_loss
 from fabulous.calibration._settings import (
     Settings,
     check_levels,
@@ -138,7 +141,8 @@ class Calibrator(BaseEstimator):
     random_state : numpy.random.Generator, int or None, optional
         The source of randomness of a fit: of a randomized statistic in `fit`, and of the
         learner. An integer gives the same fit each time; a `Generator` changes with each
-        fit, so successive fits differ, and its clones each start from a copy of it. A
+        fit, so successive fits differ, and its clones each start from a copy of it. `score`
+        without an ``rng`` derives its own from it and leaves a `Generator` as it was. A
         legacy ``numpy.random.RandomState`` is refused.
 
     Attributes
@@ -506,6 +510,108 @@ class Calibrator(BaseEstimator):
         requested = np.atleast_1d(levels)
         inside = self._contains(statistic, theta, x, requested, randomize, rng, batch_size)[2]
         return inside[:, 0] if levels.ndim == 0 else inside
+
+    def score(
+        self,
+        theta: Any,
+        x: Any,
+        *,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> float:
+        """The negative mean pinball loss of the critical values on held-out pairs (θᵢ, xᵢ).
+
+        With tᵢ = λ(xᵢ; θᵢ) and ρ_q(e) = max(q e, (q − 1) e), it is the mean over the pairs and
+        the fitted levels 1 − α of −ρ_{1−α}(g(tᵢ) − g(ĉ_α(θᵢ))). The map g(t) = Φ⁻¹(F̂(t)) gives
+        the normal scores by the empirical distribution F̂ of the held-out tᵢ. The learners of
+        ``"quantile"`` are fitted on this scale, with F̂ of the calibration statistics. On the
+        scale of the statistic itself, the θ where it varies most would decide the score.
+
+        The expected loss is least at the exact critical values, so a higher score is better.
+        Use it to compare calibrators of one statistic at the same levels on the same pairs. It
+        orders them by about a weighted mean over θ of the squared coverage error. It does not
+        measure coverage: most of the loss remains at the exact critical values, and
+        calibrators with nearly equal scores can differ in their lowest coverage over θ, for
+        example beside a step in the law of the statistic. A θ where that law is narrow compared
+        with the spread of all the statistics hardly counts. With a discrete statistic of few
+        values the score orders calibrators poorly. `coverage` estimates the coverage. With
+        several levels, those nearest to 0.5 have the largest loss and weigh most.
+
+        scikit-learn's ``GridSearchCV``, ``cross_val_score`` and ``learning_curve`` use it when
+        no ``scoring`` is given.
+
+        Parameters
+        ----------
+        theta : array_like, shape (n, p) or (n, p + q)
+            The parameters the observations were simulated at. Nuisance parameters may follow
+            those of interest, as in `fit`, and do not enter the score.
+        x : array_like or tensor, shape (n, *event_shape)
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness of a randomized statistic. By default it is derived from
+            ``random_state``, apart from that of the fit, so that an integer there gives the
+            same score each time and the candidates of a search the same draws.
+        batch_size : int, optional
+            Passed to `Statistic.paired`.
+
+        Returns
+        -------
+        float
+            At most 0. A calibrator without ``levels`` is scored at 0.95, the level of its
+            budget warning.
+
+        Raises
+        ------
+        ValueError
+            For a calibrator with a ``nuisance_grid``. Its critical value is the largest over
+            ν, larger than the quantile that the loss measures, so the loss would favor a
+            learner whose critical values are too small. Also when every statistic is infinite.
+
+        Warns
+        -----
+        DataReuseWarning
+            When rows of ``theta`` are among the calibration parameters, with their count: the
+            score is too high on calibration data. ``learning_curve``, ``HalvingGridSearchCV``
+            and a search with ``return_train_score=True`` score the pairs of each fit, and so
+            warn. There is no warning when the calibration parameters repeat a value, since
+            pairs held out of such a design share parameters with it.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> from fabulous.calibration.backends import boosting_quantile
+        >>> from sklearn.model_selection import GridSearchCV
+        >>> model = fab.examples.Heteroscedastic()
+        >>> theta = model.prior.sample(3000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(
+        ...     model.statistic(), levels=0.9, estimator=boosting_quantile(), random_state=2
+        ... )
+        >>> search = GridSearchCV(calibrator, {"estimator__max_iter": [3, 100]}, cv=3)
+        >>> search.fit(theta, x).best_params_
+        {'estimator__max_iter': 100}
+        """
+        self._check_fitted()
+        fitted = self._fitted
+        if fitted.nuisance_points.shape[1]:
+            raise ValueError(
+                "score compares critical values with quantiles of the statistic, and with a "
+                "nuisance_grid they are the largest over the nuisance parameters, above those "
+                "quantiles; check the coverage with fabulous.coverage_exact"
+            )
+        statistic = self._check_statistic("score")
+        theta_array = fitted.inputs.interest_of(theta)
+        x_array = fitted.inputs.observations(x)
+        check_paired(theta_array, x_array)
+        if len(fitted.theta_keys) == fitted.n:
+            # else a cross-validation of a design that repeats its θ would warn in every fold
+            warn_reuse(fitted.shared(theta_array), len(theta_array))
+        if rng is None:
+            # a seed from a copy, so that a score changes no later fit
+            generator = copy.deepcopy(as_rng("random_state", self.random_state))
+            rng = int(generator.integers(2**63))
+        t = evaluate(statistic.paired, theta_array, x_array, batch_size, rng)
+        levels = np.array([DEFAULT_LEVEL]) if self.levels_ is None else self.levels_
+        return -pinball_loss(t, fitted.critical_values(theta_array, levels), levels)
 
     def coverage(
         self,

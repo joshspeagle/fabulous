@@ -55,6 +55,20 @@ class NormalScores:
         return np.where(np.abs(z - nearest) <= _ROUNDING * (1 + np.abs(nearest)), nearest, z)
 
 
+def pinball_loss(t: FloatArray, cutoffs: FloatArray, levels: FloatArray) -> float:
+    # the mean over the pairs and levels of ρ_{1−α}(g(tᵢ) − g(cᵢ)), for t (n,) and cutoffs
+    # (n, k), with g the normal scores of these t, so that it is one scale for every calibrator
+    # compared on them, whatever it was fitted to. An infinite value counts as the learners fit
+    # it, as the largest finite score plus one
+    finite = t[np.isfinite(t)]
+    if not finite.size:
+        raise ValueError("score needs at least one finite statistic")
+    normal = NormalScores(finite)
+    top = normal.scores[-1] + 1
+    error = np.minimum(normal.forward(t), top)[:, None] - np.minimum(normal.forward(cutoffs), top)
+    return float(np.maximum(levels * error, (levels - 1) * error).mean())
+
+
 class Quantile(AtLevels):
     name = "quantile"
 
