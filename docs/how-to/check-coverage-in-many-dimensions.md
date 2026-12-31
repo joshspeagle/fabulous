@@ -63,7 +63,7 @@ with warnings.catch_warnings():  # the smallest sets span few cells: their volum
     sets = calibrator.confidence_sets(grid, x_test[:300], 0.9)
 ```
 
-## Coverage and volume over each pair of parameters
+## Coverage and volume over each parameter and each pair
 
 `fab.coverage` and `fab.power` with `axes` estimate each over the parameters named,
 averaged over the others, and `fab.plot.pairs` places each report in its panel. The colors of
@@ -78,18 +78,18 @@ pairs = [(0, 1), (0, 2), (1, 2)]
 options = {"level": 0.9, "rng": 1}
 reports = [fab.coverage(covered, theta_test, grid=line, axes=[i], **options) for i in range(3)]
 reports += [fab.coverage(covered, theta_test, grid=square, axes=a, **options) for a in pairs]
-reports += [
-    fab.power(sets, theta_test[:300], grid=square, axes=a, n_boot=0, rng=1) for a in pairs
-]
+volume = {"n_boot": 0, "rng": 1}
+reports += [fab.power(sets, theta_test[:300], grid=line, axes=[i], **volume) for i in range(3)]
+reports += [fab.power(sets, theta_test[:300], grid=square, axes=a, **volume) for a in pairs]
 ```
 
 ```{code-cell} python
 ---
 mystnb:
   figure:
-    caption: Coverage of the 90% sets over each parameter (diagonal) and each pair (below it), and their expected volume over each pair (above it), each averaged over the parameters not shown.
+    caption: Coverage of the 90% sets over each parameter (diagonal) and each pair (below it), and their expected volume over each pair (above it) and each parameter (bottom row), each averaged over the parameters not shown.
   image:
-    alt: A three by three corner of panels. On the diagonal, coverage curves with bands, and the intervals of ten cells, around the dashed nominal line at 0.9. Below the diagonal, grids of points, mostly gray, the color of the nominal level, some tending to orange, for lower coverage, or to indigo, for higher. Above the diagonal, grids of points in shades of green, fainter near the center, where the noise and so the sets are smallest.
+    alt: Four rows of three panels. On the diagonal, coverage curves with bands, and the intervals of ten cells, around the dashed nominal line at 0.9. Below the diagonal, grids of points, mostly gray, the color of the nominal level, some tending to orange, for lower coverage, or to indigo, for higher. Above the diagonal, grids of points in shades of green, fainter near the center, where the noise and so the sets are smallest. In the bottom row, a green curve of the volume over each parameter, lowest near zero.
 ---
 fab.plot.pairs(reports);
 ```

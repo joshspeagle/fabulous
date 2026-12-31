@@ -911,8 +911,9 @@ interval exact at each level. It takes `ConfidenceSets` at all their levels, dec
 shape (n, L) with their L `levels`. The report holds `levels`, `estimate`, `lower`,
 `upper` (L,) and `n`, with `undercovered()` (the levels whose interval lies wholly
 below them, each exact alone), `band()` (a 95% band that holds at all levels at once, by the
-union bound; DECISIONS #232), `summary()` and `plot(*, ax=None, label=None, color=None)`,
-which draws the coverage against the nominal level over the diagonal. A method can pass it while
+union bound; DECISIONS #232), `summary()` and
+`plot(*, difference=False, ax=None, label=None, color=None)`, which draws the coverage against the
+nominal level over the diagonal, or their difference with the band about zero (DECISIONS #233). A method can pass it while
 under-covering at some θ, which §10.1 estimates; SBC and TARP, the marginal checks of a
 posterior from its samples, are `sbi`'s, used as they are (DECISIONS #76).
 
@@ -963,15 +964,17 @@ repeated values lie between the sets than two independent sets give in 1 of 10,0
 
 Functions that draw on a given or new matplotlib axis and return it: `sets` (1-D
 intervals, 2-D filled regions, corner plots for p > 2 whose panels share their axes, several
-levels nested), `pvalues` (a p-value map), `coverage` (estimate, bands, nominal level, and the
-exact intervals of a report: at each θ for `coverage_exact`, on each cell for `coverage`),
-`expected_coverage` (coverage against the nominal level, with the diagonal), `power`,
-`critical_values` (the learned critical value of a calibrator of one parameter over held-out
-statistics, with the ranges that the misfit check of §7.8 flagged), `compare` (several region
+levels nested, for all parameters or a `subset` by index or name), `pvalues` (a p-value map),
+`pvalues_at` (the p-values at the true θ of held-out pairs against the uniform law, one curve
+of coverage minus the nominal level for each region of one parameter, with a simultaneous band),
+`coverage` (estimate, bands, nominal level, and the exact intervals of a report: at each θ for
+`coverage_exact`, on each cell for `coverage`), `expected_coverage` (coverage against the
+nominal level, with the diagonal, or their difference), `power`, `critical_values` (the learned
+critical value of a calibrator of one parameter over held-out statistics, with the ranges that the misfit check of §7.8 flagged), `compare` (several region
 methods for one observation), and `pairs` (a corner of coverage and
-power reports over chosen axes, each in the panel named by its `axes` and its class;
-DECISIONS #64). `style(theme)` returns the identity's matplotlib settings for
-`matplotlib.rc_context`; each plot draws its roles in the identity's colors whatever the
+power reports over chosen axes, each in the panel named by its `axes` and its class, with the
+expected volume over one axis in a row below the corner; DECISIONS #64, #233).
+`style(theme)` returns the identity's matplotlib settings for `matplotlib.rc_context`; each plot draws its roles in the identity's colors whatever the
 style, in the theme whose background is nearer the one behind the axes, with nested sets
 as a gradient of the frequentist color by level and under-coverage marked in the alert
 color (DECISIONS #37, #56). Maps of coverage have a scale of colors centered on the nominal

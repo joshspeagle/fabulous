@@ -2,6 +2,7 @@
 
 import math
 import warnings
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -611,22 +612,31 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
             )
         return self._membership(theta_array, self.levels, rng)
 
-    def plot(self, i: int = 0, *, points: Any = None, ax: Any = None) -> Any:
+    def plot(
+        self,
+        i: int = 0,
+        *,
+        subset: Sequence[int | str] | None = None,
+        points: Any = None,
+        ax: Any = None,
+    ) -> Any:
         """Draw the sets of observation ``i`` at all their levels: `fabulous.plot.sets`.
 
         Parameters
         ----------
         i : int, optional
             The observation.
+        subset : sequence of int or str, optional
+            The parameters to draw, by index or by name; by default all of them.
         points : array_like, shape (m, p), optional
-            Parameter values to mark, such as the true one.
+            Parameter values to mark, such as the true one, with all the parameters.
         ax : matplotlib.axes.Axes or array of Axes, optional
-            Where to draw: an axis for p ≤ 2, a (p, p) array of axes for p > 2; new ones
-            by default.
+            Where to draw: an axis for one or two parameters, and a (k, k) array of axes for
+            k > 2 of them; new ones by default.
 
         Returns
         -------
-        matplotlib.axes.Axes, or a (p, p) array of Axes for p > 2
+        matplotlib.axes.Axes, or a (k, k) array of Axes for k > 2 parameters drawn
 
         Examples
         --------
@@ -636,7 +646,7 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         >>> grid = fab.Grid.regular([-3, 3], 61)
         >>> ax = fab.ConfidenceSets((abs(grid.points.T) <= 1)[None], grid, 0.9).plot()
         """
-        return plotting.sets(self, i, points=points, ax=ax)
+        return plotting.sets(self, i, subset=subset, points=points, ax=ax)
 
     def to_frame(self) -> Any:
         """The sets as a table with one row for each grid point in each set.

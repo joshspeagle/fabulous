@@ -1,5 +1,5 @@
 import itertools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -37,7 +37,14 @@ if TYPE_CHECKING:
 _HALF = 0.4
 
 
-def sets(sets: "ConfidenceSets", i: int = 0, *, points: Any = None, ax: Any = None) -> Any:
+def sets(
+    sets: "ConfidenceSets",
+    i: int = 0,
+    *,
+    subset: "Sequence[int | str] | None" = None,
+    points: Any = None,
+    ax: Any = None,
+) -> Any:
     """Draw the sets of observation ``i`` at all their levels, nested.
 
     In one dimension, one row of intervals per level, the higher levels' wider sets
@@ -52,16 +59,19 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, points: Any = None, ax: Any = No
     sets : ConfidenceSets
     i : int, optional
         The observation.
+    subset : sequence of int or str, optional
+        The parameters to draw, by index or by name, in this order; by default all of them.
+        The panels show the same projections of the sets as in the plot of all parameters.
     points : array_like, shape (m, p), optional
-        Parameter values to mark, such as the true one: a line in one dimension, a cross in
-        two.
+        Parameter values to mark, such as the true one, with all the parameters whatever the
+        subset: a line in one dimension, a cross in two.
     ax : matplotlib.axes.Axes or array of Axes, optional
-        Where to draw: an axis for p ≤ 2, a (p, p) array of axes for p > 2; new ones by
-        default.
+        Where to draw: an axis for one or two parameters, and a (k, k) array of axes for k > 2
+        of them; new ones by default.
 
     Returns
     -------
-    matplotlib.axes.Axes, or a (p, p) array of Axes for p > 2
+    matplotlib.axes.Axes, or a (k, k) array of Axes for k > 2 parameters drawn
 
     Examples
     --------
@@ -75,30 +85,30 @@ def sets(sets: "ConfidenceSets", i: int = 0, *, points: Any = None, ax: Any = No
     _observation(i, len(sets))
     grid, k = sets.grid, len(sets.levels)
     marked = None if points is None else as_parameters("points", points, dim=grid.dim)
-    if grid.dim == 1:
+    drawn = _drawn(grid, subset)
+    if len(drawn) == 1:
         ax = _axis(ax)
-        _levels(ax, grid, 0, sets.mask[i], sets.levels)
-        _mark(ax, marked, (0,))
+        _levels(ax, grid, drawn[0], sets.mask[i], sets.levels)
+        _mark(ax, marked, drawn)
         return ax
     depth = sets.mask[i].sum(axis=0)
-    if grid.dim == 2:
+    if len(drawn) == 2:
         ax = _axis(ax)
-        shaded = _shade(ax, grid, (0, 1), depth, k)
-        _mark(ax, marked, (0, 1))
+        shaded = _shade(ax, grid, drawn, depth, k)
+        _mark(ax, marked, drawn)
         # a cell held by d levels of nested sets is in the set of the d-th largest level
         key = ax.figure.colorbar(shaded, ax=ax, label="level", ticks=range(1, k + 1))
         held = sorted(zip(sets.levels, sets.mask[i].any(axis=1), strict=True), reverse=True)
         key.set_ticklabels([_or_empty(f"{level:g}", some) for level, some in held])
         return ax
-    p = grid.dim
-    axes = _corner(ax, p)
-    for low, high in itertools.combinations(range(p), 2):
-        axes[low, high].set_axis_off()
-        _shade(axes[high, low], grid, (low, high), depth, k)
-        _mark(axes[high, low], marked, (low, high))
-    for axis in range(p):
-        _levels(axes[axis, axis], grid, axis, sets.mask[i], sets.levels)
-        _mark(axes[axis, axis], marked, (axis,))
+    axes = _corner(ax, len(drawn))
+    for (column, low), (row, high) in itertools.combinations(enumerate(drawn), 2):
+        axes[column, row].set_axis_off()
+        _shade(axes[row, column], grid, (low, high), depth, k)
+        _mark(axes[row, column], marked, (low, high))
+    for j, axis in enumerate(drawn):
+        _levels(axes[j, j], grid, axis, sets.mask[i], sets.levels)
+        _mark(axes[j, j], marked, (axis,))
     return axes
 
 
@@ -256,6 +266,27 @@ def compare(
     return ax
 
 
+def _drawn(grid: "Grid", subset: Any) -> tuple[int, ...]:
+    # the axes of the grid that a subset names by index or name
+    if subset is None:
+        return tuple(range(grid.dim))
+    names = grid.names or ()
+    given = [subset] if isinstance(subset, str | int | np.integer) else list(subset)
+    axes = [names.index(each) if each in names else each for each in given]
+    # True and False are the integers 1 and 0 to Python, and a mask to NumPy
+    whole = all(
+        isinstance(j, int | np.integer) and not isinstance(j, bool) and 0 <= j < grid.dim
+        for j in axes
+    )
+    if not axes or not whole or len(set(axes)) < len(axes):
+        named = f", or by name, {', '.join(names)}" if names else ""
+        raise ValueError(
+            f"subset must hold distinct parameters by index, 0 to {grid.dim - 1}{named}; "
+            f"got {subset!r}"
+        )
+    return tuple(int(j) for j in axes)
+
+
 def _or_empty(name: str, some: Any) -> str:
     return name if some else f"{name} (empty)"
 
@@ -303,7 +334,7 @@ def _empty(ax: Any, at: tuple[float, float], transform: Any, ha: str) -> None:
     ax.text(*at, "empty", transform=transform, ha=ha, va="center", color=muted)
 
 
-def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> Any:
+def _shade(ax: Any, grid: "Grid", axes: tuple[int, ...], depth: Any, k: int) -> Any:
     # the cells shaded by depth, the number of levels whose set holds them, one color per
     # depth 1..k centered on its integer so that a colorbar labels each; cells of no set
     # are left blank
@@ -319,7 +350,7 @@ def _shade(ax: Any, grid: "Grid", axes: tuple[int, int], depth: Any, k: int) -> 
 
 
 def _image(
-    ax: Any, grid: "Grid", axes: tuple[int, int], values: Any, blank: bool = False, **kwargs: Any
+    ax: Any, grid: "Grid", axes: tuple[int, ...], values: Any, blank: bool = False, **kwargs: Any
 ) -> Any:
     # values on two axes: the cells of a regular grid, at their maximum over the other
     # axes; colored points otherwise; zeros left out when blank
@@ -339,10 +370,12 @@ def _image(
 
 
 def _project(shape: tuple[int, ...], values: Any, axes: tuple[int, ...]) -> Any:
-    # the maximum over the other axes, of a regular grid's values in its point order
+    # the maximum over the other axes, of a regular grid's values in its point order, as an
+    # array over the axes in the order given
     others = tuple(j for j in range(len(shape)) if j not in axes)
     array = np.asarray(values).reshape(shape)
-    return array.max(axis=others) if others else array
+    projected = array.max(axis=others) if others else array
+    return projected if axes == tuple(sorted(axes)) else projected.T
 
 
 def _edges(grid: "Grid", axis: int) -> FloatArray:
@@ -353,7 +386,7 @@ def _edges(grid: "Grid", axis: int) -> FloatArray:
     return np.asarray(np.clip(low + (np.arange(size + 1) - 0.5) * spacing, low, high), np.float64)
 
 
-def _outline(ax: Any, grid: "Grid", axes: tuple[int, int], values: Any, color: Any) -> None:
+def _outline(ax: Any, grid: "Grid", axes: tuple[int, ...], values: Any, color: Any) -> None:
     # the boundary of the nonzero cells of a regular grid, as a solid line: a contour at
     # one half between cell centers (DECISIONS #36); points on other grids need none
     if grid.shape is None or grid.spacing is None:

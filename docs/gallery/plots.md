@@ -9,9 +9,10 @@ kernelspec:
 `fab.plot` draws sets, p-values, critical values and diagnostics with matplotlib. Each plot
 goes on the axis given as `ax=`, or on a new one, and the function returns that axis. The two
 corners of panels, `fab.plot.pairs` and the sets of three or more parameters, take and return
-an array of axes. The plots of p-values and reports over one parameter take `label=` and
+an array of axes. The plots of p-values over a grid and of reports over one parameter take `label=` and
 `color=`, so that several go on one axis. Sets, p-values and reports have a `plot` method that
-calls their function. The colors follow the background behind the axes, and
+calls their function. [Plots of good and bad calibration](calibration.md) shows how to read the
+diagnostics and what to do about each pattern. The colors follow the background behind the axes, and
 `fab.plot.style("light")` and `fab.plot.style("dark")` return matplotlib settings for the two.
 
 ## A critical value and the pairs it is learned from
@@ -138,6 +139,7 @@ assert straight.min() < 0.87 and straight.max() > 0.92
 assert np.abs(network - 0.9).mean() < np.abs(straight - 0.9).mean()
 ```
 
+(plots-volume)=
 ## Coverage and expected volume
 
 A method can cover by returning large sets, so its expected volume belongs beside its
@@ -189,8 +191,8 @@ assert wrong_volume.mean() > exact_volume.mean() and wrong_volume[0] > wrong_vol
 assert exact_volume[5] < min(exact_volume[0], exact_volume[-1])
 ```
 
-For three or more parameters, `fab.plot.pairs` puts the coverage and the expected volume over
-each pair of them in one corner of panels. The guide to
+`fab.plot.pairs` puts the coverage and the expected volume over each parameter and each pair of
+them in one corner of panels. For one parameter it draws the two panels of a method in one call. The guide to
 [coverage in many dimensions](../how-to/check-coverage-in-many-dimensions.md) shows one.
 
 ## Expected coverage at several levels
@@ -219,6 +221,12 @@ for name, posterior in posteriors.items():
     ax = fab.expected_coverage(covered, means, levels=levels).plot(ax=ax, label=name)
 ```
 
+With `difference=True` the plot shows the coverage minus the nominal level, and a 95% band about
+zero that holds at all the levels at once. [An example](#calibration-expected) compares three
+methods. `fab.plot.pvalues_at` draws the same difference from the p-values at the true θ of the
+test pairs, with [a curve for each region of θ](#calibration-regions).
+
+(plots-map)=
 ## Coverage over two parameters
 
 A map of coverage is gray at the nominal level, orange below it and indigo above it. For 90%
@@ -309,4 +317,18 @@ sets = model.confidence_sets(
     grid, model.simulate(truth, rng=rng), [0.68, 0.95], statistic="log_posterior"
 )
 sets.plot(points=truth);
+```
+
+`subset=` chooses some of the parameters by name or by index. Each panel shows the same projection
+of the sets as in the corner of all the parameters.
+
+```{code-cell} python
+---
+mystnb:
+  figure:
+    caption: The projection of the same sets onto two of the three means.
+  image:
+    alt: Two nested discs, the 68% set inside the paler 95% set, over the parameters a and c, with a cross at the true value.
+---
+sets.plot(subset=["a", "c"], points=truth);
 ```

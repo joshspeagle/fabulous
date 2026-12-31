@@ -21,6 +21,7 @@ Choose a recipe for the part of the workflow you are adapting.
 ## Diagnose the result
 
 - [Check coverage in many dimensions](check-coverage-in-many-dimensions.md). Use membership checks and pairwise diagnostic plots.
+- [Read a calibration plot](../gallery/calibration.md). Match the pattern in a plot to its meaning and its remedy.
 - [Check marginal calibration](check-marginal-calibration.md). Compare simulation-based calibration, TARP, and coverage estimates with local checks.
 
 ```{toctree}

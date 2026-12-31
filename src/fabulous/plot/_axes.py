@@ -24,24 +24,26 @@ def _axis(ax: "Axes | None") -> "Axes":
     return plt.subplots(layout="tight")[1]
 
 
-def _corner(ax: Any, p: int) -> Any:
+def _corner(ax: Any, p: int, below: int = 0) -> Any:
     # the given (p, p) array of axes, or a new one whose panels share θⱼ across column j and
-    # θᵢ up row i, apart from the diagonal, whose panels share what they draw over θᵢ
+    # θᵢ up row i, apart from the diagonal, whose panels share what they draw over θᵢ. The
+    # panels of the rows below, if any, share θⱼ and, in a row, what they draw over it
     if ax is None:
         import matplotlib.pyplot as plt
 
         # every panel keeps its tick labels, so the layout makes room for them
-        size = (3 * p, 3 * p)
-        axes = plt.subplots(p, p, figsize=size, squeeze=False, layout="constrained")[1]
-        for i, j in np.ndindex(p, p):
-            if i < p - 1:
+        size = (3 * p, 3 * (p + below))
+        axes = plt.subplots(p + below, p, figsize=size, squeeze=False, layout="constrained")[1]
+        for i, j in np.ndindex(axes.shape):
+            if i != p - 1:
                 axes[i, j].sharex(axes[p - 1, j])
             first = (0, 0) if i == j else (i, int(i == 0))
             if first != (i, j):
                 axes[i, j].sharey(axes[first])
         return axes
-    if np.shape(ax) != (p, p):
-        raise ValueError(f"ax must be a {(p, p)} array of axes for p = {p}, got {np.shape(ax)}")
+    shape = (p + below, p)
+    if np.shape(ax) != shape:
+        raise ValueError(f"ax must be a {shape} array of axes for p = {p}, got {np.shape(ax)}")
     return np.asarray(ax, dtype=object)
 
 

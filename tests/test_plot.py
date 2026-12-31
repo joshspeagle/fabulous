@@ -12,7 +12,9 @@ from sklearn.dummy import DummyRegressor
 
 import fabulous as fab
 from fabulous._brand import FILL, THEMES
+from fabulous.diagnostics._regions import _clopper_pearson
 from fabulous.plot._colors import _sequential
+from fabulous.plot._pvalues import _tail
 
 plt.switch_backend("Agg")
 
@@ -699,6 +701,198 @@ def test_pairs_name_an_axis_as_any_report_does_and_draw_reports_without_bands():
     assert (len(ring.get_offsets()), points.colorbar.ax.get_ylabel()) == (0, "coverage")
 
 
+@pytest.mark.parametrize("p", [1, 2])
+def test_pairs_draw_the_volume_over_each_parameter_in_a_row_below_the_corner(p):
+    volumes = [_report("power", [j]) for j in range(p)]
+    reports = [*(_report("coverage", [j]) for j in range(p)), *volumes]
+    axes = fab.plot.pairs(reports)
+    assert axes.shape == (p + 1, p)
+    for j, volume in enumerate(volumes):
+        below = axes[p, j]
+        np.testing.assert_array_equal(below.lines[0].get_ydata(), volume.estimate)
+        assert below.lines[0].get_color() == LIGHT["other"]
+        assert (axes[j, j].get_ylabel(), below.get_ylabel()) == ("coverage", "expected volume")
+        assert below.get_xlabel() == axes[j, j].get_xlabel()
+        assert below.get_shared_x_axes().joined(below, axes[j, j])
+    # a panel without a report is hidden, and the others keep their places
+    given = plt.subplots(3, 2)[1]
+    fab.plot.pairs([_report("coverage", [0, 1]), _report("power", [1])], ax=given)
+    assert [bool(ax.axison) for ax in given.ravel()] == [False, False, True, False, False, True]
+
+
+@pytest.mark.parametrize("grids", [REGULAR, SAMPLED], ids=["regular", "sampled"])
+def test_a_subset_draws_the_projections_of_the_full_corner_in_its_own_order(grids):
+    points = grids[3].points
+    grid = fab.Grid(points, names=["a", "b", "c"]) if grids is SAMPLED else REGULAR[3]
+    order = (2, 0) if grids is REGULAR else ("c", "a")
+    # a set that no symmetry maps to itself, so that exchanged parameters show
+    mask = (points @ [1.0, 2.0, 3.0] > 6)[None, None] & (points[:, 0] > -1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", fab.GridWarning)
+        sets = fab.ConfidenceSets(mask, grid, 0.9)
+    marked = [[0.5, -0.5, 1.5]]
+    full = sets.plot(points=marked)
+    ax = sets.plot(subset=order, points=marked)
+    np.testing.assert_array_equal(ax.lines[0].get_xydata(), [[1.5, 0.5]])
+    assert (ax.get_xlabel(), ax.get_ylabel()) == (full[2, 2].get_xlabel(), full[0, 0].get_xlabel())
+    if grids is REGULAR:
+        shown = [np.ma.getmaskarray(each.collections[0].get_array()) for each in (ax, full[2, 0])]
+        assert not (shown[1] == shown[1].T).all()
+        np.testing.assert_array_equal(shown[0], shown[1].T)
+    else:
+        drawn, whole = (each.collections[0].get_offsets() for each in (ax, full[2, 0]))
+        np.testing.assert_array_equal(drawn, whole[:, ::-1])
+    one = sets.plot(subset=[1])
+    extents = [each.collections[0].get_datalim(each.transData) for each in (one, full[1, 1])]
+    np.testing.assert_allclose(extents[0].get_points(), extents[1].get_points())
+    assert sets.plot(subset=[2, 1, 0]).shape == (3, 3)
+
+
+def test_the_difference_of_expected_coverage_marks_the_levels_whose_band_is_below_nominal():
+    # the levels out of order; at 0.9 the interval of the level alone excludes it, and the band
+    # of all levels does not
+    levels, hits = np.array([0.9, 0.5, 0.2]), np.array([435, 190, 108])
+    report = fab.ExpectedCoverageReport(levels, hits / 500, *_clopper_pearson(hits, 500), 500)
+    below = report.band()[1] < levels
+    np.testing.assert_array_equal(below, [False, True, False])
+    np.testing.assert_array_equal(report.undercovered(), [0.9, 0.5])
+    ax = report.plot(difference=True, label="one")
+    curve = ax.lines[-1]
+    np.testing.assert_allclose(curve.get_xydata().T, [[0.2, 0.5, 0.9], [0.016, -0.12, -0.03]])
+    np.testing.assert_allclose(ax.collections[0].get_offsets(), [[0.5, -0.12]])
+    # the edges of the band about zero cross the estimate where the report's band meets the level
+    edges = dict(zip(("lower", "upper"), report.band(), strict=True))
+    for line, edge in zip(ax.lines[1:3], edges.values(), strict=True):
+        level, difference = line.get_xydata().T
+        at = np.interp(hits / 500, difference + level, level)
+        np.testing.assert_allclose(at, edge, atol=1e-4)
+    # a second method on the axis, with the marks named last
+    fab.plot.expected_coverage(report, difference=True, ax=ax, label="two")
+    assert _legend(ax) == ["nominal", "95% band, 500 pairs", "one", "two", "below the band"]
+    assert _handle_colors(ax)["two"] == LIGHT["bayes"]
+
+
+def test_p_values_at_the_true_theta_are_the_coverage_of_each_region_at_every_level():
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(-3, 3, size=900)
+    # evenly spaced in each third of θ, and too small in the last
+    pvalues = np.empty(900)
+    for third, power in zip(np.split(np.argsort(theta), 3), (1, 1, 2), strict=True):
+        pvalues[third] = rng.permutation((np.arange(300) + 0.5) / 300) ** power
+    ax = fab.plot.pvalues_at(pvalues, theta, name="mass")
+    curves = [line for line in ax.lines if str(line.get_label()).startswith("mass from")]
+    edges = np.quantile(theta, [0, 1 / 3, 2 / 3, 1])
+    for curve, low, high in zip(curves, edges[:-1], edges[1:], strict=True):
+        inside = pvalues[(theta >= low) & (theta <= high)]
+        level, difference = curve.get_xydata().T
+        expected = [np.mean(inside > alpha) for alpha in 1 - level]
+        np.testing.assert_allclose(difference + level, expected, atol=1e-12)
+    # the marks are of the last region alone
+    (marks,) = ax.collections
+    drawn = set(map(tuple, curves[-1].get_xydata()))
+    assert 50 < len(marks.get_offsets()) and set(map(tuple, marks.get_offsets())) <= drawn
+
+
+@pytest.mark.parametrize(
+    ("theta", "regions"),
+    [
+        # cut at quantiles, these are two regions in most samples
+        (np.repeat([0.0, 1, 2], [101, 100, 99]), ["θ = 0", "θ = 1", "θ = 2"]),
+        # and these two
+        (
+            np.r_[np.zeros(120), np.linspace(0.004, 2, 180)],
+            ["θ = 0", "θ from 0.00 to 0.88", "θ from 0.90 to 2.00"],
+        ),
+        (np.zeros(300), ["θ = 0"]),
+        (np.linspace(59000, 59030, 300), ["θ from 59000.0 to 59009.9", None, None]),
+        (np.linspace(4e-4, 4.92, 300), ["θ from 0.00 to 1.63", None, None]),
+        (np.linspace(-3e14, 3e14, 300), ["θ from −3.00e+14 to −1.01e+14", None, None]),
+    ],
+    ids=["three values", "a value of 40%", "one value", "far from 0", "near 0", "large"],
+)
+def test_the_regions_of_p_values_keep_equal_theta_together_and_are_named_by_their_ends(
+    theta, regions
+):
+    ax = fab.plot.pvalues_at(np.linspace(0, 1, 300), theta)
+    named = [text.split(",")[0] for text in _legend(ax) if text.startswith("θ")]
+    assert len(set(named)) == len(regions)
+    assert all(wanted in (None, name) for wanted, name in zip(regions, named, strict=True))
+
+
+@pytest.mark.parametrize("n", [100, 101, 102])
+def test_the_regions_of_distinct_theta_hold_equal_numbers_of_pairs(n):
+    # the k-th least θ is k/7, so the names of the regions give the number of pairs below each
+    theta = np.random.default_rng(0).permutation(np.arange(n) / 7)
+    ax = fab.plot.pvalues_at(np.zeros(n), theta, regions=5)
+    ends = [text for text in _legend(ax) if text.startswith("θ")]
+    lows = [float(text.split()[2]) for text in ends]
+    sizes = np.diff([*np.rint(np.array(lows) * 7), n])
+    assert set(sizes) <= {n // 5, n // 5 + 1}
+    # and one entry for the bands of counts that differ by one
+    assert [text for text in _legend(ax) if "band," in text] == [f"95% band, {n // 5} pairs"]
+
+
+def _bands(ax):
+    # the style of the line of each band in the legend
+    entries = zip(*ax.get_legend_handles_labels(), strict=True)
+    return {label: line._dash_pattern for line, label in entries if "% band" in label}
+
+
+def test_each_distinct_band_about_nominal_has_its_own_line_and_name():
+    def report(n, k):
+        levels = np.arange(1, k + 1) / (k + 1)
+        return fab.ExpectedCoverageReport(levels, levels, levels - 0.01, levels + 0.01, n)
+
+    pairs, levels = ((3000, 3), (300, 3), (3000, 3)), ((3000, 3), (3000, 19))
+    names = {
+        pairs: ["95% band, 3000 pairs", "95% band, 300 pairs"],
+        levels: ["95% band, 3000 pairs, 3 levels", "95% band, 3000 pairs, 19 levels"],
+    }
+    for reports, wanted in names.items():
+        ax = None
+        for i, each in enumerate(reports):
+            ax = report(*each).plot(difference=True, ax=ax, label=f"method {i}")
+        assert [text for text in _legend(ax) if "% band" in text] == wanted
+        assert len(set(map(str, _bands(ax).values()))) == len(wanted)
+    # both edges reach the levels 0 and 1
+    for edge in ax.lines[1:3]:
+        np.testing.assert_array_equal(edge.get_xydata()[[0, -1]], [[0, 0], [1, 0]])
+    # regions of unequal numbers of pairs, which their names then give
+    theta = np.repeat([0.0, 1, 2], [400, 250, 150])
+    ax = fab.plot.pvalues_at(np.linspace(0, 1, 800), theta)
+    wanted = [f"95% band, {size} pairs" for size in (150, 250, 400)]
+    assert [text for text in _legend(ax) if "% band" in text] == wanted
+    assert len(set(map(str, _bands(ax).values()))) == 3
+    assert "θ = 1, 250 pairs" in _legend(ax)
+
+
+@pytest.mark.parametrize(("n", "regions"), [(30, 1), (300, 1), (300, 6)])
+def test_the_band_of_p_values_holds_all_the_curves_of_uniform_ones_in_95_percent_of_samples(
+    n, regions
+):
+    rng, samples = np.random.default_rng(1), 20_000
+    tail = _tail(n, 0.05 / regions)
+    lower, upper = _clopper_pearson(np.arange(n + 1), n, tail)
+    levels = np.arange(1, 100) / 100
+    covered = rng.multinomial(n, np.full(100, 0.01), size=samples).cumsum(axis=1)[:, :-1]
+    outside = ((upper[covered] < levels) | (lower[covered] > levels)).any(axis=1)
+    miss = 0.05 / regions
+    error = 4 * np.sqrt(miss * (1 - miss) / samples)
+    # the counts are discrete, so the band can hold more than it must
+    assert 0.8 * miss - error < outside.mean() < miss + error
+
+
+def test_the_conservative_p_values_of_a_discrete_statistic_are_not_marked():
+    # evenly spaced in each third of θ
+    uniform = np.tile((np.arange(1_000) + 0.5) / 1_000, 3)
+    theta = np.linspace(-1, 1, 3_000)
+    assert not fab.plot.pvalues_at(uniform, theta).collections
+    # P(p ≤ α) ≤ α with equality at the multiples of 1/5
+    ax = fab.plot.pvalues_at(np.ceil(5 * uniform) / 5, theta)
+    assert not ax.collections
+    assert max(np.max(line.get_ydata()) for line in ax.lines) > 0.1
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [
@@ -717,9 +911,29 @@ def test_pairs_name_an_axis_as_any_report_does_and_draw_reports_without_bands():
             "one per panel",
         ),
         (
-            lambda: fab.plot.pairs([_report("coverage", [0]), _report("power", [1])]),
-            "PowerReport must be over 2 axes",
+            lambda: fab.plot.pairs([_report("power", [0, 1, 2])]),
+            "PowerReport must be over 1 or 2 axes",
         ),
+        (
+            lambda: fab.plot.pairs([_report("power", [0]), _report("power", [0])]),
+            "one per panel",
+        ),
+        (
+            lambda: fab.plot.pairs([_report("power", [1])], ax=plt.subplots(2, 2)[1]),
+            "\\(3, 2\\) array",
+        ),
+        (lambda: _sets(REGULAR[3], [1.0], 0.9).plot(subset=[0, 3]), "by index, 0 to 2; got"),
+        (lambda: _sets(REGULAR[3], [1.0], 0.9).plot(subset=["a"]), "subset must hold"),
+        (lambda: _sets(REGULAR[3], [1.0], 0.9).plot(subset=[1, 1]), "distinct parameters"),
+        (lambda: _sets(REGULAR[3], [1.0], 0.9).plot(subset=[]), "subset must hold"),
+        (lambda: _sets(REGULAR[2], [1.0], 0.9).plot(subset=[True, False]), "subset must hold"),
+        (lambda: fab.plot.pvalues_at([0.5, 0.5], [[0.0]]), "pvalues must have shape \\(1,\\)"),
+        (lambda: fab.plot.pvalues_at([1.5], [[0.0]]), "pvalues must be finite and in \\[0, 1\\]"),
+        (
+            lambda: fab.plot.pvalues_at([0.5], [[0.0, 1.0]]),
+            r"got 2 columns; pass one of them, theta\[:, \[j\]\], with its name as name=",
+        ),
+        (lambda: fab.plot.pvalues_at([0.5], [[0.0]], regions=7), "regions must be at most 6"),
         (lambda: fab.plot.sets(_sets(REGULAR[1], [1.0], 0.9), 1), "one of the 1 observations"),
         (
             lambda: fab.plot.compare({"a": _sets(REGULAR[1], [1, 2], [0.68, 0.95])}),

@@ -7,7 +7,9 @@
 | Fluxes in four bands | Temperature and angular size | [Stellar photometry](stellar-parameters.md) |
 
 Each example includes a runnable model and a figure of the inferred sets.
-[The plots of fabulous](plots.md) shows the figures that `fab.plot` draws and the code of each.
+[Plots of good and bad calibration](calibration.md) shows what each diagnostic plot says about the
+sets and what to do. [The plots of fabulous](plots.md) shows the figures that `fab.plot` draws and
+the code of each.
 
 ```{toctree}
 :hidden:
@@ -15,5 +17,6 @@ Each example includes a runnable model and a figure of the inferred sets.
 Particle physics <particle-physics>
 Gamma-ray astronomy <gamma-rays>
 Stellar photometry <stellar-parameters>
+Good and bad calibration <calibration>
 Plots <plots>
 ```
