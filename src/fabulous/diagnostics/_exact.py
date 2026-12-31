@@ -108,8 +108,10 @@ def coverage_exact(
     >>> report = fab.coverage_exact(
     ...     method, simulate, points, n_rep=4000, level=0.9, theta_dim=1, rng=0
     ... )
-    >>> print(report.summary())
-    nominal 0.900, mean 0.740, minimum 0.581 at (θ, ν) = [0. 2.], under-covering 1 of 2 (50.0%)
+    >>> report.estimate.round(2)
+    array([0.9 , 0.58])
+    >>> print(report.summary())  # doctest: +ELLIPSIS
+    nominal 0.900, ... at (θ, ν) = [0. 2.], ...; test of coverage ≥ nominal at each θ: p < 0.0001
     """
     generator = as_rng("rng", rng)
     where = _as_points(theta)
@@ -136,6 +138,7 @@ def coverage_exact(
     names = _names(where, p, known or _parameter_names(regions))
     report = CoverageReport(where.points, hits / n_rep, lower, upper, level, names=names)
     report._intervals = True
+    report._counts = np.full(len(where), n_rep), hits
     return report
 
 

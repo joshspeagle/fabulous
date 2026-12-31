@@ -213,7 +213,17 @@ calibrated sets cover between {glue:text}`bins_low:.2f` and {glue:text}`bins_hig
 ten bins. Each interval is
 exact for its own bin alone: it falls below a true 0.9 with probability at most 0.025,
 so at least one of the ten disjoint bins does with probability up to
-1 − 0.975¹⁰ ≈ 0.22. The five levels of the expected coverage share their pairs, and by
-the union bound at least one falls below with probability at most 5 × 0.025 = 0.125. A marginal check is necessary and not
-sufficient for coverage at each θ: run `fab.coverage` as well, and read its binned
-intervals, which are exact for the average over each bin.
+1 − 0.975¹⁰ ≈ 0.22. The p-value in each summary corrects for the number of cells, and tests
+that the coverage is at least 0.9 at every θ. It rejects the credible regions.
+
+```{code-cell} python
+:tags: [remove-cell]
+assert local["credible regions"].pvalue() < 0.001 and local["fabulous sets"].pvalue() > 0.01
+```
+
+The five levels of the expected coverage share their
+pairs, and by the union bound at least one interval falls below its level with probability at
+most 5 × 0.025 = 0.125 when all five are exact. `band` on that report gives a 95% band that
+holds at all five levels at once. A method can pass the marginal check and still under-cover at
+some θ, so run `fab.coverage` as well, and read its p-value and its binned intervals. A large
+p-value does not exclude a shortfall that is shallow or narrow.

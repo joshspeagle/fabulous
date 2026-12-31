@@ -105,6 +105,45 @@ wherever sets are built. A prior used by a statistic affects power only.
 points. Every summary that reaches between grid points is built to contain the set, and
 every coverage indicator is computed at the true $\theta$ itself.
 
+(theory-local-test)=
+## A test of local coverage
+
+`CoverageReport.pvalue` tests the hypothesis that $C(\theta) \ge 1 - \alpha$ at every
+$\theta$, from held-out pairs $(\theta_i, x_i)$ and the indicators
+$Z_i = 1\{\theta_i \in R(x_i)\}$. Given the $\theta_i$, the $Z_i$ are independent, and $Z_i$ is
+1 with probability $C(\theta_i)$. Take a cell of $\theta$ that is chosen from the $\theta_i$
+alone and holds $m$ pairs, of which $K$ are covered. Under the hypothesis each of the $m$
+probabilities is at least $1 - \alpha$, so $K$ is stochastically at least as large as a
+binomial count, and
+
+$$
+p_{\text{cell}} = P\bigl(\operatorname{Bin}(m, 1 - \alpha) \le K\bigr)
+$$
+
+is a valid p-value: $P(p_{\text{cell}} \le u) \le u$ for every $u$. By the union bound over the
+$c$ cells, the smallest of their p-values times $c$ is a valid p-value for the hypothesis. The
+cells may overlap, and the statement holds at any number of pairs and in any dimension.
+
+The cells are all pairs together, and then halves, quarters and so on at medians of the pairs,
+of each parameter alone and of all the parameters in turn. Broad shortfalls show in the large
+cells and narrow ones in the small cells. The halving stops while the smallest cells can still
+find a method that misses with probability $3\alpha$ throughout a cell, with probability at
+least one half after the correction for $c$. With few pairs one cell is left, and the test is
+of average coverage.
+
+A p-value that is not small does not show that the coverage is nominal everywhere. For
+$\theta$ uniform on its range, level 0.9, and a coverage of 0.8 on a tenth of the range of one
+parameter, the test at level 0.05 finds the shortfall with these probabilities:
+
+| Parameters | 1,000 pairs | 2,000 pairs | 5,000 pairs |
+|---|---|---|---|
+| 1 | 0.39 | 0.70 | 0.99 |
+| 5 | 0.24 | 0.56 | 0.96 |
+
+With many pairs, a shortfall of a fraction of a percentage point also gives a small p-value. A
+learned critical value has errors of that size, so read the p-value together with the estimate
+of the coverage.
+
 (theory-statistics)=
 ## Statistics
 

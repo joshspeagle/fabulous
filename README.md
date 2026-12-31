@@ -41,7 +41,9 @@ Fabulous is an alpha release and a redevelopment of [`lf2i`](https://github.com/
 - diagnostics of coverage for any method that produces regions: local coverage
   estimated from test pairs (`coverage`, with `hpd_indicators` for credible
   regions) or simulated at chosen θ (`coverage_exact`), coverage averaged over θ
-  (`expected_coverage`), and power (`power`, `power_exact`);
+  (`expected_coverage`), power (`power`, `power_exact`), a test that local coverage is at
+  least nominal (`CoverageReport.pvalue`), and all of them for a fitted calibrator
+  (`diagnose`);
 - plots of sets, p-values, coverage and power (`fab.plot`);
 - `fab.examples`, models whose exact Neyman sets are known, used by the tests and the
   tutorials.
@@ -100,11 +102,12 @@ print(calibrator.coverage(theta_test, x_test, rng=3).summary())
 ```
 
 It prints the set's two ends and the coverage estimated from the test pairs. The last
-count is the test pairs at whose θ the band of the estimate lies below 90%:
+count is the test pairs at whose θ the band of the estimate lies below 90%. A small p is
+evidence that the coverage is below 90% at some θ:
 
 ```text
 [-0.925  1.875]
-nominal 0.900, mean 0.909, minimum 0.784 at θ = [-1.059], under-covering 0 of 1000 (0.0%)
+nominal 0.900, mean 0.909, minimum 0.784 at θ = [-1.059], under-covering 0 of 1000 (0.0%); test of coverage ≥ nominal in 31 cells: p = 1
 ```
 
 ## Design and progress

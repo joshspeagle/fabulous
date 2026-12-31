@@ -667,7 +667,7 @@ def test_no_refits_give_the_same_estimate_in_a_report_without_a_band():
     np.testing.assert_array_equal(report.estimate, banded.estimate)
     assert report.lower is None
     assert report.upper is None
-    assert report.summary().endswith("no band")
+    assert ", no band; test of " in report.summary()
     with pytest.raises(ValueError, match="n_boot > 0"):
         report.undercovered()
     # the cells above θ = 0, which cover 0.5, have exact intervals below the level without any band

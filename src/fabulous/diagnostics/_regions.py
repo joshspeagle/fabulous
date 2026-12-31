@@ -58,10 +58,12 @@ def _indicators(value: Any, shape: tuple[int, ...]) -> BoolArray:
     return array
 
 
-def _clopper_pearson(hits: Any, count: Any) -> tuple[FloatArray, FloatArray]:
-    # the two-sided exact interval for a binomial proportion; NaN where count is 0
+def _clopper_pearson(
+    hits: Any, count: Any, tail: float = (1 - _BAND) / 2
+) -> tuple[FloatArray, FloatArray]:
+    # the two-sided exact interval for a binomial proportion, with at most `tail` beyond each
+    # end; NaN where count is 0
     hits, count = np.asarray(hits, np.float64), np.asarray(count, np.float64)
-    tail = (1 - _BAND) / 2
     with np.errstate(invalid="ignore"):
         lower = np.where(hits > 0, stats.beta.ppf(tail, hits, count - hits + 1), 0.0)
         upper = np.where(hits < count, stats.beta.ppf(1 - tail, hits + 1, count - hits), 1.0)

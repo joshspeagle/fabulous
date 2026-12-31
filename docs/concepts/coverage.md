@@ -31,6 +31,21 @@ The dotted line marks the observation $x=2.5$. The lower bar shows the set obtai
 
 Use {func}`~fabulous.coverage_exact` to simulate repeatedly at chosen parameter values. Its estimates have binomial uncertainty even when the simulator is exact. Use {func}`~fabulous.coverage` when you already have independent parameter–observation pairs. It estimates a coverage curve from their membership indicators and can show where to investigate shortfalls. For a fitted calibrator, `calibrator.coverage(theta, x)` computes those indicators and the estimate in one call.
 
+The report answers two questions:
+
+- **Is coverage below nominal somewhere?** `report.pvalue()` tests that the coverage is at least nominal at every $\theta$. It rejects a valid method at the 5% level in at most 5% of samples. A small p-value is evidence of a shortfall, and a large one does not exclude it. {ref}`The theory page <theory-local-test>` derives the test and gives its power.
+- **Where should I look?** `report.undercovered()` lists each $\theta$ whose band lies below the nominal level. It has no error rate, and it lists some $\theta$ for many valid methods.
+
+The p-value decides, and `undercovered` locates.
+
+For a fitted calibrator, {func}`~fabulous.diagnose` gives the coverage, the expected coverage, the critical values and, on a grid, the expected volume of the sets. The statistic is evaluated once at the pairs for all of them.
+
+```python
+diagnosis = fab.diagnose(calibrator, theta_test, x_test, grid=grid)
+print(diagnosis.summary())  # first whether coverage is below nominal
+diagnosis.plot()
+```
+
 - {ref}`Check coverage on test pairs <quickstart-coverage>`.
 - [Count coverage at selected parameter values](../tutorials/gaussian-mean.md).
 - [Diagnose a credible region](../tutorials/credible-region.md).

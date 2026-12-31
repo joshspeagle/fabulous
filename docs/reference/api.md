@@ -42,6 +42,8 @@ Diagnostics
 .. autosummary::
    :toctree: generated
 
+   diagnose
+   Diagnosis
    coverage
    coverage_exact
    CoverageReport

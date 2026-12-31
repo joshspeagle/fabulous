@@ -12,9 +12,12 @@ from fabulous._arrays import (
     as_float64,
     as_levels,
     as_parameters,
+    miscoverage,
     positive_int,
     symbols,
 )
+from fabulous.diagnostics._local import _Counts, _smallest_pvalue
+from fabulous.diagnostics._regions import _BAND, _clopper_pearson
 from fabulous.grid import _check_names
 
 
@@ -156,6 +159,9 @@ class CoverageReport(_Report):
     """
 
     _largest = 1.0
+    # the counts that pvalue tests, in cells of θ or at each θ of an exact report; none in a
+    # report built by hand or pickled by 0.7.0
+    _counts: _Counts | None = None
 
     def __init__(
         self,
@@ -175,7 +181,9 @@ class CoverageReport(_Report):
     def undercovered(self, tol: float = 0.0) -> FloatArray:
         """The θ whose upper band is below the nominal level minus ``tol``, shape (u, p).
 
-        A screening flag for where to look, not a test with a stated error rate.
+        The p-value of `pvalue` decides whether coverage is below nominal at some θ, and
+        `undercovered` locates where. It has no stated error rate: it lists some θ in
+        many reports of a valid method.
 
         Parameters
         ----------
@@ -212,6 +220,76 @@ class CoverageReport(_Report):
         if self.upper is None:
             return np.zeros(len(self.theta), dtype=bool)
         return self.upper < self.level - tol
+
+    def pvalue(self) -> float:
+        """The p-value of a test that coverage is at least nominal at every θ.
+
+        A small value is evidence that C(θ) < 1 − α at some θ. A large one does not exclude
+        that. The test rejects a valid method with probability at most its level, at any number
+        of pairs, when the pairs are independent of each other and held out: simulated apart
+        from those that trained or calibrated the method. The coverage is that of the method as
+        it was calibrated, so a calibration that is valid on average over calibration sets can
+        be rejected for its own errors. `undercovered` locates the θ to look at.
+
+        For a report of `coverage`, the pairs are counted in cells of θ at several scales: all
+        pairs together, then halves, quarters and so on at medians, of each parameter and, with
+        several parameters, of all of them in turn. If C(θ) ≥ 1 − α everywhere, the number
+        covered among the m pairs of a cell is at least as large as a binomial count of m
+        trials and probability 1 − α, in distribution. So P(Bin(m, 1 − α) ≤ covered) is a valid
+        p-value for each cell, and the smallest times the number of cells is one for all θ.
+        The smallest cells hold enough pairs to find a method that misses three times as often
+        as nominal throughout one of them with probability one half. With few pairs, or many of
+        equal θ, one cell is left, which holds all of them, and average coverage alone is
+        tested, as `summary` says. A shortfall in a part of θ much smaller than a cell can pass.
+
+        For a report of `coverage_exact`, the simulations at each θ take the place of the
+        cells, and the test is of the reported θ alone. With ``axes``, the cells are of those
+        columns, and the coverage tested is averaged over the others.
+
+        The counts are made with the report, by at most about log₂ n sorts of the n pairs for
+        each parameter and as many for all of them together.
+
+        Returns
+        -------
+        float
+
+        Raises
+        ------
+        ValueError
+            For a report without the counts: one built from its values, or saved by a version
+            before 0.8.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import fabulous as fab
+        >>> rng = np.random.default_rng(0)
+        >>> theta = rng.uniform(-1, 1, size=(2000, 1))
+        >>> dip = np.where(theta[:, 0] > 0.8, 0.7, 0.9)  # on a tenth of the range
+        >>> covered = rng.uniform(size=2000) < dip
+        >>> fab.coverage(covered, theta, level=0.9, n_boot=0, rng=1).pvalue() < 0.05
+        True
+        """
+        if self._counts is None:
+            raise ValueError(
+                "this report does not hold the counts of covered pairs that the test needs, "
+                "since it was built from its values or saved by a version before 0.8; make it "
+                "again with coverage or coverage_exact"
+            )
+        return _smallest_pvalue(self._counts, self.level)
+
+    def _test(self) -> str:
+        # the test in summary, with the averages that it is of
+        if self._counts is None:
+            return ""
+        cells = len(self._counts[0])
+        if self._intervals:
+            tested = "coverage ≥ nominal at each θ"
+        elif cells > 1:
+            tested = f"coverage ≥ nominal in {cells} cells"
+        else:
+            tested = "average coverage ≥ nominal"
+        return f"; test of {tested}: {_p_equals(self.pvalue())}"
 
     def plot(self, *, ax: Any = None, label: str | None = None, color: Any = None) -> Any:
         """Draw the estimate, its uncertainty and the nominal level: `fabulous.plot.coverage`.
@@ -258,7 +336,8 @@ class CoverageReport(_Report):
     def summary(self) -> str:
         """A one-line summary: nominal level, mean and minimum estimate, under-covering θ.
 
-        Without a band, "no band" stands in place of the count of under-covering θ.
+        Without a band, "no band" stands in place of the count of under-covering θ. A report of
+        `coverage` or `coverage_exact` adds the p-value of `pvalue` and what it tests.
 
         Returns
         -------
@@ -278,7 +357,7 @@ class CoverageReport(_Report):
             flagged = f"under-covering {under} of {len(self.theta)} ({under / len(self.theta):.1%})"
         return (
             f"nominal {self.level:.3f}, mean {self.estimate.mean():.3f}, minimum "
-            f"{minimum:.3f} at {self._at(theta)}, {flagged}"
+            f"{minimum:.3f} at {self._at(theta)}, {flagged}{self._test()}"
         )
 
 
@@ -471,6 +550,31 @@ class ExpectedCoverageReport:
         # the flag of undercovered, which summary and plot use too
         return self.upper < self.levels
 
+    def band(self) -> tuple[FloatArray, FloatArray]:
+        """A 95% band that holds the expected coverage at all the levels at once.
+
+        ``lower`` and ``upper`` hold it at one level each. The band's Clopper–Pearson interval
+        at each of the L levels has confidence 1 − 0.05/L, so by the union bound all of them
+        hold with probability at least 0.95, whether or not the sets of different levels are
+        nested.
+
+        Returns
+        -------
+        lower, upper : ndarray, shape (L,)
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> report = fab.ExpectedCoverageReport(
+        ...     [0.68, 0.9], [0.7, 0.85], [0.66, 0.82], [0.74, 0.88], 500
+        ... )
+        >>> lower, upper = report.band()
+        >>> upper.round(3)
+        array([0.745, 0.884])
+        """
+        tail = miscoverage(_BAND) / len(self.levels) / 2
+        return _clopper_pearson(np.rint(self.estimate * self.n), self.n, tail)
+
     def plot(self, *, ax: Any = None, label: str | None = None, color: Any = None) -> Any:
         """Draw the coverage against the nominal level: `fabulous.plot.expected_coverage`.
 
@@ -526,6 +630,10 @@ class ExpectedCoverageReport:
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.summary()})"
+
+
+def _p_equals(p: float) -> str:
+    return f"p = {p:.2g}" if p >= 1e-4 else "p < 0.0001"
 
 
 def _report_axes(axes: Any, p: int) -> tuple[int, ...]:
