@@ -254,6 +254,7 @@ A learner with a `random_state` parameter is seeded from the calibrator's
 `random_state` unless it sets one. The default learner is `fab.calibration.backends.NeuralQuantile()`,
 so `NeuralQuantile(folds=5)` changes one of its settings and keeps the rest, and
 `boosting_quantile(min_samples_leaf=500)` does the same for the trees.
+{doc}`tune-the-learner` chooses such settings by a search over held-out pairs.
 For `"pvalue"`, `estimator=` takes an unfitted classifier instance with `predict_proba` whose
 features are the cutoff τ followed by θ, and ν too under `nuisance="max"`, and which
 should be non-increasing in τ, as the default, `fab.calibration.backends.NeuralMonotone()`,
