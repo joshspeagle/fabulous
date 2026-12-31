@@ -1,0 +1,61 @@
+CALLS
+matched-3: start 10467, draws 20000, search 4320, together 34787, share kept 0.687 | until: 19667 calls, error 0.0096
+matched-5: start 10360, draws 20000, search 12000, together 42360, share kept 0.506 | until: 27547 calls, error 0.0140
+
+BOUNDED PARAMETERS, x = (0.3, 0.3, 3) with θ ≥ 0, learned critical values
+exact volume with the bounds 22.66, without 65.47
+plain: volume 67.9030 ± 1.6131, share beyond a bound 0.6678 ± 0.0072, edge flag in 0 and CalibrationWarning in 10 of 10 fits
+with bounds: volume 22.7151 ± 0.2276, share beyond a bound 0.0000 ± 0.0000, edge flag in 0 and CalibrationWarning in 10 of 10 fits
+
+CURVED AND BOUNDED SETS, exact, 150 replicates
+case, rule | volume error: rms, mean | returned error: median, max, share at most 0.02, share of errors beyond two returned | off by > 10% | cut off by the ellipsoid | shares flagged few and edge, and enlarged | ends short, in lengths: mean, largest | share of the ellipsoid kept, calls
+mild, p = 3    fixed | 0.0127 ± 0.0007, mean -0.0005 ± 0.0010 | 0.0122, max 0.015, met 1.00, beyond two 0.047 | 0, flagged 0, returned > 5% 0 | 0.00000, max 0.0001 | few 0.000 edge 0.0067 ± 0.0067 enlarged 0.00 | 0.0001, max 0.015 | 0.2505 36133
+mild, p = 3    until | 0.0153 ± 0.0009, mean -0.0023 ± 0.0012 | 0.0171, max 0.020, met 1.00, beyond two 0.020 | 0, flagged 0, returned > 5% 0 | 0.00000, max 0.0001 | few 0.000 edge 0.0000 ± 0.0000 enlarged 0.01 | 0.0002, max 0.016 | 0.2495 26433
+mild, p = 3    rays  | 0.0106 ± 0.0006, mean 0.0006 ± 0.0009 | off by > 10% 0, flagged 0
+medium, p = 3  fixed | 0.0247 ± 0.0012, mean 0.0021 ± 0.0020 | 0.0263, max 0.051, met 0.00, beyond two 0.013 | 0, flagged 0, returned > 5% 0 | 0.00005, max 0.0025 | few 0.000 edge 0.0400 ± 0.0161 enlarged 0.00 | 0.0002, max 0.035 | 0.0692 35547
+medium, p = 3  until | 0.0180 ± 0.0010, mean 0.0017 ± 0.0015 | 0.0194, max 0.023, met 0.99, beyond two 0.033 | 0, flagged 0, returned > 5% 0 | 0.00004, max 0.0025 | few 0.000 edge 0.0000 ± 0.0000 enlarged 0.02 | 0.0002, max 0.033 | 0.0687 53211
+medium, p = 3  rays  | 0.0444 ± 0.0022, mean -0.0338 ± 0.0024 | off by > 10% 3, flagged 3
+strong, p = 3  fixed | 0.0449 ± 0.0027, mean 0.0010 ± 0.0037 | 0.0474, max 0.056, met 0.00, beyond two 0.020 | 2, flagged 0, returned > 5% 0 | 0.00020, max 0.0052 | few 0.000 edge 0.0267 ± 0.0132 enlarged 0.00 | 0.0011, max 0.196 | 0.0225 35400
+strong, p = 3  until | 0.0202 ± 0.0011, mean -0.0005 ± 0.0017 | 0.0204, max 0.030, met 0.41, beyond two 0.033 | 0, flagged 0, returned > 5% 0 | 0.00013, max 0.0052 | few 0.000 edge 0.0267 ± 0.0132 enlarged 0.06 | 0.0002, max 0.031 | 0.0221 120235
+strong, p = 3  rays  | 0.1076 ± 0.0041, mean -0.0930 ± 0.0044 | off by > 10% 68, flagged 68
+thin, p = 3    fixed | 0.0639 ± 0.0035, mean -0.0082 ± 0.0052 | 0.0675, max 0.078, met 0.00, beyond two 0.033 | 15, flagged 0, returned > 5% 15 | 0.00008, max 0.0016 | few 0.000 edge 0.0000 ± 0.0000 enlarged 0.00 | 0.0025, max 0.197 | 0.0112 49027
+thin, p = 3    until | 0.0315 ± 0.0015, mean 0.0017 ± 0.0026 | 0.0312, max 0.040, met 0.00, beyond two 0.027 | 0, flagged 0, returned > 5% 0 | 0.00007, max 0.0016 | few 0.000 edge 0.0333 ± 0.0147 enlarged 0.02 | 0.0008, max 0.086 | 0.0113 125000
+thin, p = 3    rays  | 0.1863 ± 0.0047, mean -0.1753 ± 0.0052 | off by > 10% 134, flagged 134
+mild, p = 4    fixed | 0.0192 ± 0.0012, mean -0.0011 ± 0.0016 | 0.0202, max 0.035, met 0.48, beyond two 0.047 | 0, flagged 0, returned > 5% 0 | 0.00003, max 0.0009 | few 0.000 edge 0.0467 ± 0.0173 enlarged 0.00 | 0.0005, max 0.042 | 0.1098 39453
+mild, p = 4    until | 0.0185 ± 0.0010, mean -0.0013 ± 0.0015 | 0.0188, max 0.020, met 1.00, beyond two 0.027 | 0, flagged 0, returned > 5% 0 | 0.00001, max 0.0003 | few 0.000 edge 0.0000 ± 0.0000 enlarged 0.06 | 0.0005, max 0.025 | 0.1072 44187
+mild, p = 4    rays  | 0.0198 ± 0.0011, mean 0.0007 ± 0.0016 | off by > 10% 0, flagged 0
+medium, p = 4  fixed | 0.0598 ± 0.0031, mean -0.0038 ± 0.0049 | 0.0658, max 0.147, met 0.00, beyond two 0.013 | 15, flagged 1, returned > 5% 15 | 0.00015, max 0.0033 | few 0.020 edge 0.0133 ± 0.0094 enlarged 0.00 | 0.0033, max 0.155 | 0.0117 57227
+medium, p = 4  until | 0.0325 ± 0.0019, mean -0.0019 ± 0.0027 | 0.0316, max 0.068, met 0.00, beyond two 0.033 | 0, flagged 0, returned > 5% 0 | 0.00012, max 0.0027 | few 0.000 edge 0.0200 ± 0.0115 enlarged 0.03 | 0.0019, max 0.094 | 0.0115 125000
+medium, p = 4  rays  | 0.0740 ± 0.0035, mean -0.0510 ± 0.0044 | off by > 10% 28, flagged 28
+strong, p = 4  fixed | 0.1756 ± 0.0093, mean -0.0012 ± 0.0144 | 0.1766, max 0.250, met 0.00, beyond two 0.053 | 88, flagged 88, returned > 5% 88 | 0.00034, max 0.0040 | few 1.000 edge 0.0000 ± 0.0000 enlarged 0.00 | 0.0531, max 0.623 | 0.0016 57707
+strong, p = 4  until | 0.0883 ± 0.0049, mean -0.0019 ± 0.0072 | 0.0854, max 0.107, met 0.00, beyond two 0.053 | 37, flagged 3, returned > 5% 37 | 0.00034, max 0.0040 | few 0.053 edge 0.0067 ± 0.0067 enlarged 0.00 | 0.0169, max 0.385 | 0.0016 125000
+strong, p = 4  rays  | 0.2744 ± 0.0082, mean -0.2373 ± 0.0113 | off by > 10% 136, flagged 136
+thin, p = 4    fixed | 0.3602 ± 0.0274, mean 0.0339 ± 0.0294 | 0.3333, max 1.000, met 0.00, beyond two 0.087 | 106, flagged 106, returned > 5% 106 | 0.00038, max 0.0046 | few 1.000 edge 0.0000 ± 0.0000 enlarged 0.00 | 0.1841, max 0.979 | 0.0005 57578
+thin, p = 4    until | 0.1524 ± 0.0096, mean -0.0005 ± 0.0125 | 0.1622, max 0.218, met 0.00, beyond two 0.027 | 81, flagged 81, returned > 5% 81 | 0.00038, max 0.0046 | few 1.000 edge 0.0067 ± 0.0067 enlarged 0.00 | 0.0872, max 0.634 | 0.0004 125000
+thin, p = 4    rays  | 0.4003 ± 0.0124, mean -0.3358 ± 0.0179 | off by > 10% 134, flagged 134
+mild, p = 5    fixed | 0.0277 ± 0.0015, mean -0.0040 ± 0.0022 | 0.0276, max 0.038, met 0.01, beyond two 0.053 | 0, flagged 0, returned > 5% 0 | 0.00012, max 0.0019 | few 0.000 edge 0.0467 ± 0.0173 enlarged 0.00 | 0.0018, max 0.055 | 0.0630 44013
+mild, p = 5    until | 0.0188 ± 0.0010, mean 0.0009 ± 0.0015 | 0.0193, max 0.020, met 1.00, beyond two 0.040 | 0, flagged 0, returned > 5% 0 | 0.00007, max 0.0013 | few 0.000 edge 0.0133 ± 0.0094 enlarged 0.07 | 0.0013, max 0.065 | 0.0611 68347
+mild, p = 5    rays  | 0.0250 ± 0.0014, mean 0.0006 ± 0.0020 | off by > 10% 0, flagged 0
+medium, p = 5  fixed | 0.1001 ± 0.0059, mean -0.0080 ± 0.0082 | 0.0990, max 0.301, met 0.00, beyond two 0.033 | 45, flagged 21, returned > 5% 45 | 0.00045, max 0.0076 | few 0.453 edge 0.0200 ± 0.0115 enlarged 0.00 | 0.0110, max 0.336 | 0.0052 62133
+medium, p = 5  until | 0.0500 ± 0.0049, mean 0.0024 ± 0.0041 | 0.0488, max 0.116, met 0.00, beyond two 0.027 | 3, flagged 1, returned > 5% 2 | 0.00037, max 0.0044 | few 0.007 edge 0.0733 ± 0.0214 enlarged 0.03 | 0.0051, max 0.197 | 0.0052 125000
+medium, p = 5  rays  | 0.0822 ± 0.0039, mean -0.0491 ± 0.0054 | off by > 10% 37, flagged 33
+strong, p = 5  fixed | 0.3018 ± 0.0213, mean 0.0029 ± 0.0247 | 0.2886, max 0.447, met 0.00, beyond two 0.087 | 109, flagged 109, returned > 5% 109 | 0.00062, max 0.0044 | few 1.000 edge 0.0067 ± 0.0067 enlarged 0.00 | 0.1316, max 0.887 | 0.0007 62027
+strong, p = 5  until | 0.1470 ± 0.0092, mean -0.0113 ± 0.0120 | 0.1380, max 0.218, met 0.00, beyond two 0.067 | 68, flagged 66, returned > 5% 68 | 0.00062, max 0.0044 | few 0.987 edge 0.0000 ± 0.0000 enlarged 0.01 | 0.0520, max 0.526 | 0.0007 125000
+strong, p = 5  rays  | 0.2772 ± 0.0094, mean -0.2422 ± 0.0110 | off by > 10% 128, flagged 128
+thin, p = 5    fixed | 0.5166 ± 0.0268, mean -0.0193 ± 0.0423 | 0.5773, max inf, met 0.00, beyond two 0.067 | 130, flagged 130, returned > 5% 130 | 0.00070, max 0.0114 | few 1.000 edge 0.0000 ± 0.0000 enlarged 0.00 | 0.3221, max 0.990 | 0.0002 58240
+thin, p = 5    until | 0.2644 ± 0.0200, mean -0.0052 ± 0.0217 | 0.2582, max inf, met 0.00, beyond two 0.040 | 101, flagged 101, returned > 5% 101 | 0.00070, max 0.0114 | few 1.000 edge 0.0067 ± 0.0067 enlarged 0.00 | 0.1742, max 0.940 | 0.0002 124840
+thin, p = 5    rays  | 0.4644 ± 0.0124, mean -0.3877 ± 0.0209 | off by > 10% 138, flagged 138
+bounded, p = 3 fixed | 0.0126 ± 0.0007, mean 0.0016 ± 0.0010 | 0.0117, max 0.015, met 1.00, beyond two 0.047 | 0, flagged 0, returned > 5% 0 | 0.00001, max 0.0003 | few 0.000 edge 0.0600 ± 0.0195 enlarged 0.00 | 0.0000, max 0.008 | 0.2610 36453
+bounded, p = 3 until | 0.0150 ± 0.0009, mean 0.0012 ± 0.0012 | 0.0167, max 0.020, met 1.00, beyond two 0.013 | 0, flagged 0, returned > 5% 0 | 0.00001, max 0.0001 | few 0.000 edge 0.0000 ± 0.0000 enlarged 0.03 | 0.0001, max 0.009 | 0.2590 26853
+bounded, p = 3 rays  | 0.0083 ± 0.0005, mean 0.0014 ± 0.0007 | off by > 10% 0, flagged 0
+
+EDGE FLAGS of 20,000 draws, 2000 replicates
+mild, p = 3: 0.0030 ± 0.0012, after one redraw 0.0000 ± 0.0000, largest share cut off before it 0.0001
+mild, p = 4: 0.0480 ± 0.0048, after one redraw 0.0000 ± 0.0000, largest share cut off before it 0.0019
+mild, p = 5: 0.0790 ± 0.0060, after one redraw 0.0005 ± 0.0005, largest share cut off before it 0.0044
+
+A START AWAY FROM THE SET, p = 5
+start 6 away, scale 0.5: not found 0 of 150 | found: largest volume error 0.037, largest share cut off 0.000 | off by > 10% 0, returned > 5% 0, edge flag 0
+start 8 away, scale 0.5: not found 1 of 150 | found: largest volume error 0.102, largest share cut off 0.093 | off by > 10% 1, returned > 5% 0, edge flag 1
+start 10 away, scale 0.3: not found 117 of 150 | found: largest volume error 0.427, largest share cut off 0.432 | off by > 10% 4, returned > 5% 0, edge flag 4
+start 10 away, scale 1.0: not found 99 of 150 | found: largest volume error 0.179, largest share cut off 0.162 | off by > 10% 1, returned > 5% 0, edge flag 1
