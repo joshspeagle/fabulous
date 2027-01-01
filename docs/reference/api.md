@@ -58,6 +58,8 @@ Diagnostics
 Warnings
 --------
 
+The :doc:`page of warnings <warnings>` explains each message.
+
 .. autosummary::
    :toctree: generated
 

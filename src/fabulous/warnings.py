@@ -12,7 +12,8 @@ __all__ = [
 class FabulousWarning(UserWarning):
     """Base class of every warning that fabulous emits.
 
-    Filter it to silence all of them at once.
+    Filter it to silence all of them at once. The page "Warnings" of the documentation explains
+    each message.
 
     Examples
     --------

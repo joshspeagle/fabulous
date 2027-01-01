@@ -15,8 +15,9 @@ Choose a recipe for the part of the workflow you are adapting.
 - [Handle nuisance parameters](handle-nuisances.md). Calibrate with parameters that affect the simulator and report a set for the parameters of interest.
 - [Go beyond a regular grid](go-beyond-a-grid.md). Test a single candidate, refine an existing grid, or sample candidates from a prior.
 
-## Use the results elsewhere
+## Use the results
 
+- [Use p-values](use-p-values.md). Test one value of θ, with or without nuisance parameters, and read sets at any level.
 - [Save results and make tables of them](save-and-tabulate.md). Write a file that opens without the calibrator, or continue in pandas or xarray.
 
 ## Diagnose the result
@@ -24,6 +25,8 @@ Choose a recipe for the part of the workflow you are adapting.
 - [Check coverage in many dimensions](check-coverage-in-many-dimensions.md). Use membership checks and pairwise diagnostic plots.
 - [Read a calibration plot](../gallery/calibration.md). Match the pattern in a plot to its meaning and its remedy.
 - [Check marginal calibration](check-marginal-calibration.md). Compare simulation-based calibration, TARP, and coverage estimates with local checks.
+- [Compare the power of two methods](compare-power.md). Take the difference in set volume on the same test pairs, with its standard error.
+- [Look up a warning](../reference/warnings.md). Find a message, what it means, and what to do.
 
 ```{toctree}
 :hidden:
@@ -35,7 +38,9 @@ size-the-budget
 tune-the-learner
 handle-nuisances
 Go beyond a regular grid <go-beyond-a-grid>
+use-p-values
 Save and tabulate results <save-and-tabulate>
 check-coverage-in-many-dimensions
 check-marginal-calibration
+compare-power
 ```

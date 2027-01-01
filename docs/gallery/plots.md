@@ -258,7 +258,7 @@ fab.coverage_exact(region, model.simulate, square, n_rep=1_000, level=0.9, rng=r
 
 The p-value of θ is the largest α at which the set of level 1 − α still holds θ, so the values
 of θ above a height α form that set. Here the p-values are exact, of the statistic
-|x − θ|:
+|x − θ|. The guide [Use p-values](../how-to/use-p-values.md) gets them from a calibrator:
 
 ```{code-cell} python
 ---

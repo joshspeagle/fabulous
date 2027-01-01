@@ -27,6 +27,7 @@ For a Gaussian with noise that increases away from zero, the dashed line gives t
 
 Learned thresholds can under- or over-cover. A sparse proposal, a boundary, or a rapidly changing conditional distribution can make the fit inaccurate. Put calibration simulations throughout the parameter range where you intend to make inferences. Use independent simulations to [measure local coverage](coverage.md), especially in areas with sparse calibration data.
 
+(calibration-infinite)=
 ## Infinite statistics
 
 A statistic can be infinite, for example where a posterior gives the true parameter no density. Infinity counts as its largest value. Where more than a fraction $\alpha$ of the statistics at $\theta$ are infinite, the exact critical value is infinite, and the sets contain $\theta$ whatever the observation. Such sets cover and say little about $\theta$, so a `CalibrationWarning` gives the share of infinite critical values. `critical_values` gives this warning with every method, and the sets give it with `"quantile"` and `"quantile_conformal"` alone, since the other methods compute sets from p-values. Where infinite statistics are rarer, the critical value is finite and an infinite statistic excludes $\theta$. It also excludes every $\theta$ outside the calibration parameters or in a gap between them, whatever the critical value, since no pair there shows how often the statistic is infinite.

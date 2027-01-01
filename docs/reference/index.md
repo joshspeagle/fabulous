@@ -1,6 +1,7 @@
 # Reference
 
 - [API reference](api.md). Look up functions, estimator options, array shapes, and return types.
+- [Warnings](warnings.md). Find a message, what it means for the sets, and what to do.
 - [Upgrade to a new version](upgrading.md). See which results, errors and warnings differ from those of the version before.
 - [Changelog](changelog.md). Check what changed between releases.
 - [Citing Fabulous](citing.md). Cite the software and the underlying methods.
@@ -10,6 +11,7 @@
 :hidden:
 
 API reference <api>
+warnings
 upgrading
 changelog
 citing

@@ -50,7 +50,7 @@ calibrator.contains(theta, x_obs, 0.9)
 
 At level 0.90, membership corresponds to a test at significance level 0.10.
 If you fit with `"pvalue"`, `"marginal_conformal"`, or `"partition"`, call
-`calibrator.pvalues(theta, x_obs)` for the p-value. The split-conformal methods
+`calibrator.pvalues(theta, x_obs)` for the p-value ({doc}`use-p-values`). The split-conformal methods
 `"marginal_conformal"` and `"partition"` also support `randomize=True`.
 If you already have a `ConfidenceSets` object, use its `contains(theta)` method
 to check a candidate on or off the original grid.

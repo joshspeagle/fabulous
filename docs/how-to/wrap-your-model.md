@@ -322,4 +322,4 @@ Every calibrated statistic gives valid sets, up to the error of its critical val
 statistics differ in power, how small their sets are
 ({doc}`../concepts/nuisances-power-priors`). `fab.power_exact` counts the expected size
 of a calibrated statistic's sets at chosen θ, and `fab.power` estimates it from test
-pairs, so calling either on each candidate compares them.
+pairs. {doc}`compare-power` shows a fair comparison of two methods.

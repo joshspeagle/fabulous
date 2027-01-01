@@ -206,6 +206,7 @@ calibration pairs show a miss, but it finds only the largest ones
 `calibrator.coverage(theta, x)` estimates the coverage from test pairs,
 with a smoothing error of its own.
 
+(own-learner)=
 ## Use another learner
 
 For `"quantile"`, `estimator=` takes an unfitted quantile regressor with
