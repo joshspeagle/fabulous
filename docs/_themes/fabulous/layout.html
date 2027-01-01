@@ -42,7 +42,8 @@
   {% set sections = toctree(maxdepth=1 if is_home else 2, collapse=True,
                             includehidden=True, titles_only=True) %}
   <div class="fab-page{{ ' fab-landing' if is_home else '' }}">
-    {% if sections %}
+    {# GitHub Pages shows this page of main at every missing address, also of a release #}
+    {% if sections and pagename != "404" %}
     <nav class="fab-sidebar" aria-label="Documentation">
       <details open>
         <summary>Browse documentation</summary>

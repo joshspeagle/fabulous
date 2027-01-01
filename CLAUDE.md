@@ -29,7 +29,7 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 | `tests/` | the pytest suite; `slow` marks statistical tests; `tests/golden/` compares with the recorded outputs of `lf2i` 0.4.2 |
 | `benchmarks/` | comparisons of calibration learners, and of coverage, time and memory between two commits |
 | `scripts/` | `verify.sh`, the gate |
-| `docs/` | the site's sources: `conf.py`, the pages in MyST Markdown, the theme in `_themes/fabulous/`, the scripts that write its tokens and figures in `_scripts/`; `docs/design/` holds the vision, roadmap, identity brief, spec and plans, read in the repository and not built |
+| `docs/` | the site's sources: `conf.py`, the pages in MyST Markdown, the theme in `_themes/fabulous/`, the scripts that write its tokens and figures and join its two versions in `_scripts/`; `docs/design/` holds the vision, roadmap, identity brief, spec and plans, read in the repository and not built |
 | `notes/` | decisions, questions, the inventory and experiments; not part of the site |
 | `changelog.d/` | one fragment for each user-visible change since the last release |
 | `research_notes/` | the literature survey and the surveys of Josh's other packages behind the process |
@@ -48,7 +48,7 @@ sphinx-build -W -b html docs docs_build             # the site (needs --group do
 `pyproject.toml` holds every tool's configuration. `.github/workflows/ci.yml` runs the
 gate's commands, `slow.yml` runs the slow tests on `main` and on a pull request with the
 label `slow-tests`, and `docs.yml` builds the site and, on `main`, deploys it to GitHub
-Pages.
+Pages in `dev/`, with the site of the newest release at the root.
 
 ## Plan
 

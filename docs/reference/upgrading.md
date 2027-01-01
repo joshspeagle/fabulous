@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Which results, errors and warnings of each version of fabulous differ from those of the version before, and what to change in your code.
+---
+
 # Upgrade to a new version
 
 Find the version that you use, and read from there up to the new one. The [changelog](changelog.md) lists the new functions and arguments.

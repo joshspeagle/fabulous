@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: The API reference of fabulous, the notes on upgrading, the changelog, how to cite the package and how to contribute.
+---
+
 # Reference
 
 - [API reference](api.md). Look up functions, estimator options, array shapes, and return types.

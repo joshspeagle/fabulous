@@ -29,6 +29,8 @@ FIGURES = runpy.run_path(str(HERE / "_scripts/figures.py"))
 FIGURES["main"](HERE / "_figures")
 # the dark images of the figures that the pages' code draws
 RECOLOR = runpy.run_path(str(HERE / "_scripts/dark.py"))["recolor"]
+# where the site is deployed
+SITE = runpy.run_path(str(HERE / "_scripts/versions.py"))["SITE"]
 # code colors for the dark theme, scoped to it; the light theme's are the theme's style
 (STATIC / "pygments-dark.css").write_text(
     HtmlFormatter(style="github-dark").get_style_defs('[data-theme="dark"] .highlight')
@@ -228,12 +230,52 @@ def wrap_output(app, pagename, templatename, context, doctree):
         context["body"] = OUTPUT.sub(lines, body)
 
 
+# the description of a page is in its front matter, for search engines and llms.txt; that of a
+# generated page of the reference is the first line of the docstring. The Open Graph tags make
+# the preview of a link
+def describe(app, doctree):
+    tags = [tag for tag in doctree.findall(nodes.meta) if tag.get("name") == "description"]
+    if not tags:
+        # with the letters whose hats the class Symbols turned into math
+        first = " ".join(next(doctree.findall(nodes.paragraph)).astext().split())
+        first = re.sub(r"\\hat\{(.)\}", "\\1\u0302", first)
+        tags = [nodes.meta(name="description", content=first)]
+        doctree.append(tags[0])
+    description = tags[0]["content"]
+    app.env.metadata[app.env.docname]["description"] = description
+    preview = {"type": "website", "title": next(doctree.findall(nodes.title)).astext()}
+    for name, content in (preview | {"description": description}).items():
+        doctree.append(nodes.meta(property=f"og:{name}", content=content))
+
+
+# llms.txt, a list of the pages for language models (https://llmstxt.org), in the order of the
+# menu. The addresses are those of a release, and docs/_scripts/versions.py changes them for main
+def list_pages(app, exception):
+    if exception or app.builder.name != "html":
+        return
+
+    def below(page):
+        yield page
+        for child in app.env.toctree_includes.get(page, []):
+            yield from below(child)
+
+    lines = [f"# {project} {release}", "", f"> {metadata('fabulous-sbi')['Summary']}"]
+    for section in app.env.toctree_includes[app.config.root_doc]:
+        lines += ["", f"## {app.env.titles[section].astext()}", ""]
+        for page in below(section):
+            title, address = app.env.titles[page].astext(), f"{SITE}{page}.html"
+            lines.append(f"- [{title}]({address}): {app.env.metadata[page]['description']}")
+    (app.outdir / "llms.txt").write_text("\n".join(lines) + "\n", "utf-8")
+
+
 def setup(app):
     # before Sphinx collects the images, at priority 500
     app.connect("doctree-read", follow_theme, priority=400)
+    app.connect("doctree-read", describe)
     app.add_directive("fab-figure", Figure)
     app.add_transform(Symbols)
     # before numpydoc, which writes markup of its own
     app.connect("autodoc-process-docstring", escape_markup, priority=100)
     app.connect("autodoc-skip-member", skip_sklearn)
     app.connect("html-page-context", wrap_output)
+    app.connect("build-finished", list_pages)

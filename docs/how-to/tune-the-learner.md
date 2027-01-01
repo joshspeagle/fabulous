@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Choose the options of a calibrator's learner with GridSearchCV and its pinball loss, and read from a learning curve whether more pairs help.
 file_format: mystnb
 kernelspec:
   name: python3

@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Build confidence sets for a signal over an unknown background in a counting experiment, and check their coverage at fixed background rates.
 file_format: mystnb
 kernelspec:
   name: python3

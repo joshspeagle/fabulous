@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: fabulous turns a simulator and a trained model into confidence sets with a stated coverage at each parameter value, and checks their coverage.
 file_format: mystnb
 kernelspec:
   name: python3

@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Test single candidate values, refine a coarse grid around a confidence set, or sample candidates from a prior in three or more dimensions.
 file_format: mystnb
 kernelspec:
   name: python3

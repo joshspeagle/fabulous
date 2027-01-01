@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Calibrate over nuisance parameters, choose a grid for them and check the coverage of the sets at fixed values of the nuisances.
 file_format: mystnb
 kernelspec:
   name: python3

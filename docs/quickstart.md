@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Install fabulous, train a regressor on simulations, build 90% confidence sets from its predictions and check how often they contain the truth.
 file_format: mystnb
 kernelspec:
   name: python3

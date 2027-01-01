@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Local coverage holds at each parameter value and marginal coverage is an average, which can hide values where a credible region falls short.
+---
+
 # Local and average coverage
 
 A 90% credible interval for a Gaussian mean under a prior centered at zero may contain the true mean on nearly every repeat of the experiment when the mean is near zero, yet miss most of the time when the mean is far from zero. Averaging over a prior can hide that variation because the prior puts most of its mass near zero.

@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Compare the calibration methods and learners of fabulous on problems whose coverage is known exactly, and choose one for your use.
 file_format: mystnb
 kernelspec:
   name: python3

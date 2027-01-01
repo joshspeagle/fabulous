@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Give the likelihood and ratio networks of sbi (NLE and NRE) to the statistics BFF and ACORE, and avoid their unnormalized posteriors.
 file_format: mystnb
 kernelspec:
   name: python3

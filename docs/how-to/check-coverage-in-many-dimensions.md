@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Check the coverage and the expected volume of confidence sets for three or more parameters with pairwise plots over one or two at a time.
 file_format: mystnb
 kernelspec:
   name: python3

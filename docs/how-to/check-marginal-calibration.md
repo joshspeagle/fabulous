@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Run simulation-based calibration, TARP and expected coverage on a neural posterior, and compare them with a check of local coverage.
 file_format: mystnb
 kernelspec:
   name: python3

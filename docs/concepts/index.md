@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: "The ideas behind calibrated confidence sets: coverage, the Neyman construction, separate simulations, statistics, calibration and nuisances."
+---
+
 # Concepts
 
 A confidence set is a rule you apply to data. To assess its coverage at a given parameter value, imagine repeating the experiment with that value held fixed. The coverage is the fraction of resulting sets that contain it.
