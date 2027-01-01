@@ -9,8 +9,8 @@ produces parameter regions. It is a redevelopment of `lee-group-cmu/lf2i`.
 
 ## Start here
 
-- Read the tracking issue of the current phase on GitHub, now #189 (this line is
-  updated when a new phase opens its issue). Its
+- Read the tracking issue of the current phase on GitHub. No phase is open now, and the
+  last was #189, closed with 0.8.0 (this line is updated when a new phase opens its issue). Its
   State table is the current position, and its last log comments say what the latest
   sessions did. Then read the open items of `notes/QUESTIONS.md`.
 - The vision is `docs/design/vision.md` and the phases are `docs/design/roadmap.md`.
