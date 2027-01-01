@@ -1,5 +1,4 @@
 import contextlib
-import warnings
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -11,8 +10,8 @@ from fabulous._arrays import (
     as_rng,
     from_package,
     read_only,
-    user_stacklevel,
 )
+from fabulous._warnings import warn
 from fabulous.calibration._base import AtLevels, Method
 from fabulous.calibration._budget import DEFAULT_LEVEL
 from fabulous.calibration._conformal import Conformal, Partition, QuantileConformal
@@ -76,11 +75,10 @@ def _resolve_method(method: Any, levels: Any) -> tuple[str, FloatArray | None]:
         # read-only, as the learner shares it
         levels = read_only(levels[np.diff(levels, prepend=0) > LEVEL_TOLERANCE])
         if levels[-1] < 0.5:
-            warnings.warn(
+            warn(
                 f"levels are confidence levels 1 − α, and at {levels.tolist()} most sets miss "
                 f"θ; for α = {levels[-1]:g} pass levels={1 - levels[-1]:g}",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
     if method == "auto":
         method = "quantile" if levels is not None else "pvalue"

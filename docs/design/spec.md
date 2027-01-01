@@ -454,8 +454,8 @@ does not use it by default (S15; DECISIONS #15: a starting point, to be revisite
 U is drawn per observation and shared by its grid points and levels, and the sets keep
 it, so that `contains` agrees with the mask. `"pvalue"` does not offer it: its
 P̂(Λ > t ∣ θ) would be an estimate, and taken at the next calibration atom it lowered
-coverage below the nominal level (DECISIONS #26); a randomized `"pvalue"` is an
-experiment first.
+coverage below the nominal level (DECISIONS #26); randomized
+p-values from the learned Ĝ cover less than the plain sets at the worst θ (#35).
 
 **Infinite statistics.** The learners of `"quantile"` fit an infinite tᵢ as the largest
 finite normal score (§7.6) plus one, and a fitted value at least halfway from the one to the
@@ -986,7 +986,9 @@ coarse, or a tuple of two increasing numbers in place of a grid, DECISIONS #226,
 ### 11.2 Emission
 
 Each warning is emitted at most once per public call, with counts, and names the action
-that removes it. No function prints or reports progress.
+that removes it. No function prints or reports progress. fabulous silences its own warnings where
+they do not concern the user in one thread alone, and never changes the filters of the process.
+Warnings of a user's statistic or posterior are left to those filters (DECISIONS #252).
 
 ### 11.3 Data reuse
 
@@ -1000,9 +1002,9 @@ values of one of the two sets are exact in float32, the sets are compared at tha
 where independent θ also repeat values. The shared rows then count only when more of the
 repeated values lie between the sets than two independent sets give in 1 of 10,000 cases
 (DECISIONS #226).
-`Calibrator.score` matches them in the same way when the calibration θ are distinct. Otherwise
-it does not warn, since cross-validation of a design that repeats its θ holds out pairs that
-share θ with the others (DECISIONS #234).
+`Calibrator.score` matches them in the same way when more than 99% of the calibration θ are distinct.
+Otherwise it does not warn, since cross-validation of a design that repeats its θ holds out pairs
+that share θ with the others (DECISIONS #234, #252).
 
 ## 12. Plotting (`fab.plot`)
 
@@ -1037,18 +1039,18 @@ plot of projections for p > 2 (DECISIONS #34).
 
 Each enters only through `notes/experiments/` and Josh's review of its evidence:
 
-* Grid-free inversion for p > 3 (sampling or level-set surrogates).
 * The hybrid (profile) nuisance construction (S10).
 * Lowering the worst-case local error of learned calibrators at a fixed budget
   (smoothing or bagging the quantile regressor; cross-conformal corrections), the open
   question of issue #4.
-* Uncertainty on calibration (bands on ĉ_α; the calibration budget a level needs,
-  Cabezas et al. 2026) beyond the warnings of §7.7.
 * Calibration under prior shift and selection effects.
 * Active or sequential calibration designs.
 * Discrete θ and model comparison as hypothesis sets.
 * A continuous optimizer for ACORE's maximum.
 * Training conveniences for `sbi` models (DECISIONS #5).
+
+Uncertainty on calibration was measured and not adopted: no standard error tested gave an honest
+95% band for ĉ_α (#109).
 
 ## 14. Removed from the inherited code
 

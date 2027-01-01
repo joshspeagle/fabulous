@@ -17,6 +17,7 @@ fabulous/
 ├── src/fabulous/
 │   ├── __init__.py           # the public names of spec §3.1, __version__
 │   ├── _arrays.py            # input normalization (spec §4): as_parameters, as_observations, rng handling, chunking
+│   ├── _warnings.py          # how the package warns: from the user's line, silenced or once in one thread (DECISIONS #252)
 │   ├── _torch.py             # PyTorch's state (DECISIONS #195): evaluation mode, seeded draws, densities outside the support
 │   ├── warnings.py           # FabulousWarning and subclasses (spec §11)
 │   ├── grid.py               # Grid (spec §8.1)
@@ -32,6 +33,8 @@ fabulous/
 │   │   ├── _discrete.py      # the values of a discrete statistic at the calibration observations (spec §7.2)
 │   │   ├── _budget.py        # the warnings: budget (spec §7.7), infinite critical values
 │   │   ├── _extrapolation.py # the reach of the calibration parameters, and the warning beyond it (spec §7.1)
+│   │   ├── _sampling.py      # Calibrator.sample_sets: the start, the support and the membership of sampled sets (spec §8.6)
+│   │   ├── _ellipsoid.py     # the draws in an ellipsoid around one set, and the search for its intervals (spec §8.6)
 │   │   ├── _misfit.py        # the calibration pairs against the learned cutoffs, and the warning (spec §7.8)
 │   │   ├── _base.py          # the interface of the methods, and the cloning and seeding of learners
 │   │   ├── _quantile.py      # "quantile" (spec §7.2)
@@ -40,6 +43,8 @@ fabulous/
 │   │   ├── _networks.py      # NeuralQuantile and NeuralMonotone (spec §7.6)
 │   │   └── backends.py       # the learners' public module: the networks, gradient boosting, and CatBoost behind an extra
 │   ├── results.py            # ConfidenceSets, PValues (spec §8.3, §8.4)
+│   ├── _sampled.py           # SampledSets (spec §8.6)
+│   ├── _sets.py              # what ConfidenceSets and SampledSets share: levels, membership, indexing
 │   ├── _files.py             # save and load of the results (spec §8.5)
 │   ├── _tables.py            # the results as data frames, labeled arrays and tables of a notebook (spec §8.5)
 │   ├── diagnostics/          # spec §10 (public submodule)
@@ -47,6 +52,8 @@ fabulous/
 │   │   ├── _reports.py       # CoverageBins, CoverageReport, ExpectedCoverageReport, PowerReport (spec §10.2)
 │   │   ├── _regions.py       # membership at one level and binomial intervals, shared by _estimate.py and _exact.py
 │   │   ├── _estimate.py      # coverage, expected_coverage, power: from held-out pairs
+│   │   ├── _diagnose.py      # diagnose, Diagnosis: all the diagnostics of a calibrator
+│   │   ├── _local.py         # the cells of θ and the p-value of the test of local coverage
 │   │   ├── _exact.py         # coverage_exact, power_exact: from replicates at each θ
 │   │   └── _hpd.py           # hpd_indicators
 │   ├── plot/                 # spec §12 (public submodule)
@@ -55,6 +62,7 @@ fabulous/
 │   │   ├── _axes.py          # new axes and corners, names, legends and marked values, shared by the plots
 │   │   ├── _sets.py          # sets, pvalues, compare: the cells or points of a grid
 │   │   ├── _reports.py       # coverage, power, expected_coverage, pairs
+│   │   ├── _pvalues.py       # pvalues_at
 │   │   └── _critical.py      # critical_values
 │   └── examples/             # test-plan §2 (public submodule)
 │       ├── __init__.py       # the public names

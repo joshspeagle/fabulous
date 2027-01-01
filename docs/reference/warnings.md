@@ -271,7 +271,7 @@ A calibrated test decides at each θ of the grid. These warnings concern the poi
 
 **When.** When members lie in the outer 1% of the ellipsoid, after it was enlarged once, or when the search for the intervals finds members outside it by more than 20% of its radius.
 
-**What it means.** The ellipsoid can cut off a part of the set, which then is in neither the volume nor the draws. In tests on sets of known shape, the warning came for 99% of the sets that lost more than 1% of their volume and for 2% of those that lost less than 0.1%. The sets had 1 to 10 parameters and were Gaussian, curved, skewed or heavy-tailed. A set that also has a larger error than asked for gives both warnings. A set without an end, where the statistic does not constrain some parameter, always gives this one.
+**What it means.** The ellipsoid can cut off a part of the set, which then is in neither the volume nor the draws. In tests on sets of known shape, the warning came for 99% of the sets that lost more than 1% of their volume, and for few of those that lost less than 0.1%. The sets had 1 to 10 parameters and were Gaussian, curved, skewed or heavy-tailed. A set that also has a larger error than asked for gives both warnings. A set without an end, where the statistic does not constrain some parameter, always gives this one.
 
 **What to do.** If the parameters have bounds, pass them as `support`. Otherwise start again from θ that cover the whole set. For observation 0 at the level 0.9:
 
@@ -290,7 +290,7 @@ A wider posterior as `start` often does not help a strongly curved set. If the b
 
 > … of … diagnostic parameter values are among the calibration parameters, so the diagnostics are optimistic there; diagnose on pairs simulated apart from the calibration set
 
-**When.** When a method that takes test pairs, such as `coverage`, `power`, `diagnose`, `score` or `pvalues_at`, gets a θ that is also a calibration θ.
+**When.** When a method that takes test pairs, such as `coverage`, `power`, `diagnose`, `score` or `pvalues_at`, gets a θ that is also a calibration θ. Values of θ can also be equal without reuse: independent draws in float32 repeat some values, and a design can have several pairs at each θ. So for θ in float32 the warning is given only when the test θ share more values with the calibration θ than independent pairs do, and `score` gives none when 1% or more of the calibration θ repeat an earlier one. Pairs that are reused can then go unreported.
 
 **What it means.** If the pairs are the calibration pairs, the reported coverage is higher than that for new observations.
 

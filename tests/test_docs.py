@@ -108,7 +108,7 @@ def message_forms(node, options):
 def warnings_of(code):
     # the class and the form of each message that the code warns with, from the one form of the
     # call that this search reads
-    write = "write warnings.warn(message, Category, stacklevel=...), with import warnings"
+    write = "write warn(message, Category), with warn of fabulous._warnings"
     nodes, options = list(ast.walk(ast.parse(code))), {}
     for loop in (node for node in nodes if isinstance(node, ast.For)):
         rows = getattr(loop.iter, "elts", [None])
@@ -118,9 +118,12 @@ def warnings_of(code):
                     form for each in given for form in message_forms(each, {})
                 }
     for node in nodes:
-        if isinstance(node, ast.ImportFrom) and node.module == "warnings":
+        if isinstance(node, ast.Import | ast.ImportFrom) and "warnings" in {
+            getattr(node, "module", None),
+            *(each.name for each in node.names),
+        }:
             raise ValueError(f"{write}; got {ast.unparse(node)}")
-        if isinstance(node, ast.Call) and ast.unparse(node.func) == "warnings.warn":
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "warn":
             if len(node.args) != 2:
                 raise ValueError(f"{write}; got {ast.unparse(node)}")
             message, category = node.args
@@ -133,10 +136,10 @@ def warnings_of(code):
 def test_the_search_finds_each_form_of_a_warning():
     code = """
 for count, text in ((a, "touch the edge"), (b, f"span {c} cells")):
-    warnings.warn(f"{count} sets {text}", GridWarning)
+    warn(f"{count} sets {text}", GridWarning)
 _warn("few pairs")
 for name, state in (first, second):
-    warnings.warn(f"{name} is {state}", GridWarning)
+    warn(f"{name} is {state}", GridWarning)
 """
     assert set(warnings_of(code)) == {
         ("GridWarning", "… sets touch the edge"),
@@ -148,10 +151,14 @@ for name, state in (first, second):
 
 @pytest.mark.parametrize(
     "code",
-    ["from warnings import warn", 'warnings.warn("few pairs", category=GridWarning)'],
+    [
+        "import warnings",
+        "from warnings import catch_warnings",
+        'warn("few pairs", category=GridWarning)',
+    ],
 )
 def test_the_search_refuses_a_warning_that_it_cannot_read(code):
-    with pytest.raises(ValueError, match=r"write warnings\.warn\(message, Category"):
+    with pytest.raises(ValueError, match=r"write warn\(message, Category"):
         list(warnings_of(code))
 
 
@@ -161,7 +168,8 @@ def test_the_page_of_warnings_explains_each_message():
     explained = {(name, quote) for name, body in sections for quote in quotes(body)}
     given = set()
     for path in (ROOT / "src/fabulous").rglob("*.py"):
-        given |= set(warnings_of(path.read_text("utf-8")))
+        if path.name != "_warnings.py":  # which holds `warn`, and no message
+            given |= set(warnings_of(path.read_text("utf-8")))
     assert given - {("DiagnosticWarning", "…")} == explained
     assert {name for name, _ in sections} == set(fabulous.warnings.__all__) - {"FabulousWarning"}
     for entry in (each for _, body in sections for each in body.split("\n> ")[1:]):

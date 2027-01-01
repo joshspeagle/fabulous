@@ -1,13 +1,11 @@
-import contextlib
 import textwrap
-import warnings
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
 from fabulous._arrays import FloatArray, check_paired, counted, miscoverage
+from fabulous._warnings import each_once
 from fabulous.calibration import Calibrator
 from fabulous.calibration._calibrator import check_calibrator
 from fabulous.diagnostics._estimate import _report_options, coverage, expected_coverage, power
@@ -23,7 +21,6 @@ from fabulous.plot._axes import _legend
 from fabulous.plot._critical import _draw, _flagged_ranges
 
 
-@dataclass(eq=False, repr=False)
 class Diagnosis:
     """The diagnostics of a calibrator's sets from one evaluation of its statistic.
 
@@ -71,7 +68,29 @@ class Diagnosis:
     # the mean volume of the sets of the pairs at each level, None without a grid
     _volumes: dict[float, float] | None
     # the ranges of one parameter that the fit's check of its own pairs flagged
-    _flagged: list[tuple[float, float]] = field(init=False, default_factory=list)
+    _flagged: list[tuple[float, float]]
+
+    def __init__(self) -> None:
+        raise TypeError("a Diagnosis is made by fabulous.diagnose")
+
+    @classmethod
+    def _trusted(
+        cls,
+        coverage: dict[float, CoverageReport],
+        expected_coverage: ExpectedCoverageReport,
+        power: dict[float, PowerReport] | None,
+        theta: FloatArray,
+        statistics: FloatArray,
+        critical_values: FloatArray,
+        counts: dict[float, _Counts],
+        volumes: dict[float, float] | None,
+        flagged: list[tuple[float, float]],
+    ) -> "Diagnosis":
+        made = cls.__new__(cls)
+        made.coverage, made.expected_coverage, made.power = coverage, expected_coverage, power
+        made.theta, made.statistics, made.critical_values = theta, statistics, critical_values
+        made._counts, made._volumes, made._flagged = counts, volumes, flagged
+        return made
 
     def pvalue(self) -> float:
         """The p-value of a test that coverage is at least nominal at every θ and level.
@@ -271,7 +290,7 @@ def diagnose(
 
     It gives the results of `Calibrator.coverage`, `expected_coverage`,
     `Calibrator.critical_values` and, with a ``grid``, `Calibrator.power`, at each level, with
-    one evaluation of the statistic at the pairs and one on the grid. The pairs must be
+    the statistic evaluated at the pairs once and on the grid once. The pairs must be
     simulated apart from the calibration pairs and from those that trained the model.
 
     Parameters
@@ -330,6 +349,7 @@ def diagnose(
     -----
     Costs n evaluations of the statistic and, at each level, ``n_boot + 1`` classifier fits.
     A grid of m points adds n · m evaluations and ``n_boot + 1`` regression fits at each level.
+    With a discrete statistic the critical values need more of them, as in `Calibrator.contains`.
     The test sorts the pairs a few times for each parameter, at each level.
 
     Examples
@@ -372,7 +392,7 @@ def diagnose(
         grid = fitted.inputs.grid(grid)
         names = grid.names
     options: dict[str, Any] = {"grid": where, "n_boot": n_boot, "axes": axes, "rng": rng}
-    with _each_warning_once():
+    with each_once():
         points, t, inside = calibrator._contains(
             statistic, theta, x, levels, randomize, rng, batch_size
         )
@@ -401,20 +421,5 @@ def diagnose(
         level: (report._whole and report._counts) or _cell_counts(points, covered, level)
         for (level, report), covered in zip(local.items(), inside.T, strict=True)
     }
-    diagnosis = Diagnosis(local, expected, volumes, points, t, cutoffs, counts, means)
-    if points.shape[1] == 1:
-        diagnosis._flagged = _flagged_ranges(calibrator)
-    return diagnosis
-
-
-@contextlib.contextmanager
-def _each_warning_once() -> Iterator[None]:
-    # the warnings of the calls inside, each at most once, from the lines they name
-    try:
-        with warnings.catch_warnings(record=True) as caught:
-            yield
-    finally:
-        # those that preceded an error too
-        distinct = {(each.category, str(each.message)): each for each in caught}
-        for each in distinct.values():
-            warnings.warn_explicit(each.message, each.category, each.filename, each.lineno)
+    flagged = _flagged_ranges(calibrator) if points.shape[1] == 1 else []
+    return Diagnosis._trusted(local, expected, volumes, points, t, cutoffs, counts, means, flagged)

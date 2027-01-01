@@ -69,7 +69,8 @@ does not compare the statistics' power, which is a property of their sets on ave
 
 An object with a method `log_prob(theta, x)` is a posterior to fabulous. The method
 takes θ of shape (n, p) and x of shape (n, ...), one row per pair, and returns the n
-values log π̂(θᵢ ∣ xᵢ). The calibrator takes such a posterior as it is, with
+values log π̂(θᵢ ∣ xᵢ). The section on [any function](#wrap-any-function) gives the types in
+which θ and x arrive. The calibrator takes such a posterior as it is, with
 λ(x; θ) = −log π̂(θ ∣ x) as the statistic. An `sbi` neural posterior works in the same way
 ({doc}`../tutorials/flow-posterior`). A posterior that `sbi` builds from a likelihood or a
 ratio network does not: use [the network itself](sbi-likelihood).
@@ -246,6 +247,7 @@ x too, with no warning, since fabulous cannot tell it from the posteriors of `NR
 `NRE_C`. Give the ratio network that `train()` returns to `ACORE` or `BFF`. `Waldo` uses only
 draws from a posterior, which do not depend on the factor.
 
+(wrap-any-function)=
 ## Any function
 
 `fab.Statistic` wraps a function `fn(theta, x)` that returns one value per pair; it
@@ -266,9 +268,16 @@ calibrator.confidence_sets(grid, x_obs, 0.9).intervals()[0, 0, 0]
 
 Compute each value from its own row of θ and x.
 
+θ arrives as a NumPy array in float64, also when you pass a data frame or a PyTorch tensor.
+An x that is a PyTorch tensor arrives as you passed it, with its type and device. Any other x
+arrives as a NumPy array in float64, so integer counts become floats. A function that computes
+in PyTorch converts θ itself, for example with
+`torch.as_tensor(theta, dtype=torch.float32, device=x.device)`. The methods `log_prob`,
+`sample` and `log_ratio` of your own model get the same types.
+
 A statistic that takes only a few values at each θ, such as a function of counts, also
-takes `discrete=True`, so that quantile calibration accounts for its atoms
-({doc}`../tutorials/on-off`).
+takes `discrete=True`. The calibration then accounts for its atoms
+({doc}`../tutorials/on-off`), which [costs more evaluations](#discrete-cost) with some methods.
 
 ## Observations of several draws, and named parameters
 

@@ -1,4 +1,3 @@
-import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -14,10 +13,10 @@ from fabulous._arrays import (
     as_rng,
     miscoverage,
     positive_int,
-    user_stacklevel,
     warn_reuse,
 )
 from fabulous._sampled import SampledSets
+from fabulous._warnings import warn
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._inputs import check_labels
 from fabulous.calibration.backends import _BOOSTING
@@ -424,7 +423,7 @@ def _warn_extrapolation(points: FloatArray, theta: FloatArray) -> None:
 
 
 def _warn(message: str) -> None:
-    warnings.warn(message, DiagnosticWarning, stacklevel=user_stacklevel())
+    warn(message, DiagnosticWarning)
 
 
 def _warn_reuse(sets: Sets, theta: FloatArray) -> None:

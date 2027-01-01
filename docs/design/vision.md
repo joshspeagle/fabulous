@@ -153,10 +153,6 @@ calibrators and benchmark them.
 
 ### Research track (evidence first, API after Josh sees it)
 
-* Grid-free inversion for more than about three parameters (sampling or level-set
-  surrogates).
-* Uncertainty on the calibration itself: confidence bands on critical values and
-  coverage, and the calibration budget a level needs.
 * Calibration priors that differ from the target prior, and selection effects.
 * Active or sequential choice of calibration simulations.
 * Discrete parameters and model comparison as hypothesis sets.

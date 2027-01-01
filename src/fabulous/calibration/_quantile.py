@@ -1,11 +1,11 @@
-import warnings
 from typing import Any
 
 import numpy as np
 from scipy import special
 from sklearn.base import clone
 
-from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
+from fabulous._arrays import FloatArray, miscoverage, percent
+from fabulous._warnings import warn
 from fabulous.calibration._base import SPAN, AtLevels, cloned, seeded
 from fabulous.calibration._networks import NeuralQuantile
 from fabulous.warnings import CalibrationWarning
@@ -111,11 +111,10 @@ class Quantile(AtLevels):
         # fitted levels makes the cutoffs monotone in the level at each θ (fixes D-25)
         crossed = (values[:, 1:] < values[:, :-1]).any(axis=1)
         if crossed.any():
-            warnings.warn(
-                f"the quantile estimates crossed at {crossed.mean():.1%} of the parameter "
+            warn(
+                f"the quantile estimates crossed at {percent(crossed.mean())} of the parameter "
                 "values and were rearranged; a larger calibration set reduces crossing",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
             values = np.sort(values, axis=1)
         return values[:, np.searchsorted(self.levels, levels)]
@@ -162,11 +161,10 @@ def _check_quantiles(fitted: FloatArray, levels: FloatArray, target: FloatArray)
                 f"fits the same values at levels {', '.join(f'{v:g}' for v in levels[shared])}"
             )
     if found:
-        warnings.warn(
+        warn(
             f"the estimator {'; it '.join(found)}; check that it minimizes the pinball loss "
             "at the level it is given, and that the budget leaves enough pairs beyond it",
             CalibrationWarning,
-            stacklevel=user_stacklevel(),
         )
 
 

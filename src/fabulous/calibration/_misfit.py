@@ -1,5 +1,4 @@
 import copy
-import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -16,9 +15,10 @@ from fabulous._arrays import (
     FloatArray,
     blocks,
     miscoverage,
+    percent,
     symbols,
-    user_stacklevel,
 )
+from fabulous._warnings import silenced, warn
 from fabulous.calibration._base import AtLevels
 from fabulous.calibration._fitted import Fitted
 from fabulous.calibration._pvalue import PValue
@@ -137,14 +137,13 @@ class Misfit:
         )
         if not isinstance(estimator, boosting):
             remedy += f", such as {call}"
-        warnings.warn(
+        warn(
             f"the critical values are too low at some θ, where the sets can under-cover: of the "
             f"{size} neighboring calibration pairs with {ranges}, {share:.0%} have a statistic "
             f"above the critical value of level {level:g}, where {100 * alpha:.3g}% should (the "
-            f"largest excess; {self.excess.any(axis=(0, 2)).mean():.1%} of the calibration θ "
+            f"largest excess; {percent(self.excess.any(axis=(0, 2)).mean())} of the calibration θ "
             f"have one); {remedy}",
             CalibrationWarning,
-            stacklevel=user_stacklevel(),
         )
 
 
@@ -172,9 +171,8 @@ def check_pairs(
     def missed(rows: npt.NDArray[np.intp]) -> BoolArray:
         return ~sets.accepts(t[rows], theta[rows, : fitted.inputs.dim], levels).T
 
-    with warnings.catch_warnings():
-        # the warnings of critical values and p-values are left to inference
-        warnings.simplefilter("ignore", CalibrationWarning)
+    # the warnings of critical values and p-values are left to inference
+    with silenced(CalibrationWarning):
         if isinstance(method, AtLevels):
             beyond = t[:, None] > method.critical_values(theta, levels)
         else:

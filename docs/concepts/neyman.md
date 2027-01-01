@@ -27,7 +27,7 @@ If $\theta$ generated the data, the set contains it exactly when the test at $\t
 (what-fabulous-adds)=
 ## Estimate the tests using a simulator
 
-For many models, the distribution of the statistic is available only through simulation. Fabulous estimates critical values or p-values from simulated parameter–observation pairs and evaluates the inverted tests on a grid.
+For many models, the distribution of the statistic is available only through simulation. Fabulous estimates critical values or p-values from simulated parameter–observation pairs. It evaluates the tests on a grid, or at [draws in the set](#beyond-draws) for four or more parameters.
 
 ```{fab-figure} pipeline
 :alt: Simulations feed a statistic, whose values feed calibration. The calibrated test produces a confidence set. A separate diagnostics step evaluates the resulting procedure.

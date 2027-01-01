@@ -65,6 +65,22 @@ The output is the span of the 90% set for x = 0, built to cover θ whatever ν i
 to the calibration's error and the nuisance grid's resolution, which the next section
 checks.
 
+The diagnostics take the parameters of interest alone. For test pairs simulated at
+`parameters_test`, with the columns θ and ν, pass the first p columns, here `[:, :1]`:
+
+```{code-cell} python
+test_rng = np.random.default_rng(1)
+parameters_test = np.column_stack(
+    [test_rng.uniform(-4, 4, 2_000), test_rng.uniform(-1, 1, 2_000)]
+)
+x_test = simulate(parameters_test, test_rng)
+diagnosis = fab.diagnose(calibrator, parameters_test[:, :1], x_test, n_boot=0, rng=0)
+print(diagnosis.summary())
+```
+
+This coverage is an average over the ν of the test pairs. The next section counts it at
+fixed ν.
+
 ## Choose and check the nuisance grid
 
 The maximum over the grid is the maximum over ν only if a grid point lies near the
@@ -185,11 +201,19 @@ coverage there.
 
 `critical_values`, `pvalues` and `confidence_sets` evaluate the calibration's learner at
 every point of the nuisance grid for each θ, so that part of their cost grows g times
-for a grid of g points; the statistic is still evaluated once per pair of x and θ. With
-q nuisances on a regular grid of k points per axis, g is k to the power q. The
-calibration budget also grows tenfold with each nuisance ({doc}`size-the-budget`).
+for a grid of g points. With q nuisances on a regular grid of k points per axis, g is k to
+the power q. The calibration budget also grows tenfold with each nuisance ({doc}`size-the-budget`).
 
-Two alternatives change what the calibration has to do:
+(discrete-cost)=
+The nuisance grid adds no evaluations of the statistic, which is evaluated once per pair of x
+and θ. A statistic with `discrete=True` costs more with `"quantile"`, `"quantile_conformal"`
+and `"pvalue"`. These methods place the critical value among the values that the statistic can
+take at θ, so they also evaluate it at every distinct calibration observation for each θ. With
+75 distinct observations, a set on 101 values of θ takes 101 evaluations for its own
+observation and 75 · 101 = 7,575 more. The methods `"marginal_conformal"` and `"partition"`
+need the 101 alone.
+
+Two alternatives change what the calibration has to do with ν:
 
 - **A statistic that depends on ν less.** The profile likelihood ratio, which maximizes
   over ν at each θ, has a law that changes little with ν, so the maximum over ν raises

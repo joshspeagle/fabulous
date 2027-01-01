@@ -14,7 +14,7 @@ Most code that ran under 0.7.0 runs unchanged, and objects pickled by it load. A
 
 ### Results that change
 
-**Names of the parameters.** A calibrator fitted on a data frame now gives the names of its columns to a grid without names, in `pvalues` and `confidence_sets`. The sets, their plots and their reports then have these names. In 0.7.0 the reports of `Calibrator.coverage` and `Calibrator.power` had them, and the sets did not. A `Grid` with names of its own keeps them.
+**Names of the parameters.** A calibrator fitted on a data frame now gives the names of its columns to a grid without names, in `pvalues` and `confidence_sets`. The sets, their plots and their reports then have these names. In 0.7.0 the reports of `Calibrator.coverage` and `Calibrator.power` had them, and the sets did not. A `Grid` with names of its own keeps them. In `coverage_exact` and `power_exact`, the nuisance columns of a data frame now keep their names in the report. In 0.7.0 they were named ν.
 
 **`CoverageReport.summary()` is longer.** For a report of `coverage` or `coverage_exact` it ends with the p-value of a test that coverage is at least nominal at every θ. The text before it is the same. Read numbers from the attributes of the report, such as `estimate` and `level`, or from `pvalue()`.
 
@@ -43,7 +43,7 @@ Most code that ran under 0.7.0 runs unchanged, and objects pickled by it load. A
 | `GridWarning` | a pair such as `(-4, 4)` is given in place of a grid. This holds for the grids of sets, p-values and reports, `nuisance_grid`, the θ of `coverage_exact` and `power_exact`, the references of `BFF` and the grid of `hpd_indicators`. The pair is read as two values of θ. Pass `fab.Grid.regular((-4, 4), n)` for the range, or the list `[-4, 4]` for the two values |
 | `DataReuseWarning` | held-out θ are float32 copies of the calibration θ |
 
-Independent θ in float32, as PyTorch priors draw them, no longer give a `DataReuseWarning` because some of their values are equal by chance.
+Independent θ in float32, as PyTorch priors draw them, no longer give a `DataReuseWarning` because some of their values are equal by chance. In float32 the warning now needs more shared values than independent θ have. So it is not given for pairs reused from a calibration set whose float32 θ repeat many values, as with several pairs at each θ.
 
 ### Pickles of 0.7.0
 

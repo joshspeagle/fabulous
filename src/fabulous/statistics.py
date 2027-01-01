@@ -3,7 +3,6 @@
 import functools
 import inspect
 import types
-import warnings
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
 from typing import Any
@@ -22,10 +21,10 @@ from fabulous._arrays import (
     positive_int,
     squared_norm,
     take,
-    user_stacklevel,
     with_nuisance,
 )
 from fabulous._torch import evaluation_mode
+from fabulous._warnings import warn
 from fabulous.adapters import SbiPosterior
 from fabulous.grid import Grid, _as_grid
 from fabulous.models import _Prior, as_posterior, as_ratio
@@ -70,7 +69,10 @@ class Statistic(metaclass=_Immutable):
     ----------
     fn : callable
         ``fn(theta, x)`` with θ of shape (n, p) and x of shape (n, *event_shape),
-        returning one value per pair, shape (n,); θ first, as in ``log_prob(theta, x)``.
+        returning one value per pair, shape (n,); θ first, as in ``log_prob(theta, x)``. θ
+        arrives as a NumPy array in float64. A PyTorch tensor x arrives as it was passed, with
+        its type and device, and any other x, a data frame or integers included, as a NumPy
+        array in float64.
     larger_means : {"disagreement", "agreement"}, optional
         What a larger value of ``fn`` means. With ``"agreement"``, such as a likelihood,
         the statistic is −fn, so that larger values mean less agreement.
@@ -78,7 +80,10 @@ class Statistic(metaclass=_Immutable):
         Whether ``fn`` takes values in a discrete set at each θ, as a function of counts
         does; a calibrator then places its cutoffs relative to those values: a
         ``"quantile"`` calibrator projects them onto the values, and a ``"pvalue"``
-        calibrator reads its survival function just below each value.
+        calibrator reads its survival function just below each value. For these two and
+        ``"quantile_conformal"``, inference then evaluates ``fn`` at every distinct
+        calibration observation for each distinct θ. ``"marginal_conformal"`` and
+        ``"partition"`` need no such evaluations.
 
     Examples
     --------
@@ -302,13 +307,12 @@ class LogPosterior(Statistic):
     def __init__(self, posterior: Any):
         self.posterior = as_posterior(posterior)
         if isinstance(self.posterior, SbiPosterior) and self.posterior._from_likelihood():
-            warnings.warn(
+            warn(
                 "the density of an sbi posterior built from a likelihood network leaves out "
                 "p(x), so its sets cover but are longer than they need to be; use the network "
                 "that trainer.train() returns, as "
                 "fab.BFF(fab.adapters.SbiLikelihood(network), reference=...) or fab.ACORE(...)",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
 
     def _evaluate(self, x: Any, theta: FloatArray) -> FloatArray:

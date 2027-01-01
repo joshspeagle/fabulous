@@ -1,7 +1,7 @@
 ---
 myst:
   html_meta:
-    description: Test single candidate values, refine a coarse grid around a confidence set, or sample candidates from a prior in three or more dimensions.
+    description: Test single candidate values, refine a coarse grid around a confidence set, sample candidates from a prior, or describe a set by draws without a grid.
 file_format: mystnb
 kernelspec:
   name: python3
@@ -324,7 +324,7 @@ The check finds a part only if some of the wide draws fall in it. A part that ho
 
 ### Know the limits
 
-- **Missed parts.** A piece far from `start` is missed without a warning. A thin tail that the draws of `start` do not show can be cut off. A `SamplingWarning` reports most of these cuts: in tests on sets of known shape it came for 99% of the sets that lost more than 1% of their volume, and for 71% of those that lost 0.1% to 1%.
+- **Missed parts.** A piece far from `start` is missed without a warning. A thin tail that the draws of `start` do not show can be cut off. A `SamplingWarning` reports most of these cuts: in tests on sets of known shape it came for 99% of the sets that lost more than 1% of their volume, and for more than half of those that lost 0.1% to 1%.
 - **Intervals.** Their ends are members of the set that a second search found. An interval is never longer than the exact one, and it can be shorter. The ends are close for sets like an ellipsoid. They can be far off for strongly curved sets, and they are less accurate for ten or more parameters. {meth}`~fabulous.SampledSets.intervals` gives the sizes that were measured.
 - **Sets that fill little of the ellipsoid.** A curved or thin set that is a share $f$ of the ellipsoid needs about $(1 - f)/(f\,\epsilon^2)$ draws for the relative error $\epsilon$. For $f = 0.005$ and $\epsilon = 0.02$ that is 500,000, four times the default of `max_calls`.
 - **Calibration.** The draws describe the calibrated set. They do not show whether it covers. [Check its coverage](check-coverage-in-many-dimensions.md), which needs no volume and no grid.

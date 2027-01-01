@@ -1,6 +1,5 @@
 """Confidence sets and p-values on a grid, the results of Neyman inversion."""
 
-import warnings
 from typing import Any
 
 import numpy as np
@@ -16,7 +15,6 @@ from fabulous._arrays import (
     blocks,
     miscoverage,
     read_only,
-    user_stacklevel,
 )
 from fabulous._files import Saved, pack_grid, unpack_grid
 from fabulous._sets import MembershipRule, SetsAtLevels
@@ -28,6 +26,7 @@ from fabulous._tables import (
     html_table,
     parameter_names,
 )
+from fabulous._warnings import warn
 from fabulous.grid import Grid, _to_grid
 from fabulous.warnings import GridWarning
 
@@ -367,11 +366,10 @@ class ConfidenceSets(SetsAtLevels):
             (self._coarse().sum(), f"span fewer than {_MIN_SPACINGS} grid spacings along an axis"),
         ):
             if count:
-                warnings.warn(
+                warn(
                     f"{count} of {full.size} sets {message}; a grid over a wider or finer "
                     "range represents them better",
                     GridWarning,
-                    stacklevel=user_stacklevel(),
                 )
 
     def _coarse(self) -> BoolArray:
@@ -474,11 +472,10 @@ class ConfidenceSets(SetsAtLevels):
                [ 0.25,  0.75]])
         """
         if self.grid.spacing is None:
-            warnings.warn(
+            warn(
                 "the grid is not regular, so the intervals are the inner projection "
                 "[min, max] of each set's points",
                 GridWarning,
-                stacklevel=user_stacklevel(),
             )
         return self._projections()
 

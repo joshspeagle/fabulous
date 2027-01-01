@@ -37,7 +37,7 @@ Fabulous is an alpha release and a redevelopment of [`lf2i`](https://github.com/
   regression with a conformal shift, an amortized monotone classifier or partition
   conformal (split conformal, which covers only on average, serves as a baseline),
   handles nuisance parameters by the maximum over a nuisance grid, and inverts them into
-  `ConfidenceSets` on a `Grid`;
+  `ConfidenceSets` on a `Grid`, or describes the sets by draws without one (`sample_sets`);
 - diagnostics of coverage for any method that produces regions: local coverage
   estimated from test pairs (`coverage`, with `hpd_indicators` for credible
   regions) or simulated at chosen θ (`coverage_exact`), coverage averaged over θ

@@ -1,13 +1,11 @@
 import importlib
-import sys
-import warnings
 from collections.abc import Iterable, Iterator, Sequence
-from types import FrameType
 from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
+from fabulous._warnings import warn
 from fabulous.warnings import DataReuseWarning
 
 FloatArray = npt.NDArray[np.float64]
@@ -73,6 +71,11 @@ def symbols(symbol: str, n: int) -> tuple[str, ...]:
 
 def counted(n: int, noun: str) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def percent(fraction: float) -> str:
+    # a positive fraction of several θ, which one decimal can round to 0.0%
+    return "fewer than 0.1%" if fraction < 0.001 else f"{fraction:.1%}"
 
 
 def as_columns(name: str, value: Any, p: int, names: Sequence[str] | None) -> tuple[int, ...]:
@@ -195,25 +198,14 @@ def positive_int(name: str, value: Any) -> int:
     return int(value)
 
 
-def user_stacklevel() -> int:
-    # the stacklevel that names the first frame outside fabulous, for warnings.warn called
-    # in the caller of this function: the user's line, however deep the call chain
-    frame: FrameType | None = sys._getframe(1)
-    level = 1
-    while frame is not None and frame.f_globals.get("__name__", "").split(".")[0] == "fabulous":
-        frame, level = frame.f_back, level + 1
-    return level
-
-
 def warn_reuse(shared: int, n: int) -> None:
     # the diagnostics' data-reuse check (spec §11.3), shared by the calibrator and fab.coverage
     if shared:
-        warnings.warn(
+        warn(
             f"{shared} of {n} diagnostic parameter values are among the calibration "
             "parameters, so the diagnostics are optimistic there; diagnose on pairs "
             "simulated apart from the calibration set",
             DataReuseWarning,
-            stacklevel=user_stacklevel(),
         )
 
 

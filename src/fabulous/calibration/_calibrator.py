@@ -1,5 +1,4 @@
 import copy
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -18,10 +17,10 @@ from fabulous._arrays import (
     positive_int,
     read_only,
     row_keys,
-    user_stacklevel,
     warn_reuse,
 )
 from fabulous._sampled import SampledSets
+from fabulous._warnings import warn
 from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method, typical_size
 from fabulous.calibration._budget import DEFAULT_LEVEL
 from fabulous.calibration._discrete import Atoms, distinct_observations
@@ -363,13 +362,12 @@ class Calibrator(BaseEstimator):
         names = column_names(theta)
         p = interest_dim(theta_array.shape[1], names, theta_dim, settings)
         if settings.uses_atoms:
-            warnings.warn(
+            warn(
                 "the statistic is discrete, but without the calibration observations its "
                 "values at θ are unknown, so its cutoffs or p-values cannot be placed "
                 "relative to them and the sets may lose part of an atom's probability; use "
                 "fit(theta, x) instead",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
         inputs = Inputs(p, theta_array.shape[1], names)
         return self._fit(settings, theta_array, inputs, t_array, settings.rng, None)
@@ -456,8 +454,9 @@ class Calibrator(BaseEstimator):
         Zᵢ = 1{θᵢ ∈ R_α(xᵢ)}, decided at θᵢ itself as `confidence_sets` decides at a
         grid point, so it needs no grid. These are the indicators from which `coverage`
         estimates the local coverage. Costs n evaluations of the statistic, against n · m
-        for sets on a grid of m points, and, for ``"pvalue"`` with a discrete statistic, one
-        per distinct calibration observation and distinct θᵢ.
+        for sets on a grid of m points. With a discrete statistic, ``"quantile"``,
+        ``"quantile_conformal"`` and ``"pvalue"`` also evaluate it at every distinct calibration
+        observation for each distinct θᵢ.
 
         Parameters
         ----------
@@ -574,8 +573,9 @@ class Calibrator(BaseEstimator):
             When rows of ``theta`` are among the calibration parameters, with their count: the
             score is too high on calibration data. ``learning_curve``, ``HalvingGridSearchCV``
             and a search with ``return_train_score=True`` score the pairs of each fit, and so
-            warn. There is no warning when the calibration parameters repeat a value, since
-            pairs held out of such a design share parameters with it.
+            warn. There is no warning when 1% or more of the calibration parameters repeat an
+            earlier one, as in a design with several pairs at each θ, since pairs held out of
+            such a design share parameters with it.
 
         Examples
         --------
@@ -604,8 +604,9 @@ class Calibrator(BaseEstimator):
         theta_array = fitted.inputs.interest_of(theta)
         x_array = fitted.inputs.observations(x)
         check_paired(theta_array, x_array)
-        if len(fitted.theta_keys) == fitted.n:
-            # else a cross-validation of a design that repeats its θ would warn in every fold
+        # a cross-validation of a design that repeats its θ would warn in every fold, while draws
+        # in float32 repeat a few by chance
+        if len(fitted.theta_keys) > 0.99 * fitted.n:
             warn_reuse(fitted.shared(theta_array), len(theta_array))
         if rng is None:
             # a seed from a copy, so that a score changes no later fit
@@ -821,7 +822,8 @@ class Calibrator(BaseEstimator):
 
         The statistic is evaluated once for every observation and grid point, and, for
         ``"pvalue"`` with a discrete statistic, once more for every distinct calibration
-        observation and distinct grid point, to read Ĝ below each value. The
+        observation and distinct grid point, to read Ĝ below each value.
+        ``"marginal_conformal"`` and ``"partition"`` need none of these. The
         calibration runs in blocks, so that its memory beside the statistic's is about
         that of the p-values.
 
@@ -957,7 +959,11 @@ class Calibrator(BaseEstimator):
         ``"quantile_conformal"``, and
         when p̂(xᵢ; θⱼ) > α for the other methods, whose sets keep their `PValues`. The
         statistic is evaluated once for all levels, so the sets of several levels are
-        nested.
+        nested. For four or more parameters, use `sample_sets`, which needs no grid.
+
+        The cost is one evaluation of the statistic for each observation and grid point. With a
+        discrete statistic, ``"quantile"``, ``"quantile_conformal"`` and ``"pvalue"`` also
+        evaluate it at every distinct calibration observation for each distinct grid point.
 
         Parameters
         ----------
@@ -1034,7 +1040,7 @@ class Calibrator(BaseEstimator):
     ) -> SampledSets:
         """The volumes, intervals and members of the confidence sets R_α(xᵢ), without a grid.
 
-        Use it for three or more parameters, where a regular grid needs too many points. Each θ is
+        Use it for four or more parameters, where a regular grid needs too many points. Each θ is
         tested as `contains` tests it. For each observation and level the method
 
         1. finds an ellipsoid that holds the set, from draws of θ near it (``start``);
