@@ -1,7 +1,7 @@
 # Reference
 
 - [API reference](api.md). Look up functions, estimator options, array shapes, and return types.
-- [Upgrade to 0.7.0](upgrading.md). See which results, errors and warnings differ from 0.6.0.
+- [Upgrade to a new version](upgrading.md). See which results, errors and warnings differ from those of the version before.
 - [Changelog](changelog.md). Check what changed between releases.
 - [Citing Fabulous](citing.md). Cite the software and the underlying methods.
 - [Contributing](contributing.md). Set up a development checkout and run the tests.

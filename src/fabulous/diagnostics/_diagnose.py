@@ -7,10 +7,11 @@ from typing import Any
 
 import numpy as np
 
-from fabulous._arrays import FloatArray, check_paired, miscoverage
+from fabulous._arrays import FloatArray, check_paired, counted, miscoverage
 from fabulous.calibration import Calibrator
+from fabulous.calibration._calibrator import check_calibrator
 from fabulous.diagnostics._estimate import _report_options, coverage, expected_coverage, power
-from fabulous.diagnostics._local import _count, _Counts, _smallest_pvalue
+from fabulous.diagnostics._local import _cell_counts, _Counts, _smallest_pvalue
 from fabulous.diagnostics._regions import _BAND
 from fabulous.diagnostics._reports import (
     CoverageReport,
@@ -67,6 +68,8 @@ class Diagnosis:
     critical_values: FloatArray
     # what pvalue tests at each level: the counts in cells of all the parameters
     _counts: dict[float, _Counts]
+    # the mean volume of the sets of the pairs at each level, None without a grid
+    _volumes: dict[float, float] | None
     # the ranges of one parameter that the fit's check of its own pairs flagged
     _flagged: list[tuple[float, float]] = field(init=False, default_factory=list)
 
@@ -106,7 +109,8 @@ class Diagnosis:
         the band of `ExpectedCoverageReport.band` lies below it, and those at which the test of
         `pvalue` finds coverage below nominal, at the 5% level over all of them. The line of
         a level gives the number of cells that its test counts pairs in, the average coverage
-        with that band, and the lowest estimate of the report.
+        with that band, the lowest estimate of the report and, with a grid, the mean volume of the
+        sets of all the pairs.
 
         Returns
         -------
@@ -130,10 +134,10 @@ class Diagnosis:
         pairs = "pairs form" if n > 1 else "pair forms"
         sees = f"The test is of average coverage, since the {n} {pairs} one cell."
         if max(map(len, sizes)) > 1:
-            least = min(map(np.min, sizes))
+            least = int(min(map(np.min, sizes)))
             sees = (
-                f"The test counts the covered pairs of {n} in cells of θ, the smallest of {least} "
-                f"pair{'s' if least > 1 else ''}. It can miss a shallow shortfall, and one in a "
+                f"The test counts the covered pairs of {n} in cells of θ, the smallest of "
+                f"{counted(least, 'pair')}. It can miss a shallow shortfall, and one in a "
                 "part of θ much smaller than a cell."
             )
         return "\n".join([self._finding(), sees, *self._levels()])
@@ -169,8 +173,8 @@ class Diagnosis:
                 f"{lower:.3f} to {upper:.3f}), lowest estimate {least:.3f} at "
                 f"{report._at(theta)}{self._over(report)}"
             )
-            if self.power is not None:
-                line += f", mean volume {self.power[level].estimate.mean():.4g}"
+            if self._volumes is not None:
+                line += f", mean volume of the sets {self._volumes[level]:.4g}"
             yield line
 
     def _over(self, report: CoverageReport | PowerReport) -> str:
@@ -281,17 +285,18 @@ def diagnose(
     level : float or sequence of float, optional
         The levels, as in `Calibrator.contains`; by default all those of the fit.
     grid : Grid or array_like, shape (m, p), optional
-        The grid of the sets whose volumes are estimated, which should hold the sets of all n
-        observations. Without it there is no estimate of the volume.
+        The grid of the sets whose volumes are estimated, as in `Calibrator.confidence_sets`,
+        which should hold the sets of all n observations. Without it there is no estimate of the
+        volume. It does not choose where the reports are, as the ``grid`` of `coverage` does.
     report_grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
-        Where to report the local coverage and the volume; by default at ``theta``, or its
-        ``axes`` columns.
+        Where to report the local coverage and the volume, the ``grid`` of `coverage` and
+        `power`; by default at ``theta``, or its ``axes`` columns.
     n_boot : int, optional
         The refits of each band, as in `coverage`.
-    axes : sequence of int, optional
+    axes : int, str or sequence of them, optional
         The columns of θ that the reports of the local coverage and the volume, and their
-        panels, are over, as in `coverage` and `power`; all of them by default. The test and
-        its p-value use all the columns for any ``axes``.
+        panels, are over, by index or by the calibration's names; all of them by default. The
+        test and its p-value use all the columns for any ``axes``.
     randomize : bool, default False
         Whether to use smoothed conformal p-values, as in `Calibrator.pvalues`.
     rng : numpy.random.Generator, int or None, optional
@@ -302,11 +307,14 @@ def diagnose(
     Returns
     -------
     Diagnosis
+        Its reports have the names of ``report_grid``, or without them those of ``grid``, or else
+        those of the calibration's θ.
 
     Raises
     ------
     TypeError
-        For anything other than a `Calibrator`, or one without a statistic.
+        For anything other than a `Calibrator`, such as a search of scikit-learn in place of its
+        ``best_estimator_``, or one without a statistic.
     ValueError
         For a level that `Calibrator.contains` refuses, or without ``level`` for a calibrator
         fitted without levels.
@@ -347,12 +355,10 @@ def diagnose(
     >>> bool(abs(diagnosis.power[0.9].estimate.mean() - 3.3) < 0.5)
     True
     """
-    if not isinstance(calibrator, Calibrator):
-        raise TypeError(
-            f"calibrator must be a fitted Calibrator, got {type(calibrator).__name__}; for "
-            "another region method, give its indicators to coverage and expected_coverage"
-        )
-    calibrator._check_fitted()
+    check_calibrator(
+        calibrator,
+        "; for another region method, give its indicators to coverage and expected_coverage",
+    )
     level = calibrator.levels_ if level is None else level
     statistic, levels = calibrator._check_membership(level, "diagnose")
     levels = np.unique(levels)
@@ -360,10 +366,12 @@ def diagnose(
     # before the statistic, which may take long, is evaluated
     points = fitted.inputs.parameters(theta)
     check_paired(points, fitted.inputs.observations(x))
-    _report_options(points, n_boot, axes, report_grid, "report_grid")
+    names = fitted.inputs.labels
+    _, axes, where = _report_options(points, n_boot, axes, report_grid, names, "report_grid")
     if grid is not None:
-        fitted.inputs.grid(grid)
-    options: dict[str, Any] = {"grid": report_grid, "n_boot": n_boot, "axes": axes, "rng": rng}
+        grid = fitted.inputs.grid(grid)
+        names = grid.names
+    options: dict[str, Any] = {"grid": where, "n_boot": n_boot, "axes": axes, "rng": rng}
     with _each_warning_once():
         points, t, inside = calibrator._contains(
             statistic, theta, x, levels, randomize, rng, batch_size
@@ -373,22 +381,27 @@ def diagnose(
             for level, covered in zip(levels, inside.T, strict=True)
         }
         expected = expected_coverage(inside, points, levels=levels)
-        volumes = None
+        volumes = means = None
         if grid is not None:
             sets = calibrator.confidence_sets(
                 grid, x, levels, randomize=randomize, rng=rng, batch_size=batch_size
             )
-            volumes = {level: power(sets, points, level=level, **options) for level in local}
+            each = {level: sets._one_level(level).volume[:, 0] for level in local}
+            means = {level: float(volume.mean()) for level, volume in each.items()}
+            volumes = {
+                level: power(volume, points, level=level, **options)
+                for level, volume in each.items()
+            }
         cutoffs = calibrator.critical_values(points, levels)
     reports: list[CoverageReport | PowerReport] = [*local.values(), *(volumes or {}).values()]
     for report in reports:
-        calibrator._name_columns(report)
-    # of all the parameters, as the reports have them without axes
+        report._name(names)
+    # of all the parameters, as the reports over all of them have them
     counts = {
-        level: (axes is None and report._counts) or _count(points, covered, level)
+        level: (report._whole and report._counts) or _cell_counts(points, covered, level)
         for (level, report), covered in zip(local.items(), inside.T, strict=True)
     }
-    diagnosis = Diagnosis(local, expected, volumes, points, t, cutoffs, counts)
+    diagnosis = Diagnosis(local, expected, volumes, points, t, cutoffs, counts, means)
     if points.shape[1] == 1:
         diagnosis._flagged = _flagged_ranges(calibrator)
     return diagnosis

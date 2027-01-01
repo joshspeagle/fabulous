@@ -61,6 +61,9 @@ def critical_values(
 
     Raises
     ------
+    TypeError
+        For anything other than a `Calibrator`, such as a search of scikit-learn in place of its
+        ``best_estimator_``.
     ValueError
         For more than one parameter of interest, where ``calibrator.coverage(theta, x, level)``
         shows the same pairs over θ.
@@ -82,7 +85,9 @@ def critical_values(
     >>> calibrator = calibrator.fit(theta[:4000], x[:4000])
     >>> ax = fab.plot.critical_values(calibrator, theta[4000:], x[4000:])
     """
-    calibrator._check_fitted()
+    from fabulous.calibration._calibrator import check_calibrator
+
+    check_calibrator(calibrator)
     level = calibrator.levels_ if level is None else level
     statistic, levels = calibrator._check_membership(level, "critical_values")
     inputs = calibrator._fitted.inputs

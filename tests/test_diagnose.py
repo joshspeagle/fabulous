@@ -140,6 +140,23 @@ def _dip():
     return calibrator.fit(*simulate(4_000, 1)), simulate(4_000, 2)
 
 
+def test_the_mean_volume_is_that_of_the_pairs_wherever_the_reports_are():
+    model = fab.examples.Heteroscedastic()  # whose sets grow with θ
+    theta = model.prior.sample(1_500, rng=0)
+    x = model.simulate(theta, rng=1)
+    calibrator = _calibrator(statistic=model.statistic(), method="partition")
+    calibrator.fit(theta[:1_000], x[:1_000])
+    theta, x, grid = theta[1_000:], x[1_000:], fab.Grid.regular([-15, 15], 601)
+    means = calibrator.confidence_sets(grid, x, [0.68, 0.9]).volume.mean(axis=0)
+    expected = [f"{mean:.4g}" for mean in means]
+    for where in (None, [[0.0]], [[4.0]]):
+        diagnosis = fab.diagnose(
+            calibrator, theta, x, grid=grid, report_grid=where, n_boot=0, rng=0
+        )
+        lines = diagnosis.summary().splitlines()[2:]
+        assert [line.rpartition(" ")[2] for line in lines] == expected
+
+
 def test_the_axes_drawn_do_not_change_what_is_tested():
     calibrator, pairs = _dip()
     whole = fab.diagnose(calibrator, *pairs, n_boot=0, rng=0)
@@ -252,6 +269,19 @@ def test_a_figure_of_more_than_two_parameters_has_the_panels_that_can_be_drawn()
     axes = fab.diagnose(calibrator, *pairs, 0.9, axes=[2, 0], n_boot=0, rng=0).plot()
     assert [ax.get_ylabel() for ax in axes] == ["θ1", "expected coverage"]
     assert axes[0].get_title() == "level 0.9, averaged over the other parameters"
+    plt.close("all")
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.FabulousWarning")
+def test_the_volume_over_two_parameters_has_the_color_of_pairs_and_not_that_of_coverage():
+    import matplotlib.pyplot as plt
+
+    calibrator, pairs = _calibrator(p=2), _pairs(100, p=2)
+    grid = fab.Grid.regular([[-9, 9]] * 2, 37)
+    diagnosis = fab.diagnose(calibrator, *pairs, 0.9, grid=grid, n_boot=0, rng=0)
+    coverage, volume = (ax.collections[0].get_cmap() for ax in diagnosis.plot()[:2])
+    beside = fab.plot.pairs([diagnosis.power[0.9]])[0, 1].collections[0].get_cmap()
+    assert volume(1.0) == beside(1.0) != coverage(1.0)
     plt.close("all")
 
 
