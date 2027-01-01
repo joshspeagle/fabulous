@@ -5,6 +5,54 @@ semantic versioning.
 
 <!-- towncrier release notes start -->
 
+## 0.8.0 - 2027-01-01
+
+An alpha. `sample_sets` describes confidence sets of four or more parameters without a grid,
+`diagnose` gives every diagnostic of a calibrator in one call, and a test says whether local coverage
+is below nominal. Results become tables and files. Critical values, p-values and sets are those of
+0.7.0, apart from the cases under Changed and Fixed. See
+[Upgrade to a new version](https://joshspeagle.com/fabulous/reference/upgrading.html).
+
+### Added
+
+- `Calibrator.sample_sets(x)` gives the volumes, intervals and members of confidence sets without a grid, for four or more parameters. It draws points in an ellipsoid around each set until the volume has a relative standard error of 2%, or the one asked for as `error`. The result is a `SampledSets`, with `contains`, `plot`, `to_frame` and `save`, which `fabulous.coverage`, `expected_coverage`, `power` and the exact diagnostics take as they take `ConfidenceSets`. The new `SamplingWarning` says when a set was not found, may be cut off, or has a larger error. (#106)
+- `fab.diagnose(calibrator, theta, x)` gives the coverage, expected coverage, critical values and, with a grid, expected volume of a calibrator's sets in one `Diagnosis`, with one summary and one figure, without evaluating the statistic at the pairs again for each. (#232)
+- `CoverageReport.pvalue()` tests that local coverage is at least nominal at every θ. It rejects a valid method at most as often as its level, at any number of pairs and in any number of parameters, and `summary()` gives the p-value. (#232)
+- `Calibrator.score(theta, x)` gives the negative pinball loss of the critical values on held-out pairs. With it, scikit-learn's `GridSearchCV` and `learning_curve` compare calibration learners and budgets without a `scoring` function. A new guide shows both. (#234)
+- `to_frame()` gives confidence sets, p-values and the coverage and power reports as a pandas data frame, and `to_xarray()` gives sets and p-values as an xarray array, with the names of the parameters. `save(path)` writes each of these results to a NumPy file without the calibrator, and `fab.load(path)` reads it without running code from it. In a notebook each result shows a small table. (#231)
+- `fab.plot.pvalues_at` draws the p-values at the true θ of held-out pairs against the uniform law, with a curve for each region of θ and a 95% band for all of them at once. It shows where in θ, and at which levels, a calibration is off. (#233)
+- `fab.plot.expected_coverage` and `ExpectedCoverageReport.plot` take `difference=True`, which draws the coverage minus the nominal level with a 95% band about zero for all the levels at once. Several methods go on one axis with `ax=` and `label=`. (#233)
+- `fab.plot.sets` and `ConfidenceSets.plot` take `subset=`, the parameters to draw by index or by name. (#233)
+- `fab.plot.pairs` draws expected volume over one parameter, in a row of panels below the corner. It raised before. (#233)
+- `ExpectedCoverageReport.band()` gives a 95% band that holds the expected coverage at all levels at once. (#232)
+- `axes=` in `coverage`, `power` and `diagnose` takes a single parameter without a list, and the names of the parameters where the calibration or the grid of the sets has them. (#247)
+- New guides compare the power of two methods and explain p-values. A page on the warnings says what each means for the sets, what to do, and how to silence it. (#246)
+- A page of the site's gallery shows the plots of good and bad calibration, with what each means and what to do about it. (#233)
+
+### Changed
+
+- A grid without names takes the column names of the θ that the calibrator was fitted on, in `Calibrator.pvalues` and `Calibrator.confidence_sets`, so that the tables of sets and of reports have the same columns. Since the sets now have these names, `power_exact`, and `coverage_exact` with a function that returns sets, raise for θ with the names of the calibration in another order. (#247)
+- A pair such as `(-4, 4)` in place of a grid gives a `GridWarning`, since it is read as two values of θ. This holds for the grids of sets, p-values and reports, `nuisance_grid`, the θ of `coverage_exact` and `power_exact`, the references of `BFF` and the grid of `hpd_indicators`. (#226)
+- The band of a coverage report whose pairs are all covered, or none, is the exact 95% interval of the fraction over all pairs. (#226)
+- `CoverageReport` raises an error for `bins` whose arrays do not agree in shape with each other or with `theta`. (#231)
+- `axes=` with values that are not integers raises `ValueError` in place of `TypeError`. (#247)
+- `fab.plot.power` draws the volume over two parameters in the green of `fab.plot.pairs`, since its color was that of high coverage. (#247)
+- The documentation site shows the newest release at its root and `main` in `dev/`. A bar on each page links the two versions. (#246)
+
+### Fixed
+
+- A coverage or power report raises an error when its grid has the name of a parameter other than the one that it is over. In 0.7.0 the report was labeled with the wrong parameter. (#247)
+- A p-value equal to α is rejected at every level. At a few levels, such as 2/3, it was accepted, against the critical values of `"marginal_conformal"` and `"partition"`. (#226)
+- `Calibrator.fit` and `coverage_exact` in several threads no longer hide later warnings. They changed the warning filters of the whole process for a moment, and threads that overlapped could leave them changed. (#252)
+- Independent θ in float32, as PyTorch priors draw them, no longer give a `DataReuseWarning` because some of their values repeat by chance. Float32 copies of the calibration θ now give it. (#226)
+- A confidence level in float32 means the decimal it was typed as, so that `np.float32(0.9)` is the level 0.9. (#226)
+- `Waldo` refuses an asymmetric covariance, and a PyTorch distribution of several parameters refuses θ of one column. (#226)
+- `coverage_exact` and `power_exact` give the report the names of the nuisance columns of a data frame `theta`. The columns were named ν. (#252)
+- `fab.plot.critical_values` given a search of scikit-learn, such as `GridSearchCV`, and a `Grid` given in the place of a level raise an error that says what to pass. (#247)
+- A warning about a small share of the θ, such as that of crossed quantiles, says "fewer than 0.1%" in place of "0.0%". (#252)
+- The guide on nuisance parameters advised a grid that misses a peak of the critical value narrower than its spacing. It now says to refine the grid until the largest critical value stops changing, and that a coarse grid lowers the coverage. (#110)
+
+
 ## 0.7.0 - 2026-12-30
 
 An alpha. The default calibration with `levels` follows statistics whose scale varies strongly
