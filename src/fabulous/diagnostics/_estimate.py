@@ -17,18 +17,21 @@ from fabulous._arrays import (
     user_stacklevel,
     warn_reuse,
 )
+from fabulous._sampled import SampledSets
 from fabulous.calibration._extrapolation import Extrapolation
 from fabulous.calibration._inputs import check_labels
 from fabulous.calibration.backends import _BOOSTING
 from fabulous.diagnostics._local import _cell_counts
 from fabulous.diagnostics._regions import (
     _BAND,
+    Sets,
     _as_level,
     _clopper_pearson,
     _indicators,
     _inside,
     _parameter_names,
     _single,
+    _volumes,
 )
 from fabulous.diagnostics._reports import (
     CoverageBins,
@@ -52,7 +55,7 @@ _FEWEST = 30
 
 
 def coverage(
-    sets_or_indicators: ConfidenceSets | Any,
+    sets_or_indicators: ConfidenceSets | SampledSets | Any,
     theta: Any,
     *,
     grid: Any = None,
@@ -82,7 +85,7 @@ def coverage(
 
     Parameters
     ----------
-    sets_or_indicators : ConfidenceSets or array_like of bool, shape (n,)
+    sets_or_indicators : ConfidenceSets, SampledSets or array_like of bool, shape (n,)
         Sets of the n held-out observations, or their indicators.
     theta : array_like, shape (n, p)
         The true parameters of the held-out pairs.
@@ -135,7 +138,7 @@ def coverage(
     are missed, but none near a θ, the refits hardly vary there either, and the band at that θ
     can still be close to [1, 1]. Read the binned interval of its cell instead. The report takes
     the names of its parameters from ``grid`` when it is a `Grid` with names, or else from the
-    sets' grid.
+    sets.
 
     Examples
     --------
@@ -156,7 +159,7 @@ def coverage(
     n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid, known)
     fitted = theta_array[:, columns]
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
-    if isinstance(sets_or_indicators, ConfidenceSets):
+    if isinstance(sets_or_indicators, Sets):
         _warn_reuse(sets_or_indicators, theta_array)
     names = _names(where, known, columns)
     points = _points(where, fitted)
@@ -176,7 +179,7 @@ def coverage(
 
 
 def expected_coverage(
-    sets_or_indicators: ConfidenceSets | Any,
+    sets_or_indicators: ConfidenceSets | SampledSets | Any,
     theta: Any,
     *,
     levels: Any = None,
@@ -195,7 +198,7 @@ def expected_coverage(
 
     Parameters
     ----------
-    sets_or_indicators : ConfidenceSets or array_like of bool, shape (n, L) or (n,)
+    sets_or_indicators : ConfidenceSets, SampledSets or array_like of bool, shape (n, L) or (n,)
         Sets of the n held-out observations, at all their levels, or the indicators
         1{θᵢ ∈ R(xᵢ)} at L levels; shape (n,) for one level.
     theta : array_like, shape (n, p)
@@ -228,7 +231,7 @@ def expected_coverage(
     """
     theta_array = as_parameters("theta", theta)
     n = len(theta_array)
-    if isinstance(sets_or_indicators, ConfidenceSets):
+    if isinstance(sets_or_indicators, Sets):
         if levels is not None:
             raise ValueError("levels applies to indicators; sets carry their own levels")
         indicators = sets_or_indicators.contains(theta_array, rng=as_rng("rng", rng))
@@ -248,7 +251,7 @@ def expected_coverage(
 
 
 def power(
-    sets_or_volumes: ConfidenceSets | Any,
+    sets_or_volumes: ConfidenceSets | SampledSets | Any,
     theta: Any,
     *,
     grid: Any = None,
@@ -259,17 +262,18 @@ def power(
 ) -> PowerReport:
     """Estimate the expected volume V(θ) of any region method's sets from held-out pairs.
 
-    The volumes |R(xᵢ)| are those of fabulous sets (`ConfidenceSets.volume`) or given by
-    any method. V(θ) = E[|R(X)| ∣ θ] is estimated by a gradient-boosted regression of the
-    volumes on the true θᵢ, with bands from a nonparametric bootstrap of that fit, which
-    show how much the fit moves with the data and are not confidence bands for V(θ).
+    The volumes |R(xᵢ)| are those of fabulous sets or given by any method. V(θ) = E[|R(X)| ∣ θ]
+    is estimated by a gradient-boosted regression of the volumes on the true θᵢ, with bands
+    from a nonparametric bootstrap of that fit, which show how much the fit moves with the data
+    and are not confidence bands for V(θ).
     With ``axes``, the regression is on those columns of θ alone, as in `coverage`.
     For a fitted calibrator, `Calibrator.power` computes the sets and this estimate.
 
     Parameters
     ----------
-    sets_or_volumes : ConfidenceSets or array_like of float, shape (n,)
-        Sets of the n held-out observations, or their volumes.
+    sets_or_volumes : ConfidenceSets, SampledSets or array_like of float, shape (n,)
+        Sets of the n held-out observations, or their volumes. Every one of `SampledSets` must
+        have been found.
     theta : array_like, shape (n, p)
         The true parameters of the held-out pairs.
     grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
@@ -326,9 +330,9 @@ def power(
     known = _parameter_names(sets_or_volumes)
     n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid, known)
     fitted = theta_array[:, columns]
-    if isinstance(sets_or_volumes, ConfidenceSets):
+    if isinstance(sets_or_volumes, Sets):
         sets = _single(sets_or_volumes, theta_array, level)
-        volumes, level = sets.volume[:, 0], float(sets.levels[0])
+        volumes, level = _volumes(sets), float(sets.levels[0])
         _warn_reuse(sets_or_volumes, theta_array)
     else:
         if level is None:
@@ -423,7 +427,7 @@ def _warn(message: str) -> None:
     warnings.warn(message, DiagnosticWarning, stacklevel=user_stacklevel())
 
 
-def _warn_reuse(sets: ConfidenceSets, theta: FloatArray) -> None:
+def _warn_reuse(sets: Sets, theta: FloatArray) -> None:
     if sets._membership is not None:
         warn_reuse(sets._membership.shared(theta), len(theta))
 

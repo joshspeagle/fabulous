@@ -6,6 +6,7 @@ __all__ = [
     "DiagnosticWarning",
     "FabulousWarning",
     "GridWarning",
+    "SamplingWarning",
 ]
 
 
@@ -48,6 +49,20 @@ class GridWarning(FabulousWarning):
     --------
     >>> import fabulous as fab
     >>> issubclass(fab.GridWarning, fab.FabulousWarning)
+    True
+    """
+
+
+class SamplingWarning(FabulousWarning):
+    """The description of a sampled set is inaccurate: too few draws, cut off or not found.
+
+    Given by `Calibrator.sample_sets`. It concerns the volume, the intervals and the members, and
+    never the calibrated test that `SampledSets.contains` evaluates.
+
+    Examples
+    --------
+    >>> import fabulous as fab
+    >>> issubclass(fab.SamplingWarning, fab.FabulousWarning)
     True
     """
 

@@ -109,7 +109,8 @@ wherever sets are built. A prior used by a statistic affects power only.
 
 **Grids.** Sets are evaluated at the points of a grid, so these statements hold at grid
 points. Every summary that reaches between grid points is built to contain the set, and
-every coverage indicator is computed at the true $\theta$ itself.
+every coverage indicator is computed at the true $\theta$ itself. Without a grid, a set is
+described by [uniform draws](#theory-sampled-sets).
 
 (theory-local-test)=
 ## A test of local coverage
@@ -150,6 +151,56 @@ With many pairs, a shortfall of a fraction of a percentage point also gives a sm
 learned critical value has errors of that size, so read the p-value together with the estimate
 of the coverage.
 
+(theory-sampled-sets)=
+## Sets described by uniform draws
+
+`Calibrator.sample_sets` finds an ellipsoid $E$ around the set $R = R_\alpha(x)$ and draws
+$\theta_1, \dots, \theta_N$ uniformly in it. With $s$ of them in $R$, the estimate of the volume is
+
+$$
+\hat V = \operatorname{vol}(E)\, \hat f, \qquad \hat f = \frac{s}{N} .
+$$
+
+For a given $E$ and $N$, $s$ is a binomial count with the probability
+$f = \operatorname{vol}(R \cap E)/\operatorname{vol}(E)$. So $\hat V$ is an unbiased estimate of
+$\operatorname{vol}(R \cap E)$, and its relative standard error is
+
+$$
+\sqrt{\frac{1 - f}{f N}} \approx \sqrt{\frac{1 - \hat f}{s}} .
+$$
+
+`volume_error` is the expression on the right. The draws come in batches and stop when it is small
+enough. Stopping in this way adds a bias that is smaller than the error itself.
+
+The volume is an integral over $\theta$ in which each value has the same weight, as in the expected
+volume of [Pratt's identity](#theory-power). Uniform draws have that weight. Draws from
+another density $q$, such as a posterior, estimate the volume with the weights $1/q(\theta)$:
+
+$$
+\operatorname{vol}(R) = \mathbb{E}_{\theta \sim q}\left[\frac{1\{\theta \in R\}}{q(\theta)}\right] .
+$$
+
+The weights are largest at the edge of the set, where a posterior is small, and a few draws can
+then decide the estimate. A calibrated set can also reach values of $\theta$ to which a wrong
+posterior gives almost no probability. So the posterior serves to find $E$, and the
+draws in $E$ do not depend on it. The accepted draws are independent and uniform on $R \cap E$.
+Uniform refers to $\theta$ as it is given, so the volume and the draws change if a parameter is replaced by
+its logarithm.
+
+`volume_error` excludes these errors:
+
+- **Parts outside the ellipsoid.** $\hat V$ estimates $\operatorname{vol}(R \cap E)$, which is at
+  most $\operatorname{vol}(R)$. The search for the intervals also tests $\theta$ outside $E$. Members
+  that it finds well outside give a [warning](#warnings-sampling). It starts from the draws,
+  so a piece of $R$ apart from them stays unnoticed.
+- **The calibration.** $R$ is the set for the estimated $\hat c_\alpha$. The volume of a set of $p$
+  parameters grows with the power $p$ of its width, so where an error of $\hat c_\alpha$ changes the width
+  by 1%, it changes the volume by about $p$%.
+
+The ends of the intervals have no standard error. They are the coordinates of members of $R$, so
+they lie inside the exact projection of $R$. Membership of a given $\theta$ is decided by the test at
+that $\theta$, so the draws do not change the coverage.
+
 (theory-statistics)=
 ## Statistics
 
@@ -166,6 +217,7 @@ $p(x \mid \theta)/p(x)$, $\mathcal{R}$ is a reference set of parameters, and
 $\hat\mu$, $\hat\Sigma$ are the posterior mean and covariance, from samples or from a
 predictor.
 
+(theory-power)=
 ## Power
 
 The expected volume of a method's sets at $\theta$ is, by Pratt's identity,

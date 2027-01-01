@@ -15,6 +15,7 @@ A warning reports a condition that can make sets or diagnostics inaccurate. The 
 | --- | --- |
 | [`CalibrationWarning`](#warnings-calibration) | the critical values or p-values, or the size of the sets |
 | [`GridWarning`](#warnings-grid) | the ends, the intervals and the volume of a set on a grid |
+| [`SamplingWarning`](#warnings-sampling) | the volume, the intervals and the members of a set that `Calibrator.sample_sets` describes |
 | [`DataReuseWarning`](#warnings-reuse) | a diagnostic on pairs that also calibrated |
 | [`DiagnosticWarning`](#warnings-diagnostic) | a coverage or power report |
 
@@ -91,6 +92,8 @@ By default Python shows a warning once for each line of code that gives it. A se
 **What it means.** No simulation supports the critical value at these θ, so the sets can wrongly include or exclude them.
 
 **What to do.** Draw the calibration θ from a range that covers the grid, or shorten the grid. Silence the warning only if those θ are impossible. A set that ends before them is no sign that they do not matter, since a critical value that is extrapolated too low excludes them wrongly.
+
+`Calibrator.sample_sets` also tests many θ outside the sets. It gives this warning for the members of the sets alone.
 
 ### Infinite critical values
 
@@ -236,6 +239,51 @@ A calibrated test decides at each θ of the grid. These warnings concern the poi
 **What it means.** The region that the grid gives differs from that of the posterior, and so does its coverage.
 
 **What to do.** Use a finer grid. The docstring of {func}`~fabulous.hpd_indicators` gives the spacing that a Gaussian posterior needs.
+
+(warnings-sampling)=
+## `SamplingWarning`
+
+`Calibrator.sample_sets` describes sets by draws of θ. These warnings concern that description. The test behind it, which `SampledSets.contains` evaluates at any θ, stays valid. Each warning is given once for all the observations and levels of a call.
+
+### Sets that were not found
+
+> … of … sets were not found near the start, which does not show that they are empty; pass start, draws of θ or a posterior, where the set is
+
+**When.** When the search, or the draws after it, meet fewer than 2p + 1 members of a set of p parameters. A row that `start` repeats counts once.
+
+**What it means.** The set can be empty, far from the start, or very small beside it. Its volume and intervals are NaN, and `found` is False.
+
+**What to do.** Pass `start`, draws of θ around a value that `Calibrator.contains` accepts. Without `start`, the search begins at the posterior of the statistic, so check that posterior for this observation.
+
+### Volumes with a larger error than asked for
+
+> the volumes of … of … sets have relative standard errors up to …, above the error … asked for, after max_calls tests of θ; raise max_calls, or accept the error
+
+**When.** When a set fills a small part of the ellipsoid around it, as strongly curved sets do, or when `error` is small.
+
+**What it means.** `volume_error` holds the error that was reached for each set. The intervals are also less accurate, since their search starts from fewer members.
+
+**What to do.** Raise `max_calls`. Four times as many draws halve the error. If the error that was reached is small enough for your use, silence the warning.
+
+### Sets that reach past the region drawn from
+
+> … of … sets reach the edge of the region drawn from or lie partly beyond it, so their volumes and intervals may be too small; pass as start θ that the set accepts, drawn uniformly from a box wider than its intervals, or pass support if θ has bounds
+
+**When.** When members lie in the outer 1% of the ellipsoid, after it was enlarged once, or when the search for the intervals finds members outside it by more than 20% of its radius.
+
+**What it means.** The ellipsoid can cut off a part of the set, which then is in neither the volume nor the draws. In tests on sets of known shape, the warning came for 99% of the sets that lost more than 1% of their volume and for 2% of those that lost less than 0.1%. The sets had 1 to 10 parameters and were Gaussian, curved, skewed or heavy-tailed. A set that also has a larger error than asked for gives both warnings. A set without an end, where the statistic does not constrain some parameter, always gives this one.
+
+**What to do.** If the parameters have bounds, pass them as `support`. Otherwise start again from θ that cover the whole set. For observation 0 at the level 0.9:
+
+```python
+low, high = sets.at(0.9).intervals()[0, 0].T
+margin = 0.1 * (high - low)
+box = fab.Grid(rng.uniform(low - margin, high + margin, (1_000_000, len(low))))
+start = calibrator.confidence_sets(box, x[:1], 0.9).points(0, 0.9)
+again = calibrator.sample_sets(x[:1], 0.9, start=start)
+```
+
+A wider posterior as `start` often does not help a strongly curved set. If the box gives fewer than 2p + 1 accepted θ, `sample_sets` refuses them, and the volume stays a lower bound within its error.
 
 (warnings-reuse)=
 ## `DataReuseWarning`

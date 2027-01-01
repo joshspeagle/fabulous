@@ -1,9 +1,7 @@
 """Confidence sets and p-values on a grid, the results of Neyman inversion."""
 
-import math
 import warnings
-from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Any
 
 import numpy as np
 
@@ -21,12 +19,13 @@ from fabulous._arrays import (
     user_stacklevel,
 )
 from fabulous._files import Saved, pack_grid, unpack_grid
+from fabulous._sets import MembershipRule, SetsAtLevels
 from fabulous._tables import (
     ROWS,
+    Column,
     data_array,
     data_frame,
     html_table,
-    interval_text,
     parameter_names,
 )
 from fabulous.grid import Grid, _to_grid
@@ -37,23 +36,6 @@ __all__ = ["ConfidenceSets", "PValues"]
 # a set spanning fewer grid spacings than this along an axis is too coarse to represent
 # (spec §8.3, S12)
 _MIN_SPACINGS = 10
-
-
-class _MembershipRule(Protocol):
-    # whether θᵢ (n, p) is in the set of observation i at each level, (n, k), decided by
-    # the observations' own statistic and calibrator; indexing selects observations
-    def __call__(self, theta: FloatArray, levels: FloatArray, rng: Any) -> BoolArray: ...
-
-    def __getitem__(self, rows: Any) -> "_MembershipRule": ...
-
-    # θ as an array (n, p), checked against the calibration's
-    def parameters(self, theta: Any) -> FloatArray: ...
-
-    # how many rows of θ (n, p) were among the calibration's (the data-reuse check, §11.3)
-    def shared(self, theta: FloatArray) -> int: ...
-
-    # the calibration budget's warning at levels requested after fitting (spec §7.7)
-    def warn_budget(self, levels: FloatArray) -> None: ...
 
 
 def _above(pvalues: FloatArray, levels: FloatArray) -> BoolArray:
@@ -101,15 +83,13 @@ class PValues(ReadOnlyArrays, Saved):
         self._assign(as_float64("values", values), grid, None)
 
     @classmethod
-    def _owned(
-        cls, values: FloatArray, grid: Grid, membership: _MembershipRule | None
-    ) -> "PValues":
+    def _owned(cls, values: FloatArray, grid: Grid, membership: MembershipRule | None) -> "PValues":
         # from an array that the new p-values own, so without a copy
         pvalues = cls.__new__(cls)
         pvalues._assign(values, grid, membership)
         return pvalues
 
-    def _assign(self, array: FloatArray, grid: Grid, membership: _MembershipRule | None) -> None:
+    def _assign(self, array: FloatArray, grid: Grid, membership: MembershipRule | None) -> None:
         self.grid, self._membership = grid, membership
         if array.ndim != 2 or array.shape[1] != len(self.grid):
             raise ValueError(
@@ -276,7 +256,7 @@ class PValues(ReadOnlyArrays, Saved):
         return f"PValues(n={len(self)}, grid={self.grid!r})"
 
 
-class ConfidenceSets(ReadOnlyArrays, Saved):
+class ConfidenceSets(SetsAtLevels):
     """Confidence sets of n observations at k levels, as masks over the points of a grid.
 
     Parameters
@@ -321,6 +301,8 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
     array([[13.]])
     """
 
+    _sampled = False
+
     def __init__(self, mask: Any, grid: Any, levels: Any, *, pvalues: PValues | None = None):
         self._check(mask, grid, levels, pvalues)
         self._warn()
@@ -354,7 +336,7 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         grid: Grid,
         levels: FloatArray,
         pvalues: PValues | None,
-        membership: _MembershipRule | None,
+        membership: MembershipRule | None,
         *,
         warn: bool = True,
     ) -> "ConfidenceSets":
@@ -371,7 +353,7 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         grid: Grid,
         levels: FloatArray,
         pvalues: PValues | None,
-        membership: _MembershipRule | None,
+        membership: MembershipRule | None,
     ) -> None:
         self.mask, self.grid, self.levels = read_only(mask), grid, read_only(levels)
         self.pvalues, self._membership = pvalues, membership
@@ -540,114 +522,6 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         """
         return np.asarray(self.grid.points[self.mask[i, self._level_index(level)]], np.float64)
 
-    def at(self, level: float) -> "ConfidenceSets":
-        """The sets at one of their levels.
-
-        Parameters
-        ----------
-        level : float
-            One of the sets' levels.
-
-        Returns
-        -------
-        ConfidenceSets
-            With ``mask`` of shape (n, 1, m).
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import fabulous as fab
-        >>> grid = fab.Grid.regular([0, 30], 31)
-        >>> pvalues = fab.PValues(np.exp(-((grid.points.T - 15) ** 2) / 50), grid)
-        >>> pvalues.sets([0.68, 0.95]).at(0.95).mask.shape
-        (1, 1, 31)
-        """
-        return self._subset(None, [self._level_index(level)])
-
-    def contains(self, theta: Any, *, rng: np.random.Generator | int | None = None) -> BoolArray:
-        """Whether θᵢ is in the set of observation i at each level, shape (n, k).
-
-        Membership is decided by evaluating the statistic and the calibrator at θᵢ
-        itself, never at the nearest grid point, as they were when the sets
-        were built.
-
-        Parameters
-        ----------
-        theta : array_like, shape (n, p)
-            One parameter value per observation.
-        rng : numpy.random.Generator, int or None, optional
-            The source of randomness of a randomized statistic.
-
-        Returns
-        -------
-        ndarray of bool, shape (n, k)
-
-        Raises
-        ------
-        TypeError
-            For sets without a calibrator: those built from a mask or from p-values, or
-            loaded from a file.
-
-        Examples
-        --------
-        >>> import fabulous as fab
-        >>> model = fab.examples.GaussianMean()
-        >>> theta = model.prior.sample(2000, rng=0)
-        >>> x = model.simulate(theta, rng=1)
-        >>> calibrator = fab.Calibrator(fab.Waldo(model.posterior), levels=0.9, random_state=2)
-        >>> calibrator = calibrator.fit(theta, x)
-        >>> sets = calibrator.confidence_sets(fab.Grid.regular([-4, 4], 161), [[0.0]], 0.9)
-        >>> sets.contains([[0.013]], rng=3)
-        array([[ True]])
-        """
-        if self._membership is None:
-            raise TypeError(
-                "these sets have no calibrator: they were built from a mask or p-values, or "
-                "loaded from a file; use Calibrator.contains"
-            )
-        theta_array = self._membership.parameters(theta)
-        if len(theta_array) != len(self):
-            raise ValueError(
-                f"theta must have one row per observation, {len(self)}, got {len(theta_array)}"
-            )
-        return self._membership(theta_array, self.levels, rng)
-
-    def plot(
-        self,
-        i: int = 0,
-        *,
-        subset: Sequence[int | str] | None = None,
-        points: Any = None,
-        ax: Any = None,
-    ) -> Any:
-        """Draw the sets of observation ``i`` at all their levels: `fabulous.plot.sets`.
-
-        Parameters
-        ----------
-        i : int, optional
-            The observation.
-        subset : sequence of int or str, optional
-            The parameters to draw, by index or by name; by default all of them.
-        points : array_like, shape (m, p), optional
-            Parameter values to mark, such as the true one, with all the parameters.
-        ax : matplotlib.axes.Axes or array of Axes, optional
-            Where to draw: an axis for one or two parameters, and a (k, k) array of axes for
-            k > 2 of them; new ones by default.
-
-        Returns
-        -------
-        matplotlib.axes.Axes, or a (k, k) array of Axes for k > 2 parameters drawn
-
-        Examples
-        --------
-        >>> import matplotlib
-        >>> matplotlib.use("Agg")
-        >>> import fabulous as fab
-        >>> grid = fab.Grid.regular([-3, 3], 61)
-        >>> ax = fab.ConfidenceSets((abs(grid.points.T) <= 1)[None], grid, 0.9).plot()
-        """
-        return plotting.sets(self, i, subset=subset, points=points, ax=ax)
-
     def to_frame(self) -> Any:
         """The sets as a table with one row for each grid point in each set.
 
@@ -753,24 +627,6 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         sets._check(arrays["mask"], grid, arrays["levels"], pvalues)
         return sets
 
-    def _repr_html_(self) -> str:
-        k = len(self.levels)
-        shown = self[: math.ceil(ROWS / k)]
-        n, p = len(shown), self.grid.dim
-        intervals = shown._projections().reshape(n * k, p, 2)
-        texts = ([interval_text(interval) for interval in intervals[:, j]] for j in range(p))
-        columns = [
-            ("observation", np.repeat(np.arange(n), k)),
-            ("level", np.tile(self.levels, n)),
-            ("volume", shown.volume.ravel()),
-            *zip(parameter_names(self.grid), texts, strict=True),
-        ]
-        return html_table(repr(self), columns, len(self) * k)
-
-    def __getitem__(self, index: Any) -> "ConfidenceSets":
-        rows = np.arange(len(self))[index]
-        return self._subset(np.atleast_1d(rows), slice(None))
-
     def __len__(self) -> int:
         return len(self.mask)
 
@@ -778,23 +634,18 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         levels = ", ".join(f"{level:g}" for level in self.levels)
         return f"ConfidenceSets(n={len(self)}, levels=[{levels}], grid={self.grid!r})"
 
-    def _one_level(self, level: float | None) -> "ConfidenceSets":
-        # these sets at a level of theirs, or at their only one when none is given
-        if level is None:
-            if len(self.levels) > 1:
-                raise ValueError(
-                    f"level is required for sets of several levels, one of {self.levels.tolist()}"
-                )
-            return self
-        return self.at(level)
+    @property
+    def _dim(self) -> int:
+        return self.grid.dim
 
-    def _level_index(self, level: float) -> int:
-        level = as_levels("level", level).item()
-        matches = np.flatnonzero(np.isclose(self.levels, level, rtol=0, atol=LEVEL_TOLERANCE))
-        if not matches.size:
-            held = ", ".join(f"{value:g}" for value in self.levels)
-            raise ValueError(f"level {level:g} is not among these sets' levels, {held}")
-        return int(matches[0])
+    def _names(self) -> tuple[str, ...] | None:
+        return self.grid.names
+
+    def _sizes(self) -> list[Column]:
+        return [("volume", self.volume)]
+
+    def _drawn(self, i: int) -> tuple[Grid, BoolArray, Any]:
+        return self.grid, self.mask[i], self.mask[i].sum(axis=0)
 
     def _subset(self, rows: Any, columns: Any) -> "ConfidenceSets":
         # rows None keeps every observation, and the membership as it is

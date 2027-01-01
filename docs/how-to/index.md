@@ -19,7 +19,7 @@ Choose a recipe for the part of the workflow you are adapting.
 ## Build sets across a parameter space
 
 - [Handle nuisance parameters](handle-nuisances.md). Calibrate with parameters that affect the simulator and report a set for the parameters of interest.
-- [Go beyond a regular grid](go-beyond-a-grid.md). Test a single candidate, refine an existing grid, or sample candidates from a prior.
+- [Go beyond a regular grid](go-beyond-a-grid.md). Test a single candidate, refine an existing grid, sample candidates from a prior, or describe a set of four or more parameters by draws.
 
 ## Use the results
 

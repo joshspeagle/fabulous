@@ -6,6 +6,7 @@ import numpy as np
 
 from fabulous._arrays import FloatArray, as_columns, as_parameters
 from fabulous._brand import FILL
+from fabulous._tables import missing_text
 from fabulous.plot._axes import (
     _at_most_two,
     _axis,
@@ -30,15 +31,18 @@ from fabulous.plot._colors import (
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
+    from fabulous._sampled import SampledSets
     from fabulous.grid import Grid
     from fabulous.results import ConfidenceSets, PValues
 
 # half the height of a set's row, whose rows are one apart
 _HALF = 0.4
+# the area of a member of a sampled set, in points²
+_MEMBER = 6
 
 
 def sets(
-    sets: "ConfidenceSets",
+    sets: "ConfidenceSets | SampledSets",
     i: int = 0,
     *,
     subset: "Sequence[int | str] | None" = None,
@@ -54,9 +58,12 @@ def sets(
     whole grid, and an empty set is marked as such. For sets that are small beside the grid,
     ``ax.set_xlim`` and ``ax.set_ylim`` on the axis returned zoom in.
 
+    `SampledSets` are drawn in the same layout as points, at most 3,000 members of each set,
+    in the color of its level, and the axes show the range of these points.
+
     Parameters
     ----------
-    sets : ConfidenceSets
+    sets : ConfidenceSets or SampledSets
     i : int, optional
         The observation.
     subset : sequence of int or str, optional
@@ -83,32 +90,33 @@ def sets(
     >>> ax = fab.plot.sets(fab.ConfidenceSets(mask, grid, [0.68, 0.95]), points=[[0.5]])
     """
     _observation(i, len(sets))
-    grid, k = sets.grid, len(sets.levels)
+    grid, mask, depth = sets._drawn(i)
+    # members of sampled sets are drawn smaller than the points of a grid, which fill the axes
+    k, sampled = len(sets.levels), sets._sampled
     marked = None if points is None else as_parameters("points", points, dim=grid.dim)
     p = grid.dim
     drawn = tuple(range(p)) if subset is None else as_columns("subset", subset, p, grid.names)
     if len(drawn) == 1:
         ax = _axis(ax)
-        _levels(ax, grid, drawn[0], sets.mask[i], sets.levels)
+        _levels(ax, grid, drawn[0], mask, sets.levels, sampled)
         _mark(ax, marked, drawn)
         return ax
-    depth = sets.mask[i].sum(axis=0)
     if len(drawn) == 2:
         ax = _axis(ax)
-        shaded = _shade(ax, grid, drawn, depth, k)
+        shaded = _shade(ax, grid, drawn, depth, k, sampled)
         _mark(ax, marked, drawn)
         # a cell held by d levels of nested sets is in the set of the d-th largest level
         key = ax.figure.colorbar(shaded, ax=ax, label="level", ticks=range(1, k + 1))
-        held = sorted(zip(sets.levels, sets.mask[i].any(axis=1), strict=True), reverse=True)
-        key.set_ticklabels([_or_empty(f"{level:g}", some) for level, some in held])
+        held = sorted(zip(sets.levels, mask.any(axis=1), strict=True), reverse=True)
+        key.set_ticklabels([_or_missing(f"{level:g}", some, sampled) for level, some in held])
         return ax
     axes = _corner(ax, len(drawn))
     for (column, low), (row, high) in itertools.combinations(enumerate(drawn), 2):
         axes[column, row].set_axis_off()
-        _shade(axes[row, column], grid, (low, high), depth, k)
+        _shade(axes[row, column], grid, (low, high), depth, k, sampled)
         _mark(axes[row, column], marked, (low, high))
     for j, axis in enumerate(drawn):
-        _levels(axes[j, j], grid, axis, sets.mask[i], sets.levels)
+        _levels(axes[j, j], grid, axis, mask, sets.levels, sampled)
         _mark(axes[j, j], marked, (axis,))
     return axes
 
@@ -220,6 +228,8 @@ def compare(
     """
     if not methods:
         raise ValueError("methods must name at least one method's sets")
+    if any(not hasattr(each, "grid") for each in methods.values()):
+        raise TypeError("methods must map names to ConfidenceSets, which have a grid")
     chosen = {name: each._one_level(level) for name, each in methods.items()}
     dims = {each.grid.dim for each in chosen.values()}
     if len(dims) > 1:
@@ -258,7 +268,7 @@ def compare(
             _image(ax, each.grid, (0, 1), inside, blank=True, cmap=_single(color), alpha=alpha)
             _outline(ax, each.grid, (0, 1), inside, color)
         for name, color in colors.items():
-            label = _or_empty(_wrapped(name), chosen[name].mask[i, 0].any())
+            label = _or_missing(_wrapped(name), chosen[name].mask[i, 0].any())
             ax.fill([], [], facecolor=(color, FILL if regular else 1), edgecolor=color, label=label)
     _mark(ax, marked, tuple(range(grid.dim)))
     if grid.dim == 2:
@@ -267,11 +277,13 @@ def compare(
     return ax
 
 
-def _or_empty(name: str, some: Any) -> str:
-    return name if some else f"{name} (empty)"
+def _or_missing(name: str, some: Any, sampled: bool = False) -> str:
+    return name if some else f"{name} ({missing_text(sampled)})"
 
 
-def _levels(ax: Any, grid: "Grid", axis: int, masks: Any, levels: FloatArray) -> None:
+def _levels(
+    ax: Any, grid: "Grid", axis: int, masks: Any, levels: FloatArray, sampled: bool
+) -> None:
     # each level's row in the shade of the 2-D cells as deep as its set: the number of
     # levels at or above it, so the widest set is the lightest and equal levels match;
     # outlined in the full color, which carries the contrast of the lightest (DECISIONS #56)
@@ -279,18 +291,29 @@ def _levels(ax: Any, grid: "Grid", axis: int, masks: Any, levels: FloatArray) ->
     shades = _sequential(ax)(depth / len(levels))
     edge = _theme(ax)["frequentist"]
     for row, mask in enumerate(masks):
-        _row(ax, grid, axis, mask, row, shades[row], edge)
+        _row(ax, grid, axis, mask, row, shades[row], edge, sampled)
     ax.set_yticks(range(len(masks)), [f"{level:g}" for level in levels])
     ax.set_ylabel("level")
     _names(ax, grid.names, grid.dim, (axis,))
 
 
 def _row(
-    ax: Any, grid: "Grid", axis: int, mask: Any, row: int, color: Any, edge: Any = None
+    ax: Any,
+    grid: "Grid",
+    axis: int,
+    mask: Any,
+    row: int,
+    color: Any,
+    edge: Any = None,
+    sampled: bool = False,
 ) -> None:
     # a set projected onto one axis, at height row: the runs of its cells on a regular
-    # grid, its points otherwise; outlined in edge, if given
-    if grid.shape is None or grid.spacing is None:
+    # grid, its points or members otherwise; outlined in edge, if given
+    if sampled:
+        # a thin bar for each member, so that a row looks like an interval and shows its gaps
+        x = grid.points[mask, axis]
+        ax.vlines(x, row - _HALF, row + _HALF, color=color, linewidth=1)
+    elif grid.shape is None or grid.spacing is None:
         x = grid.points[mask, axis]
         ax.scatter(x, np.full(len(x), row), color=color, s=4, edgecolors=edge, linewidths=0.3)
     else:
@@ -305,16 +328,16 @@ def _row(
         # no margin beyond the grid's bounds, as a map of cells has none
         drawn.sticky_edges.x.extend(grid.bounds[axis])
     if not mask.any():
-        _empty(ax, (0.03, row), ax.get_yaxis_transform(), "left")
+        _write(ax, missing_text(sampled), (0.03, row), ax.get_yaxis_transform(), "left")
     _show(ax, np.column_stack([grid.bounds[axis], [row - _HALF, row + _HALF]]))
 
 
-def _empty(ax: Any, at: tuple[float, float], transform: Any, ha: str) -> None:
+def _write(ax: Any, text: str, at: tuple[float, float], transform: Any, ha: str) -> None:
     muted = _theme(ax)["muted"]
-    ax.text(*at, "empty", transform=transform, ha=ha, va="center", color=muted)
+    ax.text(*at, text, transform=transform, ha=ha, va="center", color=muted)
 
 
-def _shade(ax: Any, grid: "Grid", axes: tuple[int, ...], depth: Any, k: int) -> Any:
+def _shade(ax: Any, grid: "Grid", axes: tuple[int, ...], depth: Any, k: int, sampled: bool) -> Any:
     # the cells shaded by depth, the number of levels whose set holds them, one color per
     # depth 1..k centered on its integer so that a colorbar labels each; cells of no set
     # are left blank
@@ -322,10 +345,11 @@ def _shade(ax: Any, grid: "Grid", axes: tuple[int, ...], depth: Any, k: int) -> 
 
     cmap = ListedColormap(_sequential(ax)(np.arange(1, k + 1) / k))
     norm = BoundaryNorm(np.arange(k + 1) + 0.5, k)
-    shaded = _image(ax, grid, axes, depth, blank=True, cmap=cmap, norm=norm)
+    size = {"s": _MEMBER} if sampled else {}
+    shaded = _image(ax, grid, axes, depth, blank=True, cmap=cmap, norm=norm, **size)
     _outline(ax, grid, axes, depth, _theme(ax)["frequentist"])
     if not depth.any():
-        _empty(ax, (0.5, 0.5), ax.transAxes, "center")
+        _write(ax, missing_text(sampled), (0.5, 0.5), ax.transAxes, "center")
     return shaded
 
 

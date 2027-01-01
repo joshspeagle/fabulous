@@ -112,10 +112,10 @@ fabulous makes, and its documentation states, exactly these claims:
 | Parameter space | `Grid` |
 | Statistics | `Statistic`, `LogPosterior`, `PosteriorRatio`, `Waldo`, `ACORE`, `BFF` |
 | Calibration | `Calibrator`, with the diagnostics of its own sets as methods (§7.1); its learners in `fab.calibration.backends` (§7.6) |
-| Results | `ConfidenceSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins`, `Diagnosis`; `load` for a saved one (§8.5) |
+| Results | `ConfidenceSets`, `SampledSets`, `PValues`, `CoverageReport`, `ExpectedCoverageReport`, `PowerReport`, `CoverageBins`, `Diagnosis`; `load` for a saved one (§8.5) |
 | Diagnostics | `diagnose`, `coverage`, `coverage_exact`, `expected_coverage`, `hpd_indicators`, `power`, `power_exact` |
 | Models | `as_posterior`, `as_ratio`, `PosteriorModel`, `RatioModel` (protocols) |
-| Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `DiagnosticWarning`, `DataReuseWarning` |
+| Warnings | `FabulousWarning`, `CalibrationWarning`, `GridWarning`, `SamplingWarning`, `DiagnosticWarning`, `DataReuseWarning` |
 | Submodules | `fab.examples`, `fab.plot`, `fab.adapters`, `fab.calibration.backends` |
 | Metadata | `__version__` |
 
@@ -312,6 +312,8 @@ cal.critical_values(theta, level=None) -> np.ndarray     # (n,) or (n, k) for k 
 cal.pvalues(grid, x, *, randomize=False, rng=None, batch_size=None) -> fab.PValues
 cal.confidence_sets(grid, x, level=None, *, randomize=False, rng=None,
                     batch_size=None) -> fab.ConfidenceSets
+cal.sample_sets(x, level=None, *, error=0.02, max_calls=125_000, support=None, start=None,
+                rng=None, batch_size=None) -> fab.SampledSets    # without a grid (§8.6)
 cal.contains(theta, x, level=None, *, randomize=False, rng=None,
              batch_size=None) -> np.ndarray              # (n,) for a scalar level, (n, k) for k levels
 cal.pvalues_at(theta, x, *, randomize=False, rng=None, batch_size=None) -> np.ndarray  # (n,)
@@ -775,7 +777,7 @@ Holds `values` (n_obs, m) float64 in [0, 1] and `grid`; `.sets(level)` returns
 ### 8.5 Files and tables of results
 
 `ConfidenceSets`, `PValues`, `CoverageReport`, `PowerReport` and `ExpectedCoverageReport`
-share these methods (DECISIONS #231).
+share these methods (DECISIONS #231). `SampledSets` have `save` and `to_frame`.
 
 * `save(path)` writes the result to a compressed `.npz` of that exact name, and
   `fab.load(path)` returns it, equal to the last bit: arrays, levels, names, axes, bins, the
@@ -798,6 +800,28 @@ share these methods (DECISIONS #231).
 * A parameter with the name of another column or dimension raises `ValueError`. Without pandas
   or xarray, `ImportError` names the package.
 * In a notebook each result shows a table of at most ten rows, with every text escaped.
+
+### 8.6 `SampledSets`
+
+`cal.sample_sets(x, level)` describes each set by draws from it, for p where a grid has too many
+points (DECISIONS #106). Each θ is decided as `contains` decides it, and each pair of an observation
+and a level is sampled on its own.
+
+* The members are uniform on the part of the set inside an ellipsoid, which is found from `start`, by
+  default the statistic's posterior. `volume_error` is the relative standard error of the volume,
+  √((1 − f)/s) for s members that are a share f of the draws. The draws stop when it is at most
+  `error` or after `max_calls` evaluations.
+* `volume`, `volume_error`, `found` and `calls` have the shape (n_obs, n_levels). `intervals()`,
+  `points(i, level)`, `contains`, `at`, indexing and `plot` are as for `ConfidenceSets`. The ends of
+  an interval are members, so inner bounds. A set with fewer than 2p + 1 members is not found, and
+  has NaN. There is no `empty`, since a search cannot show it.
+* θ outside `support` is in no set and is not evaluated. A randomized statistic has one state
+  for each observation, used for every θ and by `contains` without an `rng`.
+* A `SamplingWarning` counts the sets not found, those whose error is above `error`, and those
+  that the ellipsoid may cut. The warnings of extrapolation and of infinite critical values are
+  given once, for the members alone.
+* The diagnostics of §10 take `SampledSets` as they take `ConfidenceSets`. The volume of a set that
+  was not found raises there.
 
 ## 9. Nuisance parameters
 
@@ -834,7 +858,7 @@ fab.coverage_exact(method, simulator, theta, *, n_rep, level=None, theta_dim=Non
 fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, L) for L levels
 ```
 
-* `fab.coverage` takes either `ConfidenceSets` built on held-out pairs (θᵢ, xᵢ), with
+* `fab.coverage` takes either `ConfidenceSets` or `SampledSets` built on held-out pairs (θᵢ, xᵢ), with
   `theta` the true θᵢ, whose indicators are p̂(xᵢ; θᵢ) > α evaluated at θᵢ itself, never
   at the nearest grid point (§2.6), or a bool array of indicators 1{θᵢ ∈ R(xᵢ)} from
   *any* method (credible regions, conformal sets). It estimates C(θ) by a probabilistic classifier of the
@@ -901,7 +925,7 @@ fab.power_exact(method, simulator, theta, *, n_rep, level=None, theta_dim=None, 
 ```
 
 `fab.power` estimates the expected set volume V(θ) = E[|R(X)| ∣ θ] from the volumes of
-held-out sets (`ConfidenceSets.volume`) or of any method, by a gradient-boosted
+held-out sets (`ConfidenceSets` or `SampledSets`) or of any method, by a gradient-boosted
 regression on θ with the learner setting of §7.6, bootstrap variability bands and
 `axes`, as `coverage` does; `Calibrator.power` starts from the held-out pairs (§7.1).
 `fab.power_exact` simulates `n_rep` ≥ 2 observations per θ,
@@ -957,7 +981,7 @@ or else of the calibration (DECISIONS #247).
 
 `FabulousWarning` (base, a `UserWarning`); `CalibrationWarning` (budget, extrapolation,
 crossing, clipping, a learner that misses its quantile, pairs that contradict the cutoffs); `GridWarning` (boundary, full,
-coarse, or a tuple of two increasing numbers in place of a grid, DECISIONS #226, #247); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReuseWarning`.
+coarse, or a tuple of two increasing numbers in place of a grid, DECISIONS #226, #247); `SamplingWarning` (a sampled set not found, cut off, or with a larger error than asked for, DECISIONS #106); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReuseWarning`.
 
 ### 11.2 Emission
 

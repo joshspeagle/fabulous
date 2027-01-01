@@ -13,7 +13,7 @@ Confidence sets, p-values and reports have three methods for use outside Fabulou
 
 - `save` writes a file that `fab.load` reads.
 - `to_frame` gives a pandas data frame.
-- `to_xarray` gives an xarray array with named dimensions, for sets and p-values.
+- `to_xarray` gives an xarray array with named dimensions, for sets and p-values on a grid.
 
 pandas and xarray are optional. Install the ones you need:
 

@@ -440,7 +440,7 @@ def test_power_of_sets_rejects_theta_of_another_dimension_before_the_reuse_check
         (lambda: fab.CoverageReport([[0.0]], [1], [0], [1], 0.9).undercovered(-1), "tol"),
         (
             lambda: fab.coverage_exact(lambda x: 3, MODEL.simulate, [[0.0]], n_rep=2),
-            "ConfidenceSets or a membership",
+            "SampledSets or a membership",
         ),
         (lambda: fab.expected_coverage(np.ones(5, bool), np.zeros((5, 1))), "levels is required"),
         (

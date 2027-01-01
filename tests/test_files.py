@@ -33,6 +33,23 @@ def _same(first, second):
         assert first == second
 
 
+def _sampled():
+    # two observations at two levels, one set not found
+    nan = np.nan
+    return fab.SampledSets._unpack(
+        {
+            "levels": np.array([0.5, 0.9]),
+            "members": np.arange(12.0).reshape(6, 2) / 7,
+            "counts": np.array([[1, 2], [0, 3]]),
+            "intervals": np.array([[[[0, 1], [2, 3]]] * 2, [[[nan] * 2] * 2, [[4, 5], [6, 7]]]]),
+            "volume": np.array([[1.5, 2.5], [nan, 3.5]]),
+            "volume_error": np.array([[0.01, 0.02], [nan, 0.03]]),
+            "calls": np.array([[10, 20], [30, 40]]),
+            "names": np.array(["mass", "âge"]),
+        }
+    )
+
+
 def _results():
     rng = np.random.default_rng(0)
     mesh = fab.Grid.regular(
@@ -47,6 +64,7 @@ def _results():
         "sets with p-values": fab.PValues(values, mesh).sets([0.68, 0.95]),
         "sets on a weighted grid": fab.ConfidenceSets(values[:, None] < 0.8, weighted, 0.8),
         "no sets": fab.PValues(values, weighted).sets(0.9)[:0],
+        "sampled sets": _sampled(),
         "p-values": fab.PValues(values, weighted),
         "coverage with bins": fab.coverage(covered, theta, axes=[2, 0], bins=3, **options),
         "coverage of all axes": fab.coverage(covered, theta, **options),
@@ -145,6 +163,9 @@ def test_a_file_with_a_pickled_object_is_refused_without_reading_the_object(tmp_
         ("p-values", {"class": "Calibrator"}, "'Calibrator'"),
         ("p-values", {"values": np.full((4, 217), 2.0)}, r"p-values in \[0, 1\]"),
         ("p-values", {"weights": np.ones(217)}, "weights do not sum to one"),
+        ("sampled sets", {"counts": np.array([[1, 2], [0, 2]])}, "counts are not those of the"),
+        ("sampled sets", {"levels": np.array([0.5])}, "do not fit the levels"),
+        ("sampled sets", {"volume": np.ones(4)}, "do not fit the levels"),
         # entries that a result can lack
         ("p-values", {"weights": None}, "entries are not those that were saved"),
         ("sets with p-values", {"pvalues": None}, "entries are not those that were saved"),
@@ -199,5 +220,6 @@ def test_the_files_of_format_1_stay_readable():
         ("sets-1.npz", fab.PValues([[0.05, 0.3, 0.7]], grid).sets([0.5, 0.9])),
         ("pvalues-1.npz", fab.PValues([[0.3, 0.7]], fab.Grid.regular([0, 1], 2, **options))),
         ("coverage-1.npz", report),
+        ("sampled-1.npz", _sampled()),
     ):
         _same(fab.load(SAVED / name), result)

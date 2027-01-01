@@ -2,6 +2,7 @@
 
 from fabulous import adapters, examples, plot
 from fabulous._files import load
+from fabulous._sampled import SampledSets
 from fabulous.calibration import Calibrator
 from fabulous.diagnostics import (
     CoverageBins,
@@ -27,6 +28,7 @@ from fabulous.warnings import (
     DiagnosticWarning,
     FabulousWarning,
     GridWarning,
+    SamplingWarning,
 )
 
 __all__ = [
@@ -50,6 +52,8 @@ __all__ = [
     "PosteriorRatio",
     "PowerReport",
     "RatioModel",
+    "SampledSets",
+    "SamplingWarning",
     "Statistic",
     "Waldo",
     "__version__",

@@ -53,7 +53,8 @@ Coverage needs only whether each test θᵢ is in the set of its xᵢ, which
 grid that holds nearly all of them whole, so they are computed for fewer pairs. The grid
 reaches past the calibration range, where the critical values are extrapolated, as
 `confidence_sets` warns, and a few sets still touch its edge: the volumes of sets near
-the edge of the range are the least reliable.
+the edge of the range are the least reliable. For four or more parameters, take the volumes
+from [draws in the sets](#beyond-draws).
 
 ```{code-cell} python
 theta_test = rng.uniform(-5, 5, size=(5_000, 3))
