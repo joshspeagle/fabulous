@@ -1,4 +1,3 @@
-import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -12,10 +11,8 @@ from fabulous._arrays import (
     column_names,
     from_package,
     positive_int,
-    user_stacklevel,
 )
-from fabulous.grid import Grid, _frame_names
-from fabulous.warnings import GridWarning
+from fabulous.grid import Grid, _as_grid, _distinct, _named
 
 
 @dataclass(frozen=True)
@@ -37,6 +34,11 @@ class Inputs:
     def interest(self) -> tuple[str, ...] | None:
         return None if self.names is None else self.names[: self.dim]
 
+    @property
+    def labels(self) -> tuple[str, ...] | None:
+        # the names of the parameters of interest that a grid or a report without names takes
+        return _distinct(self.interest)
+
     def parameters(self, theta: Any, name: str = "theta") -> FloatArray:
         # as_parameters would refuse an array of more axes without the fix
         array = as_parameters(name, theta) if getattr(theta, "ndim", 0) <= 2 else None
@@ -55,20 +57,12 @@ class Inputs:
 
     def grid(self, value: Any) -> Grid:
         if not isinstance(value, Grid):
-            points = self.parameters(value, "grid")
-            if isinstance(value, tuple) and np.shape(value) == (2,) and value[0] < value[1]:
-                warnings.warn(
-                    f"the grid {value} is read as two parameter values; for the range between "
-                    f"them pass fab.Grid.regular({value}, n), with n points, and for the two "
-                    "values a list",
-                    GridWarning,
-                    stacklevel=user_stacklevel(),
-                )
-            return Grid(points, names=_frame_names(value))
-        if value.dim != self.dim:
+            self.parameters(value, "grid")  # whose errors say what the calibration has
+        elif value.dim != self.dim:
             raise ValueError(self._wrong_columns("grid", value.points.shape))
-        check_labels("grid", value.names, self.interest)
-        return value
+        grid, labels = _as_grid("grid", value), self.labels
+        check_labels("grid", grid.names, self.interest)
+        return grid if grid.names or labels is None else _named(grid, labels)
 
     def check_points(self, theta: Any, d: int, theta_dim: int | None) -> tuple[str, ...] | None:
         # of the points θ or (θ, ν), of d columns, at which an exact diagnostic simulates; the
@@ -113,13 +107,16 @@ class Inputs:
 
 
 def _check_names(
-    name: str, names: tuple[str, ...] | None, expected: tuple[str, ...] | None
+    name: str,
+    names: tuple[str, ...] | None,
+    expected: tuple[str, ...] | None,
+    owner: str = "the calibration has",
 ) -> None:
     # unnamed input passes without a warning, since a plain array or grid is common; points
     # (θ, ν) can have columns after those of the calibration
     if expected is not None and names is not None and names[: len(expected)] != expected:
         raise ValueError(
-            f"{name} has the names {list(names)}, but the calibration has {list(expected)}; "
+            f"{name} has the names {list(names)}, but {owner} {list(expected)}; "
             "pass those, in that order"
         )
 
@@ -129,11 +126,12 @@ def check_labels(
     names: tuple[str, ...] | None,
     expected: tuple[str, ...] | None,
     among: tuple[str, ...] | None = None,
+    owner: str = "the calibration has",
 ) -> None:
     # names of which the calibration has none (`among`, by default those expected) are labels
     # for a plot, such as "$\mu$"
     if names and expected and set(names) & set(among or expected):
-        _check_names(name, names, expected)
+        _check_names(name, names, expected, owner)
 
 
 def check_theta_dim(theta_dim: Any, d: int) -> int:

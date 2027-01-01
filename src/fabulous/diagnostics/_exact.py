@@ -7,7 +7,6 @@ from scipy import stats
 
 from fabulous._arrays import (
     FloatArray,
-    as_parameters,
     as_rng,
     column_names,
     positive_int,
@@ -24,7 +23,7 @@ from fabulous.diagnostics._regions import (
     _single,
 )
 from fabulous.diagnostics._reports import CoverageReport, PowerReport
-from fabulous.grid import Grid
+from fabulous.grid import Grid, _as_grid
 from fabulous.results import ConfidenceSets
 from fabulous.warnings import DataReuseWarning
 
@@ -81,6 +80,11 @@ def coverage_exact(
     CoverageReport
         Its ``theta`` holds the points with their nuisance columns, which are named ν unless
         ``theta`` has names.
+
+    Warns
+    -----
+    GridWarning
+        For a pair such as ``(-3, 3)`` as ``theta``, which is read as two values of θ.
 
     Notes
     -----
@@ -186,6 +190,11 @@ def power_exact(
     PowerReport
         Its ``theta`` holds the points with their nuisance columns, as in `coverage_exact`.
 
+    Warns
+    -----
+    GridWarning
+        For a pair as ``theta``, as in `coverage_exact`.
+
     Notes
     -----
     Simulates and builds sets for k · n_rep observations in one call.
@@ -236,7 +245,7 @@ def power_exact(
 
 def _as_points(theta: Any) -> Grid:
     # names are those of a `Grid` alone, as in `coverage`: a data frame gives none
-    return theta if isinstance(theta, Grid) else Grid(as_parameters("theta", theta))
+    return theta if isinstance(theta, Grid) else Grid(_as_grid("theta", theta).points)
 
 
 def _split(where: Grid, theta_dim: Any) -> int:

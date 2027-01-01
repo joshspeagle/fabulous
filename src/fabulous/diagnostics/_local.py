@@ -13,7 +13,7 @@ _MISSES = 3
 _POWER = 0.5
 
 
-def _count(theta: FloatArray, indicators: BoolArray, level: float) -> _Counts:
+def _cell_counts(theta: FloatArray, indicators: BoolArray, level: float) -> _Counts:
     # the pairs and the covered pairs in cells of θ at every scale: all of θ, then halves,
     # quarters and so on at medians, of each parameter alone and, with several, of all of them
     # in turn. The cells depend on θ alone, on which the validity of the test rests

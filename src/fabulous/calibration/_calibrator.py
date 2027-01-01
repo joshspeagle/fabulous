@@ -644,10 +644,13 @@ class Calibrator(BaseEstimator):
             ``"quantile_conformal"``, a fitted one.
             None takes the calibrator's level when it was fitted at exactly one.
         grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
-            Where to report C(θ); by default at ``theta``, or its ``axes`` columns.
+            Where to report C(θ); by default at ``theta``, or its ``axes`` columns. It is not a
+            grid of sets, and corresponds to the ``report_grid`` of `power` and
+            `fabulous.diagnose`.
         n_boot, bins, axes : optional
             The refits of the band, the most cells of the binned estimate and the columns
-            of θ to estimate over, as in `fabulous.coverage`.
+            of θ to estimate over, by index or by the calibration's names, as in
+            `fabulous.coverage`.
         randomize : bool, default False
             Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
@@ -673,6 +676,8 @@ class Calibrator(BaseEstimator):
         DiagnosticWarning
             For few pairs, few refits and points of ``grid`` outside the held-out θ, as
             `fabulous.coverage`.
+        GridWarning
+            For a pair such as ``(-3, 3)`` as ``grid``, which is read as two values of θ.
 
         Examples
         --------
@@ -697,12 +702,13 @@ class Calibrator(BaseEstimator):
         # before the statistic is evaluated at every pair
         theta = self._fitted.inputs.parameters(theta)
         positive_int("bins", bins)
-        _report_options(theta, n_boot, axes, grid)
+        names = self._fitted.inputs.labels
+        _, axes, grid = _report_options(theta, n_boot, axes, grid, names)
         inside = self.contains(theta, x, level, randomize=randomize, rng=rng, batch_size=batch_size)
         report = coverage(
             inside, theta, grid=grid, level=level, n_boot=n_boot, bins=bins, axes=axes, rng=rng
         )
-        self._name_columns(report)
+        report._name(names)
         return report
 
     def power(
@@ -738,8 +744,8 @@ class Calibrator(BaseEstimator):
             Where to report V(θ), the ``grid`` of `fabulous.power`; by default at
             ``theta``, or its ``axes`` columns.
         n_boot, axes : optional
-            The refits of the band and the columns of θ to estimate over, as in
-            `fabulous.power`.
+            The refits of the band and the columns of θ to estimate over, by index or by the
+            calibration's names, as in `fabulous.power`.
         randomize : bool, default False
             Whether to use smoothed conformal p-values, as in `pvalues`.
         rng : numpy.random.Generator, int or None, optional
@@ -793,13 +799,12 @@ class Calibrator(BaseEstimator):
         # before the statistic is evaluated at every grid point
         theta = self._fitted.inputs.parameters(theta)
         check_paired(theta, self._fitted.inputs.observations(x))
-        _report_options(theta, n_boot, axes, report_grid, "report_grid")
+        names = self._fitted.inputs.labels
+        _, axes, where = _report_options(theta, n_boot, axes, report_grid, names, "report_grid")
         sets = self.confidence_sets(
             grid, x, level, randomize=randomize, rng=rng, batch_size=batch_size
         )
-        report = power(sets, theta, grid=report_grid, n_boot=n_boot, axes=axes, rng=rng)
-        self._name_columns(report)
-        return report
+        return power(sets, theta, grid=where, n_boot=n_boot, axes=axes, rng=rng)
 
     def pvalues(
         self,
@@ -821,6 +826,7 @@ class Calibrator(BaseEstimator):
         Parameters
         ----------
         grid : Grid or array_like, shape (m, p)
+            Without names, it takes those of the calibration's θ, if any.
         x : array_like or tensor, shape (n, *event_shape)
         randomize : bool, default False
             Whether to use the smoothed conformal p-value p = P̂(Λ > t) + U · P̂(Λ = t),
@@ -954,6 +960,7 @@ class Calibrator(BaseEstimator):
         Parameters
         ----------
         grid : Grid or array_like, shape (m, p)
+            Without names, it takes those of the calibration's θ, if any.
         x : array_like or tensor, shape (n, *event_shape)
         level : float, sequence of float or None, optional
             Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
@@ -1031,12 +1038,6 @@ class Calibrator(BaseEstimator):
 
     def _check_fitted(self) -> None:
         check_is_fitted(self, msg="the calibrator is not fitted; call fit or fit_statistics first")
-
-    def _name_columns(self, report: "CoverageReport | PowerReport") -> None:
-        # by the calibration's names, where no grid named them; repeated ones are no names
-        names = self._fitted.inputs.interest
-        if report.names is None and names is not None and len(set(names)) == len(names):
-            report.names = tuple(names[j] for j in report.axes)
 
     def _check_membership(self, level: Any, name: str) -> tuple[Statistic, FloatArray]:
         # the statistic and the levels of `contains`, which the diagnostics check before they
@@ -1177,3 +1178,12 @@ class Calibrator(BaseEstimator):
                 "Calibrator(statistic) or set_params(statistic=...) before fitting"
             )
         return self.statistic_
+
+
+def check_calibrator(value: Any, otherwise: str = "") -> None:
+    # that a function got a fitted calibrator; `otherwise` ends the message for another method
+    if not isinstance(value, Calibrator):
+        found = isinstance(getattr(value, "best_estimator_", None), Calibrator)
+        fix = "; pass its best_estimator_" if found else otherwise
+        raise TypeError(f"calibrator must be a fitted Calibrator, got {type(value).__name__}{fix}")
+    value._check_fitted()

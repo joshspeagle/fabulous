@@ -63,9 +63,11 @@ except TypeError as error:
 
 To test values of θ later, keep the fitted calibrator with `pickle`, and call `Calibrator.contains`. A pickle can run code when it is opened, so open only pickles that you trust. A file of `save` holds plain NumPy arrays, and `fab.load` runs no code from it.
 
+To save a `Diagnosis` of `fab.diagnose`, save its reports, which are in `coverage`, `power` and `expected_coverage`. Keep the text of `diagnosis.summary()` and the number `diagnosis.pvalue()` too. The mean volume of the sets is in the summary and in no report. The p-value of the `Diagnosis` differs from those of its reports in two cases. With several levels, it is the smallest p-value over the levels times their number. With `axes`, it tests all the parameters, and a report tests its own parameters alone.
+
 ## Work in pandas
 
-The data frame of a `ConfidenceSets` has one row for each grid point in each set. A point in both the 68% and the 95% set has two rows:
+The data frame of a `ConfidenceSets` has one row for each grid point in each set. Its columns have the parameter names of the grid. A grid without names takes the column names of the θ that the calibrator was fitted on, if that was a data frame. A point in both the 68% and the 95% set has two rows:
 
 ```{code-cell} python
 frame = sets.to_frame()

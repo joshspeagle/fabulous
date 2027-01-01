@@ -24,7 +24,7 @@ def _check_distinct(names: Sequence[str]) -> None:
     if clash:
         raise ValueError(
             f"the parameter names {clash} are also names of the table's other columns or "
-            "dimensions; give the parameters other names"
+            "dimensions; give the grid other names for all the parameters, fab.Grid(…, names=…)"
         )
 
 

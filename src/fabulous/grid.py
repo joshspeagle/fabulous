@@ -1,5 +1,7 @@
 """Grids of parameter values over which confidence sets are computed."""
 
+import copy
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -15,8 +17,10 @@ from fabulous._arrays import (
     from_package,
     positive_int,
     read_only,
+    user_stacklevel,
 )
 from fabulous._torch import torch_seeded
+from fabulous.warnings import GridWarning
 
 __all__ = ["Grid"]
 
@@ -293,10 +297,20 @@ def _check_names(names: Sequence[str] | None, p: int) -> tuple[str, ...] | None:
     return names
 
 
-def _frame_names(points: Any) -> tuple[str, ...] | None:
+def _distinct(names: tuple[str, ...] | None) -> tuple[str, ...] | None:
     # repeated column names do not tell the parameters apart, so they are none
-    names = column_names(points)
     return names if names and len(set(names)) == len(names) else None
+
+
+def _frame_names(points: Any) -> tuple[str, ...] | None:
+    return _distinct(column_names(points))
+
+
+def _named(grid: Grid, names: tuple[str, ...]) -> Grid:
+    # the same grid with names, which shares its read-only arrays
+    named = copy.copy(grid)
+    named._names = names
+    return named
 
 
 def _as_box(name: str, value: Any) -> FloatArray:
@@ -330,7 +344,21 @@ def _check_weights(weights: Any, m: int) -> FloatArray:
     return array / array.sum()
 
 
-def _as_grid(name: str, value: Any) -> Grid:
+def _to_grid(name: str, value: Any) -> Grid:
     if isinstance(value, Grid):
         return value
     return Grid(as_parameters(name, value), names=_frame_names(value))
+
+
+def _as_grid(name: str, value: Any) -> Grid:
+    # for a call in which nothing else says how many points the grid should have
+    grid = _to_grid(name, value)
+    if isinstance(value, tuple) and np.shape(value) == (2,) and value[0] < value[1]:
+        argument = "the grid" if name == "grid" else name
+        warnings.warn(
+            f"{argument} {value} is read as two parameter values; for the range between them pass "
+            f"fab.Grid.regular({value}, n), with n points, and for the two values a list",
+            GridWarning,
+            stacklevel=user_stacklevel(),
+        )
+    return grid

@@ -113,6 +113,11 @@ class _Report(Saved):
             return symbols("θ", len(self.axes))
         return self.names or tuple(f"θ{j + 1}" for j in self.axes)
 
+    def _name(self, names: tuple[str, ...] | None) -> None:
+        # by the names of all the parameters, where no grid named the report's columns
+        if self.names is None and names is not None:
+            self.names = tuple(names[j] for j in self.axes)
+
     def _at(self, theta: FloatArray) -> str:
         # "θ = [..]" over all the parameter's columns when they have no names,
         # "(θ2, θ4) = [..]" or "(mass, age) = [..]" otherwise
