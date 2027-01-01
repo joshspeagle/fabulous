@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Calibrate the posterior of a Gaussian mean and compare the learned 90% confidence sets and their coverage with the exact Neyman sets.
 file_format: mystnb
 kernelspec:
   name: python3

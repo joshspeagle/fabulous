@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: The Neyman construction tests every candidate parameter value against the data and keeps the accepted values as the confidence set.
+---
+
 # The Neyman construction
 
 Suppose a simulator predicts the kinds of data you would see if a candidate parameter value were true. A test compares the observed data with those simulations. Repeat the test for every candidate and keep the ones it accepts. Those candidates form the confidence set.

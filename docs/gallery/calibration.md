@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: What good and bad calibration look like in the diagnostic plots of fabulous, what each pattern says about the sets, and what to do about it.
 file_format: mystnb
 kernelspec:
   name: python3

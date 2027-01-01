@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Write confidence sets, p-values and reports to a file, read them back without the calibrator, and turn them into pandas or xarray tables.
 file_format: mystnb
 kernelspec:
   name: python3

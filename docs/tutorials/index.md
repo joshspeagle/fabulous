@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Worked examples, from a Gaussian mean with a known answer to a neural posterior, a counting experiment and a check of a credible region.
+---
+
 # Tutorials
 
 Work through a complete example with a simulator. These notebooks run as part of the documentation build.

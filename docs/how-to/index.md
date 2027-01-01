@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Guides to wrapping a model, choosing and tuning a calibrator, handling nuisance parameters, saving results and checking coverage.
+---
+
 # How-to guides
 
 Choose a recipe for the part of the workflow you are adapting.

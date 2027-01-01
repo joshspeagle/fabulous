@@ -1,0 +1,13 @@
+/* the bar of docs/_scripts/versions.py, which adds this file to the pages of a release too */
+.fab-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.6rem;
+  padding: 0.45rem max(clamp(1rem, 3vw, 2.5rem), calc((100% - var(--shell)) / 2 + 2.5rem));
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.fab-versions nav { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
+.fab-versions p { margin: 0; }
+.fab-unreleased { background: var(--tint); }

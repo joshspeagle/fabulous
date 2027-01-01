@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Turn a scikit-learn regressor and a learned variance into confidence sets for the decay rate of a time series, and check their coverage.
 file_format: mystnb
 kernelspec:
   name: python3

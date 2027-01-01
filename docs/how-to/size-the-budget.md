@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Estimate how many calibration simulations a confidence level needs, and measure what a larger budget changes in the coverage.
 file_format: mystnb
 kernelspec:
   name: python3

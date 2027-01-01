@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Estimate where the 90% credible region of a two-parameter posterior covers below 90%, then calibrate the posterior and compare the coverage.
 file_format: mystnb
 kernelspec:
   name: python3
