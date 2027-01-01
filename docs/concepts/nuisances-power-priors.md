@@ -12,7 +12,7 @@ With `nuisance="average"`, Fabulous calibrates after averaging the simulator ove
 
 A powerful test rejects false parameter values more often. Inverting those tests tends to produce smaller sets. Compare methods at a common coverage level before comparing set volumes.
 
-{func}`~fabulous.power` estimates the expected set volume as a function of the true parameter. In the continuous case, integrating the probability of including a candidate over the parameter space gives that expected volume. See the [formal relationship](../theory.md).
+{func}`~fabulous.power` estimates the expected set volume as a function of the true parameter. In the continuous case, integrating the probability of including a candidate over the parameter space gives that expected volume. See the [formal relationship](../theory.md), and the guide to [comparing the power of two methods](../how-to/compare-power.md).
 
 (priors-and-proposals)=
 ## Priors and proposals
