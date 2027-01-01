@@ -29,7 +29,7 @@ from fabulous._tables import (
     interval_text,
     parameter_names,
 )
-from fabulous.grid import Grid, _as_grid
+from fabulous.grid import Grid, _to_grid
 from fabulous.warnings import GridWarning
 
 __all__ = ["ConfidenceSets", "PValues"]
@@ -97,7 +97,7 @@ class PValues(ReadOnlyArrays, Saved):
     """
 
     def __init__(self, values: Any, grid: Any):
-        grid = _as_grid("grid", grid)
+        grid = _to_grid("grid", grid)
         self._assign(as_float64("values", values), grid, None)
 
     @classmethod
@@ -326,7 +326,7 @@ class ConfidenceSets(ReadOnlyArrays, Saved):
         self._warn()
 
     def _check(self, mask: Any, grid: Any, levels: Any, pvalues: PValues | None) -> None:
-        grid = _as_grid("grid", grid)
+        grid = _to_grid("grid", grid)
         levels = np.atleast_1d(as_levels("levels", levels)).copy()
         array = np.array(mask)
         if array.dtype != bool:

@@ -1,8 +1,53 @@
-# Upgrade to 0.7.0
+# Upgrade to a new version
 
-Version 0.7.0 is an alpha, like 0.6.0. Most code that ran under 0.6.0 runs unchanged. Critical values change with `"quantile"`, the default method when `levels` is given, and with `"quantile_conformal"`. The other methods change for discrete and infinite statistics alone. A calibrator pickled by 0.6.0 does not load, so fit it again. The [changelog](changelog.md) lists the new functions and arguments.
+Find the version that you use, and read from there up to the new one. The [changelog](changelog.md) lists the new functions and arguments.
 
-## Results that change
+## From 0.7.0 to 0.8.0
+
+Most code that ran under 0.7.0 runs unchanged, and objects pickled by it load. A coverage report pickled by 0.7.0 has one limit, given below.
+
+### Results that change
+
+**Names of the parameters.** A calibrator fitted on a data frame now gives the names of its columns to a grid without names, in `pvalues` and `confidence_sets`. The sets, their plots and their reports then have these names. In 0.7.0 the reports of `Calibrator.coverage` and `Calibrator.power` had them, and the sets did not. A `Grid` with names of its own keeps them.
+
+**`CoverageReport.summary()` is longer.** For a report of `coverage` or `coverage_exact` it ends with the p-value of a test that coverage is at least nominal at every θ. The text before it is the same. Read numbers from the attributes of the report, such as `estimate` and `level`, or from `pvalue()`.
+
+**The band of a coverage report without a missed pair.** Where all the pairs are covered, or none, the band is the exact 95% interval of the fraction over all pairs. In 0.7.0 it was [1, 1] or [0, 0] for 30 pairs or more.
+
+**Levels.** A level in float32 is read as the decimal it was typed as, so `np.float32(0.9)` is 0.9. A p-value equal to α is rejected at every level. In 0.7.0 it was accepted at a few levels, such as 2/3.
+
+**Color of the expected volume.** Over two parameters, `fab.plot.power` draws the volume in green, as `fab.plot.pairs` does. In 0.7.0 it had the color of high coverage.
+
+### Input that raises
+
+| Input | What to pass |
+|---|---|
+| a covariance for `Waldo` that is not symmetric | a symmetric covariance |
+| θ with one column for a PyTorch distribution of several parameters | one column for each parameter |
+| a `CoverageReport` whose `bins` do not agree in shape with each other or with `theta` | corrected arrays |
+| a `grid` or `report_grid` of a report that has the name of a parameter of the calibration, or of the sets, for another column of θ | the columns of θ that the report is over, in their order |
+| θ for `power_exact`, or for `coverage_exact` with a function that returns sets, in which a parameter of the calibration is at another column. Sets on a grid without names had no names to compare in 0.7.0 | the columns of θ in the order of the calibration |
+
+`axes=` that does not name columns of θ now always raises `ValueError`. In 0.7.0 values that are not integers raised `TypeError`.
+
+### New warnings
+
+| Warning | When |
+|---|---|
+| `GridWarning` | a pair such as `(-4, 4)` is given in place of a grid. This holds for the grids of sets, p-values and reports, `nuisance_grid`, the θ of `coverage_exact` and `power_exact`, the references of `BFF` and the grid of `hpd_indicators`. The pair is read as two values of θ. Pass `fab.Grid.regular((-4, 4), n)` for the range, or the list `[-4, 4]` for the two values |
+| `DataReuseWarning` | held-out θ are float32 copies of the calibration θ |
+
+Independent θ in float32, as PyTorch priors draw them, no longer give a `DataReuseWarning` because some of their values are equal by chance.
+
+### Pickles of 0.7.0
+
+A `CoverageReport` pickled by 0.7.0 loads and works, but its `pvalue()` raises, since it does not hold the counts that the test needs. Make the report again with `coverage` or `coverage_exact`. Calibrators, sets, p-values, grids and other reports load and work.
+
+## From 0.6.0 to 0.7.0
+
+Version 0.7.0 is an alpha, like 0.6.0. Most code that ran under 0.6.0 runs unchanged. Critical values change with `"quantile"`, the default method when `levels` is given, and with `"quantile_conformal"`. The other methods change for discrete and infinite statistics alone. A calibrator pickled by 0.6.0 does not load, so fit it again.
+
+### Results that change
 
 **Critical values of `"quantile"` and `"quantile_conformal"`.** The learner is now fitted to normal scores of the statistic (its ranks, mapped to a standard Gaussian). Where the scale of the statistic varies by a factor of 10⁶ over θ, the worst coverage of 90% sets from 10,000 pairs rises from 0.28 to 0.87 with `"quantile"`. Where the scale varies little, the critical values change by a few percent or less.
 
@@ -18,7 +63,7 @@ Version 0.7.0 is an alpha, like 0.6.0. Most code that ran under 0.6.0 runs uncha
 
 **Coverage and power from few pairs.** With fewer than 112 pairs, `fab.coverage` and `fab.power` gave one value for every θ. They now depend on θ from 30 pairs, and below 30 they report the average with a warning. Expected volumes are never negative.
 
-## Input that raises
+### Input that raises
 
 | Input | What to pass |
 |---|---|
@@ -29,7 +74,7 @@ Version 0.7.0 is an alpha, like 0.6.0. Most code that ran under 0.6.0 runs uncha
 | a level within 10⁻¹² of 0 or 1 | a level inside these limits |
 | a report with a coverage that is NaN or outside [0, 1], a negative volume, or `lower` above `upper` | corrected values |
 
-## New warnings
+### New warnings
 
 Code that turns warnings into errors stops at these. All are subclasses of `fab.FabulousWarning`.
 
@@ -42,11 +87,11 @@ Code that turns warnings into errors stops at these. All are subclasses of `fab.
 | `DiagnosticWarning` | a coverage or power report has fewer than 30 pairs, 1 to 38 refits, or points outside the held-out θ |
 | `GridWarning` | a grid is too coarse for the regions of `hpd_indicators` |
 
-## Plots
+### Plots
 
 Plots of sets show the whole grid, and mark an empty set. Coverage over two parameters has a fixed scale of colors, centered on the nominal level. A report of `fab.coverage_exact` is drawn as points with intervals. A second report on one axis takes another color.
 
-## Pickles of 0.6.0
+### Pickles of 0.6.0
 
 | Object | In 0.7.0 |
 |---|---|

@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from fabulous._arrays import BoolArray, FloatArray, miscoverage, symbols
+from fabulous._arrays import BoolArray, FloatArray, counted, miscoverage, symbols
 from fabulous._brand import FILL
 from fabulous.plot._axes import (
     _at_most_two,
@@ -107,7 +107,7 @@ def power(
     A report of `fabulous.power` is a curve with its band, and one of `fabulous.power_exact`
     a point with its 95% interval at each θ, a few typographic points beside those of an
     earlier report at the same θ. In two dimensions the estimate is drawn as
-    colored points, without its band or interval.
+    colored points, without its band or interval, in the green of `fabulous.plot.pairs`.
 
     Parameters
     ----------
@@ -142,7 +142,7 @@ def power(
     else:
         first, second = report.theta.T
         size = _size(ax, len(first))
-        points = ax.scatter(first, second, c=report.estimate, cmap=_sequential(ax), s=size)
+        points = ax.scatter(first, second, c=report.estimate, cmap=_sequential(ax, "other"), s=size)
         ax.figure.colorbar(points, ax=ax, label="expected volume")
     return ax
 
@@ -211,7 +211,7 @@ def expected_coverage(
         from fabulous.diagnostics._regions import _BAND
 
         order, tail = np.argsort(report.levels), miscoverage(_BAND) / len(report.levels) / 2
-        _about_nominal(ax, {report.n: tail}, _count(len(report.levels), "level"))
+        _about_nominal(ax, {report.n: tail}, counted(len(report.levels), "level"))
         style = {"color": color, "marker": "o", "markersize": 4, "label": label or "estimate"}
         _difference(ax, report.levels[order], report.estimate[order], report.n, tail, **style)
         ax.set_ylabel("expected coverage − nominal")
@@ -228,10 +228,6 @@ def expected_coverage(
     return ax
 
 
-def _count(n: int, thing: str) -> str:
-    return f"{n} {thing}{'s' * (n != 1)}"
-
-
 def _about_nominal(ax: Any, tails: dict[int, float], over: str) -> None:
     # zero and, about it, the fractions covered of n pairs, minus the nominal level, whose
     # Clopper–Pearson interval just reaches the level. `tails` holds, for each n of one entry of
@@ -241,7 +237,7 @@ def _about_nominal(ax: Any, tails: dict[int, float], over: str) -> None:
 
     color = _theme(ax)["nominal"]
     ax.axhline(0, color=color, linestyle="--", linewidth=1.6, label=_once(ax, "nominal"))
-    name = f"{_BANDS}, {_count(min(tails), 'pair')}, {over}"
+    name = f"{_BANDS}, {counted(min(tails), 'pair')}, {over}"
     names = [each for each in ax.get_legend_handles_labels()[1] if each.startswith(_BANDS)]
     line = _DASHES[[*names, name].index(name) % len(_DASHES)]
     for n, tail in tails.items():

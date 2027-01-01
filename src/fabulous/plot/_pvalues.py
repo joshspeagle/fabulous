@@ -5,10 +5,17 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy import stats
 
-from fabulous._arrays import FloatArray, as_parameters, miscoverage, positive_int
+from fabulous._arrays import (
+    FloatArray,
+    as_parameters,
+    column_names,
+    counted,
+    miscoverage,
+    positive_int,
+)
 from fabulous.plot._axes import _axis, _wrapped
 from fabulous.plot._colors import _METHODS, _theme
-from fabulous.plot._reports import _about_nominal, _count, _difference, _legend_under
+from fabulous.plot._reports import _about_nominal, _difference, _legend_under
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -24,7 +31,7 @@ def pvalues_at(
     theta: Any,
     *,
     regions: int = 3,
-    name: str = "θ",
+    name: str | None = None,
     ax: "Axes | None" = None,
 ) -> "Axes":
     """Draw p-values at the true θ of held-out pairs against the uniform law, by region of θ.
@@ -55,7 +62,8 @@ def pvalues_at(
         pairs. Pairs of equal θ stay in one region, so with repeated values the numbers can
         differ, and a value of a large share of the pairs can leave fewer regions.
     name : str, optional
-        The name of the parameter, for the legend.
+        The name of the parameter, for the legend; by default that of the column of a data
+        frame, or θ.
     ax : matplotlib.axes.Axes, optional
         Where to draw; a new axis by default.
 
@@ -85,6 +93,7 @@ def pvalues_at(
     from fabulous.diagnostics._regions import _BAND
     from fabulous.diagnostics._reports import _in_range
 
+    names = column_names(theta) or ("θ",)
     theta = as_parameters("theta", theta)
     n, p = theta.shape
     if p > 1:
@@ -113,13 +122,13 @@ def pvalues_at(
         else:
             bands.append({size: tail})
     for band in bands:
-        _about_nominal(ax, band, _count(len(held), "region"))
+        _about_nominal(ax, band, counted(len(held), "region"))
     for cell, size, (line, role) in zip(held, sizes, styles, strict=False):
         inside = cells == cell
         covered = (pvalues[inside][:, None] > miscoverage(_LEVELS)).mean(axis=0)
-        label = f"{_wrapped(name)} {_between(column[inside], float(np.ptp(column)))}"
+        label = f"{_wrapped(name or names[0])} {_between(column[inside], float(np.ptp(column)))}"
         if len(bands) > 1:
-            label += f", {_count(size, 'pair')}"
+            label += f", {counted(size, 'pair')}"
         style = {"color": colors[role], "linestyle": line, "label": label}
         _difference(ax, _LEVELS, covered, size, tails[size], under=True, **style)
     ax.set_ylabel("coverage − nominal")

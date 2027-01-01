@@ -140,7 +140,9 @@ notice.
   number of parameters of interest, the column names of θ and of x when they are data
   frames, and `event_shape`. A difference raises `ValueError` that says what to pass, since
   the calibration holds for the law of the statistic of such pairs. A `Grid` whose names
-  include none of the calibration's passes, since they may be labels for a plot. `fit`
+  include none of the calibration's passes, since they may be labels for a plot. A grid without
+  names takes those of the calibration, if they are distinct, in `pvalues`, `confidence_sets`
+  and the functions that build on them (DECISIONS #247). `fit`
   compares the names of `nuisance_grid` with those of θ's last q columns by the rule for a
   `Grid` (DECISIONS #223).
   `event_shape` `()` and `(1,)` are the same, and x takes the form of the fit. Unnamed input
@@ -846,7 +848,10 @@ fab.hpd_indicators(posterior, theta, x, grid, level) -> bool array (n,), or (n, 
   quantiles, d the number of columns fitted, at most `bins` cells (DECISIONS #32). With
   `axes`, distinct columns of θ, the fit, the grid and the cells use those columns
   alone, and estimate coverage averaged over the others under the held-out distribution
-  of θ (DECISIONS #63). `Calibrator.coverage` starts from the held-out pairs (§7.1).
+  of θ (DECISIONS #63). They are given by index or, where the parameters have names, by name.
+  The names of `grid` are checked against those of these columns, as a `Grid` is against the
+  calibration's (§4), and a difference raises (DECISIONS #247).
+  `Calibrator.coverage` starts from the held-out pairs (§7.1).
 * The fit's leaves hold at least 50 pairs, or a third of the pairs below 112, where
   leaves of 50 leave the fit too few to split. Below 30 pairs the estimate is the fraction
   covered over all pairs, with its Clopper–Pearson interval as the band, and a
@@ -939,10 +944,12 @@ given, from one evaluation of the statistic at the pairs and one on the grid. `D
 `coverage` and `power` (a report for each level), `expected_coverage`, `theta`, `statistics` and
 `critical_values`, with `pvalue()` (the least p-value over the levels times their number),
 `summary()` (first the levels at which the band of average coverage or, at the 5% level, the
-test is below nominal, then what the test can see, then a line for each level) and `plot()` (one
+test is below nominal, then what the test can see, then a line for each level, with the mean
+volume over the pairs) and `plot()` (one
 figure with a panel for each). `axes` chooses the parameters of the reports and their panels, and
 the test is of all the parameters for any `axes`. Reports over more than two have no panel
-(DECISIONS #232).
+(DECISIONS #232). The reports have one set of names: those of `report_grid`, or else of `grid`,
+or else of the calibration (DECISIONS #247).
 
 ## 11. Warnings, errors and data hygiene
 
@@ -950,7 +957,7 @@ the test is of all the parameters for any `axes`. Reports over more than two hav
 
 `FabulousWarning` (base, a `UserWarning`); `CalibrationWarning` (budget, extrapolation,
 crossing, clipping, a learner that misses its quantile, pairs that contradict the cutoffs); `GridWarning` (boundary, full,
-coarse); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReuseWarning`.
+coarse, or a tuple of two increasing numbers in place of a grid, DECISIONS #226, #247); `DiagnosticWarning` (too few pairs or refits, extrapolation); `DataReuseWarning`.
 
 ### 11.2 Emission
 
@@ -982,7 +989,8 @@ levels nested, for all parameters or a `subset` by index or name), `pvalues` (a 
 of coverage minus the nominal level for each region of one parameter, with a simultaneous band),
 `coverage` (estimate, bands, nominal level, and the exact intervals of a report: at each θ for
 `coverage_exact`, on each cell for `coverage`), `expected_coverage` (coverage against the
-nominal level, with the diagonal, or their difference), `power`, `critical_values` (the learned
+nominal level, with the diagonal, or their difference), `power` (in two dimensions in the green
+of `pairs`), `critical_values` (the learned
 critical value of a calibrator of one parameter over held-out statistics, with the ranges that the misfit check of §7.8 flagged), `compare` (several region
 methods for one observation), and `pairs` (a corner of coverage and
 power reports over chosen axes, each in the panel named by its `axes` and its class, with the

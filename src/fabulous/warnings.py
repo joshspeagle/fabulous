@@ -41,6 +41,9 @@ class CalibrationWarning(FabulousWarning):
 class GridWarning(FabulousWarning):
     """A grid cannot represent a region: it touches the boundary, fills the grid or is too coarse.
 
+    A pair such as ``(-4, 4)`` in place of a grid gives it too, since the pair is read as two
+    values of θ.
+
     Examples
     --------
     >>> import fabulous as fab

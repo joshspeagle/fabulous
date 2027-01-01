@@ -8,12 +8,12 @@ import pytest
 from scipy import stats
 
 import fabulous as fab
-from fabulous.diagnostics._local import _count, _smallest_pvalue
+from fabulous.diagnostics._local import _cell_counts, _smallest_pvalue
 
 
 def _pvalue(rng, theta, coverage, level):
     covered = rng.uniform(size=len(theta)) < coverage
-    return _smallest_pvalue(_count(theta, covered, level), level)
+    return _smallest_pvalue(_cell_counts(theta, covered, level), level)
 
 
 @pytest.mark.slow
@@ -54,7 +54,7 @@ def test_the_smallest_cells_can_find_three_times_the_nominal_miss_rate(p, level)
     rng = np.random.default_rng(p)
     cells = []
     for n in (500, 10_000, 40_000):
-        size, _ = _count(rng.uniform(size=(n, p)), rng.uniform(size=n) < level, level)
+        size, _ = _cell_counts(rng.uniform(size=(n, p)), rng.uniform(size=n) < level, level)
         cells.append(len(size))
         if len(size) > 1:
             hits = np.arange(size.min() + 1)
@@ -68,7 +68,7 @@ def test_the_smallest_cells_can_find_three_times_the_nominal_miss_rate(p, level)
 def test_the_cells_are_halves_of_each_parameter_and_of_both_in_turn_at_every_scale():
     # on an 8 by 8 mesh, where only the quadrant of small values is not covered
     theta = np.stack(np.meshgrid(np.arange(8.0), np.arange(8.0)), axis=-1).reshape(-1, 2)
-    size, hits = _count(theta, ~(theta < 4).all(axis=1), 0.5)
+    size, hits = _cell_counts(theta, ~(theta < 4).all(axis=1), 0.5)
     halves, quarters = [16, 32], [8, 8, 16, 16]
     assert size.tolist() == [64] + 3 * ([32] * 2 + [16] * 4)
     assert hits.tolist() == [48] + 2 * (halves + quarters) + halves + [0, 16, 16, 16]
@@ -78,8 +78,8 @@ def test_pairs_of_equal_theta_share_a_cell_and_a_cell_of_one_value_is_counted_on
     theta = np.repeat([0.0, 1.0, 2.0], [500, 300, 200])[:, None]
     covered = np.ones(1_000, dtype=bool)
     # 0 and {1, 2}, then 1 and 2
-    assert _count(theta, covered, 0.5)[0].tolist() == [1_000, 500, 500, 300, 200]
-    assert _count(0 * theta, covered, 0.5)[0].tolist() == [1_000]
+    assert _cell_counts(theta, covered, 0.5)[0].tolist() == [1_000, 500, 500, 300, 200]
+    assert _cell_counts(0 * theta, covered, 0.5)[0].tolist() == [1_000]
 
 
 def test_few_pairs_test_average_coverage_and_the_summary_says_so():

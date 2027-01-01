@@ -1,7 +1,7 @@
 import importlib
 import sys
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from types import FrameType
 from typing import Any, TypeVar
 
@@ -71,6 +71,33 @@ def symbols(symbol: str, n: int) -> tuple[str, ...]:
     return (symbol,) if n == 1 else tuple(f"{symbol}{j + 1}" for j in range(n))
 
 
+def counted(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def as_columns(name: str, value: Any, p: int, names: Sequence[str] | None) -> tuple[int, ...]:
+    # distinct ones of p parameters, given by index or, where they have names, by name; a
+    # single one needs no list
+    if getattr(value, "ndim", None) == 0:
+        value = value.item()
+    one = isinstance(value, str) or not isinstance(value, Iterable)
+    names = names or ()
+    columns = [
+        names.index(each) if isinstance(each, str) and each in names else each
+        for each in ([value] if one else value)
+    ]
+    # True and False are the integers 1 and 0 to Python, and a mask to NumPy
+    whole = all(
+        isinstance(j, int | np.integer) and not isinstance(j, bool) and 0 <= j < p for j in columns
+    )
+    if not columns or not whole or len(set(columns)) < len(columns):
+        named = f", or by name, {', '.join(names)}" if names else ""
+        raise ValueError(
+            f"{name} must hold distinct parameters by index, 0 to {p - 1}{named}; got {value!r}"
+        )
+    return tuple(int(j) for j in columns)
+
+
 def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArray:
     if value is None:
         # NumPy would convert it to one NaN
@@ -96,6 +123,11 @@ def as_parameters(name: str, value: Any, *, dim: int | None = None) -> FloatArra
 
 def as_levels(name: str, value: Any) -> FloatArray:
     # confidence levels 1 − α: a number, shape (), or a sequence, shape (k,)
+    if from_package(value, "fabulous"):
+        raise TypeError(
+            f"{name} must be a number or a sequence of numbers, got {type(value).__name__}; "
+            "pass a grid by name, as grid=, to a function that takes one"
+        )
     levels = np.asarray(value)
     if levels.dtype in (np.float16, np.float32):
         # the decimal it was typed as: 0.9 in float32 is 0.89999998 in float64

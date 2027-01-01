@@ -64,7 +64,7 @@ By default Python shows a warning once for each line of code that gives it. A se
 
 ### Few calibration pairs
 
-> … calibration pairs are few for level … with … neighborhood…: about … would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
+> … calibration pairs are few for level … with …: about … would give 20 pairs beyond the cutoff in each, and the local coverage error grows as the number shrinks
 
 **When.** At `fit`, for the highest level given or for 0.95 without `levels`. Methods that give p-values check again at the level of the sets.
 
@@ -219,9 +219,9 @@ A calibrated test decides at each θ of the grid. These warnings concern the poi
 
 ### A range read as two values
 
-> the grid … is read as two parameter values; for the range between them pass fab.Grid.regular(…, n), with n points, and for the two values a list
+> … … is read as two parameter values; for the range between them pass fab.Grid.regular(…, n), with n points, and for the two values a list
 
-**When.** When a tuple of two increasing numbers, such as `(-5, 5)`, is passed to an argument that takes a grid. These are the grids of sets, p-values and reports, `nuisance_grid`, the θ of `coverage_exact` and `power_exact`, the references of `BFF` and the grid of `hpd_indicators`.
+**When.** When a tuple of two increasing numbers, such as `(-5, 5)`, is passed to an argument that takes a grid. The message starts with the argument, as in “the grid (-5, 5)” or “theta (-5, 5)”. These are the grids of sets, p-values and reports, `nuisance_grid`, the θ of `coverage_exact` and `power_exact`, the references of `BFF` and the grid of `hpd_indicators`.
 
 **What it means.** The function used the values −5 and 5 alone, and none between them.
 

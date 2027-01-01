@@ -226,6 +226,121 @@ def test_a_grid_takes_the_distinct_column_names_of_a_data_frame():
     assert _fit().pvalues(repeated, X[:1]).grid.names is None
 
 
+def test_a_grid_without_names_takes_those_of_the_calibration_in_the_sets_and_p_values():
+    calibrator = _fit(DataFrame(THETA, columns=["a", "b"]))
+    unnamed, plain = _fit(), fab.Grid.sample(lambda m, rng: rng.normal(size=(m, 2)), 20, rng=0)
+    for grid in (GRID, plain, GRID.points):
+        pvalues = calibrator.pvalues(grid, X[:2])
+        assert pvalues.grid.names == ("a", "b")
+        assert calibrator.confidence_sets(grid, X[:2]).grid.names == ("a", "b")
+        # nothing else differs, and the grid given has no names still
+        without = unnamed.confidence_sets(grid, X[:2])
+        assert without.grid.names is None
+        np.testing.assert_array_equal(pvalues.values, without.pvalues.values)
+        np.testing.assert_array_equal(pvalues.sets(0.9).volume, without.volume)
+    assert GRID.names is None
+    labels = fab.Grid(GRID.points, names=["$a$", "$b$"])
+    assert calibrator.confidence_sets(labels, X[:2]).grid.names == ("$a$", "$b$")
+    repeated = _fit(DataFrame(THETA, columns=["a", "a"]))
+    assert repeated.confidence_sets(GRID, X[:2]).grid.names is None
+
+
+def _diagnosis(theta, **options):
+    calibrator = _fit(DataFrame(THETA, columns=["a", "b"]))
+    x = theta[:, None] + np.random.default_rng(2).normal(size=(len(theta), 5, 2))
+    return fab.diagnose(calibrator, theta, x, n_boot=0, rng=3, **options)
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.FabulousWarning")
+def test_the_reports_and_panels_of_a_diagnosis_have_one_set_of_names():
+    theta = np.random.default_rng(1).uniform(-2, 2, (200, 2))
+    grid = fab.Grid.regular([[-6, 6]] * 2, 25, names=["A", "B"])
+    where = fab.Grid(theta[:50], names=["α", "β"])
+    for options, names in (
+        ({"grid": fab.Grid(grid.points)}, ("a", "b")),
+        ({"grid": grid}, ("A", "B")),
+        ({"grid": grid, "report_grid": where}, ("α", "β")),
+        ({"grid": grid, "axes": [1]}, ("B",)),
+        ({"axes": "b"}, ("b",)),
+    ):
+        diagnosis = _diagnosis(theta, **options)
+        reports = [diagnosis.coverage[0.9], *(diagnosis.power or {}).values()]
+        assert {report.names for report in reports} == {names}
+        panels = diagnosis.plot()[: len(reports)]
+        assert {ax.get_xlabel() for ax in panels} == {names[0]}
+
+
+def test_a_report_grid_with_the_name_of_another_parameter_raises():
+    theta = np.random.default_rng(1).uniform(-2, 2, (200, 2))
+    x = theta[:, None] + np.random.default_rng(2).normal(size=(200, 5, 2))
+    frame, options = DataFrame(theta, columns=["a", "b"]), {"n_boot": 0, "rng": 0}
+    calibrator = _fit(DataFrame(THETA, columns=["a", "b"]))
+    sets = calibrator.confidence_sets(fab.Grid.regular([[-9, 9]] * 2, 73), x)
+    for estimate, name in (
+        (lambda where, axes: calibrator.coverage(theta, x, grid=where, axes=axes), "grid"),
+        (
+            lambda where, axes: calibrator.power(sets.grid, theta, x, report_grid=where, axes=axes),
+            "report_grid",
+        ),
+        (
+            lambda where, axes: fab.diagnose(calibrator, theta, x, report_grid=where, axes=axes),
+            "report_grid",
+        ),
+        (lambda where, axes: fab.coverage(sets, theta, grid=where, axes=axes), "grid"),
+        (lambda where, axes: fab.power(sets, theta, grid=where, axes=axes), "grid"),
+    ):
+        for where, axes, has in ((["b", "a"], None, "'a', 'b'"), (["a"], "b", "'b'")):
+            with pytest.raises(ValueError, match=rf"^{name} has the names .* theta have \[{has}\]"):
+                estimate(frame[where], axes)
+    # names of which the calibration has none are labels
+    labels = fab.Grid(theta[:, [1]], names=["$b$"])
+    assert calibrator.coverage(theta, x, grid=labels, axes="b", **options).names == ("$b$",)
+
+
+def test_a_parameter_with_the_name_of_a_column_of_the_table_takes_another_from_the_grid():
+    calibrator = _fit(DataFrame(THETA, columns=["level", "b"]))
+    with pytest.raises(ValueError, match=r"\['level'\] .*; give the grid other names for all"):
+        calibrator.confidence_sets(GRID, X[:2]).to_frame()
+    pytest.importorskip("pandas")
+    named = fab.Grid(GRID.points, names=["λ", "β"])
+    table = calibrator.confidence_sets(named, X[:2]).to_frame()
+    assert list(table.columns) == ["observation", "level", "λ", "β"]
+
+
+def test_the_plot_of_p_values_names_its_regions_by_the_column_of_a_data_frame():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    theta = DataFrame(THETA[:, :1], columns=["mass"])
+    for options, name in (({}, "mass"), ({"name": "m"}, "m")):
+        labels = fab.plot.pvalues_at(np.linspace(0, 1, 400), theta, **options)
+        labels = labels.get_legend_handles_labels()[1]
+        assert sum(label.startswith(f"{name} from") for label in labels) == 3
+
+
+def test_axes_are_given_by_index_or_by_the_names_of_the_calibration():
+    theta = np.random.default_rng(1).uniform(-2, 2, (200, 2))
+    x = theta[:, None] + np.random.default_rng(2).normal(size=(200, 5, 2))
+    calibrator = _fit(DataFrame(THETA, columns=["a", "b"]))
+    sets = calibrator.confidence_sets(fab.Grid.regular([[-9, 9]] * 2, 73), x)
+    options = {"n_boot": 0, "rng": 0}
+    for estimate in (
+        lambda axes: calibrator.coverage(theta, x, axes=axes, **options),
+        lambda axes: calibrator.power(sets.grid, theta, x, axes=axes, **options),
+        lambda axes: fab.diagnose(calibrator, theta, x, axes=axes, **options).coverage[0.9],
+        lambda axes: fab.coverage(sets, theta, axes=axes, **options),
+        lambda axes: fab.power(sets, theta, axes=axes, **options),
+    ):
+        expected = estimate([1])
+        assert (expected.axes, expected.names) == ((1,), ("b",))
+        for axes in (1, "b", ["b"], np.array([1]), np.array(1)):
+            report = estimate(axes)
+            assert (report.axes, report.names) == ((1,), ("b",))
+            np.testing.assert_array_equal(report.estimate, expected.estimate)
+        with pytest.raises(ValueError, match=r"axes must hold .* 0 to 1, or by name, a, b; got"):
+            estimate(["c"])
+
+
 # --- likely mistakes ---
 
 
@@ -248,6 +363,67 @@ def test_a_pair_in_place_of_a_grid_is_said_to_be_two_values_and_a_list_is_not():
         warnings.filterwarnings("error", ".*read as two")
         calibrator.confidence_sets([-4, 4], X[:2, 0, :1])
         _fit().confidence_sets((THETA[0], THETA[1]), X[:2])
+        # two columns show that two points are meant
+        fab.PValues([[0.1, 0.2]], (0, 1))
+        fab.ConfidenceSets([[[True, False]]], (0, 1), 0.9)
+
+
+@pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")
+def test_a_pair_in_place_of_any_grid_gives_one_warning():
+    model = fab.examples.GaussianMean()
+    theta = np.random.default_rng(0).uniform(-3, 3, (400, 1))
+    calibrator = _fit(theta[:300], model.simulate(theta[:300], rng=1))
+    theta, x = theta[300:], model.simulate(theta[300:], rng=2)
+    covered, wide = calibrator.contains(theta, x), fab.Grid.regular([-30, 30], 601)
+    options = {"n_boot": 0, "rng": 0}
+    exact = {"n_rep": 2, "rng": 0}
+    statistics = np.random.default_rng(3).normal(size=100)
+    nuisances = fab.Calibrator(method="partition", levels=0.9)
+    for call, name in (
+        (lambda pair: calibrator.coverage(theta, x, grid=pair, **options), "the grid"),
+        (
+            lambda pair: calibrator.power(wide, theta, x, report_grid=pair, **options),
+            "report_grid",
+        ),
+        (lambda pair: fab.coverage(covered, theta, grid=pair, level=0.9, **options), "the grid"),
+        (lambda pair: fab.power(np.ones(100), theta, grid=pair, level=0.9, **options), "the grid"),
+        (lambda pair: fab.diagnose(calibrator, theta, x, grid=pair, **options), "the grid"),
+        (
+            lambda pair: fab.diagnose(calibrator, theta, x, report_grid=pair, **options),
+            "report_grid",
+        ),
+        (lambda pair: fab.coverage_exact(calibrator, model.simulate, pair, **exact), "theta"),
+        (
+            lambda pair: nuisances.set_params(nuisance_grid=pair).fit_statistics(
+                np.c_[theta, theta], statistics
+            ),
+            "nuisance_grid",
+        ),
+    ):
+        for pair, expected in (((-2, 2), 1), ([-2, 2], 0)):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                call(pair)
+            messages = [each for each in caught if "read as two" in str(each.message)]
+            assert len(messages) == expected
+            assert all(each.filename == __file__ for each in messages)
+            assert all(str(each.message).startswith(f"{name} (-2, 2) is") for each in messages)
+
+
+def test_a_grid_in_the_place_of_the_level_raises_with_its_keyword():
+    for call in (fab.diagnose, fab.Calibrator.coverage):
+        with pytest.raises(TypeError, match=r"level must be a number.*got Grid; .* as grid="):
+            call(_fit(), THETA[:3] + 0.01, X[:3], GRID)
+
+
+def test_a_search_in_place_of_a_calibrator_raises_naming_its_best_estimator():
+    from sklearn.model_selection import GridSearchCV
+
+    search = GridSearchCV(_fit(), {"method": ["marginal_conformal"]}, cv=2).fit(THETA, X)
+    for call in (fab.diagnose, fab.plot.critical_values):
+        with pytest.raises(TypeError, match=r"got GridSearchCV; pass its best_estimator_$"):
+            call(search, THETA[:3], X[:3])
+    fab.diagnose(search.best_estimator_, THETA[:50] + 0.01, X[:50], n_boot=0)
 
 
 def test_one_parameter_value_without_its_axis_raises_with_the_shape_given():

@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from fabulous._arrays import FloatArray, as_parameters
+from fabulous._arrays import FloatArray, as_columns, as_parameters
 from fabulous._brand import FILL
 from fabulous.plot._axes import (
     _at_most_two,
@@ -85,7 +85,8 @@ def sets(
     _observation(i, len(sets))
     grid, k = sets.grid, len(sets.levels)
     marked = None if points is None else as_parameters("points", points, dim=grid.dim)
-    drawn = _drawn(grid, subset)
+    p = grid.dim
+    drawn = tuple(range(p)) if subset is None else as_columns("subset", subset, p, grid.names)
     if len(drawn) == 1:
         ax = _axis(ax)
         _levels(ax, grid, drawn[0], sets.mask[i], sets.levels)
@@ -264,27 +265,6 @@ def compare(
         _legend(ax)
     _names(ax, grid.names, grid.dim, tuple(range(grid.dim)))
     return ax
-
-
-def _drawn(grid: "Grid", subset: Any) -> tuple[int, ...]:
-    # the axes of the grid that a subset names by index or name
-    if subset is None:
-        return tuple(range(grid.dim))
-    names = grid.names or ()
-    given = [subset] if isinstance(subset, str | int | np.integer) else list(subset)
-    axes = [names.index(each) if each in names else each for each in given]
-    # True and False are the integers 1 and 0 to Python, and a mask to NumPy
-    whole = all(
-        isinstance(j, int | np.integer) and not isinstance(j, bool) and 0 <= j < grid.dim
-        for j in axes
-    )
-    if not axes or not whole or len(set(axes)) < len(axes):
-        named = f", or by name, {', '.join(names)}" if names else ""
-        raise ValueError(
-            f"subset must hold distinct parameters by index, 0 to {grid.dim - 1}{named}; "
-            f"got {subset!r}"
-        )
-    return tuple(int(j) for j in axes)
 
 
 def _or_empty(name: str, some: Any) -> str:
