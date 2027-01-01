@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Which statistic to give the calibrator for an sbi posterior, a normalizing flow, posterior samples, a regressor or a likelihood ratio.
 file_format: mystnb
 kernelspec:
   name: python3

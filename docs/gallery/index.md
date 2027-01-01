@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Examples from particle physics, gamma-ray astronomy and stellar photometry, and galleries of the plots and of calibration patterns.
+---
+
 # Scientific examples
 
 | Observations | Parameters of interest | Example |

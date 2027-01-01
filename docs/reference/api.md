@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: "Every public class and function of fabulous: statistics, the calibrator, grids, confidence sets, p-values, diagnostics, warnings and plots."
+---
+
 # API
 
 Import the package as `import fabulous as fab`. Methods that take both parameters and observations take `theta` before `x`. Methods that evaluate a parameter grid take `grid` first.

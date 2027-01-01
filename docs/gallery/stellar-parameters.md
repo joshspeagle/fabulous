@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Joint confidence sets for the temperature and the angular size of a star from its fluxes in four bands, two degenerate parameters.
 file_format: mystnb
 kernelspec:
   name: python3

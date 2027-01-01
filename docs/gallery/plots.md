@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: "Every plot of fabulous with its code: sets, p-values, critical values, coverage, power and pairwise panels, in a light and a dark style."
 file_format: mystnb
 kernelspec:
   name: python3

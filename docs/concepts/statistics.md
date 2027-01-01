@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Which test statistic fits a posterior, a likelihood ratio or a point predictor, and why the choice changes the size of the confidence sets.
+---
+
 # Statistics
 
 For a proposed Gaussian mean, the squared difference between the observed value and the mean is one way to measure agreement. With a trained posterior, the negative log density at the candidate mean is another. Both are test statistics. In Fabulous, larger values of $\lambda(x;\theta)$ mean greater disagreement between the data $x$ and the candidate $\theta$.

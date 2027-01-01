@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: How calibration learns critical values or p-values as functions of the parameters from simulations, and what each method estimates.
+---
+
 # Calibration
 
 A noisy part of parameter space can produce more extreme test statistics than a quiet part. Calibration estimates how extreme a statistic must be before you reject each candidate parameter value.

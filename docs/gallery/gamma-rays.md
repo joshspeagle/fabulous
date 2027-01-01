@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Confidence sets for the strength of a gamma-ray source over an unknown background, for a range of counts in the source region.
 file_format: mystnb
 kernelspec:
   name: python3

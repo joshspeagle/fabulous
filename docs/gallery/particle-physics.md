@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: The confidence belt for a Poisson signal over a known background, learned from simulations with the ordering of Feldman and Cousins.
 file_format: mystnb
 kernelspec:
   name: python3

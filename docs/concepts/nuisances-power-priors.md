@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: How confidence sets treat nuisance parameters, how power relates to the size of a set, and what a prior and a proposal change.
+---
+
 # Nuisance parameters, power and priors
 
 ## Nuisance parameters

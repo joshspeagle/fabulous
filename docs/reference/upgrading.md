@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: Which results, errors and warnings of fabulous 0.7.0 differ from those of 0.6.0, and what to change in your code.
+---
+
 # Upgrade to 0.7.0
 
 Version 0.7.0 is an alpha, like 0.6.0. Most code that ran under 0.6.0 runs unchanged. Critical values change with `"quantile"`, the default method when `levels` is given, and with `"quantile_conformal"`. The other methods change for discrete and infinite statistics alone. A calibrator pickled by 0.6.0 does not load, so fit it again. The [changelog](changelog.md) lists the new functions and arguments.

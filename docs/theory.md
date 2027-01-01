@@ -1,3 +1,9 @@
+---
+myst:
+  html_meta:
+    description: "The definitions, equations and guarantees behind fabulous in one notation: statistics, critical values, p-values, coverage and references."
+---
+
 # Theory
 
 This page states what fabulous computes and what it guarantees, in one notation. The

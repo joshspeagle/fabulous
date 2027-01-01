@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Which simulated pairs training, calibration and the coverage check may read, and what happens to the coverage when two steps share them.
 file_format: mystnb
 kernelspec:
   name: python3

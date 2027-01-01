@@ -1,4 +1,7 @@
 ---
+myst:
+  html_meta:
+    description: Train a normalizing flow with sbi on a problem with two modes and calibrate it into confidence sets that can have two separate parts.
 file_format: mystnb
 kernelspec:
   name: python3

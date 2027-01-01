@@ -31,9 +31,9 @@ a:hover { text-decoration-thickness: 2px; }
   z-index: 5;
   padding: 0.5rem 0.75rem;
   background: var(--fab-background);
-  transform: translateY(-200%);
 }
-.fab-skip:focus { transform: none; }
+/* clipping hides it in a screenshot of a whole page too, which shows what lies above the window */
+.fab-skip:not(:focus) { clip-path: inset(50%); }
 
 .fab-header {
   border-bottom: 1px solid var(--line);
@@ -179,6 +179,7 @@ a:hover { text-decoration-thickness: 2px; }
   border-radius: 0 0.35rem 0.35rem 0;
 }
 .fab-body { width: min(100%, var(--measure)); min-width: 0; justify-self: center; }
+.fab-page:not(:has(.fab-sidebar)) > .fab-body { grid-column: 1 / -1; }
 .fab-breadcrumbs {
   margin-bottom: 0.9rem;
   font-size: 0.9rem;
@@ -219,6 +220,11 @@ a.headerlink:focus-visible { visibility: visible; }
 code, pre, kbd {
   font-family: var(--fab-font-code);
   font-size: 0.86em;
+}
+blockquote {
+  margin: 1rem 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--line);
 }
 code.literal {
   background: var(--fab-code);
@@ -299,6 +305,11 @@ table.docutils td, table.docutils th, .cell_output td, .cell_output th {
   vertical-align: top;
 }
 table.docutils th, .cell_output th { background: var(--surface); }
+/* a data frame, and the package's own table, the one with a caption, hold numbers */
+.cell_output :is(table.dataframe, table:has(> caption)) :is(th, td) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 /* Sphinx never breaks a line within code, which can then leave the table */
 table.docutils code span.pre { white-space: normal; }
 table.autosummary code.literal { overflow-wrap: break-word; }
