@@ -225,7 +225,7 @@ def test_pairs_that_do_not_match_the_fit_are_refused_before_the_statistic_runs(n
 
 BAD_OPTIONS = [
     ({"n_boot": -1}, ValueError, "n_boot must be a nonnegative integer"),
-    ({"axes": [1]}, ValueError, "axes must be distinct columns of theta"),
+    ({"axes": [1]}, ValueError, "axes must hold distinct parameters by index, 0 to 0"),
     ({"randomize": 1}, TypeError, "randomize must be True or False"),
     ({"batch_size": 0}, ValueError, "batch_size must be a positive integer"),
     ({"rng": "seed"}, TypeError, "rng must be"),

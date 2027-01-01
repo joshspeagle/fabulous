@@ -2,7 +2,7 @@ import warnings
 
 import numpy as np
 
-from fabulous._arrays import FloatArray, miscoverage, user_stacklevel
+from fabulous._arrays import FloatArray, counted, miscoverage, user_stacklevel
 from fabulous.calibration._base import Method
 from fabulous.warnings import CalibrationWarning
 
@@ -24,8 +24,8 @@ def warn_budget(method: Method, levels: FloatArray | None, n: int, dim: int) -> 
             f"{level:g}" if levels is not None else f"{level:g}, assumed as no levels were given,"
         )
         warnings.warn(
-            f"{n} calibration pairs are few for level {named} with {m} "
-            f"neighborhood{'s' if m > 1 else ''}: about {needed} would give 20 pairs "
+            f"{n} calibration pairs are few for level {named} with "
+            f"{counted(m, 'neighborhood')}: about {needed} would give 20 pairs "
             "beyond the cutoff in each, and the local coverage error grows as the "
             "number shrinks",
             CalibrationWarning,

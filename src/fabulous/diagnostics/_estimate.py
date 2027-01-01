@@ -8,6 +8,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostin
 from fabulous._arrays import (
     BoolArray,
     FloatArray,
+    as_columns,
     as_levels,
     as_parameters,
     as_rng,
@@ -17,8 +18,9 @@ from fabulous._arrays import (
     warn_reuse,
 )
 from fabulous.calibration._extrapolation import Extrapolation
+from fabulous.calibration._inputs import check_labels
 from fabulous.calibration.backends import _BOOSTING
-from fabulous.diagnostics._local import _count
+from fabulous.diagnostics._local import _cell_counts
 from fabulous.diagnostics._regions import (
     _BAND,
     _as_level,
@@ -85,7 +87,8 @@ def coverage(
     theta : array_like, shape (n, p)
         The true parameters of the held-out pairs.
     grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
-        Where to report C(θ); by default at ``theta``, or its ``axes`` columns.
+        Where to report C(θ); by default at ``theta``, or its ``axes`` columns. It is not the
+        grid of the sets, and corresponds to the ``report_grid`` of `diagnose`.
     level : float, optional
         The nominal level: required for indicators, and for sets of several levels, among
         their levels.
@@ -95,8 +98,9 @@ def coverage(
     bins : int, optional
         The most cells of the binned estimate: ⌊bins^(1/d)⌋ per axis, cut at quantiles,
         with d the number of columns fitted.
-    axes : sequence of int, optional
-        Distinct columns of θ to estimate coverage over; all of them by default.
+    axes : int, str or sequence of them, optional
+        Distinct columns of θ to estimate coverage over, by index or, for sets whose grid has
+        names, by name; all of them by default.
     rng : numpy.random.Generator, int or None, optional
         The source of the bootstrap draws, the classifier's seed, and the randomness of a
         randomized statistic.
@@ -117,6 +121,9 @@ def coverage(
         95% Clopper–Pearson interval as the band. For 1 ≤ ``n_boot`` < 39, too few refits
         for a 95% band. For points of ``grid`` in a gap of the held-out θ or outside
         them, with their count.
+
+    GridWarning
+        For a pair such as ``(-3, 3)`` as ``grid``, which is read as two values of θ.
 
     Notes
     -----
@@ -145,15 +152,14 @@ def coverage(
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
     bins = positive_int("bins", bins)
-    n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid)
+    known = _parameter_names(sets_or_indicators)
+    n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid, known)
     fitted = theta_array[:, columns]
     indicators, level = _inside(sets_or_indicators, theta_array, level, generator)
     if isinstance(sets_or_indicators, ConfidenceSets):
         _warn_reuse(sets_or_indicators, theta_array)
-    names = _names(where, sets_or_indicators, columns)
-    points = where.points
-    if grid is not None:
-        _warn_extrapolation(points, fitted)
+    names = _names(where, known, columns)
+    points = _points(where, fitted)
     few = len(fitted) < _FEWEST
     refits = 0 if few else n_boot
     estimate, lower, upper = _bands(fitted, indicators, points, refits, generator, _probability)
@@ -165,7 +171,7 @@ def coverage(
     report = CoverageReport(
         points, estimate, lower, upper, level, binned, axes=_axes(columns, theta_array), names=names
     )
-    report._counts = _count(fitted, indicators, level)
+    report._counts = _cell_counts(fitted, indicators, level)
     return report
 
 
@@ -267,15 +273,17 @@ def power(
     theta : array_like, shape (n, p)
         The true parameters of the held-out pairs.
     grid : Grid or array_like, shape (k, p) or (k, len(axes)), optional
-        Where to report V(θ); by default at ``theta``, or its ``axes`` columns.
+        Where to report V(θ); by default at ``theta``, or its ``axes`` columns. It is not the
+        grid of the sets, and corresponds to the ``report_grid`` of `diagnose`.
     level : float, optional
         The nominal level: required for volumes, and for sets of several levels, among
         their levels.
     n_boot : int, optional
         The number of bootstrap refits of the regression, at least 39 for a 95% band; 0
         for a report without a band.
-    axes : sequence of int, optional
-        Distinct columns of θ to estimate the volume over; all of them by default.
+    axes : int, str or sequence of them, optional
+        Distinct columns of θ to estimate the volume over, as in `coverage`; all of them by
+        default.
     rng : numpy.random.Generator, int or None, optional
         The source of the bootstrap draws and the regression's seed.
 
@@ -292,6 +300,9 @@ def power(
     DiagnosticWarning
         For fewer than 30 pairs, whose average volume is then the estimate at every θ, and
         for few refits and points outside the held-out θ, as in `coverage`.
+
+    GridWarning
+        For a pair as ``grid``, as in `coverage`.
 
     Notes
     -----
@@ -312,7 +323,8 @@ def power(
     generator = as_rng("rng", rng)
     theta_array = as_parameters("theta", theta)
     level = _as_level(level)
-    n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid)
+    known = _parameter_names(sets_or_volumes)
+    n_boot, columns, where = _report_options(theta_array, n_boot, axes, grid, known)
     fitted = theta_array[:, columns]
     if isinstance(sets_or_volumes, ConfidenceSets):
         sets = _single(sets_or_volumes, theta_array, level)
@@ -322,10 +334,8 @@ def power(
         if level is None:
             raise ValueError("level is required with volumes: the regions' nominal level")
         volumes = _in_range("volumes", sets_or_volumes, len(theta_array))
-    names = _names(where, sets_or_volumes, columns)
-    points = where.points
-    if grid is not None:
-        _warn_extrapolation(points, fitted)
+    names = _names(where, known, columns)
+    points = _points(where, fitted)
     estimate, lower, upper = _bands(fitted, volumes, points, n_boot, generator, _mean)
     return PowerReport(
         points, estimate, lower, upper, level, axes=_axes(columns, theta_array), names=names
@@ -333,24 +343,23 @@ def power(
 
 
 def _report_options(
-    theta: FloatArray, n_boot: Any, axes: Any, grid: Any, name: str = "grid"
-) -> tuple[int, tuple[int, ...], Grid]:
-    # the refits, the columns of θ to fit on and where to report, which the calibrator's methods
-    # check before they evaluate the statistic; `name` is the argument that gave the grid
-    n_boot, columns = _refits(n_boot), _columns(axes, theta.shape[1])
-    return n_boot, columns, _where(grid, theta[:, columns], name)
-
-
-def _columns(axes: Any, p: int) -> tuple[int, ...]:
-    # the columns of θ to fit on: all, or distinct integers in [0, p)
-    if axes is None:
-        return tuple(range(p))
-    array = np.asarray(axes)
-    if array.ndim != 1 or array.size == 0 or not np.issubdtype(array.dtype, np.integer):
-        raise TypeError(f"axes must be a nonempty sequence of integers, got {axes!r}")
-    if len(np.unique(array)) != len(array) or not ((array >= 0) & (array < p)).all():
-        raise ValueError(f"axes must be distinct columns of theta, in [0, {p}), got {axes!r}")
-    return tuple(int(j) for j in array)
+    theta: FloatArray,
+    n_boot: Any,
+    axes: Any,
+    grid: Any,
+    known: tuple[str, ...] | None,
+    name: str = "grid",
+) -> tuple[int, tuple[int, ...], Grid | None]:
+    # the refits, the columns of θ to fit on, which `axes` gives by index or by the `known`
+    # names, and where to report, None for θ itself. The calibrator's methods check them before
+    # they evaluate the statistic; `name` is the argument that gave the grid
+    p = theta.shape[1]
+    columns = tuple(range(p)) if axes is None else as_columns("axes", axes, p, known)
+    where = _where(grid, len(columns), name)
+    if where is not None and known is not None:
+        fitted = tuple(known[j] for j in columns)
+        check_labels(name, where.names, fitted, known, "the fitted columns of theta have")
+    return _refits(n_boot), columns, where
 
 
 def _axes(columns: tuple[int, ...], theta: FloatArray) -> tuple[int, ...] | None:
@@ -366,23 +375,34 @@ def _refits(n_boot: Any) -> int:
     return int(n_boot)
 
 
-def _where(grid: Any, theta: FloatArray, name: str) -> Grid:
-    # where to report: the points of the grid, one column per fitted axis, or θ itself
-    where = Grid(theta) if grid is None else _as_grid(name, grid)
-    if where.dim != theta.shape[1]:
+def _where(grid: Any, d: int, name: str) -> Grid | None:
+    # where to report: the points of the grid, one column for each of the d fitted
+    if grid is None:
+        return None
+    where = _as_grid(name, grid)
+    if where.dim != d:
         raise ValueError(
-            f"{name} must have shape (n, {theta.shape[1]}), one column per column of theta "
+            f"{name} must have shape (n, {d}), one column per column of theta "
             f"fitted (all, or those of axes), got shape {where.points.shape}"
         )
     return where
 
 
-def _names(where: Grid, regions: Any, columns: tuple[int, ...]) -> tuple[str, ...] | None:
-    # the names of the fitted columns of θ: those of the report's grid, or else of the sets'
-    whole = _parameter_names(regions)
-    if where.names is not None or whole is None:
+def _names(
+    where: Grid | None, known: tuple[str, ...] | None, columns: tuple[int, ...]
+) -> tuple[str, ...] | None:
+    # the names of the fitted columns of θ: those of the report's grid, or else the known ones
+    if where is not None and where.names is not None:
         return where.names
-    return tuple(whole[j] for j in columns)
+    return None if known is None else tuple(known[j] for j in columns)
+
+
+def _points(where: Grid | None, fitted: FloatArray) -> FloatArray:
+    # the θ of the report, after the warning for those that the held-out θ do not reach
+    if where is None:
+        return fitted
+    _warn_extrapolation(where.points, fitted)
+    return where.points
 
 
 def _warn_extrapolation(points: FloatArray, theta: FloatArray) -> None:
