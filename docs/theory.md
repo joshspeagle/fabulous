@@ -133,10 +133,10 @@ cells may overlap, and the statement holds at any number of pairs and in any dim
 
 The cells are all pairs together, and then halves, quarters and so on at medians of the pairs,
 of each parameter alone and of all the parameters in turn. Broad shortfalls show in the large
-cells and narrow ones in the small cells. The halving stops while the smallest cells can still
-find a method that misses with probability $3\alpha$ throughout a cell, with probability at
-least one half after the correction for $c$. With few pairs one cell is left, and the test is
-of average coverage.
+cells and narrow ones in the small cells. The halving continues while the smallest cells are
+large enough. A method that misses with probability $3\alpha$ throughout such a cell is then
+found in at least half of all samples, after the correction for $c$. With few pairs one cell is
+left, and the test is of average coverage.
 
 A p-value that is not small does not show that the coverage is nominal everywhere. For
 $\theta$ uniform on its range, level 0.9, and a coverage of 0.8 on a tenth of the range of one

@@ -49,8 +49,8 @@ plt.rcParams.update(fab.plot.style("light"))
 ## Indicators and volumes on test pairs
 
 Coverage needs only whether each test θᵢ is in the set of its xᵢ, which
-`Calibrator.contains` decides without a grid. The volumes need the sets themselves, on a
-grid that holds nearly all of them whole, so they are computed for fewer pairs. The grid
+`Calibrator.contains` decides without a grid. The volumes need the sets themselves. Here they
+are on a grid that holds nearly all of them whole, so they are computed for fewer pairs. The grid
 reaches past the calibration range, where the critical values are extrapolated, as
 `confidence_sets` warns, and a few sets still touch its edge: the volumes of sets near
 the edge of the range are the least reliable. For four or more parameters, take the volumes

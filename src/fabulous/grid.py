@@ -1,7 +1,6 @@
 """Grids of parameter values over which confidence sets are computed."""
 
 import copy
-import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -17,9 +16,9 @@ from fabulous._arrays import (
     from_package,
     positive_int,
     read_only,
-    user_stacklevel,
 )
 from fabulous._torch import torch_seeded
+from fabulous._warnings import warn
 from fabulous.warnings import GridWarning
 
 __all__ = ["Grid"]
@@ -355,10 +354,9 @@ def _as_grid(name: str, value: Any) -> Grid:
     grid = _to_grid(name, value)
     if isinstance(value, tuple) and np.shape(value) == (2,) and value[0] < value[1]:
         argument = "the grid" if name == "grid" else name
-        warnings.warn(
+        warn(
             f"{argument} {value} is read as two parameter values; for the range between them pass "
             f"fab.Grid.regular({value}, n), with n points, and for the two values a list",
             GridWarning,
-            stacklevel=user_stacklevel(),
         )
     return grid

@@ -1,7 +1,6 @@
 """Adapters from the trained models of other packages to fabulous's model protocols."""
 
 import inspect
-import warnings
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -16,7 +15,6 @@ from fabulous._arrays import (
     as_rng,
     check_paired,
     positive_int,
-    user_stacklevel,
 )
 from fabulous._torch import (
     TORCH_LOCK,
@@ -25,6 +23,7 @@ from fabulous._torch import (
     torch_ready,
     torch_seeded,
 )
+from fabulous._warnings import warn
 from fabulous.warnings import CalibrationWarning
 
 __all__ = [
@@ -479,11 +478,10 @@ class ClassifierRatio:
         clipped = np.clip(probability, _CLIP, 1 - _CLIP)
         fraction = np.mean(clipped != probability)
         if fraction > _CLIP_WARNING_FRACTION:
-            warnings.warn(
+            warn(
                 f"the classifier's probability was clipped to [{_CLIP}, 1 - {_CLIP}] on "
                 f"{fraction:.1%} of pairs; its log ratios there are bounds, not estimates",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
         return np.asarray(special.logit(clipped), np.float64)
 

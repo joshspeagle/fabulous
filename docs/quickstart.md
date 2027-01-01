@@ -134,7 +134,7 @@ assert abs(report.estimate.mean() - 0.9) < 0.03
 - `mean` is the coverage averaged over the grid, here {glue:text}`mean:.3f`.
 - `minimum` is the lowest point of the curve, {glue:text}`minimum:.3f` at θ = {glue:text}`where:.2f`. The curve has errors of its own, so read the minimum together with the band.
 - `under-covering` counts the means where the whole band lies below 90%, here {glue:text}`under:d` of 501. Such a mean can come from chance or from a critical value that is too low.
-- `p` belongs to a test that the coverage is at least 90% at every mean. It counts the test pairs in ranges of the mean, from the whole range down to narrow ones, the cells of the summary. A small value, below 0.05, is evidence that the coverage is too low somewhere. A large value does not exclude a shortfall that is shallow or confined to a few means.
+- `p` belongs to a test that the coverage is at least 90% at every mean. It counts the covered pairs in the whole range of means and in smaller and smaller parts of it, which the summary calls cells. A small value, below 0.05, is evidence that the coverage is too low somewhere. A large value does not exclude a shortfall that is shallow or confined to a few means.
 
 The count says where to look, and `p` measures the evidence of a shortfall. If `p` is small, look at the squares near the means counted. An interval that also ends below the dashed line is stronger evidence of a low critical value. In that case, simulate more pairs at means in that range and calibrate again. The [calibration page](concepts/calibration.md) gives other remedies. After a new calibration, simulate new test pairs for the final check. If your simulator can be run at any parameter, `fab.coverage_exact` counts the coverage at the values you choose.
 
@@ -143,3 +143,5 @@ The count says where to look, and `p` measures the evidence of a shortfall. If `
 - [Compare a calibrated set with an exact solution](tutorials/gaussian-mean.md).
 - [Connect your trained model to a statistic](how-to/wrap-your-model.md).
 - [Check an existing credible region](tutorials/credible-region.md).
+- [Describe a set of four or more parameters](#beyond-draws).
+- [Read all diagnostics of a calibrator in one figure](gallery/calibration.md).

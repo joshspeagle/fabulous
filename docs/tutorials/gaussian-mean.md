@@ -148,9 +148,8 @@ which needs no classifier, is {glue:text}`check_low:.3f`. It counts {glue:text}`
 its 21 θ as under-covering. Such a θ can come from chance, since each of
 the 21 intervals is exact on its own, or from the local error of a learned critical value,
 which shrinks as the number of calibration pairs grows ({doc}`../concepts/calibration`). The
-p-value of the exact check tests that the coverage is at least 0.9 at each of the 21 simulated
-values of θ, and that of the estimate at every θ, in cells. Both correct for the number of
-values or of cells. The
+exact check has a p-value for the 21 simulated θ. The estimate has one for all θ, tested in
+cells. Each is corrected for its number of θ or cells. The
 classifier's estimate has errors of its own, larger near the ends of the test range, where it
 has fewer neighbors.
 

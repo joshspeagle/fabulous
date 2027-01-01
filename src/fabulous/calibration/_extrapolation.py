@@ -1,4 +1,3 @@
-import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -6,7 +5,8 @@ import numpy.typing as npt
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-from fabulous._arrays import BoolArray, FloatArray, blocks, user_stacklevel, with_nuisance
+from fabulous._arrays import BoolArray, FloatArray, blocks, with_nuisance
+from fabulous._warnings import warn
 from fabulous.warnings import CalibrationWarning
 
 # The extrapolation warning (spec §7.1, DECISIONS #23): where the calibration θ are
@@ -60,11 +60,10 @@ class Extrapolation:
         # warns where a pair of θ extrapolates, and returns whether every pair does
         far = self.beyond(theta, nuisance)
         if far.any():
-            warnings.warn(
+            warn(
                 f"{np.count_nonzero(far)} of {len(far)} parameter values lie in a gap of the "
                 "calibration parameters or outside them, so the calibration extrapolates "
                 "there; simulate calibration pairs that cover them",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
         return far == len(nuisance)

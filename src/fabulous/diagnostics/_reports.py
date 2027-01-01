@@ -267,9 +267,9 @@ class CoverageReport(_Report):
     def undercovered(self, tol: float = 0.0) -> FloatArray:
         """The θ whose upper band is below the nominal level minus ``tol``, shape (u, p).
 
-        The p-value of `pvalue` decides whether coverage is below nominal at some θ, and
-        `undercovered` locates where. It has no stated error rate: it lists some θ in
-        many reports of a valid method.
+        Use `pvalue` as evidence that coverage is below nominal somewhere, and `undercovered`
+        to find the θ to examine. It has no stated error rate, and it lists some θ in many
+        reports of a valid method.
 
         Parameters
         ----------

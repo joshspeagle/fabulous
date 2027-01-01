@@ -1,7 +1,6 @@
 import contextlib
 import functools
 import inspect
-import warnings
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any, cast
@@ -18,9 +17,9 @@ from fabulous._arrays import (
     positive_int,
     read_only,
     take,
-    user_stacklevel,
 )
 from fabulous._sampled import SampledSets
+from fabulous._warnings import silenced, warn
 from fabulous.calibration._base import AtLevels
 from fabulous.calibration._ellipsoid import PILOT, Description, describe
 from fabulous.calibration._extrapolation import Extrapolation
@@ -136,9 +135,8 @@ def sample_sets(
     if not isinstance(fitted.method, AtLevels):
         fitted.warn_budget(levels)
     described = []
-    with warnings.catch_warnings():
-        # most θ that the search tests are outside the sets, and many outside the calibration
-        warnings.simplefilter("ignore", CalibrationWarning)
+    # most θ that the search tests are outside the sets, and many outside the calibration
+    with silenced(CalibrationWarning):
         for i, generator in enumerate(generators):
             draws = _draws(source, take(membership.x, np.array([i])), i, inputs.dim, generator)
             described += [
@@ -178,28 +176,25 @@ def _warn_of(described: list[Description], target: float) -> None:
     errors = np.array([each.error for each in found])
     large = errors > target
     if missed:
-        warnings.warn(
+        warn(
             f"{missed} of {len(described)} sets were not found near the start, which does not "
             "show that they are empty; pass start, draws of θ or a posterior, where the set is",
             SamplingWarning,
-            stacklevel=user_stacklevel(),
         )
     if large.any():
-        warnings.warn(
+        warn(
             f"the volumes of {large.sum()} of {len(described)} sets have relative standard "
             f"errors up to {errors.max():.2g}, above the error {target:g} asked for, after "
             "max_calls tests of θ; raise max_calls, or accept the error",
             SamplingWarning,
-            stacklevel=user_stacklevel(),
         )
     if cut:
-        warnings.warn(
+        warn(
             f"{cut} of {len(described)} sets reach the edge of the region drawn from or lie partly "
             "beyond it, so their volumes and intervals may be too small; pass as start θ that the "
             "set accepts, drawn uniformly from a box wider than its intervals, or pass support if "
             "θ has bounds",
             SamplingWarning,
-            stacklevel=user_stacklevel(),
         )
 
 

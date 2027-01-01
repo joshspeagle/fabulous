@@ -1,6 +1,5 @@
 import inspect
 import math
-import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -9,7 +8,8 @@ from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-from fabulous._arrays import BoolArray, FloatArray, blocks, miscoverage, user_stacklevel
+from fabulous._arrays import BoolArray, FloatArray, blocks, miscoverage, percent
+from fabulous._warnings import warn
 from fabulous.calibration._base import BISECTIONS, SPAN, Method, cloned, seeded, typical_size
 from fabulous.calibration._networks import NeuralMonotone
 from fabulous.warnings import CalibrationWarning
@@ -162,12 +162,11 @@ class PValue(Method):
         survival = self._survival(features[:, 0], features[:, 1:]).reshape(tau.shape)
         increasing = (np.diff(np.take_along_axis(survival, order, axis=1), axis=1) > 0).any(axis=1)
         if increasing.any():
-            warnings.warn(
+            warn(
                 f"the estimator's survival function increases in the cutoff at "
-                f"{increasing.mean():.1%} of the calibration parameters; a classifier "
+                f"{percent(increasing.mean())} of the calibration parameters; a classifier "
                 "monotone in its first feature gives nested threshold sets",
                 CalibrationWarning,
-                stacklevel=user_stacklevel(),
             )
 
 

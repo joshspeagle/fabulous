@@ -89,7 +89,20 @@ Per module, the contracts of the spec:
   function recovers it within its bands (slow); Clopper–Pearson intervals against a hand-computed
   case; `DataReuseWarning` fires when diagnostic θ share any row with the calibration θ,
   including a subset, and not otherwise; indicators are taken at the true θ, not
-  snapped to the grid.
+  snapped to the grid. The test of local coverage rejects a valid method at most as often as its
+  level and finds a shortfall in a part of θ. `diagnose` gives the numbers of the separate calls
+  from one evaluation of the statistic at the pairs.
+* **Sampled sets (spec §8.6).** Volumes and intervals agree with exact sets of known shape within the
+  returned error; members are in the set; each `SamplingWarning` fires on its case; sets not found
+  are marked and refused where a volume is needed.
+* **Files and tables (spec §8.5).** Every result is equal after `save` and `load`; damaged and foreign files
+  raise; files of the format written by a release still load; the columns and the order of the rows
+  of each table.
+* **Score (spec §7.1).** `Calibrator.score` equals the pinball loss computed by hand, orders learners
+  by their exact coverage error and serves a search of scikit-learn. It warns on reused pairs and not
+  on the folds of a design that repeats its θ.
+* **Warnings (spec §11).** Calls in several threads leave the filters and later warnings of the process as they
+  were, and the warnings of a user's statistic reach the user.
 
 ## 4. Coverage tests (the guarantees of spec §2)
 

@@ -110,6 +110,5 @@ changelog fragment:
 
 Directions from `vision.md` §6, each run as in `.agents/briefs/README.md` (survey, a
 falsification test fixed in advance, an experiment at matched cost). A direction enters
-the public API only after Josh has seen its evidence. First candidates: grid-free
-inversion for more than three parameters; uncertainty on critical values and the
-calibration budget; calibration under prior shift and selection.
+the public API only after Josh has seen its evidence. First candidate: calibration under
+prior shift and selection.

@@ -6,6 +6,7 @@ import tracemalloc
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 from scipy import stats
 
@@ -955,12 +956,17 @@ def test_an_exact_report_names_the_worst_theta_and_nuisance():
 
     points = [[1.0, 2.0]]
     named = fab.Grid(points, names=["mass", "noise"])
+    frame = pd.DataFrame(points, columns=["mass", "noise"])
     options = {"n_rep": 2, "theta_dim": 1, "rng": 0}
     for given, name, expected in (
         (points, None, ("θ", "ν")),
         (points, "mass", ("mass", "ν")),
         (points, "ν", ("θ", "ν")),  # a name that is the symbol of the nuisance
         (named, "m", ("mass", "noise")),
+        (frame, None, ("mass", "noise")),
+        (frame, "mass", ("mass", "noise")),
+        (frame, "m", ("m", "noise")),
+        (pd.DataFrame(points, columns=["a", "a"]), None, ("θ", "ν")),
     ):
         report = fab.power_exact(method(name), simulate, given, **options)
         assert report.names == expected

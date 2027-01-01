@@ -1,4 +1,3 @@
-import warnings
 from typing import Any
 
 import numpy as np
@@ -12,9 +11,9 @@ from fabulous._arrays import (
     as_parameters,
     blocks,
     check_paired,
-    user_stacklevel,
 )
 from fabulous._torch import evaluation_mode
+from fabulous._warnings import warn
 from fabulous.grid import Grid, _as_grid
 from fabulous.models import as_posterior
 from fabulous.statistics import LogPosterior, _batch, _cross
@@ -114,12 +113,11 @@ def hpd_indicators(posterior: Any, theta: Any, x: Any, grid: Any, level: Any) ->
             inside[rows] = above[:, None] < levels
             coarse[rows] = _coarse(mass, np.atleast_1d(levels), grid)
     if coarse.any():
-        warnings.warn(
+        warn(
             f"{coarse.sum()} of {coarse.size} highest-posterior-density regions are too narrow "
             "for the grid, so the coverage of those regions can be wrong by several percentage "
             "points; use a grid of smaller spacing",
             GridWarning,
-            stacklevel=user_stacklevel(),
         )
     return inside if levels.ndim else inside[:, 0]
 

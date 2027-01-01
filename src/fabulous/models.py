@@ -19,6 +19,9 @@ class PosteriorModel(Protocol):
     (m, *event_shape) and returns n draws from the posterior of each, shape (m, n, p).
     Both are vectorized over pairs: fabulous evaluates a grid by calling them on batches.
 
+    θ arrives as a NumPy array in float64. A PyTorch tensor x arrives as it was passed, with its
+    type and device, and any other x as a NumPy array in float64.
+
     Examples
     --------
     The exact posterior of an example satisfies the protocol:

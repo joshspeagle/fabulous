@@ -1,4 +1,3 @@
-import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -13,6 +12,7 @@ from fabulous._arrays import (
     symbols,
 )
 from fabulous._sampled import SampledSets
+from fabulous._warnings import silenced
 from fabulous.calibration import Calibrator
 from fabulous.calibration._inputs import check_interest, check_theta_dim
 from fabulous.diagnostics._regions import (
@@ -64,7 +64,8 @@ def coverage_exact(
     theta : Grid or array_like, shape (k, p) or (k, p + q)
         Where to report coverage: values of θ, each followed by those of the nuisance
         parameters if there are any. The report takes the names of a `Grid`; without one,
-        the calibration's or those of the sets.
+        the calibration's or those of the sets. With nuisances, a data frame names the
+        columns that these leave without a name.
     n_rep : int
         The number of observations per point.
     level : float, optional
@@ -81,8 +82,8 @@ def coverage_exact(
     Returns
     -------
     CoverageReport
-        Its ``theta`` holds the points with their nuisance columns, which are named ν unless
-        ``theta`` has names.
+        Its ``theta`` holds the points with their nuisance columns, which are named ν where
+        neither ``theta`` nor the calibration names them.
 
     Warns
     -----
@@ -142,7 +143,7 @@ def coverage_exact(
     inside, level = _inside(regions, repeated, level, generator)
     hits = inside.reshape(len(where), n_rep).sum(axis=1)
     lower, upper = _clopper_pearson(hits, np.full(len(where), n_rep))
-    names = _names(where, p, known or _parameter_names(regions))
+    names = _names(where, p, known or _parameter_names(regions), column_names(theta))
     report = CoverageReport(where.points, hits / n_rep, lower, upper, level, names=names)
     report._intervals = True
     report._counts = np.full(len(where), n_rep), hits
@@ -177,7 +178,8 @@ def power_exact(
     theta : Grid or array_like, shape (k, p) or (k, p + q)
         Where to report the volume: values of θ, each followed by those of the nuisance
         parameters if there are any. The report takes the names of a `Grid`; without one,
-        those of the sets.
+        those of the sets. With nuisances, a data frame names the columns that these leave
+        without a name.
     n_rep : int
         The number of observations per point, at least 2.
     level : float, optional
@@ -242,14 +244,14 @@ def power_exact(
     )
     # no volume is negative, though the interval of a few unequal ones can reach below 0
     lower = np.maximum(lower, 0.0)
-    names = _names(where, p, sets._names())
+    names = _names(where, p, sets._names(), column_names(theta))
     report = PowerReport(where.points, mean, lower, upper, float(sets.levels[0]), names=names)
     report._intervals = True
     return report
 
 
 def _as_points(theta: Any) -> Grid:
-    # names are those of a `Grid` alone, as in `coverage`: a data frame gives none
+    # without the names of a data frame, which a report of `coverage` leaves out too
     return theta if isinstance(theta, Grid) else Grid(_as_grid("theta", theta).points)
 
 
@@ -262,21 +264,24 @@ def _membership(
 ) -> Callable[[Any], Any]:
     # a calibrator as a method that gives membership functions
     def contains(theta: FloatArray, x: Any) -> Any:
-        with warnings.catch_warnings():
-            # each x is simulated here, so a θ of the calibration reuses none of its pairs
-            warnings.simplefilter("ignore", DataReuseWarning)
+        # each x is simulated here, so a θ of the calibration reuses none of its pairs
+        with silenced(DataReuseWarning):
             return calibrator.contains(theta, x, level, rng=rng)
 
     return lambda x: lambda theta: contains(theta, x)
 
 
-def _names(where: Grid, p: int, known: tuple[str, ...] | None) -> tuple[str, ...] | None:
+def _names(
+    where: Grid, p: int, known: tuple[str, ...] | None, given: tuple[str, ...] | None
+) -> tuple[str, ...] | None:
     # the names of the points' columns: their own, or else those known from the calibration or
-    # the sets, with the symbols θ and ν for the others when there are nuisances
+    # the sets. With nuisances the others have those given by a data frame, or the symbols θ and ν
     if where.names is not None:
         return where.names
     q = where.dim - p
-    unnamed = (*symbols("θ", p), *symbols("ν", q))
+    if given is not None and len(set(given)) < len(given):
+        given = None
+    unnamed = given or (*symbols("θ", p), *symbols("ν", q))
     if known is not None:
         names = (*known, *unnamed[len(known) :])
         if len(set(names)) == len(names):

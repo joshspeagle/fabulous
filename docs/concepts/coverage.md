@@ -42,7 +42,7 @@ The report answers two questions:
 - **Is coverage below nominal somewhere?** `report.pvalue()` tests that the coverage is at least nominal at every $\theta$. It rejects a valid method at the 5% level in at most 5% of samples. A small p-value is evidence of a shortfall, and a large one does not exclude it. {ref}`The theory page <theory-local-test>` derives the test and gives its power.
 - **Where should I look?** `report.undercovered()` lists each $\theta$ whose band lies below the nominal level. It has no error rate, and it lists some $\theta$ for many valid methods.
 
-The p-value decides, and `undercovered` locates.
+Use the p-value as evidence of a shortfall, and `undercovered` to find the $\theta$ to examine.
 
 For a fitted calibrator, {func}`~fabulous.diagnose` gives the coverage, the expected coverage, the critical values and, on a grid, the expected volume of the sets. The statistic is evaluated once at the pairs for all of them.
 

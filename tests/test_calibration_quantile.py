@@ -29,6 +29,8 @@ def test_quantile_rearrangement_removes_crossing_and_warns_with_the_fraction():
     with pytest.warns(fab.CalibrationWarning, match="crossed at 50.0%"):
         values = calibrator.critical_values([[-0.5], [0.5]], [0.5, 0.9])
     np.testing.assert_allclose(values, [[0.5, 0.9], [0.1, 0.5]])
+    with pytest.warns(fab.CalibrationWarning, match="crossed at fewer than 0.1% of"):
+        calibrator.critical_values(np.linspace(-1, 0.0001, 3_000)[:, None], [0.5, 0.9])
 
 
 def _check_warnings(calibrator, theta, t):

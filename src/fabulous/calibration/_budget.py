@@ -1,8 +1,7 @@
-import warnings
-
 import numpy as np
 
-from fabulous._arrays import FloatArray, counted, miscoverage, user_stacklevel
+from fabulous._arrays import FloatArray, counted, miscoverage, percent
+from fabulous._warnings import warn
 from fabulous.calibration._base import Method
 from fabulous.warnings import CalibrationWarning
 
@@ -23,25 +22,23 @@ def warn_budget(method: Method, levels: FloatArray | None, n: int, dim: int) -> 
         named = (
             f"{level:g}" if levels is not None else f"{level:g}, assumed as no levels were given,"
         )
-        warnings.warn(
+        warn(
             f"{n} calibration pairs are few for level {named} with "
             f"{counted(m, 'neighborhood')}: about {needed} would give 20 pairs "
             "beyond the cutoff in each, and the local coverage error grows as the "
             "number shrinks",
             CalibrationWarning,
-            stacklevel=user_stacklevel(),
         )
 
 
 def warn_infinite(values: FloatArray) -> None:
     infinite = np.isposinf(values)
     if infinite.any():
-        warnings.warn(
-            f"the critical value is infinite at {infinite.mean():.1%} of the "
+        warn(
+            f"the critical value is infinite at {percent(infinite.mean())} of the "
             "parameter values and levels, so every finite value of the statistic is accepted "
             "there; that is exact where more than α of the statistics are infinite, as at θ "
             "outside the support that a posterior declares, and elsewhere a larger calibration "
             "set, calibration θ in the support alone, or a lower level, gives a finite one",
             CalibrationWarning,
-            stacklevel=user_stacklevel(),
         )

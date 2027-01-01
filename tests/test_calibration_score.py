@@ -8,7 +8,7 @@ import pytest
 from scipy import stats
 from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import QuantileRegressor
-from sklearn.model_selection import GridSearchCV, learning_curve
+from sklearn.model_selection import GridSearchCV, KFold, learning_curve
 
 import fabulous as fab
 from fabulous.calibration.backends import boosting_monotone, boosting_quantile
@@ -121,6 +121,29 @@ def test_scoring_calibration_pairs_warns_unless_the_design_repeats_its_parameter
     theta = np.tile(theta[:100], (3, 1))
     x = model.simulate(theta, rng=1)
     assert calibrator.fit(theta[:200], x[:200]).score(theta[200:], x[200:]) < 0
+
+
+def _scored(calibration, held_out):
+    calibrator = fab.Calibrator(fab.Statistic(lambda theta, x: x), method="marginal_conformal")
+    calibrator.fit(calibration, np.arange(len(calibration)))
+    calibrator.score(held_out, np.arange(len(held_out)))
+
+
+def test_the_score_finds_reused_parameters_in_float32_though_some_repeat_by_chance():
+    theta = np.random.default_rng(0).random((20_000, 1), np.float32)
+    assert len(np.unique(theta)) < len(theta)
+    with pytest.warns(fab.DataReuseWarning, match="2000 of 2000 .* among the calibration"):
+        _scored(theta, theta[:2_000])
+
+
+@pytest.mark.filterwarnings("error::fabulous.DataReuseWarning")
+@pytest.mark.parametrize("folds", [KFold(3), KFold(5), KFold(3, shuffle=True, random_state=0)])
+@pytest.mark.parametrize("design", [np.repeat, np.tile])
+@pytest.mark.parametrize("pairs", [2, 3])
+def test_folds_of_a_design_that_repeats_its_parameters_are_not_reuse(folds, design, pairs):
+    theta = design(np.random.default_rng(0).normal(size=200), pairs)
+    for calibration, held_out in folds.split(theta):
+        _scored(theta[calibration], theta[held_out])
 
 
 @pytest.mark.filterwarnings("ignore::fabulous.CalibrationWarning")

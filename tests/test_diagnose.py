@@ -196,6 +196,11 @@ def test_pairs_of_one_theta_form_one_cell(n, pairs):
     assert f"The test is of average coverage, since the {pairs} one cell." in summary
 
 
+def test_a_diagnosis_is_not_made_by_its_class():
+    with pytest.raises(TypeError, match=r"made by fabulous\.diagnose"):
+        fab.Diagnosis()
+
+
 def test_a_diagnosis_gives_each_warning_once():
     calibrator = _calibrator()
     theta, x = _pairs(25)

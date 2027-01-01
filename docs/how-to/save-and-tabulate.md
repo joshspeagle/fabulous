@@ -50,7 +50,7 @@ loaded = fab.load("sets.npz")
 loaded
 ```
 
-`fab.load` returns the class that was saved. The file holds the masks, the levels and the grid, with its names, weights and support. If the sets came from p-values, it holds these too, so `loaded.pvalues.sets(level)` gives sets at another level.
+`fab.load` returns the class that was saved. The file holds the masks, the levels and the grid, with its names, weights and support. If the sets came from p-values, it holds these too, so `loaded.pvalues.sets(level)` gives sets at another level. The file of a `SampledSets` holds the members, volumes and intervals in place of masks and a grid.
 
 The file does not hold the calibrator or the observations. Loaded sets therefore refuse `contains`, which evaluates the calibrator at θ:
 
@@ -82,7 +82,7 @@ frame.groupby(["observation", "level"])["east"].agg(["min", "max"])
 
 These are grid points. `sets.intervals()` adds half a grid spacing at each end, up to the bounds of the grid. An empty set has no row, and `sets.empty` finds it.
 
-The data frame of a `PValues` has one row for each observation and grid point. That of a coverage or power report has one row for each θ, with the estimate and its band, and that of an `ExpectedCoverageReport` has one for each level:
+The data frame of a `PValues` has one row for each observation and grid point. That of a coverage or power report has one row for each θ, with the estimate and its band, and that of an `ExpectedCoverageReport` has one for each level. That of a `SampledSets` has one row for each sampled member. This is the table of a coverage report:
 
 ```{code-cell} python
 theta_test = model.prior.sample(2_000, rng=3)
