@@ -13,7 +13,14 @@ from fabulous.grid import Grid
 _FORMAT = 1
 
 # the only classes that a file can name
-_CLASSES = ("ConfidenceSets", "PValues", "CoverageReport", "PowerReport", "ExpectedCoverageReport")
+_CLASSES = (
+    "ConfidenceSets",
+    "SampledSets",
+    "PValues",
+    "CoverageReport",
+    "PowerReport",
+    "ExpectedCoverageReport",
+)
 
 
 class Saved(abc.ABC):
@@ -31,8 +38,8 @@ class Saved(abc.ABC):
         """Write the result to a file that `fabulous.load` reads.
 
         The file is a compressed ``.npz`` of NumPy arrays without pickled objects. It holds
-        the arrays, the levels, the parameter names and the grid, with its weights and
-        support. It does not hold the calibrator or the observations, so sets loaded from
+        the arrays, the levels, the parameter names and the grid, if any, with its weights
+        and support. It does not hold the calibrator or the observations, so sets loaded from
         it cannot evaluate `ConfidenceSets.contains`. A regular grid is stored as its
         bounds and shape, from which `fabulous.load` builds its points.
 
@@ -75,7 +82,7 @@ def load(path: str | os.PathLike[str]) -> Any:
 
     Returns
     -------
-    ConfidenceSets, PValues, CoverageReport, PowerReport or ExpectedCoverageReport
+    ConfidenceSets, SampledSets, PValues, CoverageReport, PowerReport or ExpectedCoverageReport
         The class of the saved result, with equal arrays, levels, names and grid.
 
     Raises

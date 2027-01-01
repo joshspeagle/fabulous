@@ -24,7 +24,8 @@ def _check_distinct(names: Sequence[str]) -> None:
     if clash:
         raise ValueError(
             f"the parameter names {clash} are also names of the table's other columns or "
-            "dimensions; give the grid other names for all the parameters, fab.Grid(…, names=…)"
+            "dimensions; give the grid other names for all the parameters, fab.Grid(…, names=…), "
+            "or without a grid the columns of θ at fit"
         )
 
 
@@ -84,6 +85,11 @@ def _text(value: Any) -> str:
     return value if isinstance(value, str) else f"{value:.6g}"
 
 
-def interval_text(interval: Any) -> str:
+def missing_text(sampled: bool) -> str:
+    # what tables and plots write for a set without points: a search cannot show it is empty
+    return "not found" if sampled else "empty"
+
+
+def interval_text(interval: Any, sampled: bool) -> str:
     lower, upper = interval
-    return "empty" if np.isnan(lower) else f"[{lower:.6g}, {upper:.6g}]"
+    return missing_text(sampled) if np.isnan(lower) else f"[{lower:.6g}, {upper:.6g}]"

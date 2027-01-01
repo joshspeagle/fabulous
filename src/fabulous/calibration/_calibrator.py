@@ -21,6 +21,7 @@ from fabulous._arrays import (
     user_stacklevel,
     warn_reuse,
 )
+from fabulous._sampled import SampledSets
 from fabulous.calibration._base import QUANTILE_PVALUES, AtLevels, Method, typical_size
 from fabulous.calibration._budget import DEFAULT_LEVEL
 from fabulous.calibration._discrete import Atoms, distinct_observations
@@ -29,6 +30,7 @@ from fabulous.calibration._fitted import Fitted
 from fabulous.calibration._inputs import Inputs, evaluate
 from fabulous.calibration._misfit import check_pairs
 from fabulous.calibration._quantile import pinball_loss
+from fabulous.calibration._sampling import sample_sets
 from fabulous.calibration._settings import (
     Settings,
     check_levels,
@@ -1016,6 +1018,125 @@ class Calibrator(BaseEstimator):
             levels,
             None,
             self._fitted.membership(x_array, batch_size),
+        )
+
+    def sample_sets(
+        self,
+        x: Any,
+        level: Any = None,
+        *,
+        error: float = 0.02,
+        max_calls: int = 125_000,
+        support: Any = None,
+        start: Any = None,
+        rng: np.random.Generator | int | None = None,
+        batch_size: int | None = None,
+    ) -> SampledSets:
+        """The volumes, intervals and members of the confidence sets R_α(xᵢ), without a grid.
+
+        Use it for three or more parameters, where a regular grid needs too many points. Each θ is
+        tested as `contains` tests it. For each observation and level the method
+
+        1. finds an ellipsoid that holds the set, from draws of θ near it (``start``);
+        2. tests uniform draws in the ellipsoid until the relative standard error of the volume
+           is at most ``error``. If members lie at its edge, it is enlarged by 10% and the draws
+           are repeated, once;
+        3. searches from the members for the smallest and largest value of each parameter.
+
+        Parts of a set can be missed, and an interval can be too short: see `SampledSets`.
+
+        Parameters
+        ----------
+        x : array_like or tensor, shape (n, *event_shape)
+        level : float, sequence of float or None, optional
+            Confidence levels in (0, 1); for ``"quantile"`` and ``"quantile_conformal"``,
+            among the fitted levels.
+            None takes the calibrator's level when it was fitted at exactly one. Each level is
+            sampled on its own.
+        error : float, default 0.02
+            The relative standard error of the volume at which the draws stop, which takes at
+            most about 1 / error² members.
+        max_calls : int, default 125,000
+            The largest number of θ tested for each observation and level, at least 10,000. The
+            search for the intervals takes at most half of them. With the default it is shortened
+            for more than 11 parameters, where its ends are less accurate. A set that fills less
+            than about 2% of its ellipsoid, as strongly curved ones do, needs more than the
+            default for an ``error`` of 0.02.
+        support : array_like, shape (p, 2), optional
+            The lower and upper bound of each parameter's possible values, as in `Grid`; a pair
+            for p = 1. A θ outside them is in no set, and the statistic is not evaluated there.
+            Unbounded by default.
+        start : posterior or array_like, optional
+            Where to look for the sets: a posterior that `LogPosterior` accepts and that has
+            ``sample(n, x, *, rng)``, or draws of θ, of shape (s, p) for all observations or
+            (n, s, p), with at least 2p + 1 distinct rows. Draws about as wide as the sets serve
+            best. For a prior, pass draws of it, ``prior.sample(2000, rng=...)``. The start decides
+            which parts of a set are found, and never whether a θ is in it. By default it is the
+            posterior of a `LogPosterior`, `PosteriorRatio` or `Waldo` statistic.
+        rng : numpy.random.Generator, int or None, optional
+            The source of randomness. Each observation has random numbers of its own, set by its
+            place in x. A statistic that draws random numbers, as `Waldo` from a posterior does,
+            draws the same ones at every θ of one observation.
+        batch_size : int, optional
+            Passed to `Statistic.grid`.
+
+        Returns
+        -------
+        SampledSets
+
+        Raises
+        ------
+        TypeError
+            For a statistic without a posterior that can be sampled, when ``start`` is not given.
+        ValueError
+            For a level a ``"quantile"`` or ``"quantile_conformal"`` calibrator was not
+            fitted at, or without ``level`` for a calibrator not fitted at exactly one level.
+            Also when the statistic is NaN at a θ near a set, as beyond a bound of θ; pass
+            ``support`` then.
+
+        Warns
+        -----
+        SamplingWarning
+            When sets were not found, when volumes have a larger error than ``error`` after
+            ``max_calls`` tests, and when sets reach the edge of the enlarged ellipsoid or extend
+            past it; each once, with counts.
+        CalibrationWarning
+            When members of the sets lie outside the calibration parameters. The other θ that
+            are tested give no warning.
+
+        Notes
+        -----
+        A Gaussian model with the default learner took 15,000 tests for a set of one parameter
+        and 27,000 for one of 5, about 0.1 s with a fast statistic. Each test evaluates the
+        statistic and the calibration once. With ``"quantile"``, ``"quantile_conformal"`` or
+        ``"pvalue"``, a discrete statistic is also evaluated at every distinct calibration
+        observation for each θ. That took 0.1 s for a set with 38 distinct counts, and 15 s with
+        6,900 pairs of counts.
+
+        Examples
+        --------
+        >>> import fabulous as fab
+        >>> model = fab.examples.GaussianMean(3)
+        >>> theta = model.prior.sample(20_000, rng=0)
+        >>> x = model.simulate(theta, rng=1)
+        >>> calibrator = fab.Calibrator(model.posterior, method="marginal_conformal", levels=0.9)
+        >>> sets = calibrator.fit(theta, x).sample_sets([[1.0, -0.5, 2.0]], rng=2)
+        >>> sets.intervals().shape
+        (1, 1, 3, 2)
+        >>> bool(abs(sets.volume[0, 0] / 46.8 - 1) < 0.1)  # a ball, of volume 46.8 without error
+        True
+        """
+        levels = np.atleast_1d(self._check_membership(level, "sample_sets")[1]).copy()
+        return sample_sets(
+            self._fitted,
+            self._fitted.inputs.observations(x),
+            levels,
+            error=error,
+            max_calls=max_calls,
+            support=support,
+            start=start,
+            rng=rng,
+            batch_size=batch_size,
         )
 
     def __sklearn_clone__(self) -> "Calibrator":

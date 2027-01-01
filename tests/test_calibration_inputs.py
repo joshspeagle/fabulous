@@ -648,7 +648,7 @@ def test_exact_diagnostics_compare_the_names_of_the_points_with_those_of_the_set
     for columns in (["b", "a"], ["nu", "a", "b"]):
         points = np.zeros((1, len(columns)))
         for exchanged in (fab.Grid(points, names=columns), DataFrame(points, columns=columns)):
-            with pytest.raises(ValueError, match=r"but the sets' grid has \['a', 'b'\]"):
+            with pytest.raises(ValueError, match=r"but the sets have \['a', 'b'\]"):
                 exact(method, _simulate_draws, exchanged, n_rep=2, theta_dim=2)
     for points, expected in (
         (fab.Grid([[0, 0]], names=["$a$", "$b$"]), ("$a$", "$b$")),

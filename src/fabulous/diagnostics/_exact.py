@@ -12,15 +12,18 @@ from fabulous._arrays import (
     positive_int,
     symbols,
 )
+from fabulous._sampled import SampledSets
 from fabulous.calibration import Calibrator
 from fabulous.calibration._inputs import check_interest, check_theta_dim
 from fabulous.diagnostics._regions import (
     _BAND,
+    Sets,
     _as_level,
     _clopper_pearson,
     _inside,
     _parameter_names,
     _single,
+    _volumes,
 )
 from fabulous.diagnostics._reports import CoverageReport, PowerReport
 from fabulous.grid import Grid, _as_grid
@@ -51,9 +54,9 @@ def coverage_exact(
     Parameters
     ----------
     method : callable or Calibrator
-        ``method(x)`` for x of shape (N, *event_shape): `ConfidenceSets`, whose
-        membership is decided at θ itself, or a function ``contains(theta)`` that returns
-        bool of shape (N,), for theta of shape (N, p). A fitted `Calibrator` stands for its
+        ``method(x)`` for x of shape (N, *event_shape): `ConfidenceSets` or `SampledSets`,
+        whose membership is decided at θ itself, or a function ``contains(theta)`` that
+        returns bool of shape (N,), for theta of shape (N, p). A fitted `Calibrator` stands for its
         `Calibrator.contains`, which needs no grid.
     simulator : callable
         ``simulator(theta, rng=rng)``: one observation per row of theta, with its nuisance
@@ -61,7 +64,7 @@ def coverage_exact(
     theta : Grid or array_like, shape (k, p) or (k, p + q)
         Where to report coverage: values of θ, each followed by those of the nuisance
         parameters if there are any. The report takes the names of a `Grid`; without one,
-        the calibration's or those of the sets' grid.
+        the calibration's or those of the sets.
     n_rep : int
         The number of observations per point.
     level : float, optional
@@ -129,10 +132,10 @@ def coverage_exact(
     else:
         p, known = _split(where, theta_dim), None
     repeated, regions = _replicates(method, simulator, theta, where.points, p, n_rep, generator)
-    if not isinstance(regions, ConfidenceSets):
+    if not isinstance(regions, Sets):
         if not callable(regions):
             raise TypeError(
-                "method(x) must return ConfidenceSets or a membership function "
+                "method(x) must return ConfidenceSets, SampledSets or a membership function "
                 f"contains(theta), got {type(regions).__name__}"
             )
         regions = regions(repeated)
@@ -147,7 +150,7 @@ def coverage_exact(
 
 
 def power_exact(
-    method: Callable[[Any], ConfidenceSets],
+    method: Callable[[Any], ConfidenceSets | SampledSets],
     simulator: Callable[..., Any],
     theta: Any,
     *,
@@ -165,16 +168,16 @@ def power_exact(
     Parameters
     ----------
     method : callable
-        ``method(x)`` for x of shape (N, *event_shape), returning `ConfidenceSets`. For a
-        `Calibrator`, ``lambda x: calibrator.confidence_sets(grid, x)``, since volumes need
-        a grid.
+        ``method(x)`` for x of shape (N, *event_shape), returning `ConfidenceSets` or
+        `SampledSets`. For a `Calibrator`, ``lambda x: calibrator.confidence_sets(grid, x)``,
+        or ``calibrator.sample_sets`` itself, which needs no grid and must find every set.
     simulator : callable
         ``simulator(theta, rng=rng)``: one observation per row of theta, with its nuisance
         columns, shape (N, *event_shape).
     theta : Grid or array_like, shape (k, p) or (k, p + q)
         Where to report the volume: values of θ, each followed by those of the nuisance
         parameters if there are any. The report takes the names of a `Grid`; without one,
-        those of the sets' grid.
+        those of the sets.
     n_rep : int
         The number of observations per point, at least 2.
     level : float, optional
@@ -214,8 +217,8 @@ def power_exact(
     """
     if isinstance(method, Calibrator):
         raise TypeError(
-            "the volumes of a Calibrator's sets need a grid; pass "
-            "lambda x: calibrator.confidence_sets(grid, x, level) as the method"
+            "a Calibrator alone gives no volumes; pass lambda x: "
+            "calibrator.confidence_sets(grid, x, level), or calibrator.sample_sets, as the method"
         )
     generator = as_rng("rng", rng)
     where = _as_points(theta)
@@ -224,10 +227,12 @@ def power_exact(
         raise ValueError(f"n_rep must be at least 2 for an interval, got {n_rep}")
     p = _split(where, theta_dim)
     repeated, sets = _replicates(method, simulator, theta, where.points, p, n_rep, generator)
-    if not isinstance(sets, ConfidenceSets):
-        raise TypeError(f"method(x) must return ConfidenceSets, got {type(sets).__name__}")
+    if not isinstance(sets, Sets):
+        raise TypeError(
+            f"method(x) must return ConfidenceSets or SampledSets, got {type(sets).__name__}"
+        )
     sets = _single(sets, repeated, level)
-    volumes = sets.volume[:, 0].reshape(len(where), n_rep)
+    volumes = _volumes(sets).reshape(len(where), n_rep)
     mean, error = volumes.mean(axis=1), stats.sem(volumes, axis=1)
     # volumes equal over the replicates have no Monte Carlo error: the interval is the mean
     spread = error > 0
@@ -237,7 +242,7 @@ def power_exact(
     )
     # no volume is negative, though the interval of a few unequal ones can reach below 0
     lower = np.maximum(lower, 0.0)
-    names = _names(where, p, sets.grid.names)
+    names = _names(where, p, sets._names())
     report = PowerReport(where.points, mean, lower, upper, float(sets.levels[0]), names=names)
     report._intervals = True
     return report
@@ -267,7 +272,7 @@ def _membership(
 
 def _names(where: Grid, p: int, known: tuple[str, ...] | None) -> tuple[str, ...] | None:
     # the names of the points' columns: their own, or else those known from the calibration or
-    # the sets' grid, with the symbols θ and ν for the others when there are nuisances
+    # the sets, with the symbols θ and ν for the others when there are nuisances
     if where.names is not None:
         return where.names
     q = where.dim - p
@@ -292,22 +297,22 @@ def _replicates(
     # observation simulated at each repeated point
     parameters = np.repeat(points, n_rep, axis=0)
     regions = method(simulator(parameters, rng=rng))
-    if isinstance(regions, ConfidenceSets):
+    if isinstance(regions, Sets):
         if len(regions) != len(parameters):
             raise ValueError(
                 f"method(x) must return one set per observation, {len(parameters)}, "
                 f"got {len(regions)}"
             )
-        check_interest("the sets have", regions.grid.dim, points.shape[1], p)
-        _check_order(theta, regions.grid.names)
+        check_interest("the sets have", regions._dim, points.shape[1], p)
+        _check_order(theta, regions._names())
     return parameters[:, :p], regions
 
 
 def _check_order(theta: Any, names: tuple[str, ...] | None) -> None:
-    # that no name of the sets' grid is that of another column of the points
+    # that no name of the sets is that of another column of the points
     given = theta.names if isinstance(theta, Grid) else column_names(theta)
     if given and names and any(a != b and a in given for a, b in zip(names, given, strict=False)):
         raise ValueError(
-            f"theta has the names {list(given)}, but the sets' grid has {list(names)}; pass "
-            "the columns of theta in the order of the grid"
+            f"theta has the names {list(given)}, but the sets have {list(names)}; pass "
+            "the columns of theta in the order of the sets"
         )

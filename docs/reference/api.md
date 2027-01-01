@@ -33,6 +33,7 @@ Calibration and sets
    Calibrator
    Grid
    ConfidenceSets
+   SampledSets
    PValues
    hpd_indicators
    load
@@ -68,6 +69,7 @@ The :doc:`page of warnings <warnings>` explains each message.
    DataReuseWarning
    DiagnosticWarning
    GridWarning
+   SamplingWarning
 
 Modules
 -------
